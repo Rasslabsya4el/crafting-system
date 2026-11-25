@@ -1813,8 +1813,6 @@ class _View:
         if uses and not never and step.reached is not None and step.reached < 0.9995 and RUNS_COME not in uses[0]:
             uses[0] += f" (reached in {chance_text(step.reached)} of runs)"
         chances = [] if restart else self.chance_lines(step, action, shown, number + 1, sure)
-        if chances and failing and not sure:  # the lines then add up to every use: the rest is under "On failure" (crafters on R06 step 5: 77%)
-            chances.append(Line(f"a mod asked lost: {chance_text(math.fsum(edge.chance for edge in failing))}, said under On failure"))
         if restart:
             after = self.start_card()
         else:

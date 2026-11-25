@@ -983,7 +983,7 @@ def with_shown(card: ItemCard, data: GameData, target: Target) -> ItemCard:
     mod: R06's implicit "+35 to Strength" reads "shows +42 to Strength at 20% quality", its "(10-12)% increased Attributes" asked at 12
     "shows 14% increased Attributes or more at 20% quality" (a crafter could not match the guide's 42 and 14% to the page). A roll is kept as
     stored (ADR-0027); the note only says what the player sees. The card unchanged when the target asks no catalyst quality."""
-    from crafting_system.actions.catalyst import boosts, scale_value
+    from crafting_system.actions import boosts, scale_value
 
     need = target.quality
     if need is None or getattr(need, "type", None) is None or not any("quality" in entry.lower() for entry in card.properties):
