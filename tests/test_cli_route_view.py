@@ -47,6 +47,7 @@ from crafting_system.cli._route_flow import build_flow
 from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_trade import buy_step
 from crafting_system.cli._route_view import (
+    OPEN_NOTE,
     AGAINST_GUIDE,
     Branch,
     DRAW_TITLE,
@@ -222,7 +223,8 @@ def test_r12_is_a_buy_and_one_step_that_loops_until_the_gem(r12_plan):
     assert [row.title for row in section.rows] == [f"Buy {START_KEY}", "Harvest Reforge Lightning"]
     assert labels_of(buy) == ["Accepts", "Cost per use"]
     assert lines_of(buy, "Cost per use") == ["4 c"]
-    assert labels_of(reforge) == ["Goal", "Accepts", "Chance per use", "Tier chances", "Cost per use", "Uses on average", "Step cost"]
+    assert labels_of(reforge) == ["Goal", "Accepts", "Chance per use", "Tier chances", "Cost per use", "Uses on average", "Step cost", "Note"]
+    assert lines_of(reforge, "Note") == [OPEN_NOTE]  # the finished amulet may keep an open slot: the target asks no craft in it (#1298 point 3)
     assert lines_of(reforge, "Goal") == [f"{GEM_TEXT} · T1"]
     target, again = lines_of(reforge, "Chance per use")  # nothing is lost on a miss, so no "On failure": the miss is the step again
     assert target.startswith("the target: ") and float(target.split(": ")[1].strip("≈%")) / 100 == pytest.approx(q, rel=0.06)

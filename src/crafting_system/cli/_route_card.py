@@ -665,10 +665,30 @@ def below_note(asks_tier: bool, min_roll) -> str:
     return below if not asks_tier else f"tier too low or {below}"
 
 
+def _top_roll_text(data: GameData, wish: ImplicitRequirement) -> str | None:
+    """The game's text of an implicit whose every asked roll is the top of its stat's range ("+35 to Strength" for "+(25-35) to Strength"
+    asked at 35): one value only can meet it, so the card says that value as the game prints it, not a range and a roll note. None otherwise."""
+    if len(wish.mod_ids) != 1 or not wish.min_roll or any(roll is None for roll in wish.min_roll):
+        return None
+    mod = data.mods[next(iter(wish.mod_ids))]
+    if len(wish.min_roll) != len(mod.stats):
+        return None
+    values = []
+    for stat, roll in zip(mod.stats, wish.min_roll, strict=True):
+        top = max(stat.min, stat.max)
+        if roll != top:
+            return None
+        values.append(top)
+    return mod_text(mod, values)
+
+
 def _wanted_implicit(data: GameData, wish: ImplicitRequirement) -> Slot:
     """An implicit requirement: the texts of its mods with `#` for the ranges, then the grade and rolls asked for."""
-    texts = dict.fromkeys(_hashes(mod_text_of(data.mods[mod_id])) for mod_id in sorted(wish.mod_ids))
     grade = f"grade {wish.min_grade} or better" if wish.min_grade is not None else ""
+    top = _top_roll_text(data, wish)
+    if top is not None:  # the roll asked is the top of the range: the game's own text of that roll, "+35 to Strength" (#1696 point 5)
+        return Slot(top, "wanted", (), grade)
+    texts = dict.fromkeys(_hashes(mod_text_of(data.mods[mod_id])) for mod_id in sorted(wish.mod_ids))
     rolls = [f"roll {roll} or more" for roll in wish.min_roll or () if roll is not None]
     return Slot(" or ".join(texts), "wanted", (), _note(grade, *rolls))
 

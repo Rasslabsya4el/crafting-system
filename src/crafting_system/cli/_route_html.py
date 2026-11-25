@@ -144,8 +144,8 @@ def _section(section, heading: bool) -> str:
         out.append('<div class="ar">↓</div>')
         # the card after the step is drawn as the target only when no branch card is: a joined card of the target and other items is no target (#1675)
         items = _item(row.after, target=row.final and not any(branch.final for branch in row.branches))
-        if row.branches:  # the card after the step, then the card of each branch whose items differ from it, each under its own caption
-            items = "<div>" + items + "".join(f'<div class="sd">{escape(branch.caption)}</div>{_item(branch.card, target=branch.final)}' for branch in row.branches) + "</div>"
+        if row.branches:  # the card of each branch under its own caption, and no uncaptioned card above them (#1683)
+            items = "<div>" + (items if getattr(row, "after_drawn", True) else "") + "".join(f'<div class="sd">{escape(branch.caption)}</div>{_item(branch.card, target=branch.final)}' for branch in row.branches) + "</div>"
         out.append(
             f'<div class="rw"><div class="cd" id="{escape(row.anchor, quote=True)}">'
             f"<h3>{row.number}. {escape(row.title)}</h3>" + _fields(row.fields) + "</div>"

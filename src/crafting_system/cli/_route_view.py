@@ -189,6 +189,7 @@ class StepRow:
     cost: float | None = None
     branches: tuple[Branch, ...] = ()
     uses: float | None = None  # the expected uses of the step in a run (`Step.uses`), None where the row has none (the start, no action)
+    after_drawn: bool = True  # False where `branches` are drawn: each has its caption, and `after` would blend them uncaptioned (#1683)
 
 
 @dataclass(frozen=True)
@@ -738,6 +739,39 @@ class _View:
             return [f"{text} lost" for text in texts]
         return [f"one of these lost: {'; '.join(texts)}"]
 
+    def holders(self, step: Step, leaves) -> list[int]:
+        """The page numbers of the steps that send items into `step` holding one of the wanted mods `leaves` (and 1, the start, when the
+        start item holds one): the items a loss line of `step` speaks of (#1590). Empty when no item comes in without them (then every item
+        can lose them, as the plain line says) or when only `step`'s own uses send such items."""
+        wanted = list(leaves)
+        if not wanted:
+            return []
+
+        def holds(state) -> bool:
+            return any(state.status[i] is Status.PASSING for i in wanted)
+
+        found, bare = set(), False  # the senders of items that hold one; whether an item comes in holding none
+        for other in self.flow.steps:
+            if other is step:
+                continue
+            for edge in other.edges:
+                if edge.to == step.number:
+                    held = [holds(state) for state in edge.states]
+                    if any(held):
+                        found.add(other.number + 1)
+                    bare = bare or not all(held)
+        if self.plan.start in step.states:
+            if holds(self.plan.start):
+                found.add(1)
+            else:
+                bare = True
+        return sorted(found) if bare else []  # every item comes holding one: the plain "lost" line says it
+
+    @staticmethod
+    def _steps_words(numbers: list[int]) -> str:
+        names = [f"step {number}" for number in numbers]
+        return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+
     def appeared(self, step: Step, edge: Edge) -> list[str]:
         """What every state of a forward edge has that no state of the step has (a leaf met, a mod fractured or crafted).
 
@@ -792,9 +826,16 @@ class _View:
             onward = any(other.kind != "goal" and other.to != edge.to for other in step.edges)  # beside the target alone, "not yet" says it
             tell = self.item_words(step, edge) if onward else ""
             return (f"{tell}, {AGAIN}" if tell else AGAIN), False
-        if edge.kind == "failure" and (lost := self.lost(edge, removed=step.action is not None and self.sure(step.action))):
+        removed = step.action is not None and self.sure(step.action)
+        if edge.kind == "failure" and (lost := self.lost(edge, removed=removed)):
             tell = self.item_words(step, edge, given=tuple(("without", self.leaf_text(i)) for i in edge.lost))
-            return " and ".join(lost) + (f", {tell}" if tell else ""), False
+            said = " and ".join(lost)
+            senders = [] if removed else self.holders(step, edge.lost)
+            if senders:  # only the items that came holding them lose them: never the bought item that held none (#1590 point 3)
+                texts = list(dict.fromkeys(self.leaf_text(i) for i in edge.lost))
+                came = f"an item that comes from {self._steps_words(senders)} holding"
+                said = f"{came} {texts[0]} loses it" if len(texts) == 1 else f"{came} one of these loses it: {'; '.join(texts)}"
+            return said + (f", {tell}" if tell else ""), False
         # what the use gave, and what parts the item from those of the step's other branches (the use may give the same on several)
         appeared = self.appeared(step, edge) if edge.states else []
         said = tuple(("with", text) for text in appeared)
@@ -1015,11 +1056,13 @@ class _View:
             return []
         table = self._table(step)
         mass: dict[int, dict[int, float]] = {}  # table row -> place -> visits
+        held: dict[int, list] = {}  # table row -> its item states
         for to, edges in places.items():
             for edge in edges:
                 shares = edge.shares or (edge.chance / len(edge.states),) * len(edge.states)
                 for state, share in zip(edge.states, shares, strict=True):
                     row = table.index[state]
+                    held.setdefault(row, []).append(state)
                     mass.setdefault(row, {})
                     mass[row][to] = mass[row].get(to, 0.0) + share
         rows = sorted(mass)
@@ -1045,12 +1088,14 @@ class _View:
                     into[to] = into.get(to, 0.0) + value
         label_places = {label: places_ for places_, label in sets.items()}
         found = []
+        items = []  # per row of the list, the item states it takes: its card (#1683)
         negative = np.array([column.sign == "without" for column in table.columns], dtype=bool)
         left = np.ones(len(rows), dtype=bool)
         for conditions, label in decision_list(tests, labels, weight, negative):
             taken = left.copy()
             for c in conditions or ():
                 taken &= tests[c]
+            items.append(list(dict.fromkeys(state for i in np.flatnonzero(taken) for state in held[rows[i]])))
             share = float(weight[taken].sum())
             left &= ~taken
             words = "" if conditions is None else _words([table.columns[c] for c in conditions])
@@ -1063,7 +1108,46 @@ class _View:
                 whole = math.fsum(went.values())
                 found.append((words, [(places[to][0], went[to] / whole) for to in sorted(went, key=lambda to: -went[to])], columns, share))
         cache[step.number] = found
+        self.__dict__.setdefault("_decision_items", {})[step.number] = items
         return found
+
+    def card(self, states: list) -> ItemCard:
+        """The card of the item `states` stand for (`card_of_states`), with each k-of-n group of the target that every one of them meets and
+        that no slot of the card names: under the card, as on the goal card (#1657; R06's finished belt read "any mod" where it holds one of
+        Life, Armour or a resistance). A group whose members sit on both sides has no slot of its own to say it in."""
+        card = card_of_states(self.ab, states, self.reader)
+        groups = self._groups()
+        if not groups or not states:
+            return card
+        target = self.__dict__.get("_target_card")
+        if target is None:
+            asked = getattr(self.plan, "asked_target", self.plan.target)
+            target = self.__dict__["_target_card"] = card_of_target(self.data, asked, self.start_item, self.forced)
+        if len(target.groups) != len(groups):
+            return card
+        named = {slot.text for slot in (*card.prefixes, *card.suffixes) if slot.tone == "wanted"}
+        shown = []
+        for (k, members), group in zip(groups, target.groups):
+            if not all(sum(state.status[i] is Status.PASSING for i in members) >= k for state in states):
+                continue
+            texts = {slot.text for slot in group.members}
+            if named & texts or any(text.startswith("one of ") and set(text.removeprefix("one of ").split(" / ")) <= texts for text in named):
+                continue
+            shown.append(group)
+        return replace(card, groups=tuple(shown)) if shown else card
+
+    def decision_items(self, step: Step) -> list[list]:
+        """Per row of `decisions(step)`, the item states the row takes (the items its words hold), in the list's order."""
+        self.decisions(step)
+        return self.__dict__.get("_decision_items", {}).get(step.number, [])
+
+    def row_words(self, step: Step, words: str, went: list[tuple[Edge, float]], share: float) -> str:
+        """A row of the list "Where the item goes" in words, with no "else": what its items hold, where they go and the share of uses."""
+        lead = f"{words}: " if words else "any other item: "
+        if len(went) == 1:
+            return f"{lead}{self._place(step, went[0][0])} ({chance_text(share)})"
+        parts = ", ".join(f"{self._place(step, edge)} on {chance_text(part)}" for edge, part in went)
+        return f"{lead}items that look alike go on differently ({chance_text(share)}): {parts}"
 
     def decision_field(self, step: Step) -> Field | None:
         """The rows of `decisions` as a field: at most `SHOWN_ROWS`, the rarer rest in a list below them; None without rows."""
@@ -1265,15 +1349,24 @@ class _View:
         return f"{line.text}: {' · '.join(parts)}" + (" · every tier is the target" if every else "")
 
     def branches(self, step: Step, after: ItemCard) -> tuple[Branch, ...]:
-        """The card of each branch whose landing items differ from `after`; only a step with several branches draws them."""
+        """The card of each branch, under its caption, in place of `after`; only a step with several branches draws them. A step with a list
+        "Where the item goes" draws the target's branch and then a card to each row of the list (the items of that row only)."""
         edges = [edge for edge in step.edges if edge.kind != "again"]
         if len(edges) < 2 or step.action is None or step.action.label == RESTART:
             return ()
-        found = []
+        rows = self.decisions(step)
+        if rows:  # one card to a row of the list "Where the item goes", under its words: a card is the items of one row, never a blend (#1683, #1032)
+            found = []
+            for edge, (what, _) in zip(edges, self.phrases(step, edges)):
+                if edge.kind == "goal":
+                    found.append(Branch(f"{what} ({chance_text(edge.chance)})", self.card(list(edge.states)), not self.finishing))
+            for (words, went, _, share), states in zip(rows, self.decision_items(step)):
+                if states:
+                    found.append(Branch(self.row_words(step, words, went, share), self.card(states)))
+            return tuple(found)
+        found = []  # a card to each branch, each under its caption: an uncaptioned card above them was read as one of them (#1683)
         for edge, (what, _) in zip(edges, self.phrases(step, edges)):
-            card = card_of_states(self.ab, list(edge.states), self.reader)
-            if card != after or self.decisions(step):  # a step read by its list draws every branch's item (#1644: the Unveil's Annulment had no card)
-                found.append(Branch(f"{what} ({chance_text(edge.chance)})", card, edge.kind == "goal" and not self.finishing))
+            found.append(Branch(f"{what} ({chance_text(edge.chance)})", self.card(list(edge.states)), edge.kind == "goal" and not self.finishing))
         return tuple(found)
 
     def cost_lines(self, action: Action, uses: float | None = None) -> list[str]:
@@ -1496,11 +1589,23 @@ class _View:
             found.append(essence)
         if not restart and (again := self.craft_again_note(action, step)):
             found.append(again)
+        if not restart and not self.finishing and any(edge.kind == "goal" for edge in step.edges) and (left := self.open_note()):
+            found.append(left)
         if not self.flow.measured and len(step.states) > 1:
             found.append(
                 f"the chances of this step are the plain mean of its {len(step.states):,} states: how often a run visits each could not be solved"
             )
         return found
+
+    def open_note(self) -> str:
+        """The note of the last step when the finished item may keep an open prefix or suffix: a bench craft may fill it, at the player's
+        choice; the target asks none, so the plan neither pays for one nor needs it (a guide's "bench-craft an open modifier", R05 and R06:
+        the target asks no craft until the owner names one, #1298 point 3). "" when every finished item has its sides full."""
+        if "_open_note" not in self.__dict__:
+            card = self.card(self.goal_states())
+            open_ = any(slot.text in (ANY_OR_EMPTY.text, EMPTY.text) for slot in (*card.prefixes, *card.suffixes))
+            self.__dict__["_open_note"] = OPEN_NOTE if open_ else ""
+        return self.__dict__["_open_note"]
 
     def vendor_row(self, step: FirstStep, final: bool) -> StepRow:
         """Row 1 of a plan that starts from a vendor recipe: what is handed over, the recipes, the price; the item card is what comes back."""
@@ -1630,7 +1735,7 @@ class _View:
             after = self.start_card()
         else:
             landing = [state for edge in (moving or step.edges) for state in edge.states]
-            after = card_of_states(self.ab, list(dict.fromkeys(landing)), self.reader)
+            after = self.card(list(dict.fromkeys(landing)))
         opening = self.opening()
         opens = opening is not None and self.plan.start in step.states
         if opens:  # the orbs a player uses once on the item he bought: they make it the start's rarity, never a mod he rerolls toward (#1540)
@@ -1655,7 +1760,8 @@ class _View:
             _plain("Note", *self.notes(action, step, restart, goal)),
         )
         final = any(edge.kind == "goal" for edge in step.edges) and not self.finishing  # with finish steps, the last of them makes the target
-        return StepRow(number, self.title(action, step), fields, after, self.anchor(number), final, step_cost, self.branches(step, after), step.uses)
+        branches = self.branches(step, after)
+        return StepRow(number, self.title(action, step), fields, after, self.anchor(number), final, step_cost, branches, step.uses, not branches)
 
     def pick_lines(self, step: Step) -> list[str]:
         """For an unveil joined with its pick (`joined_picks`, #1625): which mod of the offer the plan takes, in the order a player checks
@@ -1765,7 +1871,7 @@ class _View:
         if not self.finishing:
             return []
         asked = self.plan.asked_target
-        card = card_of_states(self.ab, self.goal_states(), self.reader)
+        card = self.card(self.goal_states())
         rows = []
         for at, step in enumerate(self.finishing):
             number = self.finish_row + at
@@ -1780,7 +1886,7 @@ class _View:
                 _plain("Cost per use", *priced_lines(self.data, step.priced, self.supply(), float(step.uses))),
                 _plain("Uses on average", count(float(step.uses))),
                 _plain("Step cost", money(step.value)),
-                _plain("Note", FINISH_NOTE, step.approximate),
+                _plain("Note", FINISH_NOTE, step.approximate, *([self.open_note()] if last and self.open_note() else [])),
             )
             rows.append(StepRow(number, finish_title(step), fields, card, self.anchor(number), last, step.value, (), float(step.uses)))
         return rows
@@ -2006,6 +2112,10 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
 
 
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
+OPEN_NOTE = (
+    "the finished item may keep an open prefix or suffix: a bench craft of the player's choice can fill it (guides often end so); "
+    "the target asks for none, so the plan does not pay for one"
+)
 FINISH_NOTE = "once every mod is made: no step of the mods changes this, so it comes last and changes no step before it"
 
 
@@ -2015,6 +2125,7 @@ def finish_title(step) -> str:
     return f"{step.label} until the item has {goal}" if step.kind == QUALITY else f"{step.label} until the {goal}"
 
 
+MAX_FOLDED = 200  # a limit names at most this many labels in its closed element; past it the page gives the count and the reason only (#1696)
 BENCH_LABEL = "Bench craft "  # how an action label names a bench craft (`actions.bench`)
 
 
@@ -2033,7 +2144,10 @@ def limit_line(limit, why: str | None = None, guarantee: str | None = None) -> L
         return Line(text, more=tuple(label.removeprefix(BENCH_LABEL) for label in labels), more_title="which crafts")
     # the planner's one sentence of a limit (`limit_text`), with the page's cause and guarantee: a stand-in guarantee is cut off and replaced
     text = limit_text(dataclasses.replace(limit, why=reason, names=(), guarantee=".", approximate=""), SHOWN_LABELS)
-    return Line(text[: -len(".")] + guarantee, more=more_labels(limit))
+    more = more_labels(limit)
+    if len(more) > MAX_FOLDED:  # a count and its reason say it: 1,793 fossil sets by name were most of R06's page (#1696 point 1)
+        more = ()
+    return Line(text[: -len(".")] + guarantee, more=more)
 
 
 def planner_limit_line(plan: Plan, limit, proof: Proof | None = None) -> Line:
