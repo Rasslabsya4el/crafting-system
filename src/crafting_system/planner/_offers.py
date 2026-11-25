@@ -16,7 +16,6 @@ from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
 from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
-from crafting_system.actions.scour import ScouringOrb
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
@@ -455,7 +454,7 @@ class BuyStartItem(Action):
         return self.item
 
 
-_SCOUR = ScouringOrb()
+SCOURING_KIND = "scouring-orb"  # the catalog kind whose one action the wipe uses (no module outside `actions` names it, #108)
 _LANDINGS: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()  # abstraction -> {(state, base, remakes): where the wipe lands}, kept out of a saved plan
 _BASES: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()  # abstraction -> {base item: its compressed state}
 WIPE = "wipe"  # the label of the wipe that starts over (OR-42, #1594): an Orb of Scouring back to the start, and the recipe again for a recipe start
@@ -489,6 +488,7 @@ class WipeToStart(BuyStartItem):
 
     base: Item = None  # type: ignore[assignment]  # what one Orb of Scouring gives back, the imprints apart (set by `wipe_offer`)
     remakes: bool = False  # True for a vendor recipe start: the recipe makes the start again from `base`
+    scour: Action = None  # type: ignore[assignment]  # the Orb of Scouring of the catalog (`SCOURING_KIND`)
 
     def label(self, data: GameData | None = None) -> str:
         return WIPE
@@ -502,9 +502,10 @@ def wipe_offer(data: GameData, start_item: Item, recipe_goods: tuple, prices: Pr
     (`StartCandidate.goods`: the base first, then the rest), empty for any other start; the wipe pays all of them but the base."""
     if start_item.corrupted or start_item.unopened or any(entry.fractured for entry in start_item.mods):
         return None
+    scour = next(iter(next(entry for entry in kinds() if entry.name == SCOURING_KIND).members(data, start_item)))
     if recipe_goods:
         try:
-            base = _SCOUR.outcomes(data, start_item).sample(random.Random(0))
+            base = scour.outcomes(data, start_item).sample(random.Random(0))
         except NotApplicableError:
             return None
         if base.rarity is not Rarity.NORMAL or base.mods:
@@ -514,15 +515,15 @@ def wipe_offer(data: GameData, start_item: Item, recipe_goods: tuple, prices: Pr
         base, remade = start_item, ()
     else:
         return None
-    scour = planned_price(prices, "Orb of Scouring", price_source)
-    if scour is None:
+    paid = planned_price(prices, "Orb of Scouring", price_source)
+    if paid is None:
         return "Orb of Scouring"  # the name of the missing price: the plan says the wipe was left out for it (OR-13)
-    parts = (("Orb of Scouring", 1, scour.chaos, scour.source), *remade)
+    parts = (("Orb of Scouring", 1, paid.chaos, paid.source), *remade)
     cost = sum(part[2] for part in parts)
     if not cost < rebuy:
         return None
     resources = {"Orb of Scouring": 1, **{name: count for name, count, _, _ in remade}}
-    action = WipeToStart(start_item, base=base, remakes=bool(recipe_goods))
+    action = WipeToStart(start_item, base=base, remakes=bool(recipe_goods), scour=scour)
     return PricedOffer(Offer(WIPE, action, resources, shares=False), cost, parts, ())
 
 
@@ -540,7 +541,7 @@ def wipe_lands(abstraction, state, start, action: "WipeToStart"):
         return memo[key]
     found = None
     try:
-        kernel = abstraction.kernel(state, _SCOUR)
+        kernel = abstraction.kernel(state, action.scour)
     except (NotApplicableError, OutOfScopeError):
         kernel = {}
     if len(kernel) == 1:

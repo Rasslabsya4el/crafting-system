@@ -611,7 +611,7 @@ def test_the_check_of_internal_names_is_one_of_the_checks_and_cites_the_issues_o
 def test_the_lint_reads_the_text_and_the_structure_of_the_v01_page():
     read = pl.read_page_file(ROOT / "tests" / "golden" / "v01_minion_helmet.html")
     (only,) = read.routes
-    assert [s.title for s in only.steps] == ["Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe", "Orb of Augmentation", "Regal Orb", "Restart: make the start item at the vendor again"]
+    assert [s.title for s in only.steps] == ["Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe", "Orb of Augmentation", "Regal Orb", "Start over on the same item: Orb of Scouring, then the vendor recipe again on the same base"]  # OR-42 (#1594)
     regal_step = only.steps[2]
     assert "1. it has +(130-144) to maximum Life · T1: done (≈0.93% of uses)" in [line.text for line in regal_step.lines("After each use")]  # the player's list (#1709)
     assert regal_step.after.rarity == "Rare" and len(regal_step.branches) == 1
