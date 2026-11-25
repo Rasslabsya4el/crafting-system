@@ -1000,12 +1000,30 @@ def with_shown(card: ItemCard, data: GameData, target: Target) -> ItemCard:
             elif len(node.mod_ids) == 1 and node.min_roll and all(roll is not None for roll in node.min_roll):
                 mod = data.mods[next(iter(node.mod_ids))]
                 asked[mod_text_of(mod)] = (mod, tuple(node.min_roll))
+            elif len(node.mod_ids) == 1 and not node.min_roll and next(iter(node.mod_ids)) in data.mods:
+                mod = data.mods[next(iter(node.mod_ids))]
+                ranged[mod_text_of(mod)] = mod
 
+    ranged: dict[str, Mod] = {}  # a mod asked at any roll: its range as the item shows it ("+(51-58) to Strength" shows "+(61-69)", crafters on R06)
     walk(target.requirements)
+
+    def scaled_range(slot: Slot) -> Slot:
+        mod = ranged.get(slot.text)
+        if mod is None or slot.tone != "wanted" or "% quality" in slot.note or not boosts(mod, need.type) or len(mod.stats) != 1:
+            return slot
+        stat = mod.stats[0]
+        low, high = sorted((stat.min, stat.max))
+        found = list(_RANGE.finditer(slot.text))
+        if len(found) != 1 or (float(found[0].group(1)), float(found[0].group(2))) != (low, high):
+            return slot
+        shown = f"{slot.text[: found[0].start()]}({scale_value(low, need.min_percent)}-{scale_value(high, need.min_percent)}){slot.text[found[0].end() :]}"
+        return replace(slot, note=_note(slot.note, f"shows {shown} at {need.min_percent}% quality"))
 
     def noted(slot: Slot) -> Slot:
         found = asked.get(slot.text)
-        if found is None or slot.tone != "wanted" or "% quality" in slot.note:
+        if found is None:
+            return scaled_range(slot)
+        if slot.tone != "wanted" or "% quality" in slot.note:
             return slot
         mod, rolls = found
         if not boosts(mod, need.type) or len(rolls) != len(mod.stats):

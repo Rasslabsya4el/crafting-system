@@ -155,7 +155,7 @@ def test_the_planners_counts_are_said_in_player_words():
     figures = player_words("the run's time limit was reached before the cost figures were worked out, and the work on them was stopped 2,000,000 steps of the calculation past it")
     for text in (reach, figures):
         assert "states" not in text.split("reaching each state")[-1] and "steps of the calculation" not in text and "the calculation" not in text
-    assert "714 kinds of item" in reach and "at most 400" in reach
+    assert "714" not in reach and "too many ways" in reach
     assert figures.endswith("was stopped soon after")
 
 

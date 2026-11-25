@@ -68,7 +68,7 @@ def player_words(text: str) -> str:
     text = _LOOKED.sub(lambda m: f"it weighed the actions on {m.group(1)} of the {m.group(2)} items it met along the way and built {m.group(3)} of the {m.group(4)} actions offered there", text)
     text = _ROUNDS_LOOKED.sub(lambda match: f", after weighing {match.group(1)} items along the way", text)
     text = _CALCULATION.sub("stopped soon after", text)
-    text = _REACH.sub(lambda m: f"the route can come back to {m.group(1)} kinds of item, and that chance is worked out only for a route of at most {m.group(2)}", text)
+    text = _REACH.sub("the route comes back to its steps too many ways for that chance to be worked out", text)
     text = _STATES.sub(lambda match: f"{match.group(1)} {match.group(2)} item{'' if match.group(2) == '1' else 's'} along the route", text)
     return fossil_name(text) if text.startswith(FOSSIL_SET) else text.replace(f" {FOSSIL_SET}", " ")
 
@@ -87,10 +87,9 @@ def display_text(limit: Limit) -> str | None:
     """The note on the groups the route draws (`_plan.lumped_limit`) with no state or tree; None for another limit."""
     if limit.kind != DISPLAY or (found := _GROUPS.search(limit.why)) is None:
         return None
-    items, groups = found.groups()
-    return (
-        f"The plan tells {items} items apart by their mods; items that cost the same to finish and go on the same way with the same chances "
-        f"are drawn as one ({groups} such groups), shown by one of them. The odds and every cost figure are exact for them."
+    return (  # no count of the planner's items or groups: a player has no use for it (crafters on R06, R04, R08: planner words, #1528)
+        "Items that cost the same to finish and go on the same way with the same chances are drawn as one card, shown by one of them. "
+        "The odds and every cost figure are exact for them."
     )
 
 

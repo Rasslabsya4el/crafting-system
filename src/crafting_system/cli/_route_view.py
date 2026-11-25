@@ -169,6 +169,7 @@ class Branch:
     caption: str
     card: ItemCard
     final: bool = False  # the branch ends in the target: its card, not the joined card above it, is drawn as the target (#1675)
+    folded: bool = False  # the card of a row the step's list folds ("check the other N rows"): folded with it (crafter on R04: 26 cards)
 
 
 @dataclass(frozen=True)
@@ -739,7 +740,37 @@ class _View:
             return [f"{text} lost" for text in texts]
         return [f"one of these lost: {'; '.join(texts)}"]
 
-    def holders(self, step: Step, leaves) -> list[int]:
+    def losers(self, step: Step, edge: Edge) -> set | None:
+        """The states of `step` whose uses land in `edge` losing one of its wanted mods: the items its loss line speaks of (crafter on R04:
+        a line to the Fracturing Orb named senders whose items never go there). None when the chain cannot say (a state it does not hold)."""
+        if edge not in step.edges:  # an edge of no use of the step: the chain has nothing to say of it
+            return None
+        index = self.__dict__.get("_state_index")
+        if index is None:
+            index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
+        chain, m = self.chain, self.chain.m
+        goals = {state: m + j for j, state in enumerate(chain.goals)}
+        targets = {index.get(state, goals.get(state)) for state in edge.states}
+        if None in targets:
+            return None
+        met = _met(chain)
+        lost = np.array(list(edge.lost), dtype=np.int64)
+        aims = np.array(sorted(targets), dtype=np.int64)
+        found = set()
+        for state in step.states:  # only the items that hold a lost mod are read: few, and each one's outcomes alone (no table of all uses)
+            i = index.get(state)
+            if i is None:
+                return None
+            k = int(chain.kernel[i])
+            if k < 0 or not met[i, lost].any():
+                continue
+            succ = chain.kernels.k_succ[chain.kernels.k_ptr[k] : chain.kernels.k_ptr[k + 1]].astype(np.int64)
+            there = succ[np.isin(succ, aims)]
+            if there.size and (met[i, lost][None, :] & ~met[there][:, lost]).any():
+                found.add(state)
+        return found
+
+    def holders(self, step: Step, leaves, edge: Edge | None = None) -> list[int]:
         """The page numbers of the steps that send items into `step` holding one of the wanted mods `leaves` (and 1, the start, when the
         start item holds one): the items a loss line of `step` speaks of (#1590). Empty when no item comes in without them (then every item
         can lose them, as the plain line says) or when only `step`'s own uses send such items."""
@@ -747,23 +778,28 @@ class _View:
         if not wanted:
             return []
 
+        only = None if edge is None else self.losers(step, edge)  # the items that take this outcome losing a mod, when the chain says them
+
         def holds(state, among=wanted) -> bool:
             return any(state.status[i] is Status.PASSING for i in among)
 
+        def loses(state) -> bool:
+            return holds(state) if only is None else state in only
+
         found, bare = set(), False  # the senders of items that hold one; whether an item comes in holding none
         for other in self.flow.steps:
-            for edge in other.edges:
+            for edge_ in other.edges:
                 if other is step:  # an item the step keeps and uses again holding a mod its own uses cannot give: "this step itself" (checker)
-                    if edge.to == step.number and any(holds(state, self.foreign(step, wanted)) for state in edge.states):
+                    if edge_.to == step.number and any(holds(state, self.foreign(step, wanted)) and loses(state) for state in edge_.states):
                         found.add(step.number + 1)
                     continue
-                if edge.to == step.number:
-                    held = [holds(state) for state in edge.states]
-                    if any(held):
+                if edge_.to == step.number:
+                    held = [holds(state) for state in edge_.states]
+                    if any(loses(state) for state in edge_.states):
                         found.add(other.number + 1)
                     bare = bare or not all(held)
         if self.plan.start in step.states:
-            if holds(self.plan.start):
+            if holds(self.plan.start) and loses(self.plan.start):
                 found.add(1)
             else:
                 bare = True
@@ -844,7 +880,7 @@ class _View:
         if edge.kind == "failure" and (lost := self.lost(edge, removed=removed)):
             tell = self.item_words(step, edge, given=tuple(("without", self.leaf_text(i)) for i in edge.lost))
             said = " and ".join(lost)
-            senders = [] if removed else self.holders(step, edge.lost)
+            senders = [] if removed else self.holders(step, edge.lost, edge)
             if senders:  # only the items that came holding them lose them: never the bought item that held none (#1590 point 3)
                 texts = list(dict.fromkeys(self.leaf_text(i) for i in edge.lost))
                 came = f"an item that comes from {self._steps_words(senders, step.number + 1)} holding"
@@ -1388,9 +1424,11 @@ class _View:
             for edge, (what, _) in zip(edges, self.phrases(step, edges)):
                 if edge.kind == "goal":
                     found.append(Branch(f"{what} ({chance_text(edge.chance)})", self.card(list(edge.states)), not self.finishing))
-            for (words, went, _, share), states in zip(rows, self.decision_items(step)):
-                if states:
-                    found.append(Branch(self.row_words(step, words, went, share), self.card(states)))
+            many = len(rows) > SHOWN_ROWS
+            for at, ((words, went, _, share), states) in enumerate(zip(rows, self.decision_items(step))):
+                if states:  # the rows `decision_field` folds have their cards folded too
+                    folded = many and SHOWN_ROWS - 2 <= at < len(rows) - 1
+                    found.append(Branch(self.row_words(step, words, went, share), self.card(states), folded=folded))
             return tuple(found)
         found = []  # a card to each branch, each under its caption: an uncaptioned card above them was read as one of them (#1683)
         for edge, (what, _) in zip(edges, self.phrases(step, edges)):

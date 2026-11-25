@@ -128,6 +128,26 @@ def _item(card: ItemCard, target: bool = False) -> str:
     return "".join(parts)
 
 
+def _branches(branches) -> str:
+    """The branch cards, each under its caption; the cards of the rows a step's list folds sit in one closed element, where those rows are."""
+    out, folded = [], []
+
+    def close() -> None:
+        if folded:
+            out.append(f"<details><summary>{escape(f'the cards of the other {len(folded)} rows')}</summary>{''.join(folded)}</details>")
+            folded.clear()
+
+    for branch in branches:
+        drawn = f'<div class="sd">{escape(branch.caption)}</div>{_item(branch.card, target=branch.final)}'
+        if getattr(branch, "folded", False):
+            folded.append(drawn)
+        else:
+            close()
+            out.append(drawn)
+    close()
+    return "".join(out)
+
+
 def _section(section, heading: bool) -> str:
     out = [f'<section id="{escape(section.anchor, quote=True)}">']
     if heading:
@@ -145,7 +165,7 @@ def _section(section, heading: bool) -> str:
         # the card after the step is drawn as the target only when no branch card is: a joined card of the target and other items is no target (#1675)
         items = _item(row.after, target=row.final and not any(branch.final for branch in row.branches))
         if row.branches:  # the card of each branch under its own caption, and no uncaptioned card above them (#1683)
-            items = "<div>" + (items if getattr(row, "after_drawn", True) else "") + "".join(f'<div class="sd">{escape(branch.caption)}</div>{_item(branch.card, target=branch.final)}' for branch in row.branches) + "</div>"
+            items = "<div>" + (items if getattr(row, "after_drawn", True) else "") + _branches(row.branches) + "</div>"
         out.append(
             f'<div class="rw"><div class="cd" id="{escape(row.anchor, quote=True)}">'
             f"<h3>{row.number}. {escape(row.title)}</h3>" + _fields(row.fields) + "</div>"
