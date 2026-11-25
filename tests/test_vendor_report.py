@@ -80,7 +80,7 @@ def test_the_text_report_names_the_goods_with_counts_the_item_that_comes_back_an
     for number, (percent, tier) in enumerate(TIERS, start=1):
         assert f"    recipe {number}: 1 {QUICKSILVER} + 1 {AUGMENTATION} -> {percent}% increased Movement Speed, T{tier}" in lines
     assert "  You get back: Magic Toy Boots, item level 86, with only 30% increased Movement Speed, T2 (the recipe wipes every other mod)" in lines
-    assert f"  Start price: {FIVE_STEPS:,.2f} Chaos = the goods above; a restart makes the item again at this price" in lines
+    assert f"  Start price: {FIVE_STEPS:,.2f} Chaos = the goods above; a restart with a new base makes the item again at this price (a wipe of the same item, where the plan has one, is its own step)" in lines
     assert text.count("You hand the vendor:") == 1 and "hand the vendor: " not in text  # the bill is told once, in the step
 
 

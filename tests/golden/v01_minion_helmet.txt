@@ -1,15 +1,18 @@
 Target: v01-minion-helmet.yaml
-Proof: Proved: no cheaper plan exists among all 4 crafts this planner can use on this item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.
+Proof: Proved: no cheaper plan exists among all 5 crafts this planner can use on this item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.
 Approximate inputs (claims that no other source settles):
   Quality gems for a vendor recipe are counted as uncorrupted skill gems only, the narrowest reading. Source: the wiki asks for 'quality gems' with the tag and gives no rule for support, Awakened or corrupted gems.
   A vendor recipe is taken to keep the item level of the input, but it is not settled whether the flask or the gems can lower the result's item level. Source: two wiki pages that disagree in wording; no other source settles it.
   A vendor recipe is taken to keep the base type of the input item. Source: the wiki does not say whether the base type stays, and the one Reddit thread on it is split.
   The price of Orb of Augmentation is 0.016 Chaos, an approximate input: where this price comes from is not recorded. Source: poe.ninja exchange, Allflame, 2026-10-31.
   The price of Regal Orb is 0.0636 Chaos, an approximate input: where this price comes from is not recorded. Source: poe.ninja exchange, Allflame, 2026-10-31.
+  The price of Orb of Scouring is 0.367 Chaos, an approximate input: where this price comes from is not recorded. Source: poe.ninja exchange, Allflame, 2026-10-31.
 Requirements: +1 to Level of all Minion Skill Gems; family IncreasedLife (top tier, not crafted)
 Prices: league Allflame, fetched 2026-10-31, 1 Divine = 372.20 Chaos
   Orb of Augmentation: 0.016 Chaos, poe.ninja exchange, Allflame, 2026-10-31, no supply recorded; approximate: where this price comes from is not recorded
   Regal Orb: 0.0636 Chaos, poe.ninja exchange, Allflame, 2026-10-31, no supply recorded; approximate: where this price comes from is not recorded
+  Orb of Scouring: 0.367 Chaos, poe.ninja exchange, Allflame, 2026-10-31, no supply recorded; approximate: where this price comes from is not recorded
+  Vendor recipe gems (minion, 40% quality): 6 Chaos, hand price, Allflame, 2026-10-31, no supply recorded
 Start item (Lion Pelt (ilvl 84), a Normal base): 2.00 Chaos [hand]; the recipe below uses it up
 Step 1: Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe
   You hand the vendor:
@@ -18,16 +21,16 @@ Step 1: Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe
   The recipe:
     2 or more uncorrupted skill gems with the Minion tag, 40% quality in all (the cheapest set) -> +1 to Level of all Minion Skill Gems, T2
   You get back: Magic Lion Pelt, item level 84, with only +1 to Level of all Minion Skill Gems, T2 (the recipe wipes every other mod)
-  Start price: 8.00 Chaos = the goods above; a restart makes the item again at this price
+  Start price: 8.00 Chaos = the goods above; a restart with a new base makes the item again at this price (a wipe of the same item, where the plan has one, is its own step)
 Start options (the cheapest total of start price and expected cost to craft wins; the plain start item is always one; the option `--no-recipe-starts`, or the recipe starts setting in the planner settings, turns recipe starts off):
-  planned: the target's own start item (Lion Pelt, normal, item level 84): 1,348.94 Chaos = start 2.00 + crafting 1,346.94
-  chosen: Helmet with +1 to Minion Skill Gems (vendor recipe): 866.40 Chaos = start 8.00 + crafting 858.40
+  planned: the target's own start item (Lion Pelt, normal, item level 84): 933.55 Chaos = start 2.00 + crafting 931.55
+  chosen: Helmet with +1 to Minion Skill Gems (vendor recipe): 692.90 Chaos = start 8.00 + crafting 684.90
 What this answer leaves out:
   Not offered: [a list that is not recorded here: every new method changes it] (kinds the run's methods setting does not name). The plan is the cheapest among the kinds offered.
   Not offered: [a list that is not recorded here: every new method changes it] (methods the planner cannot use yet). The plan is the cheapest among the methods the planner can use.
   Not offered: Vaal Orb, Locus of Corruption (each of these corrupts the item it is used on, and the target takes no corrupted item). The plan is unaffected: nothing here could be used for this target.
   Memory Strands are not considered, 5 in all: Foulborn Augmentation Orb, Foulborn Regal Orb, Foulborn Exalted Orb, Orb of Remembrance, Orb of Unravelling (the start item has none, and the planner cannot plan with them yet). The plan makes no use of Memory Strands.
-  The search expanded only what could matter (it looked at the actions of 777 of the 786 states it found and built 971 of the 971 actions offered at them: an action it did not build costs more, even at its best case, than the one it kept). The plan is the cheapest among the methods offered. The cut is exact: nothing was left out for being unlikely or by a tolerance, and the mean cost is that of the best plan.
+  The search expanded only what could matter (it looked at the actions of 777 of the 786 states it found and built 1,746 of the 1,747 actions offered at them: an action it did not build costs more, even at its best case, than the one it kept). The plan is the cheapest among the methods offered. The cut is exact: nothing was left out for being unlikely or by a tolerance, and the mean cost is that of the best plan.
   A state lists the other mods only as a count per side (the model keeps the mods the target does not ask for by kind, not by name). The odds and costs count every one of them.
 States solved: 786
 
@@ -45,21 +48,21 @@ Step 3: Regal Orb
   used 107.23 times on average, 6.82 Chaos in all
   a run enters this step with chance 100%
      0.9326%  the target
-      99.07%  step 4: Restart: make the start item at the vendor again
-Step 4: Restart: make the start item at the vendor again
+      99.07%  step 4: Start over on the same item: Orb of Scouring, then the vendor recipe again on the same base
+Step 4: Start over on the same item: Orb of Scouring, then the vendor recipe again on the same base
   79 items take this action; what they all share: rare; has +1 to Level of all Minion Skill Gems
   (the chances below are the mixture of theirs)
-  cost per use: 1 Helmet with +1 to Minion Skill Gems (vendor recipe) = 8.00 Chaos
-  used 106.23 times on average, 849.85 Chaos in all
+  cost per use: 1 Orb of Scouring + 1 Vendor recipe gems (minion, 40% quality) = 6.37 Chaos
+  used 106.23 times on average, 676.36 Chaos in all
   a run enters this step with chance 99.07%
-        100%  the start item made again at the vendor; next step 2: Orb of Augmentation
+        100%  the start item made again at the vendor from the same base; next step 2: Orb of Augmentation
 
 Result
   the success chance                100%
-  the mean cost                     866.40 Chaos (2.33 Divine)
-  the median cost                   598.10 Chaos (1.61 Divine), certified 593.42 to 602.78
-  the cost 9 runs in 10 stay under  1,988.25 Chaos (5.34 Divine), certified 1,972.63 to 2,003.88
+  the mean cost                     692.90 Chaos (1.86 Divine)
+  the median cost                   477.61 Chaos (1.28 Divine), certified 476.43 to 478.79
+  the cost 9 runs in 10 stay under  1,583.92 Chaos (4.26 Divine), certified 1,579.98 to 1,587.86
   (the start item, 8.00 Chaos, is included; the cost left to pay after making it at the vendor is
-   858.40 Chaos as the plan counts it and 858.40 as the risk figures count it)
+   684.90 Chaos as the plan counts it and 684.90 as the risk figures count it)
 
 Run time: <measured>

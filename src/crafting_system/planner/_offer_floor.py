@@ -203,8 +203,10 @@ class OfferFloors:
                     self.ask()
                 entry = _Entry(position, offer, kind, 0, ONE)
                 if kind == RESTART_KIND:
-                    if restart is not None and offer is restart.priced:  # back to the start: a move into its shape (or its listing and the draw)
-                        entry.pbar, entry.extra, entry.dests = restart.pbar, restart.extra, frozenset({0})
+                    if restart is not None and isinstance(offer.offer.action, BuyStartItem):  # back to the start: a move into its shape (or its listing and
+                        # the draw); the wipe of OR-42 too (#1594), wherever it is allowed, since a floor may only be lower than what the state can do
+                        own = self.entries[position]
+                        entry.pbar, entry.extra, entry.dests = own.pbar, own.extra, frozenset({0})
                     else:  # the draw that opens a listing: no listing is of this shape
                         entry.kind = REFUSED
                 elif kind in FINISHING:

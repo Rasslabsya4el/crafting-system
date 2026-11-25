@@ -15,6 +15,7 @@ from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
 from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
+from crafting_system.actions.scour import ScouringOrb
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
@@ -451,6 +452,102 @@ class BuyStartItem(Action):
 
     def sample(self, rng: random.Random) -> Item:
         return self.item
+
+
+_SCOUR = ScouringOrb()
+WIPE = "wipe"  # the label of the wipe that starts over (OR-42, #1594): an Orb of Scouring back to the start, and the recipe again for a recipe start
+WIPE_RECIPE_LOSES_IMPRINT = "imprint.not_for_derived_items"  # a vendor recipe makes a new item (`vendor.recipe_makes_a_new_magic_item_with_one_mod`)
+
+
+@dataclass(frozen=True)
+class WipeToStart(BuyStartItem):
+    """Start over by wiping the item in hand instead of buying another (OR-42, #1594): an Orb of Scouring, and for a start made by a vendor
+    recipe the recipe's goods again but the base (the scoured item is that base).
+
+    The law it keeps, checked at every state by the model's own Scouring (`returns`), never per craft: the wipe is offered where one Orb of
+    Scouring on the item gives exactly `base` (the start item for a bought Normal start with no mod; the Normal base the recipe takes for a recipe
+    start), the imprints the item holds apart. So it is refused on a corrupted item (`scouring.accepts_magic_or_rare`, the orb takes none), on an
+    item with a fractured mod or a side a metamod locks (the Scouring keeps them, `scouring.fractured_mods_stay`,
+    `metamods.scouring_keeps_locked_side`), and where the item's influences, implicits, quality, unveil offer or Memory Strands differ from the
+    start's (the Scouring keeps them: `scouring.keeps_influence`, `scouring.removes_all_unprotected_mods`, `memory_strands.scouring_keeps_strands`).
+
+    The imprints, as the game does: an Orb of Scouring changes the item, and the item keeps its imprints (`actions/imprint.py`: every action that
+    returns the item it was given keeps them), so a bought start's wipe lands on the start item holding the imprints the wiped item held (the
+    model's Scouring says so); a recipe makes a new item, which no imprint of the old one can be used on (`imprint.not_for_derived_items`), so a
+    recipe start's wipe lands on the start item with none.
+
+    It is a restart to the search and the bounds (a `BuyStartItem`): a row back to the start at its price, which bounds it from below. The
+    landing state holding an imprint is no lower: any plan from it that restores the imprint costs no less than restoring it before the wipe,
+    which the item could do at once, and any plan that does not restore it is a plan of the start.
+    """
+
+    base: Item = None  # type: ignore[assignment]  # what one Orb of Scouring gives back, the imprints apart (set by `wipe_offer`)
+    remakes: bool = False  # True for a vendor recipe start: the recipe makes the start again from `base`
+
+    def label(self, data: GameData | None = None) -> str:
+        return WIPE
+
+
+def wipe_offer(data: GameData, start_item: Item, recipe_goods: tuple, prices: PriceFile, price_source: str, rebuy: float):
+    """The wipe of `start_item` (`WipeToStart`) as a priced offer, or None where it is not offered: a start that one Orb of Scouring does not give
+    back (it holds a mod and was not made by a vendor recipe, it is fractured, corrupted or an unopened listing), an Orb of Scouring with no price,
+    or a wipe that costs no less than buying the start again (`rebuy`, the restart's price). `recipe_goods` are the goods of a vendor recipe start
+    (`StartCandidate.goods`: the base first, then the rest), empty for any other start; the wipe pays all of them but the base."""
+    if start_item.corrupted or start_item.unopened or any(entry.fractured for entry in start_item.mods):
+        return None
+    if recipe_goods:
+        try:
+            base = _SCOUR.outcomes(data, start_item).sample(random.Random(0))
+        except NotApplicableError:
+            return None
+        if base.rarity is not Rarity.NORMAL or base.mods:
+            return None
+        remade = tuple(recipe_goods[1:])
+    elif start_item.rarity is Rarity.NORMAL and not start_item.mods:
+        base, remade = start_item, ()
+    else:
+        return None
+    scour = planned_price(prices, "Orb of Scouring", price_source)
+    if scour is None:
+        return None
+    parts = (("Orb of Scouring", 1, scour.chaos, scour.source), *remade)
+    cost = sum(part[2] for part in parts)
+    if not cost < rebuy:
+        return None
+    resources = {"Orb of Scouring": 1, **{name: count for name, count, _, _ in remade}}
+    action = WipeToStart(start_item, base=base, remakes=bool(recipe_goods))
+    return PricedOffer(Offer(WIPE, action, resources, shares=False), cost, parts, ())
+
+
+def wipe_lands(abstraction, state, start, action: "WipeToStart"):
+    """Where the wipe `action` takes `state` (`WipeToStart`, the law it keeps): the state one Orb of Scouring gives, for a bought start (the
+    imprints kept), or `start` for a recipe start (a new item); None where the wipe is refused (the Scouring does not give back the start's
+    base, the imprints apart, or the game or the model refuses the Scouring there)."""
+    if state == start:
+        return None
+    try:
+        kernel = abstraction.kernel(state, _SCOUR)
+    except (NotApplicableError, OutOfScopeError):
+        return None
+    if len(kernel) != 1:
+        return None
+    (landed,) = kernel
+    base = _base_state(abstraction, action)
+    if replace(landed, imprints=()) != base:
+        return None
+    return start if action.remakes else landed
+
+
+def _base_state(abstraction, action: "WipeToStart"):
+    """The compressed state of what one Orb of Scouring gives back (`WipeToStart.base`), once per abstraction."""
+    cache = getattr(abstraction, "_wipe_bases", None)
+    if cache is None:
+        cache = {}
+        abstraction._wipe_bases = cache
+    found = cache.get(action.base)
+    if found is None:
+        found = cache[action.base] = replace(abstraction.compress(action.base), imprints=())
+    return found
 
 
 def _allowing(data: GameData, start_item: Item, action: Action) -> Action:

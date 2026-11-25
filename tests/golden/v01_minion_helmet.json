@@ -3,9 +3,9 @@
   "unit": "chaos",
   "proof": {
     "case": "proved",
-    "sentence": "Proved: no cheaper plan exists among all 4 crafts this planner can use on this item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.",
-    "actions_open": 4,
-    "actions_tried_together": 4,
+    "sentence": "Proved: no cheaper plan exists among all 5 crafts this planner can use on this item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.",
+    "actions_open": 5,
+    "actions_tried_together": 5,
     "guide_cost": null
   },
   "answer": {
@@ -30,6 +30,10 @@
     },
     {
       "claim": "price:Regal Orb",
+      "reason": "where this price comes from is not recorded"
+    },
+    {
+      "claim": "price:Orb of Scouring",
       "reason": "where this price comes from is not recorded"
     }
   ],
@@ -111,8 +115,8 @@
         "start_price_chaos": 2.0,
         "given": false,
         "goods": [],
-        "mean_cost_without_start": 1346.9387888465487,
-        "total_chaos": 1348.9387888465487,
+        "mean_cost_without_start": 931.5511427040012,
+        "total_chaos": 933.5511427040012,
         "approximate": false,
         "rule_axis": null,
         "rule_axis_values": [],
@@ -141,8 +145,8 @@
             "price_source": "hand"
           }
         ],
-        "mean_cost_without_start": 858.3982957764853,
-        "total_chaos": 866.3982957764853,
+        "mean_cost_without_start": 684.900587539754,
+        "total_chaos": 692.900587539754,
         "approximate": false,
         "rule_axis": null,
         "rule_axis_values": [],
@@ -155,12 +159,12 @@
       {
         "reading": {},
         "chosen": "vendor:minion_helmet:1",
-        "total_chaos": 866.3982957764853
+        "total_chaos": 692.900587539754
       }
     ],
     "total_range_chaos": {
-      "low": 866.3982957764853,
-      "high": 866.3982957764853
+      "low": 692.900587539754,
+      "high": 692.900587539754
     },
     "reading_matters": false,
     "approximate_claims": [
@@ -218,7 +222,7 @@
     {
       "kind": "how-solved",
       "what": "The search expanded only what could matter",
-      "why": "it looked at the actions of 777 of the 786 states it found and built 971 of the 971 actions offered at them: an action it did not build costs more, even at its best case, than the one it kept",
+      "why": "it looked at the actions of 777 of the 786 states it found and built 1,746 of the 1,747 actions offered at them: an action it did not build costs more, even at its best case, than the one it kept",
       "guarantee": "The plan is the cheapest among the methods offered. The cut is exact: nothing was left out for being unlikely or by a tolerance, and the mean cost is that of the best plan.",
       "count": 0,
       "labels": [],
@@ -238,7 +242,8 @@
     "Orb of Alteration",
     "Orb of Augmentation",
     "Regal Orb",
-    "restart"
+    "restart",
+    "wipe"
   ],
   "states_solved": 786,
   "totals": {
@@ -248,31 +253,31 @@
       "high": 1.0
     },
     "mean_cost": {
-      "value": 866.3982957764916,
-      "low": 866.3982956582041,
-      "high": 866.3982958947792
+      "value": 692.9005875397588,
+      "low": 692.9005874634739,
+      "high": 692.9005876160437
     },
     "p50": {
-      "value": 598.1019,
-      "low": 593.42436,
-      "high": 602.77944
+      "value": 477.61109999999996,
+      "low": 476.43215999999995,
+      "high": 478.79004
     },
     "p90": {
-      "value": 1988.2540600000002,
-      "low": 1972.6304400000001,
-      "high": 2003.87768
+      "value": 1583.92198,
+      "low": 1579.98416,
+      "high": 1587.8598
     },
     "quantiles_resolved": true,
     "cvar_level": 0.9,
     "cvar": {
-      "value": 2852.961474288285,
-      "low": 2830.5291286826505,
-      "high": 2875.39381989392
+      "value": 2272.0734306768045,
+      "low": 2266.419519541721,
+      "high": 2277.727341811888
     },
-    "mean_cost_divine": 2.3277761842463507,
-    "p90_divine": 5.341896990865127,
-    "mean_cost_without_start": 858.3982957764853,
-    "solver_error_bound": 1.1103820085622829e-09
+    "mean_cost_divine": 1.8616351089192875,
+    "p90_divine": 4.255566845781838,
+    "mean_cost_without_start": 684.900587539754,
+    "solver_error_bound": 8.873861645497527e-10
   },
   "states": [
     {
@@ -288,7 +293,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.3982957764853,
+      "expected_remaining_cost": 684.900587539754,
       "reach_probability": 1.0,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -339,7 +344,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.2418380935964,
+      "expected_remaining_cost": 684.7725134264736,
       "reach_probability": 0.9837146794974958,
       "goal_chance_per_use": 0.009487666034155597,
       "transitions": [
@@ -418,7 +423,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.6141251263359,
+      "expected_remaining_cost": 685.0695475801547,
       "reach_probability": 0.9269251460429463,
       "goal_chance_per_use": 0.009057971014492754,
       "transitions": [
@@ -497,7 +502,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.571240915133,
+      "expected_remaining_cost": 685.0353318426706,
       "reach_probability": 0.8743160187323316,
       "goal_chance_per_use": 0.009107468123861567,
       "transitions": [
@@ -572,7 +577,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.3190946507664,
+      "expected_remaining_cost": 684.8341535967111,
       "reach_probability": 0.9804888444889478,
       "goal_chance_per_use": 0.009398496240601503,
       "transitions": [
@@ -651,7 +656,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.7879030415297,
+      "expected_remaining_cost": 685.2081985978606,
       "reach_probability": 0.6849741057930184,
       "goal_chance_per_use": 0.008857395925597875,
       "transitions": [
@@ -726,7 +731,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.4693315719052,
+      "expected_remaining_cost": 684.9540221196455,
       "reach_probability": 0.9025543176669456,
       "goal_chance_per_use": 0.00922509225092251,
       "transitions": [
@@ -801,7 +806,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.8014733911936,
+      "expected_remaining_cost": 685.2190258815775,
       "reach_probability": 0.6527232778228719,
       "goal_chance_per_use": 0.008841732979664015,
       "transitions": [
@@ -876,7 +881,7 @@
           "price_source": "poe.ninja"
         }
       ],
-      "expected_remaining_cost": 858.6845722596406,
+      "expected_remaining_cost": 685.1257547611206,
       "reach_probability": 0.816055641341837,
       "goal_chance_per_use": 0.008976660682226212,
       "transitions": [
@@ -941,17 +946,23 @@
     {
       "id": "S10",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.8676836075444835,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -964,17 +975,23 @@
     {
       "id": "S11",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7662907764347063,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -987,17 +1004,23 @@
     {
       "id": "S12",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7183252784105215,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1010,17 +1033,23 @@
     {
       "id": "S13",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6861150666796328,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1033,17 +1062,23 @@
     {
       "id": "S14",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.744540042042333,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1056,17 +1091,23 @@
     {
       "id": "S15",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6861150666796328,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1079,17 +1120,23 @@
     {
       "id": "S16",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.850679809568118,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1102,17 +1149,23 @@
     {
       "id": "S17",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7666020729004959,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1125,17 +1178,23 @@
     {
       "id": "S18",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.94566655714072,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1148,17 +1207,23 @@
     {
       "id": "S19",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.5137695964961029,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1171,17 +1236,23 @@
     {
       "id": "S20",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.8117210022613444,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1194,17 +1265,23 @@
     {
       "id": "S21",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.42150618508228316,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1217,17 +1294,23 @@
     {
       "id": "S22",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.4777989353573037,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1240,17 +1323,23 @@
     {
       "id": "S23",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6802062156836743,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1263,17 +1352,23 @@
     {
       "id": "S24",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.48119416810424587,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1286,17 +1381,23 @@
     {
       "id": "S25",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.4190746353053835,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1309,17 +1410,23 @@
     {
       "id": "S26",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.38208119261188145,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1332,17 +1439,23 @@
     {
       "id": "S27",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.45188884695794257,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1355,17 +1468,23 @@
     {
       "id": "S28",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.38208119261188145,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1378,17 +1497,23 @@
     {
       "id": "S29",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.48736483869285024,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1401,17 +1526,23 @@
     {
       "id": "S30",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.8344279726540411,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1424,17 +1555,23 @@
     {
       "id": "S31",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.23415354739841546,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1447,17 +1584,23 @@
     {
       "id": "S32",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.5551758918817257,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1470,17 +1613,23 @@
     {
       "id": "S33",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.17088950918741944,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1493,17 +1642,23 @@
     {
       "id": "S34",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.20932811687017372,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1516,17 +1671,23 @@
     {
       "id": "S35",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3810196992028519,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1539,17 +1700,23 @@
     {
       "id": "S36",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.29189690034205595,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1562,17 +1729,23 @@
     {
       "id": "S37",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3490552699196262,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1585,17 +1758,23 @@
     {
       "id": "S38",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.2943169625616857,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1608,17 +1787,23 @@
     {
       "id": "S39",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.2633440569008341,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1631,17 +1816,23 @@
     {
       "id": "S40",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3227904288473085,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1654,17 +1845,23 @@
     {
       "id": "S41",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.2633440569008342,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1677,17 +1874,23 @@
     {
       "id": "S42",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7439561010224626,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1700,17 +1903,23 @@
     {
       "id": "S43",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.14986875124472498,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1723,17 +1932,23 @@
     {
       "id": "S44",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.41846556428653275,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1746,17 +1961,23 @@
     {
       "id": "S45",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.10647426164502598,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1769,17 +1990,23 @@
     {
       "id": "S46",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.13243437496357857,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1792,17 +2019,23 @@
     {
       "id": "S47",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.26194828287289235,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1815,17 +2048,23 @@
     {
       "id": "S48",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7427398495306194,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1838,17 +2077,23 @@
     {
       "id": "S49",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6918843437105131,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1861,17 +2106,23 @@
     {
       "id": "S50",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6580897194115376,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1884,17 +2135,23 @@
     {
       "id": "S51",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7195993208361241,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1907,17 +2164,23 @@
     {
       "id": "S52",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6580897194115376,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1930,17 +2193,23 @@
     {
       "id": "S53",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.8369383636255823,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1953,17 +2222,23 @@
     {
       "id": "S54",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.48311560524905045,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1976,17 +2251,23 @@
     {
       "id": "S55",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.7922714974771593,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -1999,17 +2280,23 @@
     {
       "id": "S56",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.39083126467558904,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2022,17 +2309,23 @@
     {
       "id": "S57",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.4473156743595942,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2045,17 +2338,23 @@
     {
       "id": "S58",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.6529644836489414,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2068,17 +2367,23 @@
     {
       "id": "S59",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.1453400377612448,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2091,17 +2396,23 @@
     {
       "id": "S60",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.11681512140452788,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2114,17 +2425,23 @@
     {
       "id": "S61",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.1018265150202076,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2137,17 +2454,23 @@
     {
       "id": "S62",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.1313116830062873,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2160,17 +2483,23 @@
     {
       "id": "S63",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.10182651502020756,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2183,17 +2512,23 @@
     {
       "id": "S64",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.18794761825708045,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2206,17 +2541,23 @@
     {
       "id": "S65",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.036414120319868314,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2229,17 +2570,23 @@
     {
       "id": "S66",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.04678734341811028,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2252,17 +2599,23 @@
     {
       "id": "S67",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.10244183292986205,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2275,17 +2628,23 @@
     {
       "id": "S68",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.4146782308583951,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2298,17 +2657,23 @@
     {
       "id": "S69",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3552654821383486,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2321,17 +2686,23 @@
     {
       "id": "S70",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3207942901405881,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2344,17 +2715,23 @@
     {
       "id": "S71",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3864066992562879,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2367,17 +2744,23 @@
     {
       "id": "S72",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.32079429014058813,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2390,17 +2773,23 @@
     {
       "id": "S73",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.13602134362919346,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2413,17 +2802,23 @@
     {
       "id": "S74",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.16695421895124474,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2436,17 +2831,23 @@
     {
       "id": "S75",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.3178477387435832,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2459,17 +2860,23 @@
     {
       "id": "S76",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.1282525542545845,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2482,17 +2889,23 @@
     {
       "id": "S77",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.10267837871739362,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2505,17 +2918,23 @@
     {
       "id": "S78",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.08932021821389251,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2528,17 +2947,23 @@
     {
       "id": "S79",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.11565032033556377,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2551,17 +2976,23 @@
     {
       "id": "S80",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.08932021821389254,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2574,17 +3005,23 @@
     {
       "id": "S81",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.031658573181222366,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2597,17 +3034,23 @@
     {
       "id": "S82",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 2 suffixes",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.08994044900410987,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2620,17 +3063,23 @@
     {
       "id": "S83",
       "description": "rare; has +1 to Level of all Minion Skill Gems; too weak: family IncreasedLife (top tier, not crafted); other mods: 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.2563350393119805,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2643,17 +3092,23 @@
     {
       "id": "S84",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.21141457817783876,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2666,17 +3121,23 @@
     {
       "id": "S85",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.1868559339313064,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2689,17 +3150,23 @@
     {
       "id": "S86",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.23453326765330232,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2712,17 +3179,23 @@
     {
       "id": "S87",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.1868559339313064,
       "goal_chance_per_use": 0.0,
       "transitions": [
@@ -2735,17 +3208,23 @@
     {
       "id": "S88",
       "description": "rare; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 prefix, 1 suffix",
-      "action": "restart",
-      "cost_per_use": 8.0,
+      "action": "wipe",
+      "cost_per_use": 6.3668,
       "resources": [
         {
-          "name": "Helmet with +1 to Minion Skill Gems (vendor recipe)",
+          "name": "Orb of Scouring",
           "count": 1,
-          "chaos": 8.0,
-          "price_source": "vendor recipe: 1 Lion Pelt (ilvl 84) + 1 Vendor recipe gems (minion, 40% quality)"
+          "chaos": 0.3668,
+          "price_source": "poe.ninja"
+        },
+        {
+          "name": "Vendor recipe gems (minion, 40% quality)",
+          "count": 1,
+          "chaos": 6.0,
+          "price_source": "hand"
         }
       ],
-      "expected_remaining_cost": 866.3982957764853,
+      "expected_remaining_cost": 691.2673875397539,
       "reach_probability": 0.07114829924591518,
       "goal_chance_per_use": 0.0,
       "transitions": [

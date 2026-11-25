@@ -46,7 +46,7 @@ from crafting_system.solver import (
 from . import _limits
 from ._decide import EXACT_TRANSITIONS
 from ._limits import Limit
-from ._offers import BuyStartItem, PricedOffer
+from ._offers import BuyStartItem, PricedOffer, WipeToStart, wipe_lands
 from ._prune import keyed_offers
 
 OBJECT_SOLVER_EDGES = EXACT_TRANSITIONS  # at most this many transitions: `solver="auto"`, where the envelope search is refused, keeps the object solver
@@ -108,7 +108,9 @@ def walk(
         if not goals[i]:
             for position, priced, key in keyed_offers(abstraction, offers, state, start, merge_equal=True, prune_corrupting=prune_corrupting):
                 action = priced.offer.action
-                if isinstance(action, BuyStartItem):
+                if isinstance(action, WipeToStart):  # where one Orb of Scouring takes the item (keyed_offers kept it only where it gives the start back)
+                    kernel = builder.kernel([intern(wipe_lands(abstraction, state, start, action))], [1])
+                elif isinstance(action, BuyStartItem):
                     if restart is None:
                         restart = builder.kernel([0], [1])
                     kernel = restart

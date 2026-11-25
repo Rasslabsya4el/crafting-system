@@ -32,6 +32,7 @@ from crafting_system.items import spawn_weight
 from crafting_system.items.model import Metamod
 
 from ._route import RESTART
+from crafting_system.planner import WIPE
 from ._route_card import _hashes, mod_text
 
 MOVED = 0.005  # a chance that moves by less than half a point is not said
@@ -183,7 +184,7 @@ def effects(view, kind: str) -> tuple[list[str], set[str]]:
     lines, used = [], set()
     for step in view.flow.steps:
         action = step.action
-        if action is None or action.label == RESTART or not step.states:
+        if action is None or action.label in (RESTART, WIPE) or not step.states:
             continue
         weights = step.weights or (1.0,) * len(step.states)
         held = [(state, weight) for state, weight in zip(step.states, weights, strict=True) if holds(state, kind)]
@@ -266,7 +267,7 @@ def _count(value: float) -> str:
 def _takes_off(view, step, kind: str) -> float | None:
     """The share of a step's uses on items holding `kind` that take it off; None when its items never hold it."""
     action = step.action
-    if action is None or action.label == RESTART:
+    if action is None or action.label in (RESTART, WIPE):
         return None
     weights = step.weights or (1.0,) * len(step.states)
     held = [(state, weight) for state, weight in zip(step.states, weights, strict=True) if holds(state, kind)]
@@ -313,7 +314,7 @@ def instead(view, step, against: set[str]) -> list[str]:
 def purpose_lines(view, step) -> list[str]:
     """The lines of a step that crafts a mod the target does not ask, or takes such a mod off (empty for any other step)."""
     action = step.action
-    if action is None or action.label == RESTART:
+    if action is None or action.label in (RESTART, WIPE):
         return []
     lines, against = [], set()
     for kind in added_crafts(view, step):

@@ -666,6 +666,7 @@ class Search[S]:
         self.tags: np.ndarray | None = None  # the tag (offer position, or FAKE) of the action the last solve chose at each node, NO_ACTION where none
         self.n_solved = 0
         self.restart_kernel: int | None = None
+        self._tip_restarts: dict[int, int] = {}  # node -> the offer its tip starts over by (`_tip_restart`)
         # the rounds' tips realized ahead in forked workers (`_ahead`, #1340): the worker count is the machine's (`CRAFTING_WORKERS`, OR-40); none
         # where there is no fork (OR-57); `ahead_always` forks at every round, whatever the measures (the tests)
         count = 1 if self.counted else parallel.worker_count() if workers is None else workers  # a count forks no pool: the setting is not read
@@ -1170,8 +1171,9 @@ class Search[S]:
                         selves.append(0.0)
                         made += 1
                 elif upper and i != 0 and not any(position == restart for position, _, _, _ in rows):
-                    tags.append(restart)
-                    costs.append(self.p.cost(restart))
+                    back = self._tip_restart(i)
+                    tags.append(back)
+                    costs.append(self.p.cost(back))
                     kernels.append(self.restart_kernel)
                     selves.append(0.0)
                     made += 1
@@ -1197,10 +1199,21 @@ class Search[S]:
         elif upper:
             tip_ids = tip_ids[tip_ids != 0]
             at = ptr[tip_ids]
-            act_tag[at], act_cost[at], act_kernel[at] = restart, self.p.cost(restart), self.restart_kernel
+            backs = [self._tip_restart(int(i)) for i in tip_ids.tolist()]
+            act_tag[at], act_cost[at], act_kernel[at] = backs, [self.p.cost(back) for back in backs], self.restart_kernel
         self.self_mass = act_self
         goal_flags = np.concatenate((goal, [True])) if lower else goal
         return self.kernels.graph(goal_flags, ptr, act_tag, act_cost, act_kernel, tail=(n, 1) if lower else None)
+
+    def _tip_restart(self, i: int) -> int:
+        """The offer that takes node `i` back to the start where the search has not looked: the problem's `tip_restart` where it has one (the
+        wipe of OR-42 where it lands on the start itself, #1594), else its restart; read once a node."""
+        found = self._tip_restarts.get(i)
+        if found is None:
+            pick = getattr(self.p, "tip_restart", None)
+            found = self.p.restart if pick is None else pick(self.states[i])
+            self._tip_restarts[i] = found
+        return found
 
     def _warm(self, graph: PackedGraph) -> tuple[np.ndarray, np.ndarray] | None:
         """The start of the next solve: the last round's policy and values, carried to the nodes of `graph` (None in the first round).

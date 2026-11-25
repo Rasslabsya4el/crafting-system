@@ -43,7 +43,7 @@ from crafting_system.cli import (
 )
 from crafting_system.cli import _benchmark as benchmark_module
 from crafting_system.cli._route_flow import build_flow
-from crafting_system.cli._route_view import build_section, chance_text, route_input, write_route_page
+from crafting_system.cli._route_view import START_OVER, build_section, chance_text, route_input, write_route_page
 from crafting_system.cli._shares import weight_share
 from crafting_system.cli._start_step import first_step
 from crafting_system.config import load_config
@@ -56,6 +56,7 @@ TARGET = ROOT / "examples" / "targets" / "v01-minion-helmet.yaml"
 PRICES = ROOT / "tests" / "fixtures" / "prices" / "vendor-v01-2026-11-01.json"
 KEY = "vendor:minion_helmet:1"
 MINION = "GlobalIncreaseMinionSpellSkillGemLevel1"
+SCOURING = 0.3668  # the fixture's Orb of Scouring, Chaos
 BASE_PRICE, GEMS_PRICE = 2.0, 6.0  # the hand prices of the fixture: "Lion Pelt (ilvl 84)" and "Vendor recipe gems (minion, 40% quality)"
 GEMS_LINE = "Vendor recipe gems (minion, 40% quality)"
 
@@ -101,8 +102,10 @@ def test_the_recipe_start_costs_less_in_all_than_the_plain_start_and_the_refused
     by_key = {row.candidate.key: row for row in plan.starts.considered}
 
     assert by_key[KEY].outcome == "chosen" and by_key["plain"].outcome == "planned"
-    assert by_key[KEY].total == pytest.approx(866.4, abs=0.1)  # start 8 + crafting 858.4
-    assert by_key["plain"].total == pytest.approx(1348.9, abs=0.1)  # start 2 + crafting 1,346.9
+    # OR-42 (#1594): each of the 106.23 restarts of the plan wipes the helmet (an Orb of Scouring, 0.3668) and hands the vendor the gems again
+    # (6), not a new base and the gems (8); before #1594 the plan cost 866.40, start 8 + crafting 858.40, with the same restarts
+    assert by_key[KEY].total == pytest.approx(866.40 - 106.23 * (BASE_PRICE + GEMS_PRICE - (SCOURING + GEMS_PRICE)), abs=0.1)
+    assert by_key["plain"].total == pytest.approx(933.55, abs=0.1)  # start 2 + crafting 931.55: the plain Normal start is wiped too (1,348.94 before)
     assert by_key[KEY].total < by_key["plain"].total
     assert plan.starts.refused == () and not plan.starts.reading_matters  # no rule axis: the elemental cap is not read here
     assert plan.risk is not None and plan.risk.success_probability.value == pytest.approx(1.0)  # the kept start has its risk, measured once
@@ -132,7 +135,7 @@ def test_the_report_names_the_base_and_the_gems_with_their_counts_the_item_back_
         "    2 or more uncorrupted skill gems with the Minion tag, 40% quality in all (the cheapest set) -> +1 to Level of all Minion Skill Gems, T2",
     ]
     assert lines[first + 6] == "  You get back: Magic Lion Pelt, item level 84, with only +1 to Level of all Minion Skill Gems, T2 (the recipe wipes every other mod)"
-    assert lines[first + 7] == f"  Start price: {BASE_PRICE + GEMS_PRICE:,.2f} Chaos = the goods above; a restart makes the item again at this price"
+    assert lines[first + 7] == f"  Start price: {BASE_PRICE + GEMS_PRICE:,.2f} Chaos = the goods above; a restart with a new base makes the item again at this price (a wipe of the same item, where the plan has one, is its own step)"
     assert text.isascii()
     assert any(line.startswith("Start item (") and "a Normal base)" in line for line in lines)  # the start is the Normal base the recipe takes, not the helmet it gives back
     assert "Start item (Helmet with +1" not in text
@@ -149,11 +152,11 @@ def test_the_text_report_has_one_block_for_each_player_action_with_the_chances_o
     assert [(number, title) for number, title, _ in blocks] == [
         (2, "Orb of Augmentation"),
         (3, "Regal Orb"),
-        (4, "Restart: make the start item at the vendor again"),
+        (4, f"{START_OVER}: Orb of Scouring, then the vendor recipe again on the same base"),
     ]
     assert_report_is_the_page(text, build_section(route_input(plan), data), plan)
     regal = blocks[1][2]
-    assert [words for _, words in regal] == ["the target", "step 4: Restart: make the start item at the vendor again"]  # the eight Regal states: one block, one chance for the target
+    assert [words for _, words in regal] == ["the target", f"step 4: {START_OVER}: Orb of Scouring, then the vendor recipe again on the same base"]  # the eight Regal states: one block, one chance for the target
 
 
 def test_the_first_step_is_built_from_the_chosen_candidate_alone(plan, data):
@@ -263,7 +266,7 @@ def test_the_page_has_one_step_per_player_action_not_one_per_chance(plan, data):
         "Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe",
         "Orb of Augmentation",
         "Regal Orb",
-        "Restart: make the start item at the vendor again",
+        f"{START_OVER}: Orb of Scouring, then the vendor recipe again on the same base",  # OR-42 (#1594): the same helmet, wiped, not a new base
     ]  # 3 actions: it was 11 rows, 8 of them the Regal Orb with a chance each between 0.88% and 0.95%
 
 
@@ -279,7 +282,7 @@ def test_the_chance_of_the_regal_orb_is_the_mean_of_its_states_weighted_by_how_o
 
     own = sorted(finishing(state) for state in regal)
     expected = math.fsum(visits[state] * finishing(state) for state in regal) / math.fsum(visits[state] for state in regal)
-    flow = build_flow(plan.start, policy, goal, is_restart=lambda action: action.label == "restart")
+    flow = build_flow(plan.start, policy, goal, is_restart=lambda action: action.label in ("restart", "wipe"))
     (step,) = [each for each in flow.steps if each.action is not None and each.action.label == "Regal Orb"]
     (finish,) = [edge for edge in step.edges if edge.kind == "goal"]
     row = next(each for each in build_section(route_input(plan), data).rows if each.title == "Regal Orb")
@@ -317,7 +320,7 @@ def test_the_benchmark_list_holds_v01_and_its_entry_records_the_expected_start(d
     assert start["why"] == bench.start.why and start["start_price"] == pytest.approx(BASE_PRICE + GEMS_PRICE)
     assert [(each["key"], each["outcome"]) for each in start["options"]] == [("plain", "planned"), (KEY, "chosen")]
     assert start["first_step"]["recipe"] == "minion_helmet" and start["first_step"]["price_chaos"] == pytest.approx(8.0)
-    assert entry["solver"]["success"] == pytest.approx(1.0) and entry["solver"]["mean"] == pytest.approx(866.4, abs=0.1)
+    assert entry["solver"]["success"] == pytest.approx(1.0) and entry["solver"]["mean"] == pytest.approx(692.9, abs=0.1)  # the wipe of OR-42 (#1594); 866.4 before
     summary = benchmark_module.render_summary({"machine": {"os": "x", "cpu_count": 1, "python": "y", "commit": "z" * 12}, "routes": [entry]})
     assert f"start        {KEY} (as expected; expected {KEY})" in summary and "why          The +1 Minion gems mod" in summary
 

@@ -119,7 +119,7 @@ def _plan_candidate(
             moved = dataclasses.replace(target, start_item=candidate.item, start=StartKind.BOUGHT)
             if candidate.price is None or not candidate.price > 0:
                 raise PlanError(f"the start option {candidate.label!r} has no price above 0, so it cannot be bought")
-            price = StartPrice(candidate.price_name, candidate.price, candidate.price_source)
+            price = StartPrice(candidate.price_name, candidate.price, candidate.price_source, recipe_goods=candidate.goods if candidate.recipe else ())
             plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, **kwargs)
     except PlanError as error:
         return _Outcome(None, math.inf, math.inf, str(error), False)

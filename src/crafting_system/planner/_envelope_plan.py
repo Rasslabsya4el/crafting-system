@@ -44,12 +44,13 @@ from . import _limits
 from ._envelope import ACCEPT_BOUND, BoundError, Net, NoPolicy, Refused, Search, Standing, figure_error, reaches, resident_mb, solve_info_records
 from ._limits import Limit, claim
 from ._offer_floor import OTHER, OUTSIDE
-from ._offers import RESTART, BuyStartItem, PricedOffer
+from ._offers import RESTART, BuyStartItem, PricedOffer, WipeToStart, wipe_lands
 from ._packed import PackedResult, Walked, solve_walked
 from ._pattern_bound import PatternBound, lowering, pack_pattern_model, pattern_lower_bound, pattern_offers
 from ._prune import corrupting_offer_pruned
 
 RESTART_KEY = ("restart",)
+WIPE_KEY = "wipe"  # with the state the wipe lands on: the key of its kernel (`WipeToStart`)
 
 
 def _expected(model, values: np.ndarray) -> np.ndarray:
@@ -111,7 +112,10 @@ class CraftingProblem:
         self.cost_of = np.array([self.offers[position].cost for position in bound.positions], dtype=np.float64)  # and its cost
         self.expected = _expected(model, values)  # the lowered value of each pushed kernel of the model, in expectation
         self._lowest: tuple | None = None  # the last key `lowest` read, with what it read it under, and its answer
-        self.restart = next((p for p, priced in enumerate(self.offers) if isinstance(priced.offer.action, BuyStartItem)), None)
+        self.restart = next(
+            (p for p, priced in enumerate(self.offers) if isinstance(priced.offer.action, BuyStartItem) and not isinstance(priced.offer.action, WipeToStart)), None
+        )  # the restart that buys the start again: it is offered at every state
+        self.wipe = next((p for p, priced in enumerate(self.offers) if isinstance(priced.offer.action, WipeToStart)), None)  # OR-42, #1594
         self.start_lower = float(values[0])  # key 0 is the start's
         self.keys_missing = 0
         self.bound_error = float(bound.error_bound)  # what the values below are lowered by: the search's consistency guard allows for it above 1e-6 (#867)
@@ -150,6 +154,8 @@ class CraftingProblem:
         ranked = sorted((q, position) for position, q in found.items())
         if self.restart is not None and state != self.start and self.restart not in found:
             ranked.append((self.offers[self.restart].cost + self.closed_start, self.restart))
+            if self.wipe is not None and self.wipe not in found and wipe_lands(self.ab, state, self.start, self.offers[self.wipe].offer.action) is not None:
+                ranked.append((self.offers[self.wipe].cost + self.closed_start, self.wipe))
             ranked.sort()
         return [position for _, position in ranked]
 
@@ -252,6 +258,8 @@ class CraftingProblem:
             if not restart and self.ab.imprint_offer_pruned(state, action):
                 self.ab.prunings.note(priced.label, PRUNED_IMPRINT)
                 continue
+            if restart and isinstance(action, WipeToStart) and wipe_lands(self.ab, state, self.start, action) is None:
+                continue  # one Orb of Scouring does not give the start back here (`WipeToStart`, OR-42)
             if restart:
                 low = priced.cost + self.start_lower
             elif found is None or position not in self.in_model or (position in narrow and position not in here):  # `PatternBound.holds`, read once a key
@@ -279,8 +287,20 @@ class CraftingProblem:
     def cost(self, position: int) -> float:
         return self.offers[position].cost
 
+    def tip_restart(self, state: CompressedState) -> int | None:
+        """The offer that starts over from `state` where the search has not looked (a tip of the plan in hand): the wipe where it takes the
+        item to the start itself (`WipeToStart`, OR-42), else the restart that buys the start again; None when the start is given."""
+        if self.wipe is not None and wipe_lands(self.ab, state, self.start, self.offers[self.wipe].offer.action) == self.start:
+            return self.wipe
+        return self.restart
+
     def kernel_key(self, state: CompressedState, position: int) -> Hashable | None:
         action = self.offers[position].offer.action
+        if isinstance(action, WipeToStart):
+            landed = wipe_lands(self.ab, state, self.start, action)
+            if landed is None:
+                raise Refused
+            return (WIPE_KEY, landed)
         if isinstance(action, BuyStartItem):
             return RESTART_KEY
         try:
@@ -293,6 +313,11 @@ class CraftingProblem:
 
     def kernel(self, state: CompressedState, position: int) -> dict[CompressedState, int]:
         action = self.offers[position].offer.action
+        if isinstance(action, WipeToStart):
+            landed = wipe_lands(self.ab, state, self.start, action)
+            if landed is None:
+                raise Refused
+            return {landed: 1}
         if isinstance(action, BuyStartItem):
             return {self.start: 1}
         try:

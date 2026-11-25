@@ -37,7 +37,7 @@ from crafting_system.solver import (
 )
 
 from ._decide import TOLERANCE, Candidate, Decision, exact_offer
-from ._offers import BuyStartItem, PricedOffer
+from ._offers import BuyStartItem, PricedOffer, WipeToStart
 
 NO_PLAN_TO_FOLLOW = "it gave no plan to follow"
 DID_NOT_SETTLE = "its values did not settle"
@@ -129,6 +129,8 @@ class BlockModel:
         """The actions of `block` in both models, one action at a time: the coarse state keeps the last evaluation, so the second bound is free."""
         found: dict[str, list[Action[CompressedState]]] = {"lower": [], "upper": []}
         for priced in self.offers:
+            if isinstance(priced.offer.action, WipeToStart):
+                continue  # the approximate models start over by buying only: a wipe is legal at some states only (#1594)
             if isinstance(priced.offer.action, BuyStartItem):
                 if block != self.start:
                     for actions in found.values():
@@ -188,6 +190,8 @@ class ExactModel:
                 self.guard()
             found = []
             for priced in self.offers:
+                if isinstance(priced.offer.action, WipeToStart):
+                    continue  # the approximate models start over by buying only: a wipe is legal at some states only (#1594)
                 if isinstance(priced.offer.action, BuyStartItem):
                     if state != self.start:
                         found.append(Action(priced.label, priced.cost, (Outcome(self.start, 1),)))

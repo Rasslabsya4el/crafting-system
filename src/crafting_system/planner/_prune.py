@@ -22,7 +22,7 @@ from crafting_system.abstraction import PRUNED_CORRUPTING, PRUNED_QUALITY, Abstr
 from crafting_system.actions import NotApplicableError, OutOfScopeError
 from crafting_system.solver import Action
 
-from ._offers import RESTART, BuyStartItem, PricedOffer
+from ._offers import RESTART, BuyStartItem, PricedOffer, WipeToStart, wipe_lands
 
 
 def chosen_offers(
@@ -79,6 +79,11 @@ def keyed_offers(
             continue
         if prune_quality and not isinstance(priced.offer.action, BuyStartItem) and abstraction.quality_offer_pruned(state, priced.offer.action):
             abstraction.prunings.note(priced.label, PRUNED_QUALITY)
+            continue
+        if isinstance(priced.offer.action, WipeToStart):  # OR-42 (#1594): only where one Orb of Scouring gives the start back; its key is where it lands
+            landed = wipe_lands(abstraction, state, start, priced.offer.action)
+            if landed is not None:
+                allowed.append((position, priced, None))
             continue
         if isinstance(priced.offer.action, BuyStartItem) or not merge_equal:
             allowed.append((position, priced, None))

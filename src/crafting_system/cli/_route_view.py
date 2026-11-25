@@ -92,6 +92,7 @@ from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_li
 from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
+from crafting_system.planner import WIPE
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, mod_text
 from ._route_card import short_mod, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
@@ -136,6 +137,7 @@ NEXT = "Next step"  # the field of a restart, in place of "On failure": buying t
 FREE = "free"  # the cost of a use that consumes nothing (an unveil, a pick): the planner's epsilon is no price a player pays (#1442)
 NEVER = "never finishes"
 REACHED_FROM = "Reached from"  # the rows that lead to a row the row above does not lead to (#1442)
+BACK = (RESTART, WIPE)  # the steps that take the item back to the start: buying it again, or the wipe of OR-42 (#1594)
 START_OVER = "Start over on the same item"  # a wipe that takes the item back to the start (OR-42; the words of #1595, #1600)
 
 # --- the model of the page -------------------------------------------------------------------------------
@@ -408,7 +410,7 @@ def steps_of_chain(chain: Chain) -> Flow:
     """
     cached = getattr(chain, "_steps", None)
     if cached is None:
-        cached = flow_of(chain, is_restart=lambda action: action.label == RESTART, loss=LOST_LEAVES)
+        cached = flow_of(chain, is_restart=lambda action: action.label in BACK, loss=LOST_LEAVES)
         object.__setattr__(chain, "_steps", cached)
     return cached
 
@@ -1031,6 +1033,10 @@ class _View:
             if self.finish_row is not None:  # the mods are made: the finish steps follow (#1234)
                 return f"every mod asked, then {finish_title(self.finishing[0])}", False
             return "the target", False
+        if edge.kind == "failure" and step.action is not None and step.action.label == WIPE:  # OR-42 (#1594): the same item, wiped
+            kept = any(state.imprints for state in edge.states)
+            again = "made again at the vendor from the same base" if self.first is not None else "back on the same item"
+            return f"the start item {again}{', the imprint kept' if kept and self.first is None else ''}", False
         if edge.kind == "failure" and step.action is not None and step.action.label == RESTART:
             again = "made again at the vendor" if self.first is not None else "made again" if self.plan.start_price.made is not None else "bought again"
             return f"the start item {again}", False
@@ -1628,7 +1634,7 @@ class _View:
 
         Only for a step with several outcomes; the count only when the abstraction tracks every mod.
         """
-        if not forward or action.label == RESTART or sum(1 for outcome in action.outcomes if outcome.weight > 0) < 2:
+        if not forward or action.label in BACK or sum(1 for outcome in action.outcomes if outcome.weight > 0) < 2:
             return []
         landing = list(dict.fromkeys(state for edge in forward for state in edge.states))
         lines = []
@@ -1653,7 +1659,7 @@ class _View:
 
     def tier_field(self, step: Step, action: Action) -> Field | None:
         """OR-31: one line per wanted family the step can add, with the chance of each tier, mixed over the step's states."""
-        if action.label == RESTART:
+        if action.label in BACK:
             return None
         lines = tier_lines(self.ab, self.plan.offer_of(action).offer.action, step.states, step.weights)
         return Field("Tier chances", tuple(Line(self.tier_text(line)) for line in lines)) if lines else None
@@ -1696,7 +1702,7 @@ class _View:
         """The card of each branch, under its caption, in place of `after`; only a step with several branches draws them. A step with a list
         "Where the item goes" draws the target's branch and then a card to each row of the list (the items of that row only)."""
         edges = [edge for edge in step.edges if edge.kind != "again"]
-        if not edges or step.action is None or step.action.label == RESTART:
+        if not edges or step.action is None or step.action.label in BACK:
             return ()
         if len(edges) == 1 and not any(edge.kind == "again" for edge in step.edges):
             return ()  # every item the step leaves goes on one way: the card after it is all of them, and needs no caption
@@ -1762,6 +1768,8 @@ class _View:
 
     def _start_over(self, step: Step) -> tuple[str, float] | None:
         action = step.action
+        if action is not None and action.label == WIPE:  # the wipe of OR-42 (#1594): its own step, at its own price
+            return self.wipe_title(), self.plan.offer_of(action).cost
         if action is None or action.label in (RESTART, DRAW_LABEL):
             return None
         start, offer = self.plan.target.start_item, self.plan.offer_of(action)
@@ -1796,6 +1804,8 @@ class _View:
         over = self.start_over(step) if step is not None else None
         if over is not None:
             return over[0]
+        if action.label == WIPE:
+            return self.wipe_title()
         if action.label == RESTART:
             if self.first is not None:
                 return "Restart: make the start item at the vendor again"
@@ -1813,6 +1823,12 @@ class _View:
         if action.reads(self.data).needs_crafted:  # Remove Crafted Mods
             return f"Benchcraft: {offer.label}"
         return fossil_name(offer.label)  # a fossil set by its fossils' game names (#1514)
+
+    def wipe_title(self) -> str:
+        """The title of the wipe that starts over (OR-42, #1594): the item in hand is scoured, and for a vendor recipe start made again from it."""
+        if self.first is not None:
+            return f"{START_OVER}: Orb of Scouring, then the vendor recipe again on the same base"
+        return f"{START_OVER}: Orb of Scouring, back to the start item"
 
     def trade_field(self) -> Field | None:
         if self.buy is None or self.first is not None or self.plan.start_price.made is not None:  # the buy spec describes the bought start item, not a recipe-made one
@@ -2105,7 +2121,7 @@ class _View:
         if action is None:
             fields = _fields(_plain("Why", step.reason or "no action is available here"))
             return StepRow(number, "No action", fields, card_of_states(self.ab, step.states, self.reader), self.anchor(number))
-        restart = action.label == RESTART
+        restart = action.label in BACK
         sure = self.sure(action) and not restart
         removing = [edge for edge in step.edges if sure and self.removes(edge)]  # a sure use's removal is no failure: it is what it is used for
         moving = [edge for edge in step.edges if edge.kind in ("forward", "goal") or edge in removing]
@@ -2141,7 +2157,7 @@ class _View:
             None if restart else _plain("Why", *purpose_lines(self, step)),
             _plain("Used on", *self.opening_lines(opening, moving)) if opens else _plain("Accepts", *self.accepts(action, moving, after)),
             _plain("Pick from the offer", *self.pick_lines(step)),
-            self.trade_field() if restart else None,
+            self.trade_field() if action.label == RESTART else None,
             Field((NEXT if len(chances) == 1 else SURE_NEXT) if sure else NEXT if one_way else "Chance per use", tuple(chances)) if chances else None,
             None if restart else self.decision_field(step),
             None if one_way else self.tier_field(step, action),  # a listing that goes on the same way: its odds change no choice (crafter, #1442)

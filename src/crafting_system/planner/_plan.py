@@ -54,7 +54,7 @@ from . import _limits
 from ._made_start import made_start
 from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
-from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
+from ._offers import RESTART, BuyStartItem, Offer, wipe_offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
 from . import _packed
 from ._envelope import ACCEPT_BOUND, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
@@ -123,6 +123,7 @@ class StartPrice:
     searched: Mapping[str, Any] | None = field(default=None, compare=False)  # the stored search body when `taken_for` is set: the page names and links it (#937)
     made: MadeStart | None = field(default=None, compare=False)  # the item is made by its recipe, not bought as one (#1523): the goods priced
     rarity: str | None = field(default=None, compare=False)  # the rarity a hand price says it prices (`detail.rarity`, #1537); None when it says none
+    recipe_goods: tuple = field(default=(), compare=False)  # a vendor recipe start's goods, the base first (`StartCandidate.goods`): its wipe pays the rest again (#1594)
 
     def __post_init__(self) -> None:
         if self.given and self.chaos != 0:
@@ -945,6 +946,10 @@ def _make_plan(
         parts = price_of_start.made.goods if price_of_start.made is not None else ((bought, 1, price_of_start.chaos, price_of_start.source),)
         marks = ((bought, price_of_start.mark),) if price_of_start.mark else ()
         priced = (*priced, PricedOffer(restart, price_of_start.chaos, parts, marks))
+        if listing is None:  # OR-42 (#1594): the wipe where one Orb of Scouring gives the start back (`WipeToStart`), when it costs less
+            wipe = wipe_offer(data, target.start_item, price_of_start.recipe_goods, prices, price_source, price_of_start.chaos)
+            if wipe is not None:
+                priced = (*priced, wipe)
     # a route judged against the plan: no price cut, since the route may name the offer it would leave out; a round of the rounds is cut, and its
     # cut keeps the route's offers (`route_actions`)
     judged = incumbent is not None or judges_route or (route_actions is not None and round_call is None)

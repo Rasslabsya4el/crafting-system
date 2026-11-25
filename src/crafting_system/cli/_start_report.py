@@ -90,7 +90,7 @@ def first_step_lines(step: FirstStep) -> list[str]:
     lines.append(f"  You get back: {item}, with only {mods} (the recipe wipes every other mod)")
     if step.roll_note:
         lines.append(f"  Roll: {step.roll_note}")
-    lines.append(f"  Start price: {money(step.price)} Chaos = the goods above; a restart makes the item again at this price")
+    lines.append(f"  Start price: {money(step.price)} Chaos = the goods above; a restart with a new base makes the item again at this price (a wipe of the same item, where the plan has one, is its own step)")
     return lines
 
 
