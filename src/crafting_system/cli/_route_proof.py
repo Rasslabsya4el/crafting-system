@@ -312,7 +312,10 @@ def untried_line(limit: Limit, proof: Proof) -> "Line":
         "The plan shown is the best the search found without them; a plan that uses them may cost less.",
         labels=labels,
     )
-    return Line(limit_text(said, SHOWN_LABELS), more=more_labels(said))
+    from ._route_view import MAX_FOLDED
+
+    more = more_labels(said)
+    return Line(limit_text(said, SHOWN_LABELS), more=more if len(more) <= MAX_FOLDED else ())
 
 
 _FOUND = re.compile(r"a plan already found \(([0-9,.]+) on average\)")

@@ -679,7 +679,8 @@ def _top_roll_text(data: GameData, wish: ImplicitRequirement) -> str | None:
         if roll != top:
             return None
         values.append(top)
-    return mod_text(mod, values)
+    text = mod_text(mod, values)
+    return None if _RANGE.search(text) else text  # a range the stats could not fill: the range and its roll note say it (checker)
 
 
 def _wanted_implicit(data: GameData, wish: ImplicitRequirement) -> Slot:
@@ -975,3 +976,49 @@ def leaf_sides(data: GameData, target: Target) -> list[Side]:
     for requirement in target.requirements:
         walk(requirement)
     return found
+
+
+def with_shown(card: ItemCard, data: GameData, target: Target) -> ItemCard:
+    """`card` with what the game shows of each roll the target asks once the item has the quality it asks, where the catalyst scales the
+    mod: R06's implicit "+35 to Strength" reads "shows +42 to Strength at 20% quality", its "(10-12)% increased Attributes" asked at 12
+    "shows 14% increased Attributes or more at 20% quality" (a crafter could not match the guide's 42 and 14% to the page). A roll is kept as
+    stored (ADR-0027); the note only says what the player sees. The card unchanged when the target asks no catalyst quality."""
+    from crafting_system.actions.catalyst import boosts, scale_value
+
+    need = target.quality
+    if need is None or getattr(need, "type", None) is None or not any("quality" in entry.lower() for entry in card.properties):
+        return card
+    asked: dict[str, tuple[Mod, tuple[int, ...]]] = {}
+    for wish in target.implicits:
+        if len(wish.mod_ids) == 1 and wish.min_roll and all(roll is not None for roll in wish.min_roll):
+            asked[_wanted_implicit(data, wish).text] = (data.mods[next(iter(wish.mod_ids))], tuple(wish.min_roll))
+
+    def walk(nodes) -> None:
+        for node in nodes:
+            if isinstance(node, KOfN):
+                walk(node.of)
+            elif len(node.mod_ids) == 1 and node.min_roll and all(roll is not None for roll in node.min_roll):
+                mod = data.mods[next(iter(node.mod_ids))]
+                asked[mod_text_of(mod)] = (mod, tuple(node.min_roll))
+
+    walk(target.requirements)
+
+    def noted(slot: Slot) -> Slot:
+        found = asked.get(slot.text)
+        if found is None or slot.tone != "wanted" or "% quality" in slot.note:
+            return slot
+        mod, rolls = found
+        if not boosts(mod, need.type) or len(rolls) != len(mod.stats):
+            return slot
+        shown = mod_text(mod, [scale_value(roll, need.min_percent) for roll in rolls])
+        if _RANGE.search(shown):
+            return slot
+        top = all(roll == max(stat.min, stat.max) for roll, stat in zip(rolls, mod.stats, strict=True))
+        return replace(slot, note=_note(slot.note, f"shows {shown}{'' if top else ' or more'} at {need.min_percent}% quality"))
+
+    return replace(
+        card,
+        implicits=tuple(noted(slot) for slot in card.implicits),
+        prefixes=tuple(noted(slot) for slot in card.prefixes),
+        suffixes=tuple(noted(slot) for slot in card.suffixes),
+    )
