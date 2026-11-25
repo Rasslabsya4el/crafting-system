@@ -8,6 +8,7 @@ missing price is dropped and reported (ADR-0007), never guessed.
 """
 
 import random
+import weakref
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -455,6 +456,8 @@ class BuyStartItem(Action):
 
 
 _SCOUR = ScouringOrb()
+_LANDINGS: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()  # abstraction -> {(state, base, remakes): where the wipe lands}, kept out of a saved plan
+_BASES: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()  # abstraction -> {base item: its compressed state}
 WIPE = "wipe"  # the label of the wipe that starts over (OR-42, #1594): an Orb of Scouring back to the start, and the recipe again for a recipe start
 WIPE_RECIPE_LOSES_IMPRINT = "imprint.not_for_derived_items"  # a vendor recipe makes a new item (`vendor.recipe_makes_a_new_magic_item_with_one_mod`)
 
@@ -476,6 +479,9 @@ class WipeToStart(BuyStartItem):
     model's Scouring says so); a recipe makes a new item, which no imprint of the old one can be used on (`imprint.not_for_derived_items`), so a
     recipe start's wipe lands on the start item with none.
 
+    A tier-up recipe (boots, weapon, jewellery) takes an item of any rarity (`vendor.recipe_makes_a_new_magic_item_with_one_mod`), so its wipe
+    pays an Orb of Scouring it does not need: the restart is priced above what it costs there, never below.
+
     It is a restart to the search and the bounds (a `BuyStartItem`): a row back to the start at its price, which bounds it from below. The
     landing state holding an imprint is no lower: any plan from it that restores the imprint costs no less than restoring it before the wipe,
     which the item could do at once, and any plan that does not restore it is a plan of the start.
@@ -491,7 +497,8 @@ class WipeToStart(BuyStartItem):
 def wipe_offer(data: GameData, start_item: Item, recipe_goods: tuple, prices: PriceFile, price_source: str, rebuy: float):
     """The wipe of `start_item` (`WipeToStart`) as a priced offer, or None where it is not offered: a start that one Orb of Scouring does not give
     back (it holds a mod and was not made by a vendor recipe, it is fractured, corrupted or an unopened listing), an Orb of Scouring with no price,
-    or a wipe that costs no less than buying the start again (`rebuy`, the restart's price). `recipe_goods` are the goods of a vendor recipe start
+    or a wipe that costs no less than buying the start again (`rebuy`, the restart's price); the name of the missing price, a string, where only
+    the Orb of Scouring's price is missing. `recipe_goods` are the goods of a vendor recipe start
     (`StartCandidate.goods`: the base first, then the rest), empty for any other start; the wipe pays all of them but the base."""
     if start_item.corrupted or start_item.unopened or any(entry.fractured for entry in start_item.mods):
         return None
@@ -509,7 +516,7 @@ def wipe_offer(data: GameData, start_item: Item, recipe_goods: tuple, prices: Pr
         return None
     scour = planned_price(prices, "Orb of Scouring", price_source)
     if scour is None:
-        return None
+        return "Orb of Scouring"  # the name of the missing price: the plan says the wipe was left out for it (OR-13)
     parts = (("Orb of Scouring", 1, scour.chaos, scour.source), *remade)
     cost = sum(part[2] for part in parts)
     if not cost < rebuy:
@@ -525,25 +532,30 @@ def wipe_lands(abstraction, state, start, action: "WipeToStart"):
     base, the imprints apart, or the game or the model refuses the Scouring there)."""
     if state == start:
         return None
+    memo = _LANDINGS.get(abstraction)
+    if memo is None:
+        memo = _LANDINGS[abstraction] = {}
+    key = (state, action.base, action.remakes)
+    if key in memo:
+        return memo[key]
+    found = None
     try:
         kernel = abstraction.kernel(state, _SCOUR)
     except (NotApplicableError, OutOfScopeError):
-        return None
-    if len(kernel) != 1:
-        return None
-    (landed,) = kernel
-    base = _base_state(abstraction, action)
-    if replace(landed, imprints=()) != base:
-        return None
-    return start if action.remakes else landed
+        kernel = {}
+    if len(kernel) == 1:
+        (landed,) = kernel
+        if replace(landed, imprints=()) == _base_state(abstraction, action):
+            found = start if action.remakes else landed
+    memo[key] = found
+    return found
 
 
 def _base_state(abstraction, action: "WipeToStart"):
     """The compressed state of what one Orb of Scouring gives back (`WipeToStart.base`), once per abstraction."""
-    cache = getattr(abstraction, "_wipe_bases", None)
+    cache = _BASES.get(abstraction)
     if cache is None:
-        cache = {}
-        abstraction._wipe_bases = cache
+        cache = _BASES[abstraction] = {}
     found = cache.get(action.base)
     if found is None:
         found = cache[action.base] = replace(abstraction.compress(action.base), imprints=())

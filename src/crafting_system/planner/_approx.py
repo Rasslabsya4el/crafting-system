@@ -37,7 +37,7 @@ from crafting_system.solver import (
 )
 
 from ._decide import TOLERANCE, Candidate, Decision, exact_offer
-from ._offers import BuyStartItem, PricedOffer, WipeToStart
+from ._offers import BuyStartItem, PricedOffer, WipeToStart, wipe_lands
 
 NO_PLAN_TO_FOLLOW = "it gave no plan to follow"
 DID_NOT_SETTLE = "its values did not settle"
@@ -130,7 +130,11 @@ class BlockModel:
         found: dict[str, list[Action[CompressedState]]] = {"lower": [], "upper": []}
         for priced in self.offers:
             if isinstance(priced.offer.action, WipeToStart):
-                continue  # the approximate models start over by buying only: a wipe is legal at some states only (#1594)
+                # OR-42 (#1594): a block holds states the wipe is legal at and states it is not; the lower model offers it back to the start at
+                # its price at every block (a superset of what the game allows, so still a lower bound), the upper model never (a plan it holds is legal)
+                if block != self.start:
+                    found["lower"].append(Action(priced.label, priced.cost, (Outcome(self.start, 1),)))
+                continue
             if isinstance(priced.offer.action, BuyStartItem):
                 if block != self.start:
                     for actions in found.values():
@@ -190,8 +194,11 @@ class ExactModel:
                 self.guard()
             found = []
             for priced in self.offers:
-                if isinstance(priced.offer.action, WipeToStart):
-                    continue  # the approximate models start over by buying only: a wipe is legal at some states only (#1594)
+                if isinstance(priced.offer.action, WipeToStart):  # OR-42 (#1594): where one Orb of Scouring gives the start back, landing where it does
+                    landed = wipe_lands(self.abstraction, state, self.start, priced.offer.action)
+                    if landed is not None:
+                        found.append(Action(priced.label, priced.cost, (Outcome(landed, 1),)))
+                    continue
                 if isinstance(priced.offer.action, BuyStartItem):
                     if state != self.start:
                         found.append(Action(priced.label, priced.cost, (Outcome(self.start, 1),)))

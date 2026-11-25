@@ -59,6 +59,8 @@ from ._reach import policy_states, reach_probabilities
 from ._report_net import ask
 from ._route_chain import chain_of_plan
 from ._shares import WeightShare, start_shares
+from crafting_system.planner import WIPE
+
 from ._start_report import first_step_document, first_step_lines, start_document, start_lines
 from ._start_step import FirstStep, first_step
 from ._verify import SIGMAS, Verification
@@ -604,7 +606,7 @@ def render_text(
     if plan.start_price.taken_for:
         lines.append(f"  {plan.start_price.taken_for}")
     if report.first_step is not None:
-        lines.extend(first_step_lines(report.first_step))
+        lines.extend(first_step_lines(report.first_step, wiped=any(priced.label == WIPE for priced in plan.offers)))
     lines.extend(listing_lines(plan, report.data))
     if plan.starts is not None:
         lines.extend(start_lines(plan.starts))

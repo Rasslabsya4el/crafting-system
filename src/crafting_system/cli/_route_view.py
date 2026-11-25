@@ -1035,8 +1035,9 @@ class _View:
             return "the target", False
         if edge.kind == "failure" and step.action is not None and step.action.label == WIPE:  # OR-42 (#1594): the same item, wiped
             kept = any(state.imprints for state in edge.states)
-            again = "made again at the vendor from the same base" if self.first is not None else "back on the same item"
-            return f"the start item {again}{', the imprint kept' if kept and self.first is None else ''}", False
+            if self.first is not None:  # a new item: no imprint of the old one serves it (`imprint.not_for_derived_items`)
+                return f"the start item made again at the vendor from the same base{', its imprint no longer usable' if kept else ''}", False
+            return f"the same item, back to the start item{', its imprint kept' if kept else ''}", False
         if edge.kind == "failure" and step.action is not None and step.action.label == RESTART:
             again = "made again at the vendor" if self.first is not None else "made again" if self.plan.start_price.made is not None else "bought again"
             return f"the start item {again}", False

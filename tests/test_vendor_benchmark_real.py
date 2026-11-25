@@ -135,7 +135,7 @@ def test_the_report_names_the_base_and_the_gems_with_their_counts_the_item_back_
         "    2 or more uncorrupted skill gems with the Minion tag, 40% quality in all (the cheapest set) -> +1 to Level of all Minion Skill Gems, T2",
     ]
     assert lines[first + 6] == "  You get back: Magic Lion Pelt, item level 84, with only +1 to Level of all Minion Skill Gems, T2 (the recipe wipes every other mod)"
-    assert lines[first + 7] == f"  Start price: {BASE_PRICE + GEMS_PRICE:,.2f} Chaos = the goods above; a restart with a new base makes the item again at this price (a wipe of the same item, where the plan has one, is its own step)"
+    assert lines[first + 7] == f"  Start price: {BASE_PRICE + GEMS_PRICE:,.2f} Chaos = the goods above; a restart with a new base makes the item again at this price, and the plan's wipe of the same item has its own step"
     assert text.isascii()
     assert any(line.startswith("Start item (") and "a Normal base)" in line for line in lines)  # the start is the Normal base the recipe takes, not the helmet it gives back
     assert "Start item (Helmet with +1" not in text

@@ -73,7 +73,7 @@ def _gives(text: str, note: str) -> str:
     return f"{text}, {note}" if note else text
 
 
-def first_step_lines(step: FirstStep) -> list[str]:
+def first_step_lines(step: FirstStep, wiped: bool = False) -> list[str]:
     """The text block on the first step of a plan that starts from a vendor recipe (ASCII only): the bill, the recipes, the item back, the price."""
     lines = [f"Step 1: {step.title}", "  You hand the vendor:"]
     for good in step.hand:
@@ -90,7 +90,10 @@ def first_step_lines(step: FirstStep) -> list[str]:
     lines.append(f"  You get back: {item}, with only {mods} (the recipe wipes every other mod)")
     if step.roll_note:
         lines.append(f"  Roll: {step.roll_note}")
-    lines.append(f"  Start price: {money(step.price)} Chaos = the goods above; a restart with a new base makes the item again at this price (a wipe of the same item, where the plan has one, is its own step)")
+    if wiped:  # OR-42 (#1594): the plan starts over on the same item, and a new base is bought only where the wipe cannot be used
+        lines.append(f"  Start price: {money(step.price)} Chaos = the goods above; a restart with a new base makes the item again at this price, and the plan's wipe of the same item has its own step")
+    else:
+        lines.append(f"  Start price: {money(step.price)} Chaos = the goods above; a restart makes the item again at this price")
     return lines
 
 

@@ -54,7 +54,7 @@ from . import _limits
 from ._made_start import made_start
 from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
-from ._offers import RESTART, BuyStartItem, Offer, wipe_offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
+from ._offers import RESTART, WIPE, BuyStartItem, Offer, WipeToStart, wipe_lands, wipe_offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
 from . import _packed
 from ._envelope import ACCEPT_BOUND, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
@@ -373,6 +373,11 @@ def offer_action(
     if isinstance(priced.offer.action, BuyStartItem):
         if start is None:
             raise ValueError("`restart` needs the start state")
+        if isinstance(priced.offer.action, WipeToStart):  # OR-42 (#1594): only where one Orb of Scouring gives the start back, landing where it does
+            landed = wipe_lands(abstraction, state, start, priced.offer.action)
+            if landed is None:
+                raise NotApplicableError("one Orb of Scouring does not give the start item back here")
+            return Action(priced.label, priced.cost, (Outcome(landed, 1),))
         return Action(priced.label, priced.cost, (Outcome(start, 1),))
     weights = integer_weights(abstraction.kernel(state, priced.offer.action))
     return Action(priced.label, priced.cost, tuple(Outcome(s, w) for s, w in weights.items()))
@@ -948,7 +953,9 @@ def _make_plan(
         priced = (*priced, PricedOffer(restart, price_of_start.chaos, parts, marks))
         if listing is None:  # OR-42 (#1594): the wipe where one Orb of Scouring gives the start back (`WipeToStart`), when it costs less
             wipe = wipe_offer(data, target.start_item, price_of_start.recipe_goods, prices, price_source, price_of_start.chaos)
-            if wipe is not None:
+            if isinstance(wipe, str):  # the wipe has no price: left out, and the answer says so (OR-13)
+                limits += unpriced_limits(((WIPE, (wipe,), "scouring-orb"),))
+            elif wipe is not None:
                 priced = (*priced, wipe)
     # a route judged against the plan: no price cut, since the route may name the offer it would leave out; a round of the rounds is cut, and its
     # cut keeps the route's offers (`route_actions`)

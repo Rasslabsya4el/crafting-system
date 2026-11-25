@@ -675,7 +675,7 @@ def _decide(plan: Plan, route: Route, data: GameData, state: CompressedState) ->
             return Action(RESTART, plan.start_price.chaos, (Outcome(plan.start, 1),))
         priced = next(offer for offer in plan.offers if offer.label == rule.do)
         try:
-            return offer_action(plan.abstraction, priced, state)
+            return offer_action(plan.abstraction, priced, state, plan.start)  # the wipe of OR-42 lands where one Orb of Scouring takes it (#1594)
         except (NotApplicableError, OutOfScopeError) as problem:  # either: the route's rule cannot be used here, and the line says why
             refusal = f"{rule.do} cannot be used here (rule at line {rule.line}): {problem}"
             if not route.skip_refused:

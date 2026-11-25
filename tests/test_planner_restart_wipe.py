@@ -149,3 +149,9 @@ def test_a_wiped_item_keeps_its_imprint_as_the_game_does_and_a_recipe_start_is_a
     assert landed is not None and landed != start and dataclasses.replace(landed, imprints=()) == start and landed.imprints
     remade = dataclasses.replace(wipe, remakes=True)
     assert wipe_lands(ab, ab.compress(held), start, remade) == start
+
+
+def test_a_wipe_with_no_price_for_its_scouring_is_said_to_be_left_out():
+    bought = plan(normal_start(), scouring=None)
+
+    assert any(WIPE in limit.labels and "Orb of Scouring" in limit.names for limit in bought.limits)

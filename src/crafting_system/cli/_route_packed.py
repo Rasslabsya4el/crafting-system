@@ -32,8 +32,10 @@ from crafting_system.data import GameData
 from crafting_system.solver import PackedBuilder, PackedGraph, lump_policy
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.solver._packed_merge import exact_classes, quotient
+from crafting_system.planner._offers import wipe_lands
 from crafting_system.planner import (
     BuyStartItem,
+    WipeToStart,
     PackedPolicy,
     PackedResult,
     Plan,
@@ -91,7 +93,7 @@ class _Reading:
         if len(found):
             return low + int(found[0])
         offer = self.priced[label].offer.action
-        if isinstance(offer, BuyStartItem):
+        if isinstance(offer, BuyStartItem):  # the restart and the wipe (OR-42, #1594) have no twin
             return None
         abstraction, state = self.plan.abstraction, self.walked.states[i]
         try:
@@ -298,6 +300,11 @@ def walk_route(plan: Plan, route, data: GameData) -> RouteReach:
     def act(rule, state: CompressedState) -> tuple[int, float] | str:
         """The kernel and the price of `rule`'s action in `state`, or why the game or the model refuses it there."""
         priced = by_label.get(rule.do)
+        if priced is not None and isinstance(priced.offer.action, WipeToStart):  # OR-42 (#1594): where one Orb of Scouring gives the start back
+            landed = wipe_lands(abstraction, state, plan.start, priced.offer.action)
+            if landed is None:
+                return "one Orb of Scouring does not give the start item back here"
+            return builder.kernel([intern(landed)], [1]), priced.cost
         if rule.do == RESTART or isinstance(priced.offer.action, BuyStartItem):
             if not restart:
                 restart.append(builder.kernel([0], [1]))
@@ -429,6 +436,10 @@ def route_label(plan: Plan, route, data: GameData, state: CompressedState) -> st
         if rule.do == RESTART:
             return RESTART
         action = next(priced for priced in plan.offers if priced.label == rule.do).offer.action
+        if isinstance(action, WipeToStart) and wipe_lands(plan.abstraction, state, plan.start, action) is None:  # OR-42 (#1594)
+            if not route.skip_refused:
+                return None
+            continue
         if isinstance(action, BuyStartItem):
             return rule.do
         try:
