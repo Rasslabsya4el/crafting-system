@@ -173,3 +173,83 @@ def test_an_implicit_asked_at_its_top_roll_is_the_games_text_of_that_roll():
     assert slot.text == mod_text(belt, [top]) and "(" not in slot.text and "roll" not in slot.note  # "+35 to Strength"
     lower = _wanted_implicit(GAME, ImplicitRequirement("Strength", None, frozenset({belt.id}), None, (top - 1,)))
     assert "#" in lower.text and lower.note == f"roll {top - 1} or more"
+
+
+def test_no_open_slot_note_on_a_target_that_asks_a_bench_craft():
+    """The plan pays a bench craft there: "the target asks for none" would be untrue (checker on the bench-craft golden)."""
+    from items_support import DATA as GAME
+    from items_support import roll
+    from route_view_support import COLD_REQ, belt, hand_input
+    from test_cli_route_view import DAMAGE_REQ, FRACTURED_COLD, bench_damage
+
+    section = build_section(hand_input(belt(FRACTURED_COLD, roll("LifeRegeneration1")), (COLD_REQ, DAMAGE_REQ), bench_damage), GAME)
+    notes = [line.text for row in section.rows for field in row.fields if field.label == "Note" for line in field.lines]
+    assert OPEN_NOTE not in notes
+
+
+def test_the_open_slot_note_is_on_one_row_only(toy_plan):
+    data, plan = toy_plan
+    rows = build_section(route_input(plan), data, None).rows
+    said = [row.number for row in rows for field in row.fields if field.label == "Note" for line in field.lines if line.text == OPEN_NOTE]
+    assert len(said) == 1
+
+
+def test_a_loss_line_counts_the_steps_own_kept_items_holding_a_mod_it_cannot_give(toy_plan):
+    data, plan = toy_plan
+    view = _View(route_input(plan), data, None, "", True)
+    step = listed_step(view)
+    leaf = next(i for i, label in enumerate(view.plan.leaf_labels) if "ToyS1" in label)
+    later = next(other for other in view.flow.steps if other is not step and other.action is not None and any(e.to == other.number for e in step.edges))
+    kept = [state for edge in step.edges if edge.to == later.number for state in edge.states if state.status[leaf] is Status.PASSING]
+    probe = dataclasses.replace(later, edges=(*later.edges, Edge("again", later.number, 0.1, tuple(kept))))  # its own uses keep items holding it
+    steps = list(view.flow.steps)
+    steps[later.number - 1] = probe
+    view.flow = dataclasses.replace(view.flow, steps=tuple(steps))
+
+    senders = view.holders(probe, (leaf,))
+    gives = leaf not in view.foreign(probe, [leaf])
+    assert senders == ([step.number + 1] if gives else [step.number + 1, later.number + 1])
+    if not gives:
+        assert "this step itself" in view.edge_phrase(probe, Edge("failure", later.number, 0.1, tuple(kept), (leaf,)))[0]
+
+
+def test_groups_on_a_card_are_paired_with_the_targets_by_their_leaves_not_by_their_size():
+    """Two groups with the larger k first: the card's heading must be its own group's (checker: `_groups` was sorted by k)."""
+    data = rare_toy()
+    extra = "  - at_least: 2\n    of:\n      - family: ToyP2\n        min_tier: any\n      - family: ToyP3\n        min_tier: any\n      - family: ToyS3\n        min_tier: any\n"
+    two = TARGET.replace("requirements:\n", "requirements:\n" + extra)
+    aim = dataclasses.replace(parse_target(two, data, source="toy-two-groups.yaml"), actions=("chaos-orb",))
+    priced = prices(None)
+    plan = make_plan(data, aim, dataclasses.replace(priced, prices={**priced.prices, "Chaos Orb": PriceEntry(1.0, "fixture")}))
+    view = _View(route_input(plan), data, None, "", True)
+    card = view.card(view.goal_states())
+    for group in card.groups:
+        k = int(group.heading.split()[2])
+        ((_, leaves),) = [g for g in view._groups() if len(g[1]) == len(group.members)]
+        assert all(sum(state.status[i] is Status.PASSING for i in leaves) >= k for state in view.goal_states())
+    assert card.groups, "the finished item holds both groups and no slot names them"
+
+
+def test_a_roll_asked_under_a_catalyst_quality_says_what_the_game_shows():
+    from items_support import DATA as GAME
+
+    from crafting_system.actions.catalyst import MATCH_BY_TAGS, boosts
+    from crafting_system.cli._route_card import ItemCard, Slot, _wanted_implicit, mod_text, with_shown
+    from crafting_system.data import StatRange
+    from crafting_system.items.quality import CatalystType
+    from crafting_system.targets import ImplicitRequirement, QualityRequirement
+
+    intrinsic = CatalystType("intrinsic")
+    like = next(mod for mod in GAME.mods.values() if boosts(mod, intrinsic))
+    belt = dataclasses.replace(
+        like, id="ToyStrengthImplicit", text="+(25-35) to Strength", stats=(StatRange("additional_strength", 25, 35),),
+        implicit_tags=(MATCH_BY_TAGS.value["intrinsic"][0],),
+    )  # fmt: skip
+    data = dataclasses.replace(GAME, mods={**GAME.mods, belt.id: belt})
+    wish = ImplicitRequirement("Strength", None, frozenset({belt.id}), None, (35,))
+    target = type("T", (), {"quality": QualityRequirement(intrinsic, 20), "implicits": (wish,), "requirements": ()})()
+    card = ItemCard("Heavy Belt", ("Rare", "Intrinsic catalyst quality 20% or more"), (_wanted_implicit(data, wish),), (), (), ())
+    (slot,) = with_shown(card, data, target).implicits
+    assert slot.text == mod_text(belt, [35]) and slot.note == f"shows {mod_text(belt, [42])} at 20% quality"  # +35 shows +42
+    bare = ItemCard("Heavy Belt", ("Rare",), (Slot(slot.text, "wanted"),), (), (), ())
+    assert with_shown(bare, data, target) == bare  # no quality on the item yet: nothing is said under it
