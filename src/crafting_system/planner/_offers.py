@@ -262,8 +262,11 @@ def implicit_partners(data: GameData, goal: Goal, start_item: Item, priced: Sequ
     currencies = sorted((p for p in priced if p.offer.kind == EMBER_KIND), key=cheapest)
     made = {id(p): _implicits_made(data, p.offer.action, start_item) for p in currencies}
     chosen: list = []
+    def passing(p, wish) -> bool:  # it can put on an implicit that passes the wish, its grade included (as `eldritch_unreachable` reads it)
+        return any(mod_id in wish.mod_ids and (eldritch_grade(data.mods[mod_id]) or 0) >= (wish.min_grade or 0) for mod_id in made[id(p)])
+
     for wish in goal.implicits:
-        direct = next((p for p in currencies if made[id(p)] & wish.mod_ids), None)
+        direct = next((p for p in currencies if passing(p, wish)), None)
         if direct is not None and direct not in chosen:
             chosen.append(direct)
     if refused(chosen):

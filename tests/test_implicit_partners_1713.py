@@ -87,6 +87,19 @@ def test_a_wish_one_currency_makes_brings_that_currency_alone(data):
     assert implicit_partners(data, goal, target.start_item, priced) == ("Exceptional Eldritch Ember",)
 
 
+@pytest.mark.parametrize(("grade", "expected"), [
+    (3, ("Grand Eldritch Ember",)),  # a family wish at grade 3: the Grand Ember gives grade 3 (the Lesser and Greater give 1 and 2)
+    (4, ("Exceptional Eldritch Ember",)),
+    (5, ("Orb of Conflict", "Lesser Eldritch Ichor", "Lesser Eldritch Ember")),  # no currency gives grade 5: the Conflict and the cheapest of each side (Eater, then Exarch)
+])
+def test_a_family_wish_reads_its_least_grade(data, grade, expected):
+    text = TARGET.replace("  - family: ReducedManaReservationsCost\n    mod: ManaReservationEfficiencyEldritchImplicit6\n", "").replace(
+        "    mod: ManaCostEfficiencyEldritchImplicit4\n", f"    min_grade: {grade}\n")
+    target = parse_target(text, data, source="t.yaml")
+    goal, priced = _priced(data, target)
+    assert implicit_partners(data, goal, target.start_item, priced) == expected
+
+
 def test_no_wish_no_partner(data):
     target = parse_target(TARGET.split("implicits:")[0] + "start_item:\n  rarity: normal\nstart: given\n", data, source="t.yaml")
     goal, priced = _priced(data, target)
