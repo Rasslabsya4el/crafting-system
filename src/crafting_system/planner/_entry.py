@@ -19,7 +19,7 @@ from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_GAP_PERCENT, DEFAULT_PRICE_SOURCE
 from crafting_system.targets import Target
 
-from . import _implicit_finish, _limits, _packed, _quality_finish
+from . import _implicit_finish, _limits, _packed, _quality_finish, _rounds
 from ._envelope import Standing
 from ._limits import Limit
 from ._offers import unmodelled_labels
@@ -112,15 +112,13 @@ SECOND_STAGE = "The plan of the second time limit"
 
 def second_budget(budget: Budget | None, settings: PlanSettings) -> Budget | None:
     """The budget of the second stage before its time is counted (#1712, OR-40), or None when the run has no second stage: no second limit is
-    set, a request named its own time limit (that limit is the whole craft's, #1577), the first stage has no time net, or the second limit is
-    not past the first. Raises `PlanError` for a second limit that is not a number of seconds above zero, or that is asked of a run counted
-    in states (its work is counted in states, never in seconds)."""
+    set, a request named its own time limit (that limit is the whole craft's, #1577), the first stage has no time net or is counted in
+    states (its work is counted in states, never in seconds: the second limit, a setting of the machine, does not apply to it), or the second
+    limit is not past the first. Raises `PlanError` for a second limit that is not a number of seconds above zero."""
     if settings.second_limit_seconds is None or settings.time_limit_seconds is not None or budget is None:
         return None
     second = request_budget(None, settings.second_limit_seconds).seconds  # the same check of a number of seconds above zero
-    if budget.counted:
-        raise PlanError("a run counted in states takes no second time limit: its work is counted in states, never in seconds")
-    if budget.seconds is None or second <= budget.seconds:
+    if budget.counted or budget.seconds is None or second <= budget.seconds:
         return None
     return replace(budget, seconds=second)
 
@@ -130,15 +128,23 @@ def plan_cost(plan: Plan) -> float:
     return float(plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean))
 
 
+LONGER = (_rounds.STOPPED, _rounds.GAVE_WAY, _rounds.UNTRIED)  # the ends of a group of methods a longer run may change: its share ended it, or none was left
+
+
 def plans_on(plan: Plan) -> bool:
     """Whether more time may give `plan`'s craft a better plan (#1712): the plan is not proved over every method (OR-59) and its search did
-    not finish, a time or memory limit stopped a group of methods or the search itself. A plan whose search finished and is still not proved
-    (proved only to a gap past 1%, or an imprint rule) gets no second stage: a longer run would search the same and say the same."""
+    not finish: a net stopped the search, or a group of methods ended on its share of the time (stopped, gave way) or was not tried. A
+    group that a refusal ended took no time from the others and a longer run refuses it again, so a search whose only unfinished groups
+    were refused gets no second stage; nor does a plan whose search finished and is still not proved (proved only to a gap past 1%, or an
+    imprint rule): a longer run would search the same and say the same. A group the memory net stopped counts as stopped: the groups after
+    it had shares of the time left, which a longer run makes larger, though that group itself stops again at the same memory net."""
     if proof_words(plan).case == PROVED:
         return False
     info = plan.search
     if info is not None:
-        return info.stopped is not None
+        if info.stopped is None:
+            return False
+        return not info.widening or any(record.status in LONGER for record in info.widening)
     # a plan with no search record (the Lock's rewrite): its limits say whether the search stopped, as the proof sentence reads them
     return any(
         limit.kind in (_limits.UNTRIED, _limits.REACHED)
@@ -213,9 +219,15 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
         refused = None
     assert budget is not None and budget.seconds is not None and second.seconds is not None  # `second_budget` gave a second stage
     if first is not None and settings.first_plan is not None:
-        settings.first_plan(first)
+        try:  # showing the plan in hand is the caller's; a show that fails must not lose the plan or the second stage
+            settings.first_plan(first)
+        except Exception:  # noqa: BLE001
+            pass
     spent = time.perf_counter() - began
-    limits = f"the first time limit of {_duration(budget.seconds)} ended before the search had finished, so it started over with the time left to the second limit of {_duration(second.seconds)}"
+    limits = (
+        f"the plan was not proved within the first time limit of {_duration(budget.seconds)}, and the search had not finished every group of "
+        f"methods, so it started over with the time left to the second limit of {_duration(second.seconds)}"
+    )
     left = second.seconds - spent
     try:
         if left <= 0:

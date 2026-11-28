@@ -139,7 +139,11 @@ def second_limit(config: Config, time_limit: object = _FROM_SETTINGS, second: ob
 def show_first_plan(plan, out: Path, name: str) -> None:
     """The plan in hand at the first time limit, while the run plans on to its second (#1712): its record is written where the answer's
     goes, and one line says so; the answer replaces it."""
-    write_json(out, plan_record(plan, target_name=name))
+    try:
+        write_json(out, plan_record(plan, target_name=name))
+    except OSError as error:
+        print(f"The plan in hand at the first time limit was not written to {out}: {error}; planning on to the second time limit.", file=sys.stderr)
+        return
     print(
         f"The first time limit ended before the plan was proved: the plan in hand costs {plan_cost(plan):,.2f} Chaos and is written to {out}; "
         "planning on to the second time limit.",
