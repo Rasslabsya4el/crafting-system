@@ -65,7 +65,7 @@ from pathlib import Path
 
 import numpy as np
 
-from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, paid_opening, scoured_from
+from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags
@@ -105,6 +105,7 @@ from ._route_purpose import added_crafts, again, purpose_lines
 from ._route_reforge import either_rarity, link_spec, reforged_start
 from ._route_unveil import joined_picks
 from ._route_decide import SHOWN_ROWS, decision_list
+from ._route_player import PlayerTop, player_top
 from ._route_trade import BuyStep, buy_step
 from ._start_step import ROLE_GEMS, FirstStep, first_step
 
@@ -173,6 +174,19 @@ class Branch:
 
 
 @dataclass(frozen=True)
+class Outcome:
+    """One thing a player sees after a use, as the step's numbered list "After each use" says it (#1709 rules 6 and 7): what the item has
+    (in item terms; "" for anything else), the share of uses, where to go (`place`, with `to` the row a link goes to), and its card."""
+
+    words: str
+    chance: float
+    place: str
+    to: int | None = None
+    card: ItemCard | None = None
+    final: bool = False  # the item is the finished target: its card is drawn as the target
+
+
+@dataclass(frozen=True)
 class StepRow:
     """One row: the step card (title, fields) and the item card after the step.
 
@@ -191,6 +205,11 @@ class StepRow:
     branches: tuple[Branch, ...] = ()
     uses: float | None = None  # the expected uses of the step in a run (`Step.uses`), None where the row has none (the start, no action)
     after_drawn: bool = True  # False where `branches` are drawn: each has its caption, and `after` would blend them uncaptioned (#1683)
+    outcomes: tuple[Outcome, ...] = ()  # what a player sees after a use, numbered, each with its card (the page's list and cards, #1709)
+    player: tuple[Field, ...] | None = None  # the fields the page draws for a player (#1709); None draws `fields`
+    caption: str = ""  # the caption inside the card after the step when the step has no outcome list ("The ring you buy", "Finished item")
+    short: str = ""  # the step as one line of the page's "In short" list (#1709 rule 1)
+    price: str = ""  # one use's price as the "In short" list says it ("3.22 c"); "" for a step with no price
 
 
 @dataclass(frozen=True)
@@ -208,6 +227,7 @@ class RouteSection:
     goal: GoalCard
     rows: tuple[StepRow, ...]
     anchor: str = "route"
+    top: PlayerTop | None = None  # the top of the section as a player reads it (#1709): "In short", the facts, what is not covered
 
 
 @dataclass(frozen=True)
@@ -410,6 +430,44 @@ def _require_limits(plan: Plan) -> None:
 # the order of the conditions on an item: wanted mods first, a wanted family at too low a tier last
 _ORDER = {"leaf": 0, "group": 0, "blocks": 1, "crafted": 1, "imprint": 1, "imprinted": 1, "fractured": 1, "rarity": 2, "junk": 3, "tag": 3, "veiled": 3, "open": 4, "below": 5}
 _BINARY = ("leaf", "group", "blocks", "imprint", "imprinted", "below", "fractured", "crafted", "rarity")
+_DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
+    "Exalted Orb": "Adds one random mod.",
+    "Chaos Orb": "Rerolls every mod of a rare item (a fractured mod stays).",
+    "Orb of Alchemy": "Makes a normal item rare, with 4 to 6 random mods.",
+    "Orb of Annulment": "Removes one random mod (never a fractured one).",
+    "Orb of Scouring": "Removes every mod but a fractured one: the item becomes normal.",
+    "Regal Orb": "Makes a magic item rare and adds one random mod.",
+    "Orb of Augmentation": "Adds one random mod to a magic item that has a free slot.",
+    "Orb of Transmutation": "Makes a normal item magic, with 1 or 2 random mods.",
+    "Orb of Alteration": "Rerolls the mods of a magic item.",
+    "Divine Orb": "Rerolls the values of the mods; no mod changes.",
+    "Remove Crafted Mods": "Removes every crafted mod.",
+    "Beastcraft Add Prefix Remove Suffix": "A Bestiary recipe: adds one random prefix and removes one random suffix.",
+    "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
+}
+_ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
+
+
+def _uses_words(text: str) -> str:
+    """The uses of a step in a player's terms (#1709 rule 10): "≈ 18.8 in a whole craft on average: you come to this step ≈14.2 times,
+    ≈1.32 uses each time"."""
+    text = text.replace(" in all: an item comes to this step ", " uses in a whole craft on average: you come to this step ")
+    text = text.replace(" times in a run that reaches it, ", " times, ")
+    text = text.replace("an item comes to this step ", "you come to this step ")
+    if not re.search(r"uses|use each|each time", text):
+        lead = re.match(r"^(≈ )?[\d.,]+", text)
+        text = f"{lead.group(0)} uses on average{text[lead.end():]}" if lead else text
+    return text
+
+
+def _steps_list(rows: list[int]) -> str:
+    """"3", "3 and 5", "3, 5 and 7"."""
+    texts = [str(row) for row in rows]
+    return texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} and {texts[-1]}"
+
+
+SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
+_NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
 KIND_WORDS = 4
 
@@ -421,6 +479,7 @@ class _Column:
     sign: str
     noun: str
     order: tuple[int, int]
+    key: tuple = ()  # the trait the condition reads (`_View._traits`): the player's words of the row are made from it (`_View.player_words`)
 
 
 @dataclass(frozen=True)
@@ -448,7 +507,7 @@ class _Table:
                 if (sign, words) in seen or test.all() or not test.any():  # a crafted mod the target wants is its leaf too: one condition
                     continue
                 seen.add((sign, words))
-                columns.append(_Column(sign, words, (_ORDER[key[0]], len(columns))))
+                columns.append(_Column(sign, words, (_ORDER[key[0]], len(columns)), key))
                 tests.append(test)
         matrix = np.array(tests, dtype=bool).reshape(len(tests), len(states))
         return _Table({state: i for i, state in enumerate(states)}, tuple(columns), matrix)
@@ -593,6 +652,38 @@ class _View:
 
     def anchor(self, number: int) -> str:
         return f"{self.prefix}s{number}"
+
+    # -- what `_route_player` reads of the view --------------------------------------------------------------
+
+    planner_label = PLANNER_LABEL
+    divine_name = DIVINE_ORB
+    unpriced_labels = (RESTART, DRAW_LABEL)
+
+    @staticmethod
+    def money(chaos: float) -> str:
+        return money(chaos)
+
+    @staticmethod
+    def count(value: float) -> str:
+        return count(value)
+
+    def plain(self, label: str) -> str:
+        return plain_base_names(self.data, label)
+
+    def plan_kinds(self) -> set[str]:
+        """The catalog kinds of the actions the plan's steps use (a "not covered" line says a kind the plan uses is its own, rule 4)."""
+        return {
+            kind
+            for step in self.flow.steps
+            if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL)
+            and (kind := getattr(self.plan.offer_of(step.action).offer, "kind", ""))
+        }
+
+    def page_limit_list(self) -> tuple:
+        """The limits as the goal card groups them (`goal_card`), in the same order."""
+        uses = self.price_uses()
+        limits = self.plan.limits if self.inp.label == PLANNER_LABEL else flow_limits(self.chain)
+        return page_limits(spent_kinds_named(limits, (use.name for use in uses)), self.plan.target)
 
     def link(self, text: str, number: int) -> Line:
         """`text` with a link to row `number` and its arrow ("→ step 7"). Every line that names a place a step leads to has one, but the one
@@ -1141,11 +1232,13 @@ class _View:
         items = []  # per row of the list, the item states it takes: its card (#1683)
         negative = np.array([column.sign == "without" for column in table.columns], dtype=bool)
         left = np.ones(len(rows), dtype=bool)
+        said = []  # per row of the list, its conditions in a player's words (`player_words`)
         for conditions, label in decision_list(tests, labels, weight, negative):
             taken = left.copy()
             for c in conditions or ():
                 taken &= tests[c]
             items.append(list(dict.fromkeys(state for i in np.flatnonzero(taken) for state in held[rows[i]])))
+            said.append(self.player_words(table, tests, left, taken, conditions, items[-1]))
             share = float(weight[taken].sum())
             left &= ~taken
             words = "" if conditions is None else _words([table.columns[c] for c in conditions])
@@ -1159,7 +1252,72 @@ class _View:
                 found.append((words, [(places[to][0], went[to] / whole) for to in sorted(went, key=lambda to: -went[to])], columns, share))
         cache[step.number] = found
         self.__dict__.setdefault("_decision_items", {})[step.number] = items
+        self.__dict__.setdefault("_decision_said", {})[step.number] = said
         return found
+
+    def decision_said(self, step: Step) -> list[str]:
+        """Per row of `decisions(step)`, its conditions in a player's words (`player_words`), in the list's order; "" for "anything else"."""
+        self.decisions(step)
+        return self.__dict__.get("_decision_said", {}).get(step.number, [])
+
+    def player_words(self, table: "_Table", tests: np.ndarray, left: np.ndarray, taken: np.ndarray, conditions, states: list) -> str:
+        """A row's conditions as a player checks them on the item in his hand (#1709 rule 6): the mods it has or lacks in item terms, a
+        lower tier said as one ("a lower tier of maximum Life"), and a count of the mods the target does not ask said as the free slots it
+        leaves where those take the same items among the rows left (`left`): "a free prefix", "all three suffixes full". A wanted mod the
+        row's items all lack at every roll is said so ("no maximum Life mod of any roll"): the row's words then hold on all its items still
+        (they are only stronger), so the row takes the same items. "" for the last row ("anything else")."""
+        if conditions is None:
+            return ""
+        chosen = list(conditions)
+        for at, c in enumerate(chosen):  # a count of other mods said as free slots, where that takes the same items
+            column = table.columns[c]
+            if column.key[:1] != ("junk",):
+                continue
+            for o, other in enumerate(table.columns):
+                if other.key != ("open", column.key[1]) or not tests[o][taken].all():
+                    continue
+                trial = [*chosen[:at], o, *chosen[at + 1 :]]
+                covered = left.copy()
+                for t in trial:
+                    covered &= tests[t]
+                if np.array_equal(covered, taken):
+                    chosen = trial
+                    break
+        parts: list[str] = []
+        for column in sorted((table.columns[c] for c in chosen), key=lambda column: column.order):
+            text = self._player_noun(column, states)
+            if text not in parts:
+                parts.append(text)
+        return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+    def _player_noun(self, column: "_Column", states: list) -> str:
+        """One condition of a row in a player's words (`player_words`)."""
+        kind = column.key[0] if column.key else ""
+        if kind in ("leaf", "below"):
+            index = column.key[1]
+            short = short_mod(self._leaf_mod_text(index))
+            if column.sign == "without" and states and all(state.status[index] is Status.ABSENT for state in states):
+                return f"no {short} mod of any roll"
+            if kind == "below":
+                return f"a lower tier of {short}" if column.sign == "with" else f"no lower tier of {short}"
+            return self.leaf_text(index) if column.sign == "with" else f"no {self.leaf_text(index)}"
+        if kind in ("junk", "open"):
+            side = column.key[1]
+            noun = column.noun.replace("an unwanted ", "another ").replace("unwanted ", "other ").replace("open ", "free ")
+            if kind == "open" and column.sign == "with" and noun.startswith("no free "):
+                full = _capacity(self.data, self.ab.base_id, Side(side))
+                return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full"
+            if column.sign == "without":
+                return f"no {noun.removeprefix('an ').removeprefix('a ').replace('another ', 'other ')}"
+            if noun.startswith("1 free"):
+                return noun.replace("1 free", "a free", 1)
+            return re.sub(r"\b([1-6]) ", lambda found: f"{_NUMBER_WORDS[int(found.group(1))]} ", noun)
+        if kind == "crafted":
+            text = column.noun.removesuffix(" · crafted")
+            return f"the crafted {text}" if column.sign == "with" else f"no crafted {text}"
+        if column.sign == "without":
+            return f"none of {column.noun.removeprefix('any of ')}" if column.noun.startswith("any of ") else f"no {column.noun.removeprefix('an ').removeprefix('a ')}"
+        return column.noun
 
     def card(self, states: list) -> ItemCard:
         """The card of the item `states` stand for (`card_of_states`), with each k-of-n group of the target that every one of them meets and
@@ -1758,7 +1916,30 @@ class _View:
             _plain("Cost per use", *cost),
         )
         title = f"Buy {name}" if price.name else "Start item"
-        return StepRow(1, title, fields, self.start_card(), self.anchor(1), final, price.chaos)
+        row = StepRow(1, title, fields, self.start_card(), self.anchor(1), final, price.chaos)
+        return self.player_buy(row)
+
+    def player_buy(self, row: StepRow) -> StepRow:
+        """Row 1 as a player reads it (#1709): what to buy, the trade link with what it filters and what to check by eye, the price."""
+        old = {field.label: field for field in row.fields}
+        trade = old.get("Trade")
+        if trade is not None:
+            missing = [line.text.removeprefix("not in the link: ") for line in trade.lines if line.text.startswith("not in the link: ")]
+            lines = [line for line in trade.lines if not line.text.startswith("not in the link: ")]
+            if missing:
+                lines.append(Line(f"The link does not filter {', '.join(missing)}: check it by eye on each listing."))
+            else:
+                lines.append(Line("The link asks for all of the above; buy the cheapest listing."))
+            trade = replace(trade, lines=tuple(lines))
+        cost = old.get("Cost per use")
+        price = replace(cost, label="Price") if cost is not None else None
+        player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
+        short = f"{row.title} ({money(row.cost)})." if row.cost else f"{row.title}."
+        caption = "The item you buy" + (" (its other mods do not matter: the next step rerolls them)" if self._next_rerolls() else "")
+        return replace(row, player=player, caption=caption, short=short, price=money(row.cost) if row.cost else "")
+
+    def _next_rerolls(self) -> bool:
+        return bool(self.flow.steps) and self.rerolls(self.flow.steps[0])
 
     def start_name(self) -> str | None:
         """The bought start item in words: its price name, or, when the price is of a wider item, that item as searched (#937)."""
@@ -1848,7 +2029,267 @@ class _View:
         )
         final = any(edge.kind == "goal" for edge in step.edges) and not self.finishing  # with finish steps, the last of them makes the target
         branches = self.branches(step, after)
-        return StepRow(number, self.title(action, step), fields, after, self.anchor(number), final, step_cost, branches, step.uses, not branches)
+        row = StepRow(number, self.title(action, step), fields, after, self.anchor(number), final, step_cost, branches, step.uses, not branches)
+        outcomes = self.outcomes(step)
+        player = self.player_fields(step, row, outcomes)
+        price = "" if restart else self.price_word(action)
+        row = replace(row, outcomes=outcomes, player=player, caption=self.after_caption(step, row), price=price)
+        return replace(row, short=self.short_line(row, outcomes, price, sure))
+
+    def price_word(self, action: Action) -> str:
+        """One use's price as the "In short" list says it: "3.22 c", "free"; "" when the step has none."""
+        if action.label == DRAW_LABEL or self.free(action):
+            return ""
+        return money(self.plan.offer_of(action).cost)
+
+    def after_caption(self, step: Step, row: StepRow) -> str:
+        """The caption inside the card after a step that has no outcome list: where the item goes next."""
+        onward = sorted({edge.to for edge in step.edges if edge.to is not None and edge.to != step.number})
+        if len(onward) == 1:
+            return f"After it → step {onward[0] + 1}"
+        if step.edges and all(edge.kind == "goal" for edge in step.edges):
+            return "Finished item" if self.finish_row is None else f"After it → step {self.finish_row}"
+        return "After it"
+
+    @staticmethod
+    def short_line(row: StepRow, outcomes: tuple[Outcome, ...], price: str, sure: bool) -> str:
+        """The step as one line of "In short" (#1709 rule 1): the action and its price, what to look at after a use, where each case goes."""
+        head = row.title + (f" ({price}{'' if sure else ' a use'})" if price else "")
+        if not outcomes:
+            then = next((field for field in (row.player or ()) if field.label == "Then"), None)
+            line = then.lines[0] if then is not None and then.lines else None
+            if line is None:
+                return f"{head}."
+            place = line.text.removeprefix("then ")
+            if line.anchor:
+                place = f"go to {line.anchor.removeprefix('→ ')} ({place})" if not place.startswith("go to") else place
+            return f"{head}, then {place}."
+        cases = [f"{outcome.words or 'anything else'}: {outcome.place}" for outcome in outcomes]
+        if len(cases) > SHORT_CASES:
+            cases = [*cases[: SHORT_CASES - 1], f"other cases: see step {row.number}"]
+        return f"{head}. After {'it' if sure else 'each use'}, look at the item: " + "; ".join(cases) + "."
+
+    # -- the step as a player reads it (#1709) ------------------------------------------------------------------
+
+    def place_words(self, step: Step, to: int | None) -> tuple[str, int | None]:
+        """Where an item goes after a use, as the numbered list says it, and the row its link goes to: "use it again", "go to step 4"."""
+        if to is None:
+            return "done", None
+        if to == step.number:
+            return "use it again", None
+        if self._restarts_to(to):
+            return f"give the item up and start again: step {to + 1}", to + 1
+        return f"go to step {to + 1}", to + 1
+
+    def _restarts_to(self, to: int) -> bool:
+        there = self.flow.steps[to - 1].action
+        return there is not None and there.label == RESTART
+
+    def goal_words(self, step: Step, edges: list[Edge]) -> str:
+        """The goal outcome in item terms: "it has +(100-114) to maximum Life · T1" (the wanted mods the use makes), else "it has every mod asked"."""
+        landing = [state for edge in edges for state in edge.states]
+        before = self._passing_in_all(step.states)
+        every = self._passing_in_all([state for edge in step.edges for state in edge.states])  # what every use gives: nothing to look for
+        made = [self.leaf_text(i) for i in sorted(self._passing_in_all(landing) - before - every)]
+        if not made:
+            return "it has every mod the target asks"
+        if len(made) == 2:
+            return f"it has both {made[0]} and {made[1]}"
+        return "it has " + (made[0] if len(made) == 1 else f"{', '.join(made[:-1])} and {made[-1]}")
+
+    def outcomes(self, step: Step) -> tuple[Outcome, ...]:
+        """What a player sees after a use and where it sends the item, numbered (#1709 rule 6): the target first (its mods named), then the
+        rows of `decisions` in item terms (`decision_said`), each with its share of uses and its card. Empty for a step whose every item goes on
+        one way (it says where in "Then")."""
+        action = step.action
+        if action is None or action.label == RESTART:
+            return ()
+        goals = [edge for edge in step.edges if edge.kind == "goal"]
+        found: list[Outcome] = []
+        if goals:
+            chance = math.fsum(edge.chance for edge in goals)
+            states = list(dict.fromkeys(state for edge in goals for state in edge.states))
+            if self.finish_row is not None:
+                place, to = f"go to step {self.finish_row}", self.finish_row
+            else:
+                place, to = "done", None
+            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.card(states) if states else None, not self.finishing))
+        rows = self.decisions(step)
+        if rows:
+            for (words, went, _, share), said, states in zip(rows, self.decision_said(step), self.decision_items(step), strict=True):
+                if len(went) == 1:
+                    place, to = self.place_words(step, went[0][0].to)
+                else:  # items a player sees alike that the plan sends on differently: the plan's question, said as it is
+                    place = "items that look alike go on differently: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
+                    to = None
+                found.append(Outcome(said, share, place, to, self.card(states) if states else None))
+            return tuple(found)
+        others: dict[int, list[Edge]] = {}
+        for edge in step.edges:
+            if edge.kind != "goal" and edge.to is not None and edge.states:
+                others.setdefault(edge.to, []).append(edge)
+        if not goals and len(others) <= 1 or goals and not others:
+            return ()  # one way on: the step says it in "Then"
+        for to, edges in others.items():
+            place, link = self.place_words(step, to)
+            states = list(dict.fromkeys(state for edge in edges for state in edge.states))
+            found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None))
+        return tuple(found)
+
+    def does_lines(self, step: Step) -> list[str]:
+        """What one use does to the item, in a player's words (#1709 rule 5): by the kind of action, with the essence's own mod named (and
+        said not needed where the target does not ask it), and, where every item here has its suffixes (prefixes) full and a prefix (suffix)
+        free, which side an added mod takes (rule 20). Empty for an action the page has no words for."""
+        action = step.action
+        if action is None or action.label in (RESTART, DRAW_LABEL):
+            return []
+        priced = self.plan.offer_of(action)
+        label = priced.label
+        lines: list[str] = []
+        essence = next((essence for essence in self.data.essences.values() if essence.name == label), None)
+        if essence is not None:
+            mod_id = forced_mod_id(self.data, essence, self.ab.base_id)
+            rare = [state for state in step.states if state.flags.rarity is Rarity.RARE]
+            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else ""
+            said = f"Rerolls every mod{kept}" if essence.level >= 5 and rare else "Makes the item rare with new random mods"
+            if mod_id is not None and mod_id in self.data.mods:
+                mod = self.data.mods[mod_id]
+                asked = any(mod_id in leaf for leaf in self._leaf_mod_ids())
+                side = mod.generation_type
+                said += f" and always gives {mod_text(mod)}" + ("" if asked else f" (the essence's own {side}; the target does not ask it, it only takes a {side})")
+            lines.append(said + ".")
+            if rare and essence.level >= 5:
+                lines.append("No Scouring needed; the item stays rare.")
+        elif label.split(" on the bought ")[0] in _DOES:
+            lines.append(_DOES[label.split(" on the bought ")[0]])
+        elif label.startswith("Bench craft ") or self.title(action, step).startswith("Benchcraft: "):
+            adds = priced.offer.action.adds(self.data, self.plan.target.start_item)
+            if adds.crafted and adds.named and len(adds.named) == 1:
+                mod_id = next(iter(adds.named))
+                side = self.data.mods[mod_id].generation_type if mod_id in self.data.mods else "slot"
+                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}.")
+        if label in _ADDS_ONE:
+            free = [self._free_slots(state) for state in step.states]
+            if free and all(slots is not None for slots in free):
+                if all(slots[1] == 0 and slots[0] > 0 for slots in free):
+                    lines.append("On every item that comes here the suffixes are full, so it adds a prefix.")
+                elif all(slots[0] == 0 and slots[1] > 0 for slots in free):
+                    lines.append("On every item that comes here the prefixes are full, so it adds a suffix.")
+        return lines
+
+    def _leaf_mod_ids(self) -> list[frozenset[str]]:
+        found = self.__dict__.get("_leaf_ids")
+        if found is None:
+            found = []
+
+            def walk(nodes):
+                for node in nodes:
+                    if isinstance(node, KOfN):
+                        walk(node.of)
+                    else:
+                        found.append(frozenset(node.mod_ids))
+
+            walk(getattr(self.plan, "asked_target", self.plan.target).requirements)
+            self.__dict__["_leaf_ids"] = found
+        return found
+
+    def use_on(self, step: Step) -> str:
+        """The items a step is used on, by the steps they come from (#1709 rule 5): "the item from step 1, items from step 3 and from this step"."""
+        number = step.number + 1
+        into = self.__dict__.get("_into")
+        if into is None:
+            self.reached_from(number)
+            into = self.__dict__.get("_into", {})
+        rows = sorted(row for row in into.get(number, ()) if row != number)
+        loops = any(edge.to == step.number for edge in step.edges)
+        parts = []
+        if 1 in rows or number == 2:
+            parts.append("the item from step 1")
+        others = [row for row in rows if row != 1]
+        if others:
+            parts.append(f"items from step{'s' if len(others) > 1 else ''} {_steps_list(others)}")
+        if loops:
+            parts.append("items from this step")
+        return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
+
+    def player_fields(self, step: Step, row: StepRow, outcomes: tuple[Outcome, ...]) -> tuple[Field, ...]:
+        """The fields a player reads on a step (#1709): what it does, what it is used on, why (a bench craft that blocks), what to look at
+        after each use (numbered, `outcomes`), the tier odds, one cost line, the notes. No planner field ("Goal", "Accepts")."""
+        old = {field.label: field for field in row.fields}
+        action = step.action
+        restart = action is not None and action.label == RESTART
+        sure = action is not None and self.sure(action) and not restart
+        does = self.does_lines(step)
+        after: Field | None = None
+        if outcomes:
+            lines = [Line("Look at the item, in this order; the first that holds says what is next:")]
+            for at, outcome in enumerate(outcomes, 1):
+                text = f"{at}. {outcome.words or 'anything else'}: {outcome.place} ({chance_text(outcome.chance)}{' of uses' if at == 1 else ''})"
+                lines.append(Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text))
+            if len(lines) > SHOWN_ROWS + 1:  # the rarer middle rows folded, the last row ("anything else", often the common case) shown
+                rest = tuple(line.text + (f" {line.anchor}" if line.anchor else "") for line in lines[SHOWN_ROWS - 1 : -1])
+                lines = [*lines[: SHOWN_ROWS - 1], Line(f"the other {len(rest)} rows, in this order, before the last", more=rest, more_title="show them", more_apart=True), lines[-1]]
+            after = Field("After each use" if not sure else "After it", tuple(lines))
+        elif NEXT in old or SURE_NEXT in old:
+            after = replace(old.get(NEXT) or old[SURE_NEXT], label="Then")
+        else:
+            onward = [edge for edge in step.edges if edge.to is not None and edge.to != step.number]
+            if len(onward) == 1 or len({edge.to for edge in onward}) == 1 and onward:
+                place, to = self.place_words(step, onward[0].to)
+                after = Field("Then", (Line(place, f"#{self.anchor(to)}", f"→ step {to}") if to is not None else Line(place),))
+            elif step.edges and all(edge.kind == "goal" for edge in step.edges):
+                after = _plain("Then", f"go to step {self.finish_row}" if self.finish_row is not None else "done: the item is finished")
+        cost = []
+        if "Cost per use" in old:
+            per = [line.text for line in old["Cost per use"].lines]
+            per[0] = re.sub(r"^1 × ", "", per[0])
+            cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
+        if "Uses on average" in old:
+            cost.append(_uses_words(old["Uses on average"].lines[0].text))
+        if "Step cost" in old:
+            cost.append(f"{old['Step cost'].lines[0].text} for the step")
+        notes = [line.text for line in old["Note"].lines] if "Note" in old else []
+        essence = self.essence_note(action, step) if action is not None and not restart else None
+        notes = [note for note in notes if note != essence]
+        failure = old.get("On failure")
+        if failure is not None and self.rerolls(step):  # a reforge: a wanted mod of an earlier try is expected to go (#1709 rule 8)
+            lost = math.fsum(edge.chance for edge in step.edges if edge.kind == "failure")
+            notes.insert(0, f"Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈{chance_text(lost).lstrip('≈')} of uses lose one). That is expected; the list above says where the item goes.")
+            failure = None
+        tiers = old.get("Tier chances")
+        if tiers is not None:
+            some = {i for state in step.states for i, status in enumerate(state.status) if status is Status.PASSING} - self._passing_in_all(step.states)
+            label = "Tier odds"
+            if some and not self.rerolls(step):  # a mean over items some of which hold the mod already (#1709 rule 22)
+                label = "Tier odds (per use, averaged over every item that comes here, some of which already hold a wanted mod; the chance to finish is in the list above)"
+            tiers = replace(tiers, label=label)
+        return _fields(
+            old.get(REACHED_FROM) if not self.use_on(step) else None,
+            _plain("What it does", *does) if does else None,
+            _plain("Use on", self.use_on(step)) if self.use_on(step) and not restart and "Used on" not in old else None,
+            old.get("Why"),
+            old.get("Used on"),
+            old.get("Pick from the offer"),
+            old.get("Trade"),
+            after,
+            old.get(NEXT) if restart else None,
+            tiers,
+            _plain("Cost", "; ".join(cost)) if cost else None,
+            failure,
+            _plain("Note", *notes),
+        )
+
+    def rerolls(self, step: Step) -> bool:
+        """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of
+        Alteration): a wanted mod an earlier use gave is then expected to go, which is no failure of the plan (#1709 rule 8)."""
+        action = step.action
+        if action is None:
+            return False
+        priced = self.plan.offer_of(action)
+        kind = getattr(priced.offer, "kind", "")
+        if kind in ("fossil-set", "harvest-reforge", "chaos-orb", "alteration-orb"):
+            return True
+        return priced.label in ("Chaos Orb", "Orb of Alteration") or any(essence.name == priced.label and essence.level >= 5 for essence in self.data.essences.values())
 
     def pick_lines(self, step: Step) -> list[str]:
         """For an unveil joined with its pick (`joined_picks`, #1625): which mod of the offer the plan takes, in the order a player checks
@@ -1980,7 +2421,17 @@ class _View:
                 _plain("Step cost", money(step.value)),
                 _plain("Note", FINISH_NOTE, step.approximate, *([self.open_note()] if last and self.open_note() else [])),
             )
-            rows.append(StepRow(number, finish_title(step), fields, card, self.anchor(number), last, step.value, (), float(step.uses)))
+            row = StepRow(number, finish_title(step), fields, card, self.anchor(number), last, step.value, (), float(step.uses))
+            per = priced_lines(self.data, step.priced, self.supply(), float(step.uses))
+            player = _fields(
+                _plain("What it does", f"Use it until the item has {goal}."),
+                chance,
+                onward,
+                _plain("Cost", f"{per[0]} a use; {count(float(step.uses))} on average; {money(step.value)} for the step"),
+                _plain("Note", "No step of the mods changes this, so it comes last.", step.approximate, *([self.open_note()] if last and self.open_note() else [])),
+            )
+            short = f"{finish_title(step)} (about {count(float(step.uses)).removeprefix('≈ ')}, {money(step.priced.cost)} each)."
+            rows.append(replace(row, player=player, caption="Finished item" if last else f"After it → step {number + 1}", short=short, price=money(step.priced.cost)))
         return rows
 
     def removes(self, edge: Edge) -> bool:
@@ -2286,11 +2737,16 @@ def build_section(
     base = view.any_base()
     if base is not None:  # the start is priced as any base of its kind: no card promises the planned base's name or implicit (#937)
         rows = [
-            dataclasses.replace(row, after=_any_base(row.after, base), branches=tuple(dataclasses.replace(b, card=_any_base(b.card, base)) for b in row.branches))
+            dataclasses.replace(
+                row,
+                after=_any_base(row.after, base),
+                branches=tuple(dataclasses.replace(b, card=_any_base(b.card, base)) for b in row.branches),
+                outcomes=tuple(dataclasses.replace(o, card=None if o.card is None else _any_base(o.card, base)) for o in row.outcomes),
+            )
             for row in rows
         ]
         goal = dataclasses.replace(goal, target=_any_base(goal.target, base))
-    return RouteSection(inp.label, goal, tuple(rows), anchor)
+    return RouteSection(inp.label, goal, tuple(rows), anchor, player_top(view, rows))
 
 
 def _any_base(card: ItemCard, base: tuple[str, str]) -> ItemCard:
@@ -2710,7 +3166,10 @@ def page_title(data: GameData, target: Target, wider: str | None = None) -> str:
     influences = " ".join(influence.value.title() for influence in sorted(target.influences))
     base = wider or data.base_items[target.base_id].name
     wanted = wanted_words(data, target)
-    return f"Route to craft: {influences + ' ' if influences else ''}{base}, item level {target.item_level}" + (f", with {wanted}" if wanted else "")
+    quality = [p.replace(" or more", "") for p in card_of_target(data, target).properties if "quality" in p]
+    wanted = ", ".join(part for part in (wanted, *quality) if part)
+    # the item and its mods in a player's words, once (#1709 rule 23)
+    return f"{influences + ' ' if influences else ''}{base}, item level {target.item_level}" + (f": {wanted}" if wanted else "")
 
 
 def _titled(slot, tier: bool = True) -> str:

@@ -45,6 +45,11 @@ a{color:var(--text-link)}
 .b{font-size:11px;border:0.5px solid var(--border-warning);color:var(--text-warning);border-radius:4px;padding:0 4px;margin-left:4px}
 .ar{text-align:center;color:var(--text-muted);font-size:14px;margin:2px 0}
 .tg{border:1px solid var(--border-success)}.ml div{margin:1px 0}
+.cap{font-size:12px;font-weight:500;color:var(--text-primary);margin:0 0 4px}
+.go{font-size:13px;border:1px solid var(--border-accent);border-radius:12px;padding:10px 14px;background:var(--surface-1);line-height:1.5}
+.go ol{margin:4px 0 4px 18px;padding:0}.go li{margin:3px 0}
+details{margin:6px 0}summary{cursor:pointer;color:var(--text-link)}
+.cards{display:flex;flex-direction:column;gap:8px}
 """
 
 _TONES = {"wanted": "w", "mod": "m", "crafted": "c", "any": "a", "empty": "e", "implicit": "i"}
@@ -102,9 +107,10 @@ def _slot(slot: Slot) -> str:
     return f'<div class="s {_TONES[slot.tone]}">{escape(slot.text)}{note}{marks}</div>'
 
 
-def _item(card: ItemCard, target: bool = False) -> str:
+def _item(card: ItemCard, target: bool = False, caption: str = "") -> str:
     parts = [
         f'<div class="cd{" tg" if target else ""}">',
+        *([f'<div class="cap">{escape(caption)}</div>'] if caption else []),
         f'<div class="nm">{escape(card.name)}</div>',
         '<div class="pr">' + "".join(f'<span class="pl">{escape(p)}</span>' for p in card.properties) + "</div>",
     ]
@@ -176,13 +182,82 @@ def _section(section, heading: bool) -> str:
     return "".join(out)
 
 
+_TOP_LABELS = ("Route", "Proof", "Mean", "9 runs in 10", "Implicit", "Approximate inputs", "Prices", "Against the guide's route")
+SHOWN_CARDS = 8  # the most result cards a step shows open; the rest sit in one closed element, as its list folds its rows
+
+
+def _place_short(outcome) -> str:
+    if outcome.to is not None:
+        return f"step {outcome.to}"
+    return "again" if outcome.place == "use it again" else outcome.place
+
+
+def _outcome_cards(row) -> str:
+    """Each result of a step as its own card, its caption inside it ("Result 2 (≈66%): ... → step 3"); a result with no card is a one-line
+    box (#1709 rule 7). The rarer middle results sit in one closed element, as the step's list folds them."""
+    from ._route_view import chance_text  # the page's one chance format
+
+    drawn = []
+    for at, outcome in enumerate(row.outcomes, 1):
+        caption = f"Result {at} ({chance_text(outcome.chance)}): {outcome.words or 'anything else'} → {_place_short(outcome)}"
+        if outcome.card is None:
+            drawn.append(f'<div class="cd"><div class="cap">{escape(caption)} (no card)</div></div>')
+        else:
+            drawn.append(_item(outcome.card, target=outcome.final, caption=caption))
+    if len(drawn) > SHOWN_CARDS:
+        rest = drawn[SHOWN_CARDS - 1 : -1]
+        drawn = [*drawn[: SHOWN_CARDS - 1], f"<details><summary>{escape(f'the cards of the other {len(rest)} results')}</summary>{''.join(rest)}</details>", drawn[-1]]
+    return "".join(drawn)
+
+
+def _player_section(section, heading: bool) -> str:
+    """A section as a player reads it (#1709): "In short" and the finished item, the facts card, the steps with their result cards, and
+    what the plan does not cover."""
+    top = section.top
+    out = [f'<section id="{escape(section.anchor, quote=True)}">']
+    if heading:
+        out.append(f"<h2>{escape(section.title)}</h2>")
+    guide = next((field for field in section.goal.fields if field.label == "Against the guide's route"), None)
+    short = "".join(f"<div>{escape(text)}</div>" for text in top.short)
+    if guide is not None:
+        short += "<div>Against the guide: " + "; ".join(_line(line) for line in guide.lines) + "</div>"
+    steps = "".join(f"<li>{escape(row.short or row.title)}</li>" for row in section.rows)
+    out.append(
+        '<div class="rw"><div class="go"><b>In short</b>' + short + '<div style="margin-top:6px"><b>What to do</b></div><ol>' + steps + "</ol></div>"
+        + _item(section.goal.target, target=True, caption="What you are making (the finished item)")
+        + "</div>"
+    )
+    extra = [field for field in section.goal.fields if field.label not in _TOP_LABELS]
+    facts = "".join(
+        f'<div class="k">{escape(label)}</div><div class="v ml">' + "".join(f"<div>{escape(line)}</div>" for line in lines) + "</div>"
+        for label, lines in top.facts
+    )
+    cells = "".join("".join(_field(field)) for field in extra)
+    out.append(f'<div class="rw"><div class="cd"><div class="f">{cells}{facts}</div></div></div>')
+    for row in section.rows:
+        out.append('<div class="ar">↓</div>')
+        if row.outcomes:
+            cards = _outcome_cards(row)
+        else:
+            cards = _item(row.after, target=row.final, caption=row.caption)
+        fields = row.player if row.player is not None else row.fields
+        out.append(
+            f'<div class="rw"><div class="cd" id="{escape(row.anchor, quote=True)}">'
+            f"<h3>{row.number}. {escape(row.title)}</h3>" + _fields(fields) + f'</div><div class="cards">{cards}</div></div>'
+        )
+    if top.not_covered:
+        out.append("<h2>What this plan does not cover</h2><div class=\"cd\">" + "".join(f"<div>{escape(line)}</div>" for line in top.not_covered) + "</div>")
+    out.append("</section>")
+    return "".join(out)
+
+
 def render_page(page) -> str:
     """The whole document for a `Page` of the route view: its title, a nav when there are several sections, the sections."""
     several = len(page.sections) > 1
     nav = ""
     if several:
         nav = "<nav>" + "".join(_link(f"#{section.anchor}", section.title) for section in page.sections) + "</nav>"
-    body = "".join(_section(section, several) for section in page.sections)
+    body = "".join(_player_section(section, several) if getattr(section, "top", None) is not None else _section(section, several) for section in page.sections)
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'

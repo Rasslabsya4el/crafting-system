@@ -312,7 +312,7 @@ def essence_note(name: str) -> str:
     """The note of a mod an essence gives, from the essence's name: its tier, the first word ("Shrieking Essence of Spite" is `Shrieking essence`);
     an essence with no such word (the corruption-only ones, "Essence of Horror") is said by its name."""
     word, sep, _ = name.partition(" Essence of ")
-    return f"{word} essence" if sep else name
+    return f"from the {word} essence" if sep else f"from the {name}"
 
 
 def essence_tier(data: GameData, base_id: str, mod_id: str) -> str:
@@ -465,7 +465,56 @@ def _leaf_slot(
     if getattr(tiers, "tierless", False):  # no tiers: each mod with its ranges (#963)
         return side, " or ".join(dict.fromkeys(mod_text_of(data.mods[mod_id]) for mod_id in candidates)), _tier_note(tiers, candidates, min_tier, limited)
     note = _tier_note(tiers, candidates, min_tier, limited)
+    spanned = _spanned([mod_text_of(data.mods[mod_id]) for mod_id in candidates])
+    if spanned is not None and note != "any tier":  # one ladder: its ranges joined and its tiers named (#1709 rule 9, #917)
+        found = sorted({tiers[mod_id] for mod_id in candidates if mod_id in tiers})
+        if found:
+            return side, spanned, _tier_list(found)
     return side, _tiers_joined((_hashes(mod_text_of(data.mods[mod_id])) for mod_id in candidates), every=note == "any tier"), note
+
+
+def _tier_list(tiers: list[int]) -> str:
+    """"T1", "T1 or T2", "T1 to T3" (consecutive), else "T1, T3 or T4"."""
+    if len(tiers) == 1:
+        return f"T{tiers[0]}"
+    if len(tiers) == 2:
+        return f"T{tiers[0]} or T{tiers[1]}"
+    if tiers[-1] - tiers[0] + 1 == len(tiers):
+        return f"T{tiers[0]} to T{tiers[-1]}"
+    return ", ".join(f"T{tier}" for tier in tiers[:-1]) + f" or T{tiers[-1]}"
+
+
+_SPAN_FIGURE = re.compile(rf"\(\s*(-?{_NUMBER})\s*-\s*(-?{_NUMBER})\s*\)|(?<![\w.])(-?{_NUMBER})(?![\w.])")
+
+
+def _spanned(texts: list[str]) -> str | None:
+    """The texts of the tiers of one ladder as one line with each figure's whole span: "+(100-114) to maximum Life" and "+(115-129) to
+    maximum Life" are "+(100-129) to maximum Life", "30% increased Movement Speed" and "35% ..." are "(30-35)% ...". None when the texts are
+    not one ladder (another wording, another count of figures, a hybrid)."""
+    if len(texts) < 2 or any(" / " in text for text in texts):
+        return None
+    shapes = {_SPAN_FIGURE.sub("#", text) for text in texts}
+    if len(shapes) != 1:
+        return None
+    spans: list[list[float]] = []
+    for text in texts:
+        figures = []
+        for found in _SPAN_FIGURE.finditer(text):
+            low, high, alone = found.groups()
+            figures.append((float(low), float(high)) if alone is None else (float(alone), float(alone)))
+        if spans and len(figures) != len(spans):
+            return None
+        if not spans:
+            spans = [[low, high] for low, high in figures]
+        else:
+            for span, (low, high) in zip(spans, figures, strict=True):
+                span[0], span[1] = min(span[0], low, high), max(span[1], low, high)
+    shape = next(iter(shapes))
+    pieces = shape.split("#")
+    out = pieces[0]
+    for (low, high), piece in zip(spans, pieces[1:], strict=True):
+        out += (_shown(low) if low == high else f"({_shown(low)}-{_shown(high)})") + piece
+    return out
 
 
 # --- the card of a concrete item ------------------------------------------------------------------------
@@ -655,14 +704,17 @@ def roll_note(min_roll) -> str:
     return f"roll {rolls[0]} or more" if len(rolls) == 1 else f"rolls {' and '.join(rolls)} or more"
 
 
+LOWER_TIER = "a lower tier than asked"  # the note of a wanted family's mod below the tier the target asks (#1709 rule 9; was "tier too low")
+
+
 def below_note(asks_tier: bool, min_roll) -> str:
     """Why a mod of a wanted family does not meet its leaf: its tier, or its roll under the one asked ("below roll 12"); `asks_tier` when
     the leaf judges a tier too."""
     rolls = [roll for roll in min_roll or () if roll is not None]
     if not rolls:
-        return "tier too low"
+        return LOWER_TIER
     below = "below roll " + " / ".join(map(str, rolls))
-    return below if not asks_tier else f"tier too low or {below}"
+    return below if not asks_tier else f"{LOWER_TIER} or {below}"
 
 
 def _top_roll_text(data: GameData, wish: ImplicitRequirement) -> str | None:
@@ -823,7 +875,8 @@ class _StateReader:
         ]
         family = [mod for mod in held if mod.id in self.tiers]
         if not family:  # a family only an essence gives on this base: its mods, each with the essence that forces it, as a leaf line says it
-            forced = [(mod, essence_tier(self.data, self.ab.base_id, mod.id)) for mod in held if mod.is_essence_only]
+            own = [(mod, self._forced[mod.id]) for mod in held if mod.id in self._forced]  # the route's own essence gives it (#1709 rule 9)
+            forced = own or [(mod, essence_tier(self.data, self.ab.base_id, mod.id)) for mod in held if mod.is_essence_only]
             forced = [(mod, note) for mod, note in forced if note]
             if not forced:
                 return ANY_MOD
@@ -884,7 +937,7 @@ def _rank(row: Slot) -> int:
 
 
 
-BELOW_NOTES = ("tier too low", "below roll")  # the note of a wanted family's row below what the target asks: on a joined card, one of the "any mod" slots
+BELOW_NOTES = (LOWER_TIER, "below roll")  # the note of a wanted family's row below what the target asks: on a joined card, one of the "any mod" slots
 
 
 def _shared_rows(per_state: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]]]:

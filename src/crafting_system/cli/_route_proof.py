@@ -298,12 +298,17 @@ def _again(records) -> str:
     return f" (batch{'es' if len(again) > 1 else ''} {names} ran out of time, and the last batch searched {'their' if len(again) > 1 else 'its'} methods again with all the others)"
 
 
+def untried_names(limit: Limit, proof: Proof) -> tuple[str, ...]:
+    """The methods of the untried limit by their game names, less those a finished round searched to the end."""
+    searched = {method_name(kind) for record in proof.rounds if record.growth is not None and record.status in FINISHED for kind in record.kinds}
+    return tuple(name for name in dict.fromkeys(method_name(label) for label in limit.labels) if name not in searched)
+
+
 def untried_line(limit: Limit, proof: Proof) -> "Line":
     """The limit of the methods the rounds did not finish (`KINDS_NOT_TRIED`), by their game names, with no round's words."""
     from ._route_view import Line
 
-    searched = {method_name(kind) for record in proof.rounds if record.growth is not None and record.status in FINISHED for kind in record.kinds}
-    labels = tuple(name for name in dict.fromkeys(method_name(label) for label in limit.labels) if name not in searched)
+    labels = untried_names(limit, proof)
     said = Limit(
         limit.kind,
         "Not searched to the end",
@@ -368,4 +373,4 @@ def group_title(kind: str, title: str) -> str:
     return ROUNDS_TITLE if kind == ROUNDS else UNTRIED_TITLE if kind == KINDS_NOT_TRIED else title
 
 
-__all__ = ["PROOF", "Proof", "ROUNDS_TITLE", "UNTRIED_TITLE", "batch_line", "group_title", "guarantee_words", "method_name", "page_line", "page_words", "proof_of"]
+__all__ = ["PROOF", "Proof", "ROUNDS_TITLE", "UNTRIED_TITLE", "batch_line", "group_title", "guarantee_words", "method_name", "page_line", "page_words", "proof_of", "untried_names"]
