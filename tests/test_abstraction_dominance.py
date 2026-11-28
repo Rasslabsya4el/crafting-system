@@ -250,7 +250,6 @@ def test_a_roll_limit_on_an_elevated_mod_follows_its_roll_where_dominance_picks_
         assert sum(chance for state, chance in kernel.items() if state.status[0] is Status.PASSING) == Fraction(12 - least, 12)
 
 
-
 @pytest.mark.parametrize("least", [6, 9, 11])
 def test_an_elevated_mod_the_orb_does_not_pick_keeps_its_roll(least):
     """The checker's case for #993: the Elevated S2 held at its top roll 11, P1 and the Elder prefix, three influenced mods, six pairs of 1/6.
@@ -275,6 +274,19 @@ def test_the_sampler_rolls_what_the_kernel_spreads():
     rng = random.Random(993)
     hits = sum(any(e.mod_id == S2_MAVEN and e.values[0] >= 9 for e in outcomes.sample(rng).mods) for _ in range(4000))
     assert abs(hits / 4000 - 0.25) < 0.03
+
+    # the 3-mod start with the Elevated S2 at 11: gone 1/3; kept at 11 (not picked) 1/3, or picked and rolled 11 with 1/6 of 1/3; each other
+    # value 6..10 only when picked and rolled, 1/18 each
+    three = item(rolled(S2_MAVEN, 1), rolled(P1, 3), rolled(ELDER_P, 1), influences={SHAPER, ELDER})
+    three = three.changed(DATA, mods=tuple(dataclasses.replace(e, values=(11,)) if e.mod_id == S2_MAVEN else e for e in three.mods))
+    outcomes, runs = DOMINANCE.outcomes(DATA, three), 6000
+    counts: dict = {}
+    for _ in range(runs):
+        value = next((e.values[0] for e in outcomes.sample(rng).mods if e.mod_id == S2_MAVEN), None)
+        counts[value] = counts.get(value, 0) + 1
+    assert abs(counts.get(None, 0) / runs - 1 / 3) < 0.03
+    assert abs(counts.get(11, 0) / runs - (1 / 3 + 1 / 18)) < 0.03
+    assert all(abs(counts.get(v, 0) / runs - 1 / 18) < 0.015 for v in range(6, 11))
 
 
 # --- what the state holds ------------------------------------------------------------------------------------------------

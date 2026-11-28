@@ -679,8 +679,8 @@ class Fixed:
     action was given; any other mod of `result` is a new one.
 
     `rerolled` are the ids of mods of `result` that the action keeps but whose values it rolls afresh (an Orb of Dominance on an Elevated mod), which
-    `result` shows at their lowest values: the compressed state keeps the contribution of the old roll, so under a goal with a roll limit the
-    kernel refuses them (as for `Outcomes.rerolled`). Empty for an action that changes no value (ticket #155).
+    `result` shows at their lowest values: under a goal with a roll limit the kernel spreads such a mod over its law when its slot names the mod,
+    and refuses it otherwise (as for `Outcomes.rerolled`; #993, the cases left are #1721). Empty for an action that changes no value (ticket #155).
     """
 
     data: GameData
