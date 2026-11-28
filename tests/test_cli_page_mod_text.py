@@ -93,7 +93,7 @@ def test_a_step_card_says_the_hunter_mod_at_the_target_tier_and_a_lower_tier_as_
     low = lines_of(card_of_states(ab, [ab.compress(bow(data, r14, [SPEED, GEMS, DOT_TIERS[0]], crafted))], reader))
 
     assert (CHAOS_DOT, "T1") in top
-    assert ("#% increased Chaos Damage over Time", "tier too low") in low
+    assert ("#% increased Chaos Damage over Time", "a lower tier than asked") in low
     assert not any("Physical" in text for text, _ in (*top, *low))
 
 

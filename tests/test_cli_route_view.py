@@ -47,8 +47,10 @@ from crafting_system.cli._route_flow import build_flow
 from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_trade import buy_step
 from crafting_system.cli._route_view import (
+    OPEN_NOTE,
     AGAINST_GUIDE,
     Branch,
+    Outcome,
     DRAW_TITLE,
     Field,
     Line,
@@ -222,7 +224,8 @@ def test_r12_is_a_buy_and_one_step_that_loops_until_the_gem(r12_plan):
     assert [row.title for row in section.rows] == [f"Buy {START_KEY}", "Harvest Reforge Lightning"]
     assert labels_of(buy) == ["Accepts", "Cost per use"]
     assert lines_of(buy, "Cost per use") == ["4 c"]
-    assert labels_of(reforge) == ["Goal", "Accepts", "Chance per use", "Tier chances", "Cost per use", "Uses on average", "Step cost"]
+    assert labels_of(reforge) == ["Goal", "Accepts", "Chance per use", "Tier chances", "Cost per use", "Uses on average", "Step cost", "Note"]
+    assert lines_of(reforge, "Note") == [OPEN_NOTE]  # the finished amulet may keep an open slot: the target asks no craft in it (#1298 point 3)
     assert lines_of(reforge, "Goal") == [f"{GEM_TEXT} · T1"]
     target, again = lines_of(reforge, "Chance per use")  # nothing is lost on a miss, so no "On failure": the miss is the step again
     assert target.startswith("the target: ") and float(target.split(": ")[1].strip("≈%")) / 100 == pytest.approx(q, rel=0.06)
@@ -325,7 +328,7 @@ def test_golden_r12_with_a_given_route_that_is_the_same_draws_one_section(tmp_pa
     assert code == 0
     html = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
     assert_golden("r12_fixture_given_route", html, without=FIXTURE_WORLD)
-    assert "<h2>" not in html and "<nav>" not in html
+    assert html.count("<h2>") == html.count("<h2>What this plan does not cover</h2>") and "<nav>" not in html  # no section heading
     ids = re.findall(r' id="([^"]+)"', html)
     assert len(ids) == len(set(ids))
     assert set(re.findall(r'href="#([^"]+)"', html)) <= set(ids)
@@ -339,8 +342,8 @@ def test_golden_a_given_route_that_differs_is_a_second_section_with_its_differin
     html = render_page(Page("Test page", merge_sections(policy, drawn, "Restart on a lone gem")))
 
     assert_golden("given_route_differs", html, without=FIXTURE_WORLD)
-    assert html.count("<h2>") == 2 and "<nav>" in html
-    assert html.count("What this answer leaves out") == 1  # the plan's limits are said once, in the planner's section
+    assert html.count("<h2>") - html.count("<h2>What this plan does not cover</h2>") == 2 and "<nav>" in html
+    assert html.count("What this plan does not cover") == 1  # the plan's limits are said once, in the planner's section
     ids = re.findall(r' id="([^"]+)"', html)
     assert len(ids) == len(set(ids))
     assert set(re.findall(r'href="#([^"]+)"', html)) <= set(ids)
@@ -360,9 +363,9 @@ def test_the_buy_step_of_a_bought_target_always_has_the_trade_link_and_without_t
 
     page = (tmp_path / "a" / "out" / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
 
-    assert "Accepts" in page and "Rare Paua Amulet" in page and "item level 84 or more" in page
+    assert ">Buy<" in page and "Rare Paua Amulet" in page and "item level 84 or more" in page
     assert "fractured: +#% to Lightning Resistance<" in page  # bought at any tier (#522): no minimum
-    assert "not in the link: +#% to Lightning Resistance" in page and TRADE_LINK in page
+    assert "The link does not filter +#% to Lightning Resistance" in page and TRADE_LINK in page  # what to check by eye (#1709 rule 11)
 
 
 def test_the_buy_spec_flag_is_gone_because_the_spec_is_computed_from_the_target(tmp_path):
@@ -476,7 +479,7 @@ def test_the_command_with_a_route_the_same_as_the_policy_draws_it_once_and_says_
 
     html = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
     assert code == 0 and html.count("<section") == 1
-    assert "Same as the given route (R12, PoE Vault guide)" in html and html.count(">Route<") == 1
+    assert html.count("Same as the given route (R12, PoE Vault guide)") == 1
 
 
 def test_a_given_route_the_same_as_the_policy_is_not_drawn_again(r12_plan):
@@ -610,12 +613,12 @@ def test_a_step_whose_branch_ends_in_the_target_draws_that_branch_as_the_target_
     as the end item with "any mod or empty" where the wanted mods are. The branch that ends in the target is the green card."""
     section = build_section(route_input(two_leaf_plan), DATA, anchor="policy")
     row = section.rows[-1]
-    branches = (Branch("the target (41%)", row.after, True), Branch("then Exalted Orb (59%)", row.after))
-    html = render_page(Page("x", (dataclasses.replace(section, rows=(*section.rows[:-1], dataclasses.replace(row, final=True, branches=branches))),)))
+    outcomes = (Outcome("it has the target's mods", 0.41, "done", None, row.after, True), Outcome("", 0.59, "go to step 2", 2, row.after))
+    html = render_page(Page("x", (dataclasses.replace(section, rows=(*section.rows[:-1], dataclasses.replace(row, final=True, outcomes=outcomes))),)))
 
     last = html[html.rindex('<div class="ar">') :]
-    assert last.count('class="cd tg"') == 1
-    assert last.index('class="cd tg"') > last.index("the target (41%)") and last.index('class="cd tg"') < last.index("then Exalted Orb (59%)")
+    assert last.count('class="cd tg"') == 1  # the card of the result that ends in the target, its caption inside it (#1709 rule 7)
+    assert last.index('class="cd tg"') < last.index("Result 1 (41%)") < last.index("Result 2 (59%)")
 
 
 def test_the_block_goes_right_under_the_proof_sentence(two_leaf_plan):
@@ -744,7 +747,8 @@ def test_a_step_with_several_branches_draws_the_card_of_each_whose_items_differ_
     assert [branch.caption for branch in essence.branches] == ["the target (≈84%)", onward]
     assert all(branch.card != essence.after for branch in essence.branches)
     html = render_page(Page("x", (section,)))
-    assert html.count("the target (≈84%)") == 1 and html.count(onward.replace("+#", "+#")) == 1
+    assert [(outcome.place, chance_text(outcome.chance)) for outcome in essence.outcomes] == [("done", "≈84%"), ("go to step 3", "≈16%")]
+    assert html.count("Result 1 (≈84%)") == 1 and html.count("Result 2 (≈16%): anything else → step 3") == 1
     assert not build_section(INPUTS["bench"](), DATA).rows[1].branches  # one outcome: one card
 
 
@@ -935,12 +939,13 @@ def test_a_page_shows_nothing_absent_and_no_stray_python_values(r12_plan, two_le
 def test_nothing_is_shown_as_absent_outside_the_buy_filter(r12_plan):
     buy = buy_step(SPEC, "Test", MODS, STATS)
     html = page_of(route_input(r12_plan), buy=buy)
+    html = re.sub(r' data-[a-z]+="[^"]*"', "", html)  # the steps' records for the page's checks, which no player sees (#1709)
 
-    accepts = html[html.index(">Accepts<") : html.index(">Trade<")]
+    accepts = html[html.index(">Buy<", html.index('id="s1"')) : html.index(">Trade<")]
     assert "no influence" in accepts and "not corrupted" in accepts
     assert html.count("no influence") == 1 and html.count("not corrupted") == 1
     visible = re.sub(r'href="[^"]*"', "", html.replace(accepts, ""))  # the link's query names the filter, the page does not
-    visible = re.sub(r'What this answer leaves out.*?(?=<div class="cd tg">)', "", visible, flags=re.S)  # the kinds left out are named in game words ("Corrupted essences")
+    visible = re.sub(r"What this plan does not cover.*?</section>", "", visible, flags=re.S)  # the kinds left out are named in game words ("Corrupted essences")
     assert "orrupted" not in visible and "nfluence" not in visible
 
 
@@ -1014,7 +1019,7 @@ def test_write_route_page_without_a_stat_list_in_the_cache_writes_the_page(tmp_p
     path = write_route_page(tmp_path / "deep" / "x.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path / "none")
 
     assert path.read_text(encoding="utf-8").startswith("<!doctype html>")
-    assert "not in the link: +#% to Lightning Resistance" in path.read_text(encoding="utf-8")
+    assert "The link does not filter +#% to Lightning Resistance" in path.read_text(encoding="utf-8")
 
 
 def test_a_damaged_stat_list_in_the_cache_is_ignored(tmp_path, r12_plan):
@@ -1024,7 +1029,7 @@ def test_a_damaged_stat_list_in_the_cache_is_ignored(tmp_path, r12_plan):
 
     path = write_route_page(tmp_path / "x.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path)
 
-    assert "not in the link" in path.read_text(encoding="utf-8")
+    assert "The link does not filter" in path.read_text(encoding="utf-8")
 
 
 # --- the numbers ----------------------------------------------------------------------------------------------
@@ -1252,3 +1257,41 @@ def test_a_start_priced_as_any_base_of_its_kind_draws_no_base_name_and_no_implic
     assert all(card.implicits == () for card in cards if card.name == "Amulet, any base")
     other = dataclasses.replace(section.rows[0].after, name="Coral Amulet")
     assert _any_base(other, ("Paua Amulet", "Amulet, any base")) is other  # a card of another base is left as it is
+
+
+def test_a_loss_line_speaks_only_of_the_items_whose_outcomes_land_there_losing_the_mod(two_leaf_plan):
+    """`losers` through the step's own edges (checker on page chain 5): an item that holds the mod is one the line speaks of only when an
+    outcome of its use lands in the edge without it; an edge whose landing items all keep the mod has none, though the step's items hold it."""
+    import dataclasses
+
+    from crafting_system.abstraction import Status
+    from crafting_system.cli._route_view import _View
+
+    view = _View(route_input(two_leaf_plan), DATA, None, "", True)
+    index = {state: i for i, state in enumerate(view.chain.states)}
+    seen = 0
+    for step in view.flow.steps:
+        for edge in step.edges:
+            if not edge.lost or edge.kind != "failure":
+                continue
+            landing = {index[state] for state in edge.states if state in index}
+            expected = set()
+            for state in step.states:  # the oracle reads the items' own statuses, not the planner's table of met leaves
+                k = int(view.chain.kernel[index[state]])
+                succ = view.chain.kernels.k_succ[view.chain.kernels.k_ptr[k] : view.chain.kernels.k_ptr[k + 1]]
+                kept = [view.chain.states[int(t)] for t in succ if int(t) in landing]
+                if any(state.status[i] is Status.PASSING and any(t.status[i] is not Status.PASSING for t in kept) for i in edge.lost):
+                    expected.add(state)
+            assert view.losers(step, edge) == expected
+            seen += 1
+
+            keepers = tuple(  # the step's landing items that keep every mod the edge says lost: an edge of those loses nothing
+                state for other in step.edges if other.kind != "goal" for state in other.states
+                if all(state.status[i] is Status.PASSING for i in edge.lost)
+            )
+            holding = [state for state in step.states if any(state.status[i] is Status.PASSING for i in edge.lost)]
+            if keepers and holding:
+                kept = dataclasses.replace(edge, states=keepers)
+                assert view.losers(dataclasses.replace(step, edges=(*step.edges, kept)), kept) == set()
+                seen += 1
+    assert seen >= 4, "the fixture's plan has failure edges, and items that keep the mod"

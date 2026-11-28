@@ -112,6 +112,6 @@ def test_golden_the_start_item_card_shows_the_veiled_placeholder_its_offer_quali
     html = render_page(Page("Test page", (build_section(route_input(unveil_plan()), UNVEIL_DATA, anchor="policy"),)))
 
     assert "Unveil offer" in html
-    assert "Prismatic catalyst quality 12%" in html
+    assert "Quality (Resistance Modifiers) 12% (Prismatic Catalyst)" in html  # the game's quality words (#1709 rule 19)
     assert "veiled" in html
     assert_golden("unveil_offer", html)

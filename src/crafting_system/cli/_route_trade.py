@@ -57,6 +57,16 @@ def buy_step(
         except TradeSpecError:
             unresolved.append(text)
     body = dict(searched) if searched is not None else build_query(spec, filters).body()
+    if searched is not None and unresolved:  # the link is the stored search: a mod it filters by its own stat is in the link (#1709 rule 11)
+        held = sum(  # the enabled stat filters of the stored search (a disabled one filters nothing, checker)
+            1
+            for group in body.get("query", {}).get("stats", ())
+            if isinstance(group, dict)
+            for each in group.get("filters", ())
+            if isinstance(each, dict) and not each.get("disabled", False)
+        )
+        if held >= len(spec.mods):
+            unresolved = []
     link = f"{TRADE_SEARCH}/{quote(league, safe='')}?q={quote(json.dumps(body, separators=(',', ':')), safe='')}"
     return BuyStep(spec.name, link, _accepts(spec, mods), tuple(unresolved), _item_words(spec, mods))
 
