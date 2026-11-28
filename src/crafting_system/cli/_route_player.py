@@ -95,7 +95,9 @@ def player_top(view, rows) -> PlayerTop:
     if math.isfinite(mean):
         whole = mean + shift
         split = f": {money(shift)} for the item you buy plus {money(mean)} of crafting" if shift > 0 else ""
-        short.append(f"Average cost {money(whole)} ({whole / divine:.2g} Divine){split}.")
+        share = whole / divine
+        said = f"{share:,.0f}" if share >= 100 else f"{share:.2g}"  # "650 Divine", never "6.5e+02" (readers on R20)
+        short.append(f"Average cost {money(whole)} ({said} Divine){split}.")
     if math.isfinite(risk.p90.value):
         short.append(f"9 runs in 10 cost {money(risk.p90.value + shift)} or less.")
     uses = view.price_uses()

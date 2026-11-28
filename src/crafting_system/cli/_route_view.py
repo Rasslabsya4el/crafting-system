@@ -435,7 +435,7 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Chaos Orb": "Rerolls every mod of a rare item (a fractured mod stays).",
     "Orb of Alchemy": "Makes a normal item rare, with 4 to 6 random mods.",
     "Orb of Annulment": "Removes one random mod (never a fractured one).",
-    "Orb of Scouring": "Removes every mod but a fractured one: the item becomes normal.",
+    "Orb of Scouring": "Removes every mod but a fractured one, and but the mods a 'Cannot Be Changed' craft locks: an item with nothing left becomes normal.",
     "Regal Orb": "Makes a magic item rare and adds one random mod.",
     "Orb of Augmentation": "Adds one random mod to a magic item that has a free slot.",
     "Orb of Transmutation": "Makes a normal item magic, with 1 or 2 random mods.",
