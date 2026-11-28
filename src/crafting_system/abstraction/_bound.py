@@ -373,21 +373,23 @@ def reach_bound(
                 total += share if all(status[index] is Status.PASSING for index in leaves) else ZERO
                 continue
             _guard(part.pool)
-            retained = abstraction._split(part.retained, prepared.origins).status
-            todo = [index for index in leaves if retained[index] is not Status.PASSING]
-            if not todo:
-                total += share
-            elif exact:
-                total += share * _exact_part(abstraction, part, leaves, retained)
-            else:
-                total += share * _part_bound(
-                    part.pool,
-                    part.free,
-                    part.totals,
-                    len(part.retained.mods),
-                    part.tag,
-                    [_may_pass(abstraction, part.pool, index, part.retained.influences, memo) for index in todo],
-                )
+            split = abstraction._split(part.retained, prepared.origins, lucky=part.rolls_lucky)
+            for rolled, chance in abstraction._rolled_splits(split):  # a forced mod a roll limit tells apart: each of its rolls (#993)
+                retained = rolled.status
+                todo = [index for index in leaves if retained[index] is not Status.PASSING]
+                if not todo:
+                    total += share * chance
+                elif exact:
+                    total += share * chance * _exact_part(abstraction, part, leaves, retained)
+                else:
+                    total += share * chance * _part_bound(
+                        part.pool,
+                        part.free,
+                        part.totals,
+                        len(part.retained.mods),
+                        part.tag,
+                        [_may_pass(abstraction, part.pool, index, part.retained.influences, memo) for index in todo],
+                    )
         return min(ONE, total)
     except OutOfScopeError:
         return None

@@ -27,7 +27,7 @@ import dataclasses
 import datetime
 
 import pytest
-from influence_support import ELDER_S, ELEVATED, HELMET, INFLUENCE_DATA, P1, P2, P3, P3_MAVEN, PLAIN, S1
+from influence_support import ELDER_S, ELEVATED, HELMET, INFLUENCE_DATA, P1, P2, P3, P3_MAVEN, PLAIN, S1, S2, S2_MAVEN
 from test_cli_offers import with_currency_names
 
 from crafting_system.abstraction import Goal
@@ -37,7 +37,7 @@ from crafting_system.items import Influence
 from crafting_system.planner import PlanError, PlanSettings, plan_target
 from crafting_system.planner import _envelope, _limits
 from crafting_system.planner._offer_kinds import TERMINAL, _kind_of
-from crafting_system.planner._offers import ROLLS_UNFOLLOWED, Offer, PricedOffer, offers_for
+from crafting_system.planner._offers import Offer, PricedOffer, offers_for
 from crafting_system.prices import PriceFile
 from crafting_system.prices.price_file import PriceEntry
 from crafting_system.prices.provenance import EXCHANGE, Provenance
@@ -152,28 +152,46 @@ def test_the_orb_is_terminal_for_the_offers_floors_so_its_floor_is_its_price(tmp
     assert _kind_of(DATA, start, PricedOffer(Offer(orb.label(), orb, {}), 10.0, ()))[0] == TERMINAL
 
 
-def test_a_goal_with_a_roll_limit_leaves_the_orb_out_and_says_it_as_a_model_gap(tmp_path):
-    # Under a roll limit the state cannot follow the new tier the orb puts on (it is kept at its lowest values) nor an Elevated mod it
-    # rerolls, and only at the states where it picks one: the search would refuse the route, so the orb is left out and the answer says so
-    # (`Adds.rolls_unfollowed`, #993). Without the limit it is offered.
-    mods = ((P1, _low(P1)), (S1, _low(S1)))
-    free = _target(tmp_path, "ContractHelmetShaperP", P2, mods)
-    chosen = offers_for(DATA, Goal.from_target(free), free.base_id, free.start_item, free.actions)
-    assert [offer.label for offer in chosen.offers] == ["Orb of Dominance"]
-    lowest = [min(stat.min, stat.max) for stat in DATA.mods[P2].stats]
+def _limited(tmp_path, mod: str, mods, least: int, influences: str = "shaper"):
+    """The helmet target with `mod` asked at a least roll of `least` on its one stat."""
+    _target(tmp_path, "ContractHelmetShaperS", mod, mods, influences)
     path = tmp_path / "limited.yaml"
-    path.write_text((tmp_path / "helmet.yaml").read_text(encoding="utf-8").replace(f"    mod: {P2}\n", f"    mod: {P2}\n    min_roll: [{lowest[0]}, null]\n"), encoding="utf-8")
-    limited = dataclasses.replace(load_target(path, DATA), actions=METHODS)
+    path.write_text((tmp_path / "helmet.yaml").read_text(encoding="utf-8").replace(f"    mod: {mod}\n", f"    mod: {mod}\n    min_roll: [{least}]\n"), encoding="utf-8")
+    return dataclasses.replace(load_target(path, DATA), actions=METHODS)
+
+
+def test_a_goal_with_a_roll_limit_is_offered_the_orb(tmp_path):
+    # #993: the kernel rolls the new tier the orb puts on by its law and an Elevated mod it rerolls by the law of its slot, so the orb no longer
+    # declares a model gap under a roll limit (`Adds.rolls_unfollowed`, #1195) and is offered as without one.
+    limited = _limited(tmp_path, S2, ((P1, _low(P1)), (S1, _low(S1))), 9)
     chosen = offers_for(DATA, Goal.from_target(limited), limited.base_id, limited.start_item, limited.actions)
-    assert chosen.offers == ()
-    (gap,) = [limit for limit in chosen.limits if limit.kind == _limits.LISTING_GAP]
-    assert gap.labels == (_limits.kind_title("orb-of-dominance"),) and gap.names == (ROLLS_UNFOLLOWED,)
+    assert [offer.label for offer in chosen.offers] == ["Orb of Dominance"]
+    assert not [limit for limit in chosen.limits if limit.kind == _limits.LISTING_GAP]
+
+
+def test_dominance_raises_s1_to_a_rolled_s2_at_a_least_roll(tmp_path):
+    # P1 and S1 on the helmet, the goal S2 (6..11) at a least roll of 9: 3 rolls in 6, q = 1/2. Two pairs, 1/2 each: (P1 out, S1 up) leaves S2
+    # alone, the goal with chance q and else one influenced mod, which takes no orb: bought again; (S1 out, P1 up) leaves P2 alone: bought again.
+    # V = d + (1 - q/2)(S + V), so V = (2d + (2 - q)S)/q: 190 at d = 10, S = 50, q = 1/2 (without the limit, q = 1: 70).
+    target = _limited(tmp_path, S2, ((P1, _low(P1)), (S1, _low(S1))), 9)
+    seen: list = []
+    plan = _plan(target, _prices(10.0), seen)
+    assert plan.mean_remaining == pytest.approx(190.0, rel=1e-9)
+    assert seen[-1].lower == pytest.approx(190.0, rel=1e-9)
+
+
+def test_dominance_rerolls_an_elevated_mod_at_a_least_roll(tmp_path):
+    # The Elevated S2 at its lowest roll 6 and P1, the goal the Elevated S2 (6..11) at a least roll of 9: the orb that upgrades it keeps it and
+    # rolls its values afresh (`dominance.upgrade_next_tier_top_becomes_elevated`), q = 1/2; the other pair removes it. The same V: 190.
+    target = _limited(tmp_path, S2_MAVEN, ((P1, _low(P1)), (S2_MAVEN, _low(S2_MAVEN))), 9)
+    plan = _plan(target, _prices(10.0))
+    assert plan.mean_remaining == pytest.approx(190.0, rel=1e-9)
 
 
 def test_a_roll_limited_goal_is_planned_without_the_orb_where_it_was_refused_before(tmp_path):
     # A rare helmet with no influence and the Plain prefix, the goal the top Shaper prefix P3 with a roll limit at its lowest values, and the
-    # methods the orb and the influenced Exalted Orbs: the orb is listed (item level 84) but left out for the roll limit, said as a model gap,
-    # and the plan is #818's Shaper's Exalted Orb until P3: `V = 9e + 8S`, 490 at e = 10, S = 50.
+    # methods the orb and the influenced Exalted Orbs: the orb is listed (item level 84) and, since #993, offered under the roll limit with no
+    # model gap; the plan is #818's Shaper's Exalted Orb until P3: `V = 9e + 8S`, 490 at e = 10, S = 50.
     lowest = [min(stat.min, stat.max) for stat in DATA.mods[P3].stats]
     limit = "[" + ", ".join([str(lowest[0])] + ["null"] * (len(lowest) - 1)) + "]"
     path = tmp_path / "limited.yaml"
@@ -187,5 +205,4 @@ def test_a_roll_limited_goal_is_planned_without_the_orb_where_it_was_refused_bef
     prices = PriceFile("Test", datetime.datetime(2026, 10, 30, tzinfo=datetime.UTC), 300.0, entries)
     plan = _plan(target, prices)
     assert plan.mean_remaining == pytest.approx(9 * 10.0 + 8 * S, rel=1e-9)
-    gaps = [limit for limit in plan.limits if limit.kind == _limits.LISTING_GAP]
-    assert len(gaps) == 1 and gaps[0].labels == (_limits.kind_title("orb-of-dominance"),) and gaps[0].names == (ROLLS_UNFOLLOWED,)
+    assert not [limit for limit in plan.limits if limit.kind == _limits.LISTING_GAP]

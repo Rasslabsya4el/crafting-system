@@ -84,6 +84,7 @@ FamilyType = tuple[Side, tuple[tuple[Label, Fraction, bool], ...]]
 ONE = Fraction(1)
 _SLOT_KEY = attrgetter("key")
 _ROLLED_BY_A_DRAW = "an action that draws a new implicit and rolls its value is not modelled; only an action that sets the implicit to a fixed result is"
+_ROLLED_BY_A_FRACTURE = "a roll limit on a forced or rerolled mod of a draw that fractures one of its mods is not modelled yet"
 Expanded = tuple[tuple[tuple[Status, ...], tuple[Slot, ...], Fraction], ...]  # (best of the new mods, the slots they add, chance)
 
 
@@ -202,6 +203,25 @@ class _Split:
     rolled: tuple[tuple[int, Cells], ...] = ()  # (index in `implicits`, roll law) of each implicit the action rolled afresh whose roll a requirement looks at (ticket #158); `implicits` shows them at their lowest values
     strands: int = 0  # the Memory Strand count of the retained item: the count before the craft for a spending action, whose spend `_mixture_kernel` spreads (ticket #277)
     replaced: tuple[str, ...] = ()  # the base implicits a corrupted implicit took the place of (`CompressedState.replaced`, ticket #528)
+    rolls: tuple["_Roll", ...] = ()  # each mod of the result whose values the action rolls and a roll limit tells apart (#993): `kept`, `new` and `status` show it unrolled
+    unrolled: tuple[Status, ...] = ()  # with `rolls`: what the mods that stay give each leaf, the rolled ones left out
+
+
+@dataclass(frozen=True)
+class _Roll:
+    """A mod of a split whose values the action rolls in their range, with the law of that roll (#993).
+
+    A new mod (forced by an essence, crafted at the bench, or put on by a fixed result) rolls its values like a drawn one; a kept mod that the
+    action rolls afresh (`rerolled`: an Orb of Dominance's Elevated mod, an Awakener's Orb's kept influenced mod) rolls them like under a Divine
+    Orb. `at` is its index in `_Split.kept` (`kept`) or `_Split.new`, or -1 for a new mod the split keeps no slot for (the junk is not kept);
+    `mod_id` is the id of a new mod, which a crafted slot needs to read its canonical id again at each roll; `cells` the law (`_rolls.roll_law`).
+    """
+
+    at: int
+    kept: bool
+    mod_id: str
+    crafted: bool
+    cells: Cells
 
 
 class _Context:
@@ -1024,9 +1044,11 @@ class Abstraction:
         for (share, part), signature, split in zip(
             outcomes.components, self._signatures_of(prepared), self._splits_of(prepared)
         ):
-            key = (share, signature, split.flags, split.fractured, split.kept, split.new, split.status, split.implicits, split.quality, split.offer, split.imprints, split.rolled, split.strands, split.replaced)
+            key = (share, signature, split.flags, split.fractured, split.kept, split.new, split.status, split.implicits, split.quality, split.offer, split.imprints, split.rolled, split.strands, split.replaced, split.rolls, split.unrolled)
             if split.rolled and not isinstance(part, Fixed):
                 raise OutOfScopeError(_ROLLED_BY_A_DRAW)
+            if split.rolls and outcomes.fractures and not isinstance(part, Fixed):
+                raise OutOfScopeError(_ROLLED_BY_A_FRACTURE)
             if isinstance(part, Rerolled):  # which of the kept slots are rerolled decides the kernel
                 key = (*key, tuple(sorted(self._rerolled_slots(part, prepared.origins)[1], key=_SLOT_KEY)))
             if outcomes.fractures and not isinstance(part, Fixed):
@@ -1358,12 +1380,13 @@ class Abstraction:
         return RollLaw(cells, self._law(mod, influences, True)) if is_rollable(cells) else cells[0][0]
 
     def _guard_roll(self, mod: Mod) -> None:
-        """Raise `OutOfScopeError` when a leaf names `mod` and limits its roll: a forced, crafted or fixed-result mod rolls a value no law is built for."""
+        """Raise `OutOfScopeError` when a leaf names `mod` and limits its roll, for the two places that read a new mod at its low values only: a new
+        mod that lands fractured, and the forced mod of a draw that fractures one of its mods (#993 spreads every other new mod over its law)."""
         for leaf in self.goal.leaves:
-            if mod.id in leaf.mod_ids and leaf.has_roll_limit:
+            if mod.id in leaf.mod_ids and leaf.has_roll_limit and is_rollable(self._law(mod, frozenset())):
                 raise OutOfScopeError(
-                    f"a roll limit on a forced, crafted or fixed-result new mod is not modelled yet ({mod_words(mod)})",
-                    detail=f"a roll limit on a forced, crafted or fixed-result new mod is not modelled yet (mod {mod.id})",
+                    f"a roll limit on a new mod that is fractured, or forced by a draw that fractures one of its mods, is not modelled yet ({mod_words(mod)})",
+                    detail=f"a roll limit on a new mod that is fractured, or forced by a draw that fractures one of its mods, is not modelled yet (mod {mod.id})",
                 )
 
     def _label(self, mod: Mod, influences: frozenset[Influence] = frozenset(), lucky: bool = False) -> Label:
@@ -2089,17 +2112,21 @@ class Abstraction:
         self._check_parts(outcomes)
         signatures = self._signatures_of(prepared)
         result: dict[CompressedState, Fraction] = defaultdict(Fraction)
-        for (share, part), signature, split in zip(outcomes.components, signatures, self._splits_of(prepared)):
-            if isinstance(part, Fixed):
-                self._add_fixed(result, share, split)  # a fixed result that fractures a mod holds it fractured already
-            elif split.rolled:
-                raise OutOfScopeError(_ROLLED_BY_A_DRAW)
-            elif isinstance(part, Rerolled):
-                self._add_rerolled(result, share, part, prepared.origins, split)
-            elif outcomes.fractures:
-                self._add_fractured(result, share, part, signature, split)
-            else:
-                self._add_drawn(result, share, part, signature, split)
+        for (whole, part), signature, unrolled in zip(outcomes.components, signatures, self._splits_of(prepared)):
+            if unrolled.rolls and outcomes.fractures and not isinstance(part, Fixed):
+                raise OutOfScopeError(_ROLLED_BY_A_FRACTURE)
+            for split, chance in self._rolled_splits(unrolled):  # a forced, crafted or rerolled mod a roll limit tells apart: each roll (#993)
+                share = whole if chance == 1 else whole * chance
+                if isinstance(part, Fixed):
+                    self._add_fixed(result, share, split)  # a fixed result that fractures a mod holds it fractured already
+                elif split.rolled:
+                    raise OutOfScopeError(_ROLLED_BY_A_DRAW)
+                elif isinstance(part, Rerolled):
+                    self._add_rerolled(result, share, part, prepared.origins, split)
+                elif outcomes.fractures:
+                    self._add_fractured(result, share, part, signature, split)
+                else:
+                    self._add_drawn(result, share, part, signature, split)
         if isinstance(outcomes, Spent | Recounted):  # a Remembrance sets the count anew: the same spread over its law (#278)
             return self._spread_spend(result, outcomes.strands_after)
         return dict(result)
@@ -2127,7 +2154,10 @@ class Abstraction:
             prior = prepared.item.implicits if prepared.item is not None else ()
             prior = (*prior, *(entry for donor in prepared.donors for entry in donor.implicits))  # an implicit copied from an input is not rolled afresh
             prepared.splits = tuple(
-                self._split(part.retained, prepared.origins, part.rerolled if isinstance(part, Outcomes | Fixed) else frozenset(), prepared.imprints, given, prior)
+                self._split(
+                    part.retained, prepared.origins, part.rerolled if isinstance(part, Outcomes | Fixed) else frozenset(), prepared.imprints, given, prior,
+                    isinstance(part, Outcomes) and part.rolls_lucky,
+                )
                 for _, part in prepared.outcomes.components
             )
         return prepared.splits
@@ -2140,18 +2170,22 @@ class Abstraction:
         given: tuple[CompressedState, ...] = (),
         before: frozenset[Influence] | None = None,
         prior: tuple[ImplicitMod, ...] = (),
+        lucky: bool = False,
     ) -> _Split:
         """Read a part's retained item back into state terms.
 
         `rerolled` are the ids of kept mods whose values the action rolls afresh (an Awakener's Orb keeps the tier of an
-        influenced mod and rerolls its value): the state keeps the contribution of the old roll, so under a goal with a roll limit
-        the result has no law and raises `OutOfScopeError`.
+        influenced mod and rerolls its value; an Orb of Dominance its Elevated mod): under a goal with a roll limit a kept slot whose
+        roll it tells apart spreads over the law of its mod (`_Split.rolls`, `_rerolled_law`, #993); one whose mod the slot does not say
+        raises `OutOfScopeError`.
 
         A mod the item given to the action held is the fractured mod or slot it came from; a fractured
         mod whose unfractured form was a slot is that slot turned into a fractured mod (a Fracturing
         Orb); any other mod is new: its contribution is that of its table tier at low rolls, and it is a
-        slot when it is crafted or when junk is kept. Raises `OutOfScopeError` for a new mod a leaf limits
-        the roll of.
+        slot when it is crafted or when junk is kept. A new mod a roll limit tells apart (an essence's forced mod, a bench craft, a
+        fixed result's new tier) rolls its values in its range like a drawn one, `lucky` with a Sanctified Fossil as the sampler rolls it:
+        the split records its law (`_Split.rolls`) and `_rolled_splits` spreads it (#993). Raises `OutOfScopeError` for such a mod that
+        lands fractured.
 
         `before` are the influences of the item the action was given. When the result has others and an action tells the influence mods
         apart (`Reads.influenced`), a kept slot is read again in the context of the result: whether a mod is an influence mod is
@@ -2168,6 +2202,8 @@ class Abstraction:
         new: list[Slot] = []
         new_ids: list[str] = []
         contributions: list[tuple[Status, ...]] = []
+        rolls: list[_NewRoll] = []
+        steady: list[tuple[Status, ...]] = []  # the contributions of every mod that stays but the rolled new ones
         for entry in retained.mods:
             origin = origins.get((entry.mod_id, entry.fractured, entry.crafted))
             if origin is None and entry.fractured:
@@ -2176,35 +2212,47 @@ class Abstraction:
                 fractured.append(origin)
                 contributions.append(origin.contribution)
             elif isinstance(origin, Slot):
-                if entry.mod_id in rerolled and self._has_laws:  # the slot does not say which mod of its family it stands for
-                    raise OutOfScopeError(
-                        f"the goal has a roll limit and the action keeps the mod {mod_words_of(self.data, entry.mod_id)} but rolls its value afresh: the kept mod would keep the contribution of its old roll, and the model cannot tell which that was",
-                        detail=(
-                            f"the goal has a roll limit and the action keeps mod {entry.mod_id} but rolls its value afresh: "
-                            "the kept slot would keep the contribution of its old roll"
-                        ),
-                    )
                 if before is not None and before != influences and self._kinds.influenced and not origin.crafted:
                     origin = self._reread(origin, entry, influences)
+                cells = self._rerolled_law(origin, entry, influences) if entry.mod_id in rerolled and self._has_laws else None
+                if cells is not None:  # the action keeps the mod and rolls its value afresh: the slot spreads over its law (#993)
+                    rolls.append(_Roll(len(kept), True, origin.kind, origin.crafted, cells))
+                else:
+                    steady.append(origin.contribution)
                 kept.append(origin)
                 contributions.append(origin.contribution)
             else:
                 mod = self.data.mods[entry.mod_id]
-                self._guard_roll(mod)
                 contribution = self._drawn_contribution(mod, entry.crafted, influences)
+                cells = self._law(mod, influences, lucky and not entry.crafted, entry.crafted) if self._has_laws else None
+                if cells is not None and not is_rollable(cells):
+                    cells = None
+                if cells is not None and entry.fractured:
+                    self._guard_roll(mod)  # a new mod that is fractured as it lands: its fractured id is not read at each roll
                 contributions.append(contribution)
                 new_ids.append(mod.id)
+                at = -1
                 if entry.fractured:
                     fractured.append(FracturedMod(self._canonical_of_mod(mod, influences), contribution))
                 elif entry.crafted:
+                    at = len(new)
                     new.append(Slot(Side(mod.generation_type), self._canonical_id(entry, influences), contribution, True))
                 elif self._kinds.tracked:
+                    at = len(new)
                     new.append(Slot(Side(mod.generation_type), self._context(influences).kinds.slot_kind(mod), contribution))
+                if cells is not None:  # a forced, crafted or fixed-result mod rolls its values in its range like a drawn one (#993)
+                    rolls.append(_Roll(at, False, mod.id, entry.crafted, cells))
+                else:
+                    steady.append(contribution)
         fractured.sort(key=lambda entry: (entry.mod_id, entry.contribution))
         status = best_of(len(self.goal.leaves), contributions)
         held = self._held_by(retained, influences, given)
         rolled = self._rolled_implicits(retained, prior, rerolled) if self._implicit_roll_leaves else ()
-        return _Split(flags, tuple(fractured), tuple(kept), tuple(new), status, tuple(new_ids), *held, rolled, retained.memory_strands, self._replaced_of(retained))
+        unrolled = best_of(len(self.goal.leaves), (*(entry.contribution for entry in fractured), *steady)) if rolls else ()
+        return _Split(
+            flags, tuple(fractured), tuple(kept), tuple(new), status, tuple(new_ids), *held, rolled, retained.memory_strands, self._replaced_of(retained),
+            tuple(rolls), unrolled,
+        )
 
     def _rolled_implicits(self, retained: Item, prior: tuple[ImplicitMod, ...], rerolled: frozenset[str]) -> tuple[tuple[int, Cells], ...]:
         """The implicits of `retained` that the action rolled afresh and whose roll changes what they give the goal, with their laws.
@@ -2226,6 +2274,61 @@ class Abstraction:
             if is_rollable(cells):
                 found.append((index, cells))
         return tuple(found)
+
+    def _rerolled_law(self, slot: Slot, entry: ExplicitMod, influences: frozenset[Influence]) -> Cells | None:
+        """The law of a kept slot whose values the action rolls afresh (`rerolled`), None when its roll changes nothing the goal sees (#993).
+
+        As under a Divine Orb (`_slot_law`): a slot of kind `"$<mod id>"` knows its mod and rolls by its law; a crafted slot or a mod unveiled
+        from the pool whose law could tell the roll apart raises `OutOfScopeError` there. Any other slot does not say which mod of its family it
+        stands for: when the mod the item shows for it is rollable, that raises `OutOfScopeError` too (the kept mod would keep the contribution
+        of its old roll, and the model cannot tell which that was).
+        """
+        cells = self._slot_law(slot, influences, False)
+        if cells is not None or slot.crafted or base_kind(slot.kind).startswith(MOD_PREFIX):
+            return cells
+        if is_rollable(self._law(self.data.mods[entry.mod_id], influences)):
+            raise OutOfScopeError(
+                f"the goal has a roll limit and the action keeps the mod {mod_words_of(self.data, entry.mod_id)} but rolls its value afresh: the kept mod would keep the contribution of its old roll, and the model cannot tell which that was",
+                detail=(
+                    f"the goal has a roll limit and the action keeps mod {entry.mod_id} but rolls its value afresh: "
+                    "the kept slot does not say which mod of its family it stands for"
+                ),
+            )
+        return None
+
+    def _rolled_splits(self, split: _Split) -> tuple[tuple[_Split, Fraction], ...]:
+        """The split as the concrete rolls of its rolled mods make it, each with its chance; the split itself, with chance 1, without one (#993).
+
+        The rolls are independent of each other and of the draws (claim `affix_pool.values_uniform_integers`): each mod of `rolls` takes every
+        outcome of its law, its slot (if any) the contribution of that outcome (a crafted slot its canonical id at it, as `compress` reads a crafted
+        mod), and the status is what the mods that stay give at that roll.
+        """
+        if not split.rolls:
+            return ((split, ONE),)
+        influences = split.flags.influences
+        spread: list[tuple[tuple[Slot, ...], tuple[Slot, ...], tuple[Status, ...], Fraction]] = [(split.kept, split.new, split.unrolled, ONE)]
+        for roll in split.rolls:
+            following = []
+            for kept, new, status, before in spread:
+                for ints, each in roll.cells:
+                    contribution = tuple(Status(value) for value in ints)
+                    kept_now, new_now = kept, new
+                    if roll.at >= 0:
+                        slots = list(kept if roll.kept else new)
+                        slot = slots[roll.at]
+                        kind = slot.kind
+                        if slot.crafted and not roll.kept:
+                            kind = self._canonical_for(self.data.mods[roll.mod_id], contribution, True, influences)
+                        slots[roll.at] = Slot(slot.side, kind, contribution, slot.crafted)
+                        kept_now, new_now = (tuple(slots), new) if roll.kept else (kept, tuple(slots))
+                    following.append((kept_now, new_now, tuple(map(max, status, contribution)), before * each))
+            spread = following
+        merged: dict[tuple, Fraction] = defaultdict(Fraction)
+        for kept, new, status, chance in spread:
+            merged[(kept, new, status)] += chance
+        return tuple(
+            (replace(split, kept=kept, new=new, status=status, rolls=(), unrolled=()), chance) for (kept, new, status), chance in merged.items()
+        )
 
     def _reread(self, slot: Slot, entry: ExplicitMod, influences: frozenset[Influence]) -> Slot:
         """A kept slot of an ordinary mod as the context of `influences` names it (an action gave the item another influence); the slot itself when its kind is the same."""
@@ -2359,7 +2462,7 @@ class Abstraction:
         if part.forced is None:
             return None
         mod = self.data.mods[part.forced]
-        self._guard_roll(mod)  # the forced mod is a kept mod rolled at its low values: a roll limit on it has no law
+        self._guard_roll(mod)  # a draw that fractures reads its forced mod at its low values (`_add_fractured`): a roll limit on it has no law there
         return self._label(mod, part.retained.influences)
 
     def _fracture_entries(self, part: Outcomes, signature: Hashable) -> tuple[tuple[Hashable, Fraction], ...]:

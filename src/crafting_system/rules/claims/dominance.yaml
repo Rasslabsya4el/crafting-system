@@ -36,7 +36,7 @@ rules:
     page_source: "Craft of Exile's code only; the wiki says 'randomly' and no count was found"
 
   - id: dominance.upgrade_next_tier_top_becomes_elevated
-    statement: "An upgraded mod becomes the next better tier of the same mod in its own influence's chain (on an item with two influences, mods of the other influence are not in it); a top-tier mod becomes its Elevated version; an Elevated mod stays the same mod and its values are rerolled (this model keeps the lowest values of a new mod, as every action that lists its results does)."
+    statement: "An upgraded mod becomes the next better tier of the same mod in its own influence's chain (on an item with two influences, mods of the other influence are not in it); a top-tier mod becomes its Elevated version; an Elevated mod stays the same mod and its values are rerolled (the listed results show a new mod and a rerolled one at their lowest values; under a roll limit the kernel rolls both by their laws, uniformly over their ranges as any modifier rolls, affix_pool.values_uniform_integers, #993)."
     source_kind: wiki
     url: https://www.poewiki.net/wiki/Orb_of_Dominance
     quote: "A tier 3 mod will be replaced with its tier 2 version, for example."

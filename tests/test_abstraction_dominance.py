@@ -14,9 +14,12 @@ item gets the Elder influence.
 """
 
 import dataclasses
+from fractions import Fraction
 
 import pytest
 from abstraction_b2_support import check_layer_1, closure, real_graph
+from abstraction_oracle import assert_same_distribution, compressed_distribution
+from abstraction_rolls_oracle import reroll_values
 from influence_support import (
     ELDER_P,
     ELDER_P_MAVEN,
@@ -224,17 +227,28 @@ def test_the_elevated_mod_is_the_same_in_the_item_the_orb_makes_and_in_the_state
     assert {state.status for state in found.kernel(found.compress(start), DOMINANCE)} == {(Status.ABSENT,), (Status.PASSING,)}
 
 
-def test_a_roll_limit_on_an_elevated_mod_is_refused_where_dominance_may_pick_it():
-    """An Elevated mod that is picked has its values rolled afresh, which the state cannot hold: under a roll limit the kernel refuses, as for an Awakener's kept mod."""
-    held = item(rolled(S2_MAVEN, 1), rolled(P1, 3), influences={SHAPER})
-    limited = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN}), min_roll=(11,)),)))
-    with pytest.raises(OutOfScopeError, match="roll"):
-        limited.kernel(limited.compress(held), DOMINANCE)
-    no_elevated = item(rolled(S2, 1), rolled(P1, 3), influences={SHAPER})
-    with pytest.raises(OutOfScopeError, match="new mod"):  # the Elevated mod the orb puts on the item is a fixed-result new mod: refused as any
-        limited.kernel(limited.compress(no_elevated), DOMINANCE)
-    plain = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN})),)))
-    assert plain.kernel(plain.compress(held), DOMINANCE)
+def rolled_results(start):
+    """Every finished item of the orb on `start` with the values of its new mods and of the Elevated mod it rerolls rolled (#993)."""
+    outcomes = DOMINANCE.outcomes(DATA, start)
+    held = {(entry.mod_id, entry.fractured, entry.crafted) for entry in start.mods}
+    found: dict = {}
+    for chance, result in outcomes.results:
+        rolling = lambda entry: (entry.mod_id, entry.fractured, entry.crafted) not in held or entry.mod_id in outcomes.rerolled  # noqa: E731
+        for each_item, each in reroll_values(DATA, result, rolling):
+            found[each_item] = found.get(each_item, 0) + chance * each
+    return list(found.items())
+
+
+@pytest.mark.parametrize("least", [6, 9, 11])
+def test_a_roll_limit_on_an_elevated_mod_follows_its_roll_where_dominance_picks_it_or_puts_it_on(least):
+    """#993: an Elevated mod that is picked has its values rolled afresh, and one the orb puts on rolls them as a new mod: the kernel spreads both
+    over the law of the mod (it refused them before), exactly as every finished item with its values. S2 Elevated rolls 6..11."""
+    limited = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN}), min_roll=(least,)),)))
+    for start in (item(rolled(S2_MAVEN, 1), rolled(P1, 3), influences={SHAPER}), item(rolled(S2, 1), rolled(P1, 3), influences={SHAPER})):
+        kernel = limited.kernel(limited.compress(start), DOMINANCE)
+        assert_same_distribution(kernel, compressed_distribution(rolled_results(start), limited.compress))
+        # one pair of two upgrades S2 (or its Elevated version) to the Elevated S2, which passes at 12 - least rolls of 6
+        assert sum(chance for state, chance in kernel.items() if state.status[0] is Status.PASSING) == Fraction(12 - least, 12)
 
 
 # --- what the state holds ------------------------------------------------------------------------------------------------

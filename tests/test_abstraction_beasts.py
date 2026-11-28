@@ -10,7 +10,7 @@ mod and a caster mod) with the test Talisman base and the eight aspect suffixes 
   fractured give one state, and the fractured items are the starts of the next crafts;
 * the side swap draws at the level of the beast, not of the item: the family types carry the weight at the beast's level, and the tests show the model is
   wrong without it;
-* what the state cannot hold: a roll limit on a mod that a craft adds.
+* a roll limit on a mod that a craft adds: the kernel rolls it by its law (#993).
 """
 
 import dataclasses
@@ -201,11 +201,13 @@ def test_an_aspect_needs_an_open_suffix_and_a_rare_item():
     assert check_layer_1(ability, DATA, talisman(bm.LIFE1, bm.FIRE, bm.COLD), AspectBeast("cat", 20))
 
 
-def test_a_roll_limit_on_an_aspect_is_refused_not_answered():
-    goal = Goal((Wanted(frozenset({CAT_30}), min_roll=(30,)),))
-    ability = ability_for(ASPECTS, goal)
-    with pytest.raises(OutOfScopeError, match="roll limit"):
-        ability.kernel(ability.compress(talisman(bm.LIFE1, bm.FIRE)), AspectBeast("cat", 30))
+def test_a_roll_limit_on_an_aspect_reads_its_one_value():
+    # #993: the aspect grants its skill at one level (30..30), so a roll limit at 30 passes at its every roll and one at 31 at none (it was refused before)
+    start = talisman(bm.LIFE1, bm.FIRE)
+    for least, status in ((30, Status.PASSING), (31, Status.BELOW)):
+        ability = ability_for(ASPECTS, Goal((Wanted(frozenset({CAT_30}), min_roll=(least,)),)))
+        kernel = ability.kernel(ability.compress(start), AspectBeast("cat", 30))
+        assert {state.status[0] for state in kernel} == {status} and sum(kernel.values()) == 1
 
 
 # --- the Wild Bristle Matron -----------------------------------------------------------------------------------------------
@@ -345,7 +347,8 @@ def test_a_roll_limit_on_the_mod_a_side_swap_adds_is_rolled_by_its_law():
     # #1433 (R06: "(10-12)% increased Attributes" at a least roll of 12, added by the Lynx): the Lynx at beast level 74 on Life, Energy Shield
     # and Fire draws a suffix from Leech 1000, Cold 1000, Chaos 250 and Lightning % 500 (10-12) = 2750, so Lightning % comes with 2/11; its
     # roll is uniform over 10, 11 and 12, so a least roll of 12 is met with 1/3: 2/11 * 1/3 = 2/33, half of it for each removed prefix.
-    # Before #1433 the swap listed finished items with the added mod at its lowest values, which has no roll law: refused.
+    # Before #1433 the swap listed finished items with the added mod at its lowest values, which had no roll law and was refused; since #993 the
+    # kernel rolls a fixed result's new mod by its law too, so the listed swap gives the same kernel.
     goal = Goal((Wanted(frozenset({bm.LPCT}), min_roll=(12,)),))
     lynx = BeastSideSwap(Side.SUFFIX, beast_level=74)
     listed = _ListedSwap(Side.SUFFIX, beast_level=74)
@@ -357,5 +360,4 @@ def test_a_roll_limit_on_the_mod_a_side_swap_adds_is_rolled_by_its_law():
     below = [chance for successor, chance in kernel.items() if successor.status[0] is Status.BELOW]
     assert below == [Fraction(2, 33), Fraction(2, 33)]  # 10 or 11: the mod is held below its least roll
     assert sum(kernel.values()) == 1
-    with pytest.raises(OutOfScopeError, match="roll limit on a forced, crafted or fixed-result new mod"):
-        ability.kernel(state, listed)
+    assert ability.kernel(state, listed) == kernel

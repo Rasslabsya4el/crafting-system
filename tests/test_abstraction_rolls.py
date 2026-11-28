@@ -506,10 +506,10 @@ class ToyCraft(Action):
         return Finite(data, item, ((Fraction(1), item.add_mod(data, rolled(CRAFTED, 1, crafted=True))),))
 
 
-def test_a_new_crafted_or_fixed_result_mod_that_a_roll_limit_looks_at_is_still_out_of_scope():
+def test_a_new_crafted_mod_that_a_roll_limit_looks_at_rolls_its_value():
+    """#993: the crafted lock (1..2) a roll limit of 2 looks at passes at one roll in two (`test_abstraction_forced_rolls.py` checks it exactly)."""
     ab = build("crafted", ToyCraft(), metamods=True)
-    with pytest.raises(OutOfScopeError, match="roll"):
-        ab.kernel(ab.compress(tiny_item()), ToyCraft())
+    assert passing(ab.kernel(ab.compress(tiny_item()), ToyCraft()), 0) == Fraction(1, 2)
     plain = build("life_resist", ToyCraft(), metamods=True)  # the goal does not look at its value
     assert sum(plain.kernel(plain.compress(tiny_item()), ToyCraft()).values()) == 1
 

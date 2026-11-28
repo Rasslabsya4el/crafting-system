@@ -309,10 +309,9 @@ class OrbOfDominance(Action):
         return Reads(junk=True, families=frozenset(), pool_weight=False, influenced=True)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
-        # It removes one mod and puts the next tier of another on the item: a mod it does not name in advance.
-        # Under a roll limit the state cannot follow its new tier or the Elevated mod it rerolls, and only at the states where it picks one
-        # (`rolls_unfollowed`, #993, #1195).
-        return Adds(named=None, draws=False, rolls_unfollowed=True)
+        # It removes one mod and puts the next tier of another on the item: a mod it does not name in advance. Under a roll limit the kernel rolls
+        # the new tier by its law and the Elevated mod it rerolls by the law of its slot (#993), so it no longer declares `rolls_unfollowed` (#1195).
+        return Adds(named=None, draws=False)
 
     def claims(self, data: GameData | None = None) -> frozenset[str]:
         own = (
