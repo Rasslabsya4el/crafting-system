@@ -55,6 +55,8 @@ _MODEL = re.compile(r"\b(T|t)he model\b")
 _STATES = re.compile(r"\b(in|at) ([\d,]+) states?\b")  # a model gap's label "Chaos Orb in 1,280 states" (`_limits._states`)
 _LOOKED = re.compile(r"it looked at the actions of ([\d,]+) of the ([\d,]+) states it found and built ([\d,]+) of the ([\d,]+) actions offered at them")
 _ROUNDS_LOOKED = re.compile(r", after [\d,]+ rounds? and ([\d,]+) states looked at")  # the SOLVE limit (`_envelope_plan.envelope_limits`)
+_CALCULATION = re.compile(r"stopped [\d,]+ steps of the calculation past it")  # `risk._regen.figures_words`: a count of the planner's own (#1528)
+_REACH = re.compile(r"the plan has ([\d,]+) states that can be left and come back to, and the calculation takes at most ([\d,]+)")  # `_reach.reach_limit`
 _GROUPS = re.compile(r"passes through ([\d,]+) states and the tree shows ([\d,]+) groups")
 
 
@@ -65,6 +67,8 @@ def player_words(text: str) -> str:
     text = _MODEL.sub(lambda match: f"{match.group(1)}he planner", text)
     text = _LOOKED.sub(lambda m: f"it weighed the actions on {m.group(1)} of the {m.group(2)} items it met along the way and built {m.group(3)} of the {m.group(4)} actions offered there", text)
     text = _ROUNDS_LOOKED.sub(lambda match: f", after weighing {match.group(1)} items along the way", text)
+    text = _CALCULATION.sub("stopped soon after", text)
+    text = _REACH.sub("the route comes back to its steps too many ways for that chance to be worked out", text)
     text = _STATES.sub(lambda match: f"{match.group(1)} {match.group(2)} item{'' if match.group(2) == '1' else 's'} along the route", text)
     return fossil_name(text) if text.startswith(FOSSIL_SET) else text.replace(f" {FOSSIL_SET}", " ")
 
@@ -81,12 +85,11 @@ def group_words(title: str) -> str:
 
 def display_text(limit: Limit) -> str | None:
     """The note on the groups the route draws (`_plan.lumped_limit`) with no state or tree; None for another limit."""
-    if limit.kind != DISPLAY or (found := _GROUPS.search(limit.why)) is None:
+    if limit.kind != DISPLAY or not _GROUPS.search(limit.why):
         return None
-    items, groups = found.groups()
-    return (
-        f"The plan tells {items} items apart by their mods; items that cost the same to finish and go on the same way with the same chances "
-        f"are drawn as one ({groups} such groups), shown by one of them. The odds and every cost figure are exact for them."
+    return (  # no count of the planner's items or groups: a player has no use for it (crafters on R06, R04, R08: planner words, #1528)
+        "Items that cost the same to finish and go on the same way with the same chances are drawn as one card, shown by one of them. "
+        "The odds and every cost figure are exact for them."
     )
 
 
@@ -98,7 +101,9 @@ def state_line_text(limit: Limit) -> str | None:
         return (
             "An item card names the mods the target asks for; every other mod shows only as \"any mod\" or \"an unwanted mod\" on its side, "
             "not by name. The odds and costs count every one of them. A card that stands for several items names a wanted mod only where "
-            "every one of them holds it (\"one of A / B\" where each holds one of the two); the step's list says which item goes where."
+            "every one of them holds it (\"one of A / B\" where each holds one of the two), and a group of the target (\"at least 1 of\") under "
+            "its sides where every one of them holds that many. Under a step whose list says where each item goes, a card is the items of one "
+            "row of the list, under that row's words."
         )
     if limit.what.startswith("A state does not list the other mods"):
         return "An item card names only the mods the target asks for. The odds and costs do not depend on the others: no method of the route reads them."

@@ -91,7 +91,21 @@ def page_without(html: str, kinds: Collection[str] = CATALOG_LISTS) -> str:
             lines = dict.fromkeys(_line_without(line, kind) for line in body[len("<div>") : -len("</div>")].split("</div><div>"))
             html = html[:start] + "".join(f"<div>{line}</div>" for line in lines) + html[end:]
             at = html.find(head, start)
-    return html
+    # the player's one list of what the plan does not cover (#1709 rule 4) names the kinds of these groups by name: written without them
+    return NOT_COVERED_LIST.sub(lambda found: found.group(1) + not_covered_without(found.group(2)) + found.group(3), html)
+
+
+NOT_COVERED_LIST = re.compile(r'(<div class="cd nc">)(.*?)(</div>(?:<details class="sf">|</section>))', re.S)
+_NAMED = re.compile(r"^((?:Other ways, tried but not fully checked|Not tried \([^)]*\)|Cannot help this target|These [a-z ]+ have no price|This action has no price): ).*?(\. The plan)")
+_NC_NO_PRICE = re.compile(r"^(Not offered: ).*?( \(no price for ).*?(\)\. The plan)")
+
+
+def not_covered_without(body: str) -> str:
+    """The lines of the player's not-covered list with `LIST` for the kinds each names, and a line that then reads as an earlier one left out;
+    every other word kept."""
+    lines = body.removeprefix("<div>").removesuffix("</div>").split("</div><div>") if body else []
+    said = [_NC_NO_PRICE.sub(lambda found: found.group(1) + LIST + found.group(2) + LIST + found.group(3), _NAMED.sub(lambda found: found.group(1) + LIST + found.group(2), line)) for line in lines]
+    return "".join(f"<div>{line}</div>" for line in dict.fromkeys(said))
 
 
 _ELEMENT = re.compile(r"(?<=>)(?=<(?:div|section|h[1-6]|details|nav|table|tr|ul|ol|li)\b)")

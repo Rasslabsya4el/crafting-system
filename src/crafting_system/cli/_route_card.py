@@ -274,7 +274,24 @@ def _properties(
 def _quality(kind: str | None, percent: int, suffix: str = "") -> str:
     if kind is None:  # the plain quality of a weapon or armour (ADR-0049)
         return f"Quality {percent}%{suffix}"
+    game = _QUALITY_WORDS.get(kind.lower())
+    if game is not None:  # the game's own words for a catalyst's quality (#1709 rule 19): "Quality (Attribute Modifiers) 20%"
+        return f"Quality ({game}) {percent}%{suffix} ({kind.title()} Catalyst)"
     return f"{kind.title()} catalyst quality {percent}%{suffix}"
+
+
+_QUALITY_WORDS = {  # a catalyst's quality as the game names it on the item
+    "intrinsic": "Attribute Modifiers",
+    "prismatic": "Resistance Modifiers",
+    "fertile": "Life and Mana Modifiers",
+    "imbued": "Caster Modifiers",
+    "abrasive": "Attack Modifiers",
+    "tempering": "Defence Modifiers",
+    "turbulent": "Elemental Damage Modifiers",
+    "noxious": "Physical and Chaos Damage Modifiers",
+    "accelerating": "Speed Modifiers",
+    "unstable": "Critical Modifiers",
+}
 
 
 def _kind(quality) -> str | None:  # noqa: ANN001
@@ -312,7 +329,7 @@ def essence_note(name: str) -> str:
     """The note of a mod an essence gives, from the essence's name: its tier, the first word ("Shrieking Essence of Spite" is `Shrieking essence`);
     an essence with no such word (the corruption-only ones, "Essence of Horror") is said by its name."""
     word, sep, _ = name.partition(" Essence of ")
-    return f"{word} essence" if sep else name
+    return f"from the {word} essence" if sep else f"from the {name}"
 
 
 def essence_tier(data: GameData, base_id: str, mod_id: str) -> str:
@@ -465,7 +482,59 @@ def _leaf_slot(
     if getattr(tiers, "tierless", False):  # no tiers: each mod with its ranges (#963)
         return side, " or ".join(dict.fromkeys(mod_text_of(data.mods[mod_id]) for mod_id in candidates)), _tier_note(tiers, candidates, min_tier, limited)
     note = _tier_note(tiers, candidates, min_tier, limited)
+    spanned = _spanned([mod_text_of(data.mods[mod_id]) for mod_id in candidates])
+    if spanned is not None and note != "any tier":  # one ladder: its ranges joined and its tiers named (#1709 rule 9, #917)
+        found = sorted({tiers[mod_id] for mod_id in candidates if mod_id in tiers})
+        consecutive = bool(found) and found[-1] - found[0] + 1 == len(found)  # a span over a tier not accepted would overstate it (checker)
+        if consecutive and len(found) == len(candidates) and (min_tier is None or found[-1] == min_tier):  # the page's tiers are the leaf's
+            return side, spanned, _tier_list(found)
     return side, _tiers_joined((_hashes(mod_text_of(data.mods[mod_id])) for mod_id in candidates), every=note == "any tier"), note
+
+
+def _tier_list(tiers: list[int]) -> str:
+    """"T1", "T1 or T2", "T1 to T3" (consecutive), else "T1, T3 or T4"."""
+    if len(tiers) == 1:
+        return f"T{tiers[0]}"
+    if len(tiers) == 2:
+        return f"T{tiers[0]} or T{tiers[1]}"
+    if tiers[-1] - tiers[0] + 1 == len(tiers):
+        return f"T{tiers[0]} to T{tiers[-1]}"
+    return ", ".join(f"T{tier}" for tier in tiers[:-1]) + f" or T{tiers[-1]}"
+
+
+_SPAN_FIGURE = re.compile(rf"\(\s*(-?{_NUMBER})\s*-\s*(-?{_NUMBER})\s*\)|(?<![\w.])(-?{_NUMBER})(?![\w.])")
+
+
+def _spanned(texts: list[str]) -> str | None:
+    """The texts of the tiers of one ladder as one line with each figure's whole span: "+(100-114) to maximum Life" and "+(115-129) to
+    maximum Life" are "+(100-129) to maximum Life", "30% increased Movement Speed" and "35% ..." are "(30-35)% ...". None when the texts are
+    not one ladder (another wording, another count of figures, a hybrid)."""
+    if len(texts) < 2 or any(" / " in text for text in texts):
+        return None
+    shapes = {_SPAN_FIGURE.sub("#", text) for text in texts}
+    if len(shapes) != 1:
+        return None
+    spans: list[list[float]] = []
+    for text in texts:
+        figures = []
+        for found in _SPAN_FIGURE.finditer(text):
+            low, high, alone = found.groups()
+            figures.append((float(low), float(high)) if alone is None else (float(alone), float(alone)))
+        if spans and len(figures) != len(spans):
+            return None
+        if not spans:
+            spans = [[low, high] for low, high in figures]
+        else:
+            for span, (low, high) in zip(spans, figures, strict=True):
+                span[0], span[1] = min(span[0], low, high), max(span[1], low, high)
+    shape = next(iter(shapes))
+    pieces = shape.split("#")
+    if len(pieces) - 1 != len(spans):  # a "#" the text held already: not a figure to span
+        return None
+    out = pieces[0]
+    for (low, high), piece in zip(spans, pieces[1:], strict=True):
+        out += (_shown(low) if low == high else f"({_shown(low)}-{_shown(high)})") + piece
+    return out
 
 
 # --- the card of a concrete item ------------------------------------------------------------------------
@@ -655,20 +724,44 @@ def roll_note(min_roll) -> str:
     return f"roll {rolls[0]} or more" if len(rolls) == 1 else f"rolls {' and '.join(rolls)} or more"
 
 
+LOWER_TIER = "a lower tier than asked"  # the note of a wanted family's mod below the tier the target asks (#1709 rule 9; was "tier too low")
+
+
 def below_note(asks_tier: bool, min_roll) -> str:
     """Why a mod of a wanted family does not meet its leaf: its tier, or its roll under the one asked ("below roll 12"); `asks_tier` when
     the leaf judges a tier too."""
     rolls = [roll for roll in min_roll or () if roll is not None]
     if not rolls:
-        return "tier too low"
+        return LOWER_TIER
     below = "below roll " + " / ".join(map(str, rolls))
-    return below if not asks_tier else f"tier too low or {below}"
+    return below if not asks_tier else f"{LOWER_TIER} or {below}"
+
+
+def _top_roll_text(data: GameData, wish: ImplicitRequirement) -> str | None:
+    """The game's text of an implicit whose every asked roll is the top of its stat's range ("+35 to Strength" for "+(25-35) to Strength"
+    asked at 35): one value only can meet it, so the card says that value as the game prints it, not a range and a roll note. None otherwise."""
+    if len(wish.mod_ids) != 1 or not wish.min_roll or any(roll is None for roll in wish.min_roll):
+        return None
+    mod = data.mods[next(iter(wish.mod_ids))]
+    if len(wish.min_roll) != len(mod.stats):
+        return None
+    values = []
+    for stat, roll in zip(mod.stats, wish.min_roll, strict=True):
+        top = max(stat.min, stat.max)
+        if roll != top:
+            return None
+        values.append(top)
+    text = mod_text(mod, values)
+    return None if _RANGE.search(text) else text  # a range the stats could not fill: the range and its roll note say it (checker)
 
 
 def _wanted_implicit(data: GameData, wish: ImplicitRequirement) -> Slot:
     """An implicit requirement: the texts of its mods with `#` for the ranges, then the grade and rolls asked for."""
-    texts = dict.fromkeys(_hashes(mod_text_of(data.mods[mod_id])) for mod_id in sorted(wish.mod_ids))
     grade = f"grade {wish.min_grade} or better" if wish.min_grade is not None else ""
+    top = _top_roll_text(data, wish)
+    if top is not None:  # the roll asked is the top of the range: the game's own text of that roll, "+35 to Strength" (#1696 point 5)
+        return Slot(top, "wanted", (), grade)
+    texts = dict.fromkeys(_hashes(mod_text_of(data.mods[mod_id])) for mod_id in sorted(wish.mod_ids))
     rolls = [f"roll {roll} or more" for roll in wish.min_roll or () if roll is not None]
     return Slot(" or ".join(texts), "wanted", (), _note(grade, *rolls))
 
@@ -802,7 +895,8 @@ class _StateReader:
         ]
         family = [mod for mod in held if mod.id in self.tiers]
         if not family:  # a family only an essence gives on this base: its mods, each with the essence that forces it, as a leaf line says it
-            forced = [(mod, essence_tier(self.data, self.ab.base_id, mod.id)) for mod in held if mod.is_essence_only]
+            own = [(mod, self._forced[mod.id]) for mod in held if mod.id in self._forced]  # the route's own essence gives it (#1709 rule 9)
+            forced = own or [(mod, essence_tier(self.data, self.ab.base_id, mod.id)) for mod in held if mod.is_essence_only]
             forced = [(mod, note) for mod, note in forced if note]
             if not forced:
                 return ANY_MOD
@@ -863,7 +957,7 @@ def _rank(row: Slot) -> int:
 
 
 
-BELOW_NOTES = ("tier too low", "below roll")  # the note of a wanted family's row below what the target asks: on a joined card, one of the "any mod" slots
+BELOW_NOTES = (LOWER_TIER, "below roll")  # the note of a wanted family's row below what the target asks: on a joined card, one of the "any mod" slots
 
 
 def _shared_rows(per_state: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]]]:
@@ -955,3 +1049,67 @@ def leaf_sides(data: GameData, target: Target) -> list[Side]:
     for requirement in target.requirements:
         walk(requirement)
     return found
+
+
+def with_shown(card: ItemCard, data: GameData, target: Target) -> ItemCard:
+    """`card` with what the game shows of each roll the target asks once the item has the quality it asks, where the catalyst scales the
+    mod: R06's implicit "+35 to Strength" reads "shows +42 to Strength at 20% quality", its "(10-12)% increased Attributes" asked at 12
+    "shows 14% increased Attributes or more at 20% quality" (a crafter could not match the guide's 42 and 14% to the page). A roll is kept as
+    stored (ADR-0027); the note only says what the player sees. The card unchanged when the target asks no catalyst quality."""
+    from crafting_system.actions import boosts, scale_value
+
+    need = target.quality
+    if need is None or getattr(need, "type", None) is None or not any("quality" in entry.lower() for entry in card.properties):
+        return card
+    asked: dict[str, tuple[Mod, tuple[int, ...]]] = {}
+    for wish in target.implicits:
+        if len(wish.mod_ids) == 1 and wish.min_roll and all(roll is not None for roll in wish.min_roll):
+            asked[_wanted_implicit(data, wish).text] = (data.mods[next(iter(wish.mod_ids))], tuple(wish.min_roll))
+
+    def walk(nodes) -> None:
+        for node in nodes:
+            if isinstance(node, KOfN):
+                walk(node.of)
+            elif len(node.mod_ids) == 1 and node.min_roll and all(roll is not None for roll in node.min_roll):
+                mod = data.mods[next(iter(node.mod_ids))]
+                asked[mod_text_of(mod)] = (mod, tuple(node.min_roll))
+            elif len(node.mod_ids) == 1 and not node.min_roll and next(iter(node.mod_ids)) in data.mods:
+                mod = data.mods[next(iter(node.mod_ids))]
+                ranged[mod_text_of(mod)] = mod
+
+    ranged: dict[str, Mod] = {}  # a mod asked at any roll: its range as the item shows it ("+(51-58) to Strength" shows "+(61-69)", crafters on R06)
+    walk(target.requirements)
+
+    def scaled_range(slot: Slot) -> Slot:
+        mod = ranged.get(slot.text)
+        if mod is None or slot.tone != "wanted" or "% quality" in slot.note or not boosts(mod, need.type) or len(mod.stats) != 1:
+            return slot
+        stat = mod.stats[0]
+        low, high = sorted((stat.min, stat.max))
+        found = list(_RANGE.finditer(slot.text))
+        if len(found) != 1 or (float(found[0].group(1)), float(found[0].group(2))) != (low, high):
+            return slot
+        shown = f"{slot.text[: found[0].start()]}({scale_value(low, need.min_percent)}-{scale_value(high, need.min_percent)}){slot.text[found[0].end() :]}"
+        return replace(slot, note=_note(slot.note, f"shows {shown} at {need.min_percent}% quality"))
+
+    def noted(slot: Slot) -> Slot:
+        found = asked.get(slot.text)
+        if found is None:
+            return scaled_range(slot)
+        if slot.tone != "wanted" or "% quality" in slot.note:
+            return slot
+        mod, rolls = found
+        if not boosts(mod, need.type) or len(rolls) != len(mod.stats):
+            return slot
+        shown = mod_text(mod, [scale_value(roll, need.min_percent) for roll in rolls])
+        if _RANGE.search(shown):
+            return slot
+        top = all(roll == max(stat.min, stat.max) for roll, stat in zip(rolls, mod.stats, strict=True))
+        return replace(slot, note=_note(slot.note, f"shows {shown}{'' if top else ' or more'} at {need.min_percent}% quality"))
+
+    return replace(
+        card,
+        implicits=tuple(noted(slot) for slot in card.implicits),
+        prefixes=tuple(noted(slot) for slot in card.prefixes),
+        suffixes=tuple(noted(slot) for slot in card.suffixes),
+    )

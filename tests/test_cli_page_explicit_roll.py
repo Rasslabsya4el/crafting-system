@@ -41,5 +41,5 @@ def test_a_mod_asked_at_two_rolls_says_both_and_a_leaf_that_judges_a_tier_says_e
     assert roll_note((None, 12)) == "roll 12 or more"
     assert roll_note((10, 12)) == "rolls 10 and 12 or more"
     assert roll_note(None) == ""
-    assert below_note(False, (12,)) == "below roll 12" and below_note(True, (12,)) == "tier too low or below roll 12"
-    assert below_note(True, None) == "tier too low"
+    assert below_note(False, (12,)) == "below roll 12" and below_note(True, (12,)) == "a lower tier than asked or below roll 12"
+    assert below_note(True, None) == "a lower tier than asked"

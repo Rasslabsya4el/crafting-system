@@ -45,6 +45,7 @@ from crafting_system.items import (
     has_abyssal_socket,
     is_abyssal_socket_mod,
     has_memory_strands_line,
+    holds_rarity,
     read_memory_strands,
     spawn_weight,
     veiled_placeholder,
@@ -1089,6 +1090,12 @@ class _Reader:
         if "memory_strands" in start:
             fields["memory_strands"] = self.read_start_strands(start["memory_strands"], start.key_lines["memory_strands"])
         fields["rarity"] = self.read_rarity(start, line)
+        if not holds_rarity(self.data, base_id, fields["rarity"]):  # a flask is never rare (#1728, affix_count.classes_never_rare)
+            item_class = self.data.base_items[base_id].item_class
+            self.fail(
+                start.key_lines["rarity"], "start_item.rarity",
+                f"an item of the class {item_class} is never {fields['rarity'].value} in the game; write the rarity the item can have",
+            )
         if "corrupted" in start:
             if not isinstance(start["corrupted"], bool):
                 self.fail(

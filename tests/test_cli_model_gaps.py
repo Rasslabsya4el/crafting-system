@@ -38,6 +38,7 @@ from crafting_system.planner import _approx, _offer_kinds, _donors, _plan
 from crafting_system.planner._limits import SHOWN_LABELS, WITHIN_GAP, limit_text, model_gap_limits
 from crafting_system.planner._offers import offer_of
 from crafting_system.cli._route_html import render_page
+from crafting_system.cli._route_player import player_text
 from crafting_system.cli._route_view import Page, build_section, planner_limit_line, route_input
 from crafting_system.prices import PriceEntry
 from crafting_system.targets import load_target, parse_target
@@ -164,11 +165,6 @@ CLAUSES: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("planner/_growth.py", "OfferTable.item_mod_ids", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "a shape whose own pool cannot be built (the game refuses it there, the model has no rule for it, the data cannot build it) adds no mod to the mods the item can hold: the mods the offers name and the other shapes' pools still give a wanted mod its side, and with none `side_of` reads every mod that passes it, as before (#1502)"),
     ("planner/_growth.py", "OfferTable._read_under_lock", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "the item under a lock cannot be made or read on the model (no room for a waited mod, a lock that names no mod, a state the model refuses): no reroll is read under that lock, so the lock role names the lockers alone there (#1420)"),
     ("planner/_growth.py", "OfferTable._read_under_lock", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "a reroll refused at the item under the lock (an essence on a locked item) or out of the model's scope there is not ranked under it (#1420)"),
-    ("planner/_growth.py", "OfferTable.read_sides", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "an offer whose declarations cannot be read at the start item is read as clearing no side: the one-side role does not name it, and its own widening round searches it (#1542)"),
-    ("planner/_growth.py", "OfferTable.read_sides", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "an offer that changes the implicits and is refused at a probe item (or out of the model's scope there) sets nothing a removal reads there: the removal is read after the other setters (#1542)"),
-    ("planner/_growth.py", "OfferTable._probe", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "the item of a shape with a junk mod of each side cannot be made (no room, no mod of a side, a state the data refuses): no offer is read as clearing a side at that shape (#1542)"),
-    ("planner/_growth.py", "OfferTable._cleared", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "an offer refused at a probe item, or out of the model's scope there, is read as clearing nothing there; one that reads the implicits is read again after each offer that sets them (#1542)"),
-    ("planner/_growth.py", "OfferTable.capacity_of", ("KeyError", "ValueError", "UnknownBaseError"), EITHER, "a base the data does not hold, or a side or rarity it has no count for, gives no count of a side's slots: the one-side role reads neither room nor a full side at that state, so it names nothing there (#1542)"),
     ("planner/_growth.py", "OfferTable._read_declarations", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "an offer whose declarations cannot be read at the start item declares nothing to the growth: no role names it, and its own widening round searches it (#1414)"),
     ("planner/_plan.py", "rounds_grower", ("ValueError", "OutOfScopeError", "NotApplicableError", "BudgetExceeded"), EITHER, "the growth's table of the offers could not be read (a model refused, the game or the data refused an item, a net was spent reading it): the growth is off and main's widening rounds plan, saying themselves what the model makes of the offers and what a net stopped (#1414)"),
     ("planner/_plan.py", "plan_without", ("PlanError",), EITHER, "the plan of the cheap offers alone (the price cut's premise) was refused, whichever family or error it was: nothing is cut and the full search answers, saying any refusal it meets itself (#1069)"),
@@ -226,9 +222,12 @@ OTHERS: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("planner/_plan.py", "_make_plan", ("ValueError",), EITHER, "`offers_for` failed: the text becomes the `PlanError`, whichever family or error it was"),
     ("planner/_plan.py", "_make_plan", ("ValueError",), EITHER, "`climb` found no level: the text becomes the `PlanError`, whichever family or error it was"),
     ("cli/_main.py", "_limit", ("ValueError",), NOT_A_REFUSAL, "a `--time-limit` or `--memory-limit` that is not a number: the command says so (#825)"),
-    ("cli/_reference_guide.py", "reference_beside", ("RouteError", "PlanError"), EITHER, "the guide's route of a reference craft cannot be read or priced on its own offers (an action the model does not hold, #1442): the page says only the figure its file records, and the plan stands (#1584)"),
+    ("cli/_reference_guide.py", "reference_beside", ("RouteError", "PlanError"), EITHER, "the guide's route of a reference craft cannot be read or priced on its own offers (an action the model does not hold, #1442): the page's block says why it is not compared, beside the figure its file records when it records one, and the plan stands (#1584, #1699)"),
     ("cli/_report.py", "_leaf_chance", ("ValueError",), EITHER, "the chance of one use is left out of the line; display only, no plan is changed"),
     ("cli/_route_view.py", "_View.leaf_text", ("ValueError",), NOT_A_REFUSAL, "the trade site's stat list: no action is called"),
+    ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "a leaf's side for a row's words, as `leaf_text` reads it: no action is called (#1709)"),
+    ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "the same, for a lower tier said on its side (#1709)"),
+    ("cli/_route_player.py", "trust_lines", ("AttributeError", "ValueError"), EITHER, "an action whose claims cannot be read lists no rule taken on trust by its step; the page's approximate inputs still list every claim (#1709)"),
     ("cli/_route_view.py", "_View._leaf_mod_text", ("ValueError",), NOT_A_REFUSAL, "a leaf's mod text for a group's names, as `leaf_text` reads it: no action is called (#1622)"),
     ("cli/_route_view.py", "_View._start_over", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "a step whose action's declarations cannot be read at the start item is not read as starting the item over: its row keeps the action's own title (#1600)"),
     ("cli/_route_view.py", "_trade_stats", ("OSError", "ValueError", "AttributeError"), NOT_A_REFUSAL, "the recorded stat list on disk: no action is called"),
@@ -594,8 +593,8 @@ def test_a_plan_with_a_model_gap_shows_it_in_the_text_the_json_and_the_page(refu
     assert limit_text(limit) in text  # the text names every label and says what the answer still guarantees
     (entry,) = [each for each in document["limits"] if each["kind"] == "model-gap"]
     assert entry["labels"] == list(limit.labels) and entry["guarantee"] == limit.guarantee and entry["why"] == limit.reason()
-    assert escape(planner_limit_line(plan, limit).text) in page  # in a player's words (#893, `cli._limit_words`)
-    assert "Actions the planner cannot work out on some items of the route" in page  # the page's title of the group (#893)
+    assert escape(player_text(planner_limit_line(plan, limit).text)) in page  # in a player's words (#893, `cli._limit_words`, #1709)
+    assert "What this plan does not cover" in page  # the page's one list of what is not covered (#1709 rule 4)
 
 
 def test_the_guarantee_of_a_model_gap_is_the_gapped_one_on_an_approximate_answer():

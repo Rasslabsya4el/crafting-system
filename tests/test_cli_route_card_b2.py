@@ -130,7 +130,7 @@ def test_the_html_of_an_eldritch_implicit_has_the_note_and_the_side_badge_in_the
 def test_quality_is_a_property_pill_after_the_influences_and_before_corrupted():
     item = build(quality=PRISMATIC_12, influences=frozenset({Influence.SHAPER}), corrupted=True)
 
-    assert plain_card(item).properties == ("Rare", "item level 84", "Shaper", "Prismatic catalyst quality 12%", "corrupted")
+    assert plain_card(item).properties == ("Rare", "item level 84", "Shaper", "Quality (Resistance Modifiers) 12% (Prismatic Catalyst)", "corrupted")
 
 
 def test_an_item_without_quality_has_no_quality_pill():
@@ -141,7 +141,7 @@ def test_an_item_without_quality_has_no_quality_pill():
 def test_the_html_of_quality_is_one_more_pill():
     html = _item(plain_card(build(quality=Quality(CatalystType.NOXIOUS, 3))))
 
-    assert '<span class="pl">item level 84</span><span class="pl">Noxious catalyst quality 3%</span>' in html
+    assert '<span class="pl">item level 84</span><span class="pl">Quality (Physical and Chaos Damage Modifiers) 3% (Noxious Catalyst)</span>' in html
 
 
 # --- the veiled placeholder and its offer -----------------------------------------------------------------
@@ -239,7 +239,7 @@ def test_a_roll_requirement_skips_the_stats_that_have_none():
 def test_a_quality_requirement_is_a_property_pill_that_says_or_more():
     card = card_of_target(TEXTED, target_of(quality=QualityRequirement(CatalystType.PRISMATIC, 12)))
 
-    assert card.properties == ("Rare", "item level 84", "Prismatic catalyst quality 12% or more")
+    assert card.properties == ("Rare", "item level 84", "Quality (Resistance Modifiers) 12% or more (Prismatic Catalyst)")
 
 
 def test_a_target_with_neither_has_the_card_it_had_before():

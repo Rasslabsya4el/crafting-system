@@ -188,7 +188,7 @@ fixtures(
     },
     example={
         "V01: the same shape in every card": page(route(goal(), step(1, "Orb of Alchemy", after=item(prefixes=(LIFE, slot("+1 to Level of all Minion Skill Gems", "m", "T2"), ANY))), step(2, "Chaos Orb", after=item(prefixes=(LIFE, slot("(16-20)% chance to Avoid Elemental Ailments", "c", "crafted"), ANY))))),
-        "the notes the page uses": page(route(goal(), step(1, "Orb of Alchemy", after=item(prefixes=(slot("+(51-58) to Strength", "w", "essence only"), slot("+# to maximum Life", "w", "tier too low, in some"), slot("36% chance to Avoid being Shocked", "w", "grade 2 (Greater)")))))),
+        "the notes the page uses": page(route(goal(), step(1, "Orb of Alchemy", after=item(prefixes=(slot("+(51-58) to Strength", "w", "essence only"), slot("+# to maximum Life", "w", "a lower tier than asked, in some"), slot("36% chance to Avoid being Shocked", "w", "grade 2 (Greater)")))))),
         "#895: a mod an essence forces says the essence's tier, and a line of several tiers says which": page(
             route(
                 goal(),
@@ -613,7 +613,7 @@ def test_the_lint_reads_the_text_and_the_structure_of_the_v01_page():
     (only,) = read.routes
     assert [s.title for s in only.steps] == ["Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe", "Orb of Augmentation", "Regal Orb", "Restart: make the start item at the vendor again"]
     regal_step = only.steps[2]
-    assert [line.text for line in regal_step.lines("Chance per use")] == ["≈0.93%"]
+    assert "1. it has +(130-144) to maximum Life · T1: done (≈0.93% of uses)" in [line.text for line in regal_step.lines("After each use")]  # the player's list (#1709)
     assert regal_step.after.rarity == "Rare" and len(regal_step.branches) == 1
     assert only.leaves_out and only.has_leaves_out_heading
     assert [slot_.note for slot_ in only.target.slots[:2]] == ["T2", "T1"]

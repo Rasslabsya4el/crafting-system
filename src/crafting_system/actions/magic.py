@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity
+from crafting_system.items import Item, Rarity, holds_rarity
 from crafting_system.rules import get_rule
 
 from .add import add_one_mod, draw_onto
@@ -247,5 +247,5 @@ def _augmentation_orb(data: GameData, item: Item):
 
 @kind("regal-orb", order=74)
 def _regal_orb(data: GameData, item: Item):
-    if item.rarity in (Rarity.NORMAL, Rarity.MAGIC):
+    if item.rarity in (Rarity.NORMAL, Rarity.MAGIC) and holds_rarity(data, item.base_id, Rarity.RARE):  # a flask is never rare (#1728)
         yield RegalOrb()

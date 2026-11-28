@@ -53,6 +53,7 @@ from .draw import (
 from .errors import NotApplicableError
 from .metamods import blocked_tags, kept_by_reroll
 from .pool import ModFactor, PoolFamily, build_pool, mark_pool
+from .rarity import refuse_rarity
 from .rolls import roll_values
 
 __all__ = [
@@ -73,6 +74,7 @@ def retained_item(data: GameData, item: Item, forced: Mod | None = None) -> Item
     Changed` locks (`metamods.kept_by_reroll`). The forced mod is rolled at its lowest values, whatever
     its level (`sample` rolls it).
     """
+    refuse_rarity(data, item, Rarity.RARE)
     kept = kept_by_reroll(data, item)
     if forced is not None:
         low = tuple(min(stat.min, stat.max) for stat in forced.stats)

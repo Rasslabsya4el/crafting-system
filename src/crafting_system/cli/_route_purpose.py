@@ -306,8 +306,7 @@ def instead(view, step, against: set[str]) -> list[str]:
     if not unpriced:
         return []
     return [
-        f"the other order, {' or '.join(dict.fromkeys(unpriced))} first and this craft after: not priced, the plan's search never followed "
-        "it from the items here, so this page cannot say what it costs"
+        f"the other order, {' or '.join(dict.fromkeys(unpriced))} first and this craft after, was not priced: it may cost less or more"
     ]
 
 
