@@ -890,6 +890,16 @@ class _View:
             return found
         positions = np.flatnonzero(held)
         rows_, kernels = rows_[held], kernels[held]
+        # a use's losses depend on a state only through its kernel and the leaves it meets: read each such pair once (R17: many states share them)
+        pattern = met[rows_] @ (1 << np.arange(met.shape[1], dtype=np.int64))
+        _, first, back = np.unique(np.stack([kernels, pattern], axis=1), axis=0, return_index=True, return_inverse=True)
+        back = back.reshape(-1)
+        groups = None
+        if first.size < positions.size:
+            order = np.argsort(back, kind="stable")
+            groups = np.split(positions[order], np.cumsum(np.bincount(back, minlength=first.size))[:-1])
+        if groups is not None:
+            positions, rows_, kernels = positions[first], rows_[first], kernels[first]
         ptr = chain.kernels.k_ptr
         starts, ends = ptr[kernels].astype(np.int64), ptr[kernels + 1].astype(np.int64)
         ids = [id(edge) for edge in step.edges]
@@ -908,7 +918,8 @@ class _View:
                 there = np.isin(succ, aims[e], assume_unique=False)
                 take = there & (gone & lost[e]).any(axis=1)
                 if take.any():
-                    found[ids[e]].update(step.states[int(i)] for i in positions[np.unique(owner[take])])
+                    for g in np.unique(owner[take]):
+                        found[ids[e]].update(step.states[int(i)] for i in (groups[int(g)] if groups is not None else positions[int(g) : int(g) + 1]))
             at = upto
         return found
 
