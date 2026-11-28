@@ -1350,6 +1350,19 @@ class _View:
         columns = sorted((table.columns[c] for c in chosen), key=lambda column: column.order)
         sides = {column.key[1] for column in columns if column.key[:1] in (("junk",), ("open",))}
         named = {column.key[1] for column in columns if column.key[:1] in (("leaf",), ("below",))}
+        below = []  # a count of other mods on a side: the lower tiers of wanted mods there that every item holds one of, said
+        for index in range(len(self.plan.leaf_labels)):  # (a lower tier is no "other" mod: readers on R08, R09 read the row as impossible)
+            if index in named or not states or self.leaf_group(index) is not None or not any(state.status[index] is Status.BELOW for state in states):
+                continue
+            try:
+                leaf_side = self.reader.leaf(index)[0]
+            except ValueError:
+                continue
+            if leaf_side.value in sides:
+                below.append(index)
+        if below and all(any(state.status[i] is Status.BELOW for i in below) for state in states):
+            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(i)) for i in below))
+            parts.append("a lower tier of " + (names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"))
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
             if index in named or not states or not self._absent_said(index, states):
                 continue
