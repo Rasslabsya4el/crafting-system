@@ -54,7 +54,7 @@ from . import _limits
 from ._made_start import made_start
 from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
-from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
+from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
 from . import _packed
 from ._envelope import ACCEPT_BOUND, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
@@ -953,11 +953,15 @@ def _make_plan(
     if round_call is None and chosen_here and rounds_apply(data, target, priced, solve_it=solve_it, judged=unknown_route, solver=solver):
         own = {id(offer) for offer in offers}
         grouped = tuple(p.offer for p in priced if id(p.offer) in own)
-        groups = offer_groups(data, goal, target, grouped, route_actions or ())
+        # an implicit wish is a goal: the currencies that make it, with their partners, are in every round, as a named offer is (#1713: the
+        # Lich's Circlet's rounds each held no Orb of Conflict beside its Embers, each failed the exact check above, and two refusals in a row
+        # set each group aside for good)
+        partners = implicit_partners(data, goal, target.start_item, tuple(p for p in priced if id(p.offer) in own))
+        groups = offer_groups(data, goal, target, grouped, (*(route_actions or ()), *partners))
         if len(groups) > 1:  # the offers refine the model in more than one way: they are searched in rounds (#1069)
             # the rounds grow from the plan in hand first (`_growth`, #1414): its table reads the offers with their costs, in the rounds' order
             rebuy = float(price_of_start.chaos) if price_of_start.bought else None  # the reset closure weighs the reset against it (#1600)
-            grower = rounds_grower(data, goal, target, tuple(p for p in priced if id(p.offer) in own), listing, route_actions or (), rebuy)
+            grower = rounds_grower(data, goal, target, tuple(p for p in priced if id(p.offer) in own), listing, (*(route_actions or ()), *partners), rebuy)
             return widened_plan(
                 data, target, prices, groups, grouped, limits, aim=aim, rates=rates, strands=strands, price_of_start=price_of_start,
                 price_source=price_source, solver=solver, with_risk=with_risk, clock=clock, watch=watch, foresee=foresee, route_actions=route_actions,

@@ -55,6 +55,7 @@ from .errors import NotApplicableError, OutOfScopeError
 from .mixture import Mixture
 from .outcomes import Outcomes
 from .pool import build_pool, influence_spawn_test
+from .rarity import refuse_rarity
 from .strand_use import CUT_FOLLOWS_SPEND_TABLE, SPEND_SPECIAL_ORBS, SpendLaw, StrandUse
 
 TWO_ITEMS_SAME_CLASS = get_rule("awakener.two_items_same_class")
@@ -241,6 +242,7 @@ class AwakenersOrb(Action):
             if ids in parts:
                 parts[ids] = (parts[ids][0] + share, parts[ids][1])
                 continue
+            refuse_rarity(data, item, Rarity.RARE)
             retained = item.changed(data, rarity=Rarity.RARE, influences=influences, mods=kept)
             drawn = Outcomes.over(data, retained, build_pool(data, retained, cut=cut), None, None, rerolled=frozenset(ids))
             parts[ids] = (share, drawn)

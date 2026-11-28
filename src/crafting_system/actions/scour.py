@@ -7,7 +7,7 @@ from fractions import Fraction
 from functools import cached_property
 
 from crafting_system.data import GameData, Mod, conflicts
-from crafting_system.items import Item, Rarity
+from crafting_system.items import Item, Rarity, holds_rarity
 from crafting_system.rules import get_rule
 
 from .catalog import kind
@@ -125,8 +125,10 @@ class ScouringOrb(Action):
             rarity = Rarity.NORMAL
         elif len(kept) < RARITY_FOLLOWS_MODS_LEFT.value:
             rarity = Rarity.MAGIC
-        else:
+        elif holds_rarity(data, item.base_id, Rarity.RARE):
             rarity = Rarity.RARE
+        else:  # a flask is never rare (#1728): the mods it keeps stay on a magic item
+            rarity = Rarity.MAGIC
         return ScourOutcomes(data, item.changed(data, rarity=rarity, mods=kept))
 
 

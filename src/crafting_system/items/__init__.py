@@ -48,6 +48,7 @@ from .model import (
     Rarity,
     Side,
     capacity,
+    holds_rarity,
     veiled_placeholder,
 )
 from .quality import (
@@ -120,6 +121,7 @@ __all__ = [
     "ValueRangeError",
     "VeilOfferError",
     "capacity",
+    "holds_rarity",
     "class_maximum",
     "base_implicits",
     "dominant_side",
