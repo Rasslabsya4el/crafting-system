@@ -1305,7 +1305,9 @@ class _View:
                 tail, edge = tails[0]
                 lines[at] = self.link(f"{base}, {tail} ({chance_text(edge.chance)})", edge.to + 1)
             else:
-                lines[at] = Line(f"{base}; the item then goes on: " + "; ".join(f"{tail} ({chance_text(edge.chance)})" for tail, edge in tails))
+                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({chance_text(edge.chance)})" for tail, edge in tails)
+                places = {edge.to for _, edge in tails}
+                lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
 
     def restart_lines(self, step: Step, edges: list[Edge]) -> list[Line]:
@@ -1416,8 +1418,11 @@ class _View:
         """The card of each branch, under its caption, in place of `after`; only a step with several branches draws them. A step with a list
         "Where the item goes" draws the target's branch and then a card to each row of the list (the items of that row only)."""
         edges = [edge for edge in step.edges if edge.kind != "again"]
-        if len(edges) < 2 or step.action is None or step.action.label == RESTART:
+        if not edges or step.action is None or step.action.label == RESTART:
             return ()
+        if len(edges) == 1 and not any(edge.kind == "again" for edge in step.edges):
+            return ()  # every item the step leaves goes on one way: the card after it is all of them, and needs no caption
+        # one way on beside "this step again": the card is only the items that go on, so it is captioned as such (checker on #1683)
         rows = self.decisions(step)
         if rows:  # one card to a row of the list "Where the item goes", under its words: a card is the items of one row, never a blend (#1683, #1032)
             found = []

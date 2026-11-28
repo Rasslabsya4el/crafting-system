@@ -386,7 +386,8 @@ _ESSENCE_NOTE = rf"(?:(?:{_ESSENCE_TIERS}) essence|Essence of [A-Z][a-z]+)"
 _ESSENCE_SAID = re.compile(rf"^{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*$")
 _NOTE_OK = re.compile(
     rf"^(?:T\d+ or better|T\d+ to T\d+|T\d+|crafted|{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*|essence only|any tier|grade \d[^,]*|tier too low)?"
-    r"(?:,? ?(?:at least \d+ of \d+|in some))?$"
+    r"(?:,? ?(?:at least \d+ of \d+|in some))?"
+    r"(?:,? ?shows [^,]+ at \d+% quality)?$"  # what the game shows of the mod under the catalyst quality the target asks (#1696)
 )
 _BAD_INSIDE_TEXT = re.compile(r"(^|[\s(])T\d+\b|\bTier \d+\b|\[[A-Za-z]+\d*\]")
 

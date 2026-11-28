@@ -242,7 +242,7 @@ def test_a_fractured_mod_reads_as_the_mod_of_the_item_not_as_a_mod_only_an_essen
         assert all("for each nearby Enemy" not in slot.text for slot in fractured)
 
 
-NOTE_PARTS = re.compile(r"T\d+( or better| to T\d+)?|any tier|crafted|(Shrieking|Deafening) essence|essence only|tier too low|in some|at least \d+ of \d+")
+NOTE_PARTS = re.compile(r"T\d+( or better| to T\d+)?|any tier|crafted|(Shrieking|Deafening) essence|essence only|tier too low|in some|at least \d+ of \d+|shows .+ at \d+% quality")
 
 
 def test_no_step_prints_two_lines_that_read_alike(solved, data):
@@ -275,7 +275,7 @@ def test_every_mod_line_of_the_pages_has_the_one_format_and_the_bought_item_has_
 # target card as (text, note, marks), and the essence tier the finished item shows
 OWNER_TARGETS = {
     "R05": (
-        [("+(100-114) to maximum Life", "T1", ()), ("+(13-16) to all Attributes", "T1", ("fractured",)), ("+(51-58) to Strength", "Deafening essence", ())],
+        [("+(100-114) to maximum Life", "T1", ()), ("+(13-16) to all Attributes", "T1", ("fractured",)), ("+(51-58) to Strength", "Deafening essence, shows +(61-69) to Strength at 20% quality", ())],
         "Deafening essence",
     ),
     "R10": (
@@ -310,8 +310,8 @@ def test_the_page_shows_the_owners_target_the_fracture_on_every_card_and_the_one
             fractured = [(slot.text, slot.note) for slot in (*shown.prefixes, *shown.suffixes) if "fractured" in slot.marks]
             assert fractured == [held], (row.title, fractured)
     last = section.rows[-1].after
-    forced = [slot for slot in last.suffixes if slot.note.endswith("essence")]
-    assert [slot.note for slot in forced] == [essence]
+    forced = [slot for slot in last.suffixes if slot.note.split(", ")[0].endswith("essence")]  # then what the item shows at its quality (#1696)
+    assert [slot.note.split(", ")[0] for slot in forced] == [essence]
     lines = [line.text for row in section.rows for field in row.fields if field.label in ("Goal", "Tier chances") for line in field.lines]
     assert not any(text.startswith(forced[0].text.split(" · ")[0]) and " · T" in text for text in lines)  # no tier number for the essence's mod
     assert not any(text.startswith(("+# to Intelligence:", "+# to Strength:")) for text in lines)  # and no tier chance line for a mod that always comes

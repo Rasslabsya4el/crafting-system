@@ -85,7 +85,7 @@ def group_words(title: str) -> str:
 
 def display_text(limit: Limit) -> str | None:
     """The note on the groups the route draws (`_plan.lumped_limit`) with no state or tree; None for another limit."""
-    if limit.kind != DISPLAY or (found := _GROUPS.search(limit.why)) is None:
+    if limit.kind != DISPLAY or not _GROUPS.search(limit.why):
         return None
     return (  # no count of the planner's items or groups: a player has no use for it (crafters on R06, R04, R08: planner words, #1528)
         "Items that cost the same to finish and go on the same way with the same chances are drawn as one card, shown by one of them. "

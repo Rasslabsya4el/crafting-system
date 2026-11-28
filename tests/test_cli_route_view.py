@@ -1254,3 +1254,41 @@ def test_a_start_priced_as_any_base_of_its_kind_draws_no_base_name_and_no_implic
     assert all(card.implicits == () for card in cards if card.name == "Amulet, any base")
     other = dataclasses.replace(section.rows[0].after, name="Coral Amulet")
     assert _any_base(other, ("Paua Amulet", "Amulet, any base")) is other  # a card of another base is left as it is
+
+
+def test_a_loss_line_speaks_only_of_the_items_whose_outcomes_land_there_losing_the_mod(two_leaf_plan):
+    """`losers` through the step's own edges (checker on page chain 5): an item that holds the mod is one the line speaks of only when an
+    outcome of its use lands in the edge without it; an edge whose landing items all keep the mod has none, though the step's items hold it."""
+    import dataclasses
+
+    from crafting_system.abstraction import Status
+    from crafting_system.cli._route_view import _View
+
+    view = _View(route_input(two_leaf_plan), DATA, None, "", True)
+    index = {state: i for i, state in enumerate(view.chain.states)}
+    seen = 0
+    for step in view.flow.steps:
+        for edge in step.edges:
+            if not edge.lost or edge.kind != "failure":
+                continue
+            landing = {index[state] for state in edge.states if state in index}
+            expected = set()
+            for state in step.states:  # the oracle reads the items' own statuses, not the planner's table of met leaves
+                k = int(view.chain.kernel[index[state]])
+                succ = view.chain.kernels.k_succ[view.chain.kernels.k_ptr[k] : view.chain.kernels.k_ptr[k + 1]]
+                kept = [view.chain.states[int(t)] for t in succ if int(t) in landing]
+                if any(state.status[i] is Status.PASSING and any(t.status[i] is not Status.PASSING for t in kept) for i in edge.lost):
+                    expected.add(state)
+            assert view.losers(step, edge) == expected
+            seen += 1
+
+            keepers = tuple(  # the step's landing items that keep every mod the edge says lost: an edge of those loses nothing
+                state for other in step.edges if other.kind != "goal" for state in other.states
+                if all(state.status[i] is Status.PASSING for i in edge.lost)
+            )
+            holding = [state for state in step.states if any(state.status[i] is Status.PASSING for i in edge.lost)]
+            if keepers and holding:
+                kept = dataclasses.replace(edge, states=keepers)
+                assert view.losers(dataclasses.replace(step, edges=(*step.edges, kept)), kept) == set()
+                seen += 1
+    assert seen >= 4, "the fixture's plan has failure edges, and items that keep the mod"
