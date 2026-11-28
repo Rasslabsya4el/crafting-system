@@ -86,3 +86,36 @@ def test_a_result_of_several_kinds_draws_a_captioned_card_per_kind(toy_plan):
             if outcome.looks:
                 assert f"Result {at}, kind 1 of {len(outcome.looks)} (" in html
                 assert "kinds of item, each its card below" in html
+
+
+def test_the_counts_of_a_joined_side_never_change_whatever_is_named():
+    import random
+
+    rng = random.Random(1725)
+    kinds = [ES, MS, ATTACK]
+    for _ in range(3000):
+        n = rng.randint(1, 4)
+        counts = [rng.randint(0, 3) for _ in range(n)]
+        lower = [sorted((rng.choice(kinds) for _ in range(rng.randint(0, count))), key=lambda row: (row.tone != "wanted", row.text)) for count in counts]
+        room = rng.randint(0, 3)
+        slots = _lower_slots(lower, counts, room)
+        assert len(slots) == min(max(counts), room)
+        assert sum(not slot.text.endswith("or empty") for slot in slots) == min(min(counts), room)
+
+
+def test_no_x_mod_of_any_roll_is_never_said_of_items_that_hold_a_mod_of_x_family(toy_view):
+    from types import SimpleNamespace
+
+    from crafting_system.abstraction import Status
+
+    index = next(i for i in range(len(toy_view.ab.goal.leaves)) if toy_view.leaf_group(i) is None)
+    family = next(f for mod_id in toy_view.ab.goal.leaves[index].mod_ids for f in toy_view.data.mods[mod_id].families)
+    status = tuple(Status.ABSENT for _ in toy_view.ab.goal.leaves)
+    bare = SimpleNamespace(status=status, slots=())
+    holding = SimpleNamespace(status=status, slots=(SimpleNamespace(kind=family, crafted=False),))  # its family, giving the leaf nothing
+    assert toy_view._absent_said(index, [bare])
+    assert not toy_view._absent_said(index, [bare, holding])  # R24: a plain Movement Speed where the Onslaught hybrid is asked
+
+
+def test_the_legend_lists_no_tag_where_no_item_is_told_apart_by_one(toy_view):
+    assert toy_view.tagged_mods() == [] and toy_view.tagged_mods() is toy_view.tagged_mods()  # kept once made

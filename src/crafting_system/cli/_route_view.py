@@ -1422,18 +1422,22 @@ class _View:
         families = {family for mod_id in self.ab.goal.leaves[index].mod_ids if mod_id in self.data.mods for family in self.data.mods[mod_id].families}
         return not any(families & self._slot_families(slot) for state in states for slot in state.slots if not slot.crafted)
 
-    def _slot_families(self, slot) -> set[str]:
-        """The mod families a slot of a state holds, where its kind names them (none for a family type or a junk slot)."""
+    def _slot_families(self, slot) -> frozenset[str]:
+        """The mod families a slot of a state holds, where its kind names them (none for a family type or a junk slot); kept per kind."""
         kind = slot.kind or ""
-        if not kind or kind.startswith("~"):
-            return set()
-        if kind.startswith("$"):
-            mod = self.data.mods.get(kind[1:])
-            return set(mod.families) if mod is not None else set()
-        try:
-            return kind_families(kind)
-        except (ValueError, KeyError):
-            return set()
+        cache = self.__dict__.setdefault("_kind_families", {})
+        if kind not in cache:
+            found: set[str] = set()
+            if kind.startswith("$"):
+                mod = self.data.mods.get(kind[1:])
+                found = set(mod.families) if mod is not None else set()
+            elif kind and not kind.startswith("~"):
+                try:
+                    found = kind_families(kind)
+                except (ValueError, KeyError):
+                    found = set()
+            cache[kind] = frozenset(found)
+        return cache[kind]
 
     def _leaf_family_forced(self, index: int) -> bool:
         families = {family for mod_id in self.ab.goal.leaves[index].mod_ids if mod_id in self.data.mods for family in self.data.mods[mod_id].families}
@@ -2310,14 +2314,11 @@ class _View:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
         on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
         Empty when no state holds a mod told apart by a tag."""
-        tags: set[str] = set()
-        for step in self.flow.steps:
-            for state in step.states:
-                for slot in state.slots:
-                    tags |= kind_tags(slot.kind or "")
-            if tags:
-                break
-        lines = []
+        if "_tagged_mods" in self.__dict__:
+            return self.__dict__["_tagged_mods"]
+        kinds = {slot.kind or "" for step in self.flow.steps for state in step.states for slot in state.slots}
+        tags: set[str] = {tag for kind in kinds for tag in kind_tags(kind)}  # every step's: an attack mod in one and a caster mod in another (checker)
+        lines = self.__dict__["_tagged_mods"] = []
         if not tags:
             return lines
         from crafting_system.actions.pool import drawable_mod_ids
