@@ -67,6 +67,7 @@ from .finite import Finite
 from .metamods import kept_by_reroll, locked_sides, on_locked_side
 from .mixture import Mixture
 from .outcomes import Outcomes
+from .rarity import refuse_rarity
 from .strand_use import CUT_FOLLOWS_SPEND_TABLE, NOT_SPENT_BY, SPEND_SPECIAL_ORBS, SpendLaw, StrandUse
 
 __all__ = [
@@ -227,6 +228,7 @@ class VeiledChaosOrb(Action):
                     f"the reroll would keep the veiled mod {entry.mod_id} (it is fractured or on a locked side), so a Veiled Chaos Orb cannot be used"
                 )
         given = item.changed(data, veil_offer=()) if item.veil_offer else item
+        refuse_rarity(data, given, Rarity.RARE)
         kept = given.changed(data, rarity=Rarity.RARE, mods=kept_by_reroll(data, given))
         sides = _sides_with_room(kept, data)
         if not sides:

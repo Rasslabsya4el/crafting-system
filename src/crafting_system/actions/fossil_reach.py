@@ -79,12 +79,12 @@ def declared(data: GameData, item: Item, actions: Sequence, passes: Callable[[Mo
     try:
         F._check_item(data, item)
         refuse_unmodelled(data, item, jewels=True)
+        retained = retained_item(data, item)  # refuses an item of a class that is never rare (#1728)
     except (NotApplicableError, OutOfScopeError):
         return tuple(found)
     base = data.base_items.get(item.base_id)
     if base is None:
         return tuple(found)
-    retained = retained_item(data, item)
     kept = len(retained.mods)
     free = {side: max(0, retained.free_slots(data, side)) for side in Side}
     totals = [(total, float(chance)) for total, chance in total_distribution(data, retained).items()]

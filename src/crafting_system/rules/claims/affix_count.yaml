@@ -36,3 +36,12 @@ rules:
     patch_verified: "3.29.3.3"
     date_checked: 2026-10-30
     value: {rare: 2, item_classes: [Jewel, AbyssJewel]}
+
+  - id: affix_count.classes_never_rare
+    statement: An item of a flask class (LifeFlask, ManaFlask, HybridFlask, UtilityFlask) or a tincture (Tincture) is never rare; it is at most magic, one prefix and one suffix. So no action makes such an item rare (an Orb of Alchemy, a Regal Orb, an essence, a fossil, a Harvest reforge, a veiled orb, a reroll of any kind) and no action that needs a rare item can be used on one. The classes are read from the game data's item class of the base (`item_class` of the base items export); Craft of Exile's base groups say the same (Flasks and Tinctures are the two groups with `is_rare` 0, every other group, jewels and maps included, can be rare). The planner models no tincture; the class is listed so the rule holds once it does.
+    source_kind: coe
+    url: https://www.craftofexile.com/json/data/main/poec_data.json
+    quote: "name_bgroup: Flasks, max_affix: 2, is_rare: 0; name_bgroup: Tinctures, max_affix: 2, is_rare: 0"
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-11-28
+    value: {item_classes: [LifeFlask, ManaFlask, HybridFlask, UtilityFlask, Tincture]}
