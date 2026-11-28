@@ -22,7 +22,7 @@ from pathlib import Path
 from crafting_system.budget import BudgetExceeded
 from crafting_system.config import find_project_root
 from crafting_system.data import DataError, GameData
-from crafting_system.planner import Plan, PlanError
+from crafting_system.planner import FinishChainMissing, Plan, PlanError
 from crafting_system.targets import Target, TargetError, load_target
 
 from ._route import RESTART, Route, RouteError, Rule, When, evaluate_route, load_route, recorded_cost_of, route_actions
@@ -91,6 +91,8 @@ def reference_beside(data: GameData, plan: Plan, target: Target, root: Path | No
         return _refused(plan, root / bench.route, NOT_PRICED)
     except BudgetExceeded:  # the run's memory net, met while the guide was priced: the plan's own page and record stand without the comparison
         return _refused(plan, root / bench.route, NET_MET)
+    except FinishChainMissing:  # a plan saved before its finish kept its chain (R05 of tmeas9): the whole craft's law cannot be made on it
+        return _refused(plan, root / bench.route, OLD_PLAN)
     except Exception:  # noqa: BLE001  (any other failure of the pricing: the page stands and says the comparison is missing, #1699)
         return _refused(plan, root / bench.route, FAILED)
 
@@ -98,11 +100,15 @@ def reference_beside(data: GameData, plan: Plan, target: Target, root: Path | No
 NOT_PRICED = "its steps name what this plan's model cannot price"
 NET_MET = "the memory limit of this run was met while its steps were priced"
 FAILED = "pricing its steps on this plan failed"
+OLD_PLAN = "this plan was saved by an older version and holds no chain for its finish: plan it again"
 
 
 def _refused(plan: Plan, path: Path, why: str) -> GuideBeside:
     """The guide's route not priced on `plan`, for the reason `why`: with the figure its file records when it records one (`recorded_cost_of`)."""
-    figure = recorded_cost_of(path)
+    try:
+        figure = recorded_cost_of(path)
+    except Exception:  # noqa: BLE001  (a file that cannot be read at all: the refusal is said alone)
+        figure = None
     reading = "" if figure is None else f"the figure its file records; not priced on this plan: {why}"
     return GuideBeside(plan, None, None, reading=reading, recorded=figure is not None, refused=why, figure=figure)
 

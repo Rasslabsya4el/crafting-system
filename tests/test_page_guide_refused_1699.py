@@ -63,11 +63,11 @@ def test_a_plan_whose_finish_has_no_chain_gets_its_page_and_the_block_says_why(d
     target, plan = r12
     broken = hollow(plan)
     beside = reference_beside(data, broken, target)
-    assert beside is not None and beside.refused == _reference_guide.FAILED and beside.cost() == (None, False)
+    assert beside is not None and beside.refused == _reference_guide.OLD_PLAN and beside.cost() == (None, False)
 
     page, _ = _page(data, broken, target, "r12-hollow", tmp_path)
 
-    assert _block(page) == [f"not compared with the guide's route: {_reference_guide.FAILED}"]
+    assert _block(page) == [f"not compared with the guide's route: {_reference_guide.OLD_PLAN}"]
 
 
 def test_a_recorded_figure_is_said_beside_the_reason(data, tmp_path, monkeypatch):

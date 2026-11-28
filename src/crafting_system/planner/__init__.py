@@ -25,7 +25,7 @@ from ._decide import BUDGET_SECONDS
 from ._entry import NotModelled, PlanSettings, guide_plan, plan_target, progress, request_budget, say_progress_to
 from ._envelope import Standing
 from ._finish_steps import QUALITY as FINISH_QUALITY
-from ._finish_steps import FinishStep
+from ._finish_steps import FinishChainMissing, FinishStep
 from ._foresight import Status as LockStatus
 from ._limits import PROVED as PROVED_UNNEEDED
 from ._limits import DISPLAY as LIMIT_DISPLAY
@@ -181,6 +181,7 @@ __all__ = [
     "default_offers",
     "donor_main_goal",
     "FINISH_QUALITY",
+    "FinishChainMissing",
     "FinishStep",
     "evaluate_risk",
     "figures",
