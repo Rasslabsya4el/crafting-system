@@ -65,6 +65,7 @@ IMPRINTS = "imprints-worth-saving"  # the planner's rule of the imprints worth m
 START = "start-item"
 SOLVE = "how-solved"
 REACHED = "plan-reached"  # a plan the search walked to when its first plan reached no goal, and a net stopped it there (#1142)
+TIME_STAGES = "time-stages"  # which of the run's two time limits the plan came from (`_entry.plan_target`, #1712)
 BUDGET = "time-and-memory"
 DISPLAY = "display"
 STEPS = "step-numbers"
@@ -102,6 +103,7 @@ GROUPS: tuple[tuple[str, str], ...] = (
     (IMPLICIT_FINISH, "The implicit"),
     (SOLVE, "How the answer was found"),
     (REACHED, "A plan that reaches the target, not one shown near the best"),
+    (TIME_STAGES, "The first and the second time limit"),
     (BUDGET, "Time and memory limits that stopped a stage"),
     (DISPLAY, "What is shown"),
     (STEPS, "What the steps show"),
