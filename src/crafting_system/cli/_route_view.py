@@ -2217,17 +2217,23 @@ RESTART_READING = "its steps as written do not finish on this item: priced with 
 class GuideBeside:
     """The guide's route of a reference craft priced on the plan's model, for a page that draws no given route: the page says the plan's cost
     against it in one block near the top (#1584). `judged` is the plan the route was evaluated on (`judged_on`), `given` its evaluation, or
-    None when only the route file's recorded figure is known; `reading` says what was added to the guide's words to price it ("" for none)."""
+    None when only the route file's recorded figure is known; `reading` says what was added to the guide's words to price it ("" for none).
+    `refused` says, in a player's words, why the guide's route could not be priced on the plan (#1699): the block then says that instead of a
+    comparison, beside the figure the route file records when it records one (`figure`; `route` and `given` are then None)."""
 
     judged: Plan
-    route: Route
+    route: Route | None
     given: RouteResult | None
     reading: str = ""
     recorded: bool = False  # the guide's cost is the route file's recorded figure (its rules do not finish), `given` priced them with a restart
+    refused: str = ""
+    figure: float | None = None  # with `refused`: the figure the route file records, or None
 
     def cost(self) -> tuple[float | None, bool]:
         """The guide's cost with the start item and whether it is the route file's recorded figure (`guide_figure`): the proof sentence says
         a recorded figure as recorded, whatever priced the steps of the block."""
+        if self.route is None:
+            return self.figure, self.figure is not None
         if self.recorded:
             return self.route.recorded_cost, True
         return guide_figure(self.judged, self.given, self.route)
@@ -2463,6 +2469,8 @@ def route_page(
     if guide is not None:
         cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)  # the plan's cost as the proof sentence says it (`proof_words`)
         policy = with_block(policy, against_guide(policy.rows, guide_rows, (cost, guide), reading))
+    elif beside is not None and beside.refused:  # the guide's route could not be priced and its file records no figure: the block says why (#1699)
+        policy = with_block(policy, Field(AGAINST_GUIDE, (Line(f"not compared with the guide's route: {beside.refused}"),)))
     sections = (policy,)
     if route is not None and given is not None and drawn is not None:
         sections = merge_sections(policy, drawn, route.name or Path(route.source).name)
