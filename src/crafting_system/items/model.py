@@ -148,11 +148,23 @@ def capacity(data: GameData, base_id: str, rarity: Rarity) -> Capacity:
     return Capacity(per_side, per_side)
 
 
+def holds_rarity(data: GameData, base_id: str, rarity: Rarity) -> bool:
+    """Whether an item of `base_id` can be of `rarity` in the game: a flask or a tincture is never rare (`affix_count.classes_never_rare`).
+
+    The rule reads the base's item class in the game data, never a list of bases (#1728). Every other modelled class holds each rarity.
+    """
+    base = data.base_items.get(base_id)
+    if base is None:
+        raise UnknownBaseError(f"item on {base_id}: the base is not in the game data")
+    return rarity is not Rarity.RARE or base.item_class not in NEVER_RARE.value["item_classes"]
+
+
 MIN_ITEM_LEVEL = 1
 MAX_ITEM_LEVEL = 100
 MAX_PER_SIDE_BY_RARITY = get_rule("affix_count.max_per_side_by_rarity")
 NORMAL_NO_MODS = get_rule("affix_count.normal_has_no_explicit_mods")
 RARE_JEWEL = get_rule("affix_count.rare_jewel_max_per_side")
+NEVER_RARE = get_rule("affix_count.classes_never_rare")
 EXPLICIT_EXTRA_DOMAINS = frozenset({"crafted", "delve", "veiled", "unveiled"})
 CRAFTED_DOMAIN = "crafted"
 SIDE_VALUES = frozenset(side.value for side in Side)

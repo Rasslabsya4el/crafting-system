@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity
+from crafting_system.items import Item, Rarity, holds_rarity
 from crafting_system.rules import get_rule
 
 from .catalog import kind
@@ -70,5 +70,5 @@ class AlchemyOrb(Action):
 
 @kind("alchemy-orb", order=70)  # a planner kind since #973, with the Orb of Scouring that leaves a Normal item
 def _alchemy_orb(data: GameData, item: Item):
-    if item.rarity is Rarity.NORMAL:
+    if item.rarity is Rarity.NORMAL and holds_rarity(data, item.base_id, Rarity.RARE):  # a flask is never rare (#1728)
         yield AlchemyOrb()

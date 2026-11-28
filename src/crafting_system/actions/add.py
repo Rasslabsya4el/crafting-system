@@ -28,6 +28,7 @@ from .cut import Cut
 from .errors import NotApplicableError
 from .outcomes import Outcomes
 from .pool import PoolFamily
+from .rarity import refuse_rarity
 
 __all__ = [
     "add_one_mod",
@@ -75,6 +76,8 @@ def add_one_mod(data: GameData, item: Item, what: str, rarity: Rarity | None = N
     Raises `NotApplicableError` when the item has no open slot or no mod is legal for an open slot.
     `what` names the action in the message ("a Regal Orb").
     """
+    if rarity is not None:
+        refuse_rarity(data, item, rarity)
     retained = item if rarity is None else item.changed(data, rarity=rarity)
     result = Outcomes.fill(data, retained, {len(retained.mods) + 1: ONE}, cut)
     refuse_if_nothing_to_draw(data, retained, result.pool, what)
