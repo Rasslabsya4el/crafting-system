@@ -9,7 +9,7 @@ missing price is dropped and reported (ADR-0007), never guessed.
 
 import random
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Hashable, Iterable, Mapping
+from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations, product
 
@@ -241,6 +241,45 @@ def eldritch_unreachable(data: GameData, goal: Goal, start_item: Item, offered: 
         "no item the offered actions make can hold the Eldritch implicits the target asks for: an item holds one implicit on each of the two"
         " sides, an Ember or an Ichor gives the grade it names, and only an Orb of Conflict, with both sides held, reaches the grades above"
     )
+
+
+def implicit_partners(data: GameData, goal: Goal, start_item: Item, priced: Sequence) -> tuple[str, ...]:
+    """The labels of the fewest Eldritch currencies, cheapest first, with which the offers pass `eldritch_unreachable` (#1713): an implicit
+    wish is a goal like a wanted mod, and what makes it is in every round, as a named offer is (`_plan`'s rounds and growth).
+
+    An Ember or an Ichor gives one implicit of its side at the grade it names, and an Orb of Conflict reaches the other grades only with both
+    sides held: a currency that pays only with its partner enters with it. So: for each wish, the cheapest currency that can put an implicit
+    passing it on the start item; when the check still refuses, the cheapest Orb of Conflict and, for each side no chosen currency holds, the
+    cheapest currency of that side whose implicit shares a family with a wish (else the cheapest of that side); when it still refuses, every
+    Ember and Ichor offered. Empty when the goal wants no Eldritch implicit, when the check passes with none, or when it refuses even over every
+    offer (the run then refuses, `_make_plan`). `priced` are `PricedOffer`s."""
+    def refused(chosen) -> bool:
+        return eldritch_unreachable(data, goal, start_item, ((p.offer.action, p.offer.kind) for p in chosen)) is not None
+
+    if not goal.implicits or not refused(()) or refused(priced):
+        return ()
+    cheapest = lambda each: (each.cost, each.label)  # noqa: E731
+    currencies = sorted((p for p in priced if p.offer.kind == EMBER_KIND), key=cheapest)
+    made = {id(p): _implicits_made(data, p.offer.action, start_item) for p in currencies}
+    chosen: list = []
+    for wish in goal.implicits:
+        direct = next((p for p in currencies if made[id(p)] & wish.mod_ids), None)
+        if direct is not None and direct not in chosen:
+            chosen.append(direct)
+    if refused(chosen):
+        conflict = min((p for p in priced if p.offer.kind == CONFLICT_KIND), key=cheapest, default=None)
+        if conflict is not None:
+            chosen.append(conflict)
+        wished = {family for wish in goal.implicits for mod_id in wish.mod_ids if mod_id in data.mods for family in data.mods[mod_id].families}
+        side_of = lambda p: {eldritch_side(data.mods[mod_id]) for mod_id in made[id(p)]}  # noqa: E731
+        held = set().union(*(side_of(p) for p in chosen if id(p) in made)) if chosen else set()
+        for side in sorted({side for p in currencies for side in side_of(p)} - held, key=str):
+            of_side = [p for p in currencies if side in side_of(p)]
+            near = [p for p in of_side if any(set(data.mods[mod_id].families) & wished for mod_id in made[id(p)])]
+            chosen.append((near or of_side)[0])
+    if refused(chosen):
+        chosen += [p for p in currencies if p not in chosen]
+    return tuple(p.label for p in chosen)
 
 
 def donor_wants(data: GameData, action: Action) -> tuple[Need, frozenset[str]] | None:
