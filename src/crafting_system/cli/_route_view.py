@@ -1415,7 +1415,25 @@ class _View:
             return False
         if set(self.ab.goal.leaves[index].mod_ids) & set(self.forced) or self._leaf_family_forced(index):
             return False
-        return all(state.status[index] is Status.ABSENT for state in states)
+        if not all(state.status[index] is Status.ABSENT for state in states):
+            return False
+        # a mod of the leaf's family that gives it nothing (R24: a plain Movement Speed where the target asks the Onslaught hybrid) is a
+        # "Movement Speed mod" all the same: the row cannot say there is none (readers of #1725, step 6 of R24)
+        families = {family for mod_id in self.ab.goal.leaves[index].mod_ids if mod_id in self.data.mods for family in self.data.mods[mod_id].families}
+        return not any(families & self._slot_families(slot) for state in states for slot in state.slots if not slot.crafted)
+
+    def _slot_families(self, slot) -> set[str]:
+        """The mod families a slot of a state holds, where its kind names them (none for a family type or a junk slot)."""
+        kind = slot.kind or ""
+        if not kind or kind.startswith("~"):
+            return set()
+        if kind.startswith("$"):
+            mod = self.data.mods.get(kind[1:])
+            return set(mod.families) if mod is not None else set()
+        try:
+            return kind_families(kind)
+        except (ValueError, KeyError):
+            return set()
 
     def _leaf_family_forced(self, index: int) -> bool:
         families = {family for mod_id in self.ab.goal.leaves[index].mod_ids if mod_id in self.data.mods for family in self.data.mods[mod_id].families}
