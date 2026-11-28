@@ -34,7 +34,7 @@ from ._route_proof import method_name, untried_names
 HOW_TO_READ = (
     'Green lines are the mods the target asks for. "any mod" is any other mod (the chances count every one); "empty" is a free slot; '
     '"any mod or empty" can be either. A card may stand for several items that play the same way. "Other" mods in a step\'s list are mods '
-    "the target does not ask for."
+    "the target does not ask for; a lower tier of a wanted mod is not one of them, and a row says it where it matters."
 )
 NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -123,6 +123,10 @@ def player_top(view, rows) -> PlayerTop:
     if trust:
         facts.append(("Rules taken on trust", trust))
     implicit = view.implicit_lines()
+    if implicit and view.any_base() is not None and implicit[0].startswith("not asked: the base's own implicit ("):  # rule 15: any base keeps its own
+        own = implicit[0].removeprefix("not asked: the base's own implicit (").removesuffix(") stays as it is")
+        base = view.data.base_items[view.ab.base_id].name
+        implicit = [f"not asked: the item keeps the implicit of its own base (an {base}'s is {own}; another base has its own)"]
     if implicit:
         facts.append(("Implicit", tuple(implicit)))
     facts.append(("How to read a card", (HOW_TO_READ,)))
@@ -135,8 +139,11 @@ def _steps_of(view, rows) -> dict[str, list[int]]:
     for step in view.flow.steps:
         if step.action is None or step.action.label in view.unpriced_labels:
             continue
-        for name, *_ in view.plan.offer_of(step.action).parts:
-            found.setdefault(name, []).append(step.number + 1)
+        priced = view.plan.offer_of(step.action)
+        stand_ins = priced.offer.action.stand_ins(view.data)
+        for name, *_ in priced.parts:
+            for each in ([stand_ins[name].goods] if name in stand_ins else [name]):
+                found.setdefault(each, []).append(step.number + 1)
     for at, step in enumerate(view.finishing):
         for name, *_ in step.priced.parts:
             found.setdefault(name, []).append(view.finish_row + at)
@@ -149,8 +156,11 @@ def _counts(view) -> dict[str, float]:
     for step in view.flow.steps:
         if step.action is None or step.action.label in view.unpriced_labels or step.uses is None or not math.isfinite(step.uses):
             continue
-        for name, units, *_ in view.plan.offer_of(step.action).parts:
-            found[name] = found.get(name, 0.0) + step.uses * units
+        priced = view.plan.offer_of(step.action)
+        stand_ins = priced.offer.action.stand_ins(view.data)  # goods paid as another resource: counted as the goods, not as that resource (R10's beasts)
+        for name, units, *_ in priced.parts:
+            if name not in stand_ins:
+                found[name] = found.get(name, 0.0) + step.uses * units
     for step in view.finishing:
         for name, units, *_ in step.priced.parts:
             found[name] = found.get(name, 0.0) + float(step.uses) * units
@@ -175,6 +185,21 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
     return lines
 
 
+_PLAYER_WORDS = (  # the planner's words in a price or rule note, as a player reads them (readers on R10, #1709)
+    ("a fixed price the planner sets: no price list holds them", "a guess: no price list holds them"),
+    ("a fixed price the planner sets", "a guess"),
+    ("the planner's own default", "a guess"),
+    ("the planner copies", "it is taken to work like"),
+    ("the planner", "this page"),
+)
+
+
+def player_text(text: str) -> str:
+    for old, new in _PLAYER_WORDS:
+        text = text.replace(old, new)
+    return text
+
+
 def estimate_lines(view, uses: tuple[PriceUse, ...]) -> list[str]:
     """The prices that are estimates, each with why, and the dates of the prices with their age against the newest (rule 17)."""
     lines = []
@@ -182,7 +207,7 @@ def estimate_lines(view, uses: tuple[PriceUse, ...]) -> list[str]:
         if use.marks:
             name = view.plan_name(use.name) or use.name
             reasons = "; ".join(mark.reason for mark in use.marks)
-            lines.append(f"{name} {view.money(use.chaos)}: {reasons}. Source: {use.source}.")
+            lines.append(player_text(f"{name} {view.money(use.chaos)}: {reasons}. Source: {use.source}."))
     dated: dict[str, list[str]] = {}
     for use in uses:
         found = _DATE.findall(use.source)
@@ -223,7 +248,7 @@ def trust_lines(view) -> list[str]:
             continue
         rows = sorted(set(by_claim.get(item.claim, [])))
         head = f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: " if rows else ""
-        lines.append(head + approximate_page_line(item))
+        lines.append(head + player_text(approximate_page_line(item)))
     return list(dict.fromkeys(lines))
 
 
@@ -252,7 +277,7 @@ def not_covered(view) -> list[str]:
     if tried:
         lines.append(f"Other ways, tried but not fully checked: {_names(tried)}. The plan shown is the best the search found; a plan that uses them may cost less.")
     if untried:
-        lines.append(f"Not tried (not offered by this planner yet, or not set for this run): {_names(untried)}. The plan is the best among the methods offered; a method not tried could be cheaper.")
+        lines.append(f"Not tried (not offered yet, or not set for this run): {_names(untried)}. The plan is the best among the methods offered; a method not tried could be cheaper.")
     if useless:
         lines.append(f"Cannot help this target: {_names(useless)}. The plan is unaffected: none of them could help.")
     lines += other

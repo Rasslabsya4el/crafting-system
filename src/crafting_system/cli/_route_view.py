@@ -1284,7 +1284,19 @@ class _View:
                     chosen = trial
                     break
         parts: list[str] = []
-        for column in sorted((table.columns[c] for c in chosen), key=lambda column: column.order):
+        columns = sorted((table.columns[c] for c in chosen), key=lambda column: column.order)
+        sides = {column.key[1] for column in columns if column.key[:1] in (("junk",), ("open",))}
+        named = {column.key[1] for column in columns if column.key[:1] in (("leaf",), ("below",))}
+        for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
+            if index in named or not states or not all(state.status[index] is Status.ABSENT for state in states):
+                continue
+            try:
+                leaf_side, _, note = self.reader.leaf(index)
+            except ValueError:
+                continue
+            if leaf_side.value in sides and not note.startswith("crafted"):  # a bench-made mod is never rolled there  # "two other prefixes" was read as "two prefixes but not Life T1" (readers on R05): no Life of any roll is said
+                parts.append(f"no {short_mod(self._leaf_mod_text(index))} mod of any roll")
+        for column in columns:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
@@ -1933,6 +1945,10 @@ class _View:
             trade = replace(trade, lines=tuple(lines))
         cost = old.get("Cost per use")
         price = replace(cost, label="Price") if cost is not None else None
+        taken = self.plan.start_price.taken_for or ""
+        if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
+            price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
+            price = replace(price, lines=(*price.lines, Line("the price is of the items this link finds")))
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
         short = f"{row.title} ({money(row.cost)})." if row.cost else f"{row.title}."
         caption = "The item you buy" + (" (its other mods do not matter: the next step rerolls them)" if self._next_rerolls() else "")
@@ -2427,7 +2443,14 @@ class _View:
                 chance,
                 onward,
                 _plain("Cost", f"{per[0]} a use; {count(float(step.uses))} on average; {money(step.value)} for the step"),
-                _plain("Note", "No step of the mods changes this, so it comes last.", step.approximate, *([self.open_note()] if last and self.open_note() else [])),
+                _plain(
+                    "Note",
+                    "No step of the mods changes this, so it comes last.",
+                    *(["The quality raises the values of the mods it boosts: the finished item shows them higher than their plain ranges (the card says what it shows)."]
+                      if step.kind == QUALITY and any("% quality" in slot.note for slot in (*card.prefixes, *card.suffixes, *card.implicits)) else []),
+                    step.approximate,
+                    *([self.open_note()] if last and self.open_note() else []),
+                ),
             )
             short = f"{finish_title(step)} (about {count(float(step.uses)).removeprefix('≈ ')}, {money(step.priced.cost)} each)."
             rows.append(replace(row, player=player, caption="Finished item" if last else f"After it → step {number + 1}", short=short, price=money(step.priced.cost)))

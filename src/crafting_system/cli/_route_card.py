@@ -274,7 +274,24 @@ def _properties(
 def _quality(kind: str | None, percent: int, suffix: str = "") -> str:
     if kind is None:  # the plain quality of a weapon or armour (ADR-0049)
         return f"Quality {percent}%{suffix}"
+    game = _QUALITY_WORDS.get(kind.lower())
+    if game is not None:  # the game's own words for a catalyst's quality (#1709 rule 19): "Quality (Attribute Modifiers) 20%"
+        return f"Quality ({game}) {percent}%{suffix} ({kind.title()} Catalyst)"
     return f"{kind.title()} catalyst quality {percent}%{suffix}"
+
+
+_QUALITY_WORDS = {  # a catalyst's quality as the game names it on the item
+    "intrinsic": "Attribute Modifiers",
+    "prismatic": "Resistance Modifiers",
+    "fertile": "Life and Mana Modifiers",
+    "imbued": "Caster Modifiers",
+    "abrasive": "Attack Modifiers",
+    "tempering": "Defence Modifiers",
+    "turbulent": "Elemental Damage Modifiers",
+    "noxious": "Physical and Chaos Damage Modifiers",
+    "accelerating": "Speed Modifiers",
+    "unstable": "Critical Modifiers",
+}
 
 
 def _kind(quality) -> str | None:  # noqa: ANN001
