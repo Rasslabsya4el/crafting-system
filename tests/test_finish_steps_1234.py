@@ -131,8 +131,8 @@ def test_the_page_draws_the_catalysts_as_the_last_step_with_the_quality_on_the_c
     assert fields["Cost per use"] == ["1 × Intrinsic Catalyst 2 c"]
     assert fields["Uses on average"] == ["≈ 13.3"] and fields["Step cost"] == ["≈ 26.7 c"]
     assert any("approximate input" in note for note in fields["Note"])
-    assert "Intrinsic catalyst quality 20% or more" in last.after.properties  # the item the step leaves
-    assert "Intrinsic catalyst quality 20% or more" in section.goal.target.properties  # the target as asked
+    assert "Quality (Attribute Modifiers) 20% or more (Intrinsic Catalyst)" in last.after.properties  # the item the step leaves
+    assert "Quality (Attribute Modifiers) 20% or more (Intrinsic Catalyst)" in section.goal.target.properties  # the target as asked
     goal = {field.label: [line for line in field.lines] for field in section.goal.fields}
     assert goal["Mean"][0].text.startswith("≈ 29.7 c")  # 3 + 26.7: the mods and the catalysts
     assert any(line.text.startswith("Intrinsic Catalyst: 2 Chaos") for line in goal["Prices"])  # the price list holds what the step buys
