@@ -114,6 +114,9 @@ def player_top(view, rows) -> PlayerTop:
             at = said.find(" It costs ")
             if at >= 0:
                 short.append("Against the guide: " + said[at + 1 :])
+    path = usual_path(rows)
+    if path:
+        short.append(path)
     facts: list[tuple[str, tuple[str, ...]]] = []
     facts.append(("Buy", tuple(shopping(view, rows, uses))))
     estimates = tuple(estimate_lines(view, uses))
@@ -131,6 +134,41 @@ def player_top(view, rows) -> PlayerTop:
         facts.append(("Implicit", tuple(implicit)))
     facts.append(("How to read a card", (HOW_TO_READ,)))
     return PlayerTop(tuple(short), tuple(facts), tuple(not_covered(view)))
+
+
+USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)
+
+
+def usual_path(rows) -> str:
+    """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
+    "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps."""
+    if len(rows) <= USUAL_PATH_STEPS:
+        return ""
+    by_number = {row.number: row for row in rows}
+    parts, seen, number = [], set(), 2
+    while number in by_number and number not in seen:
+        seen.add(number)
+        row = by_number[number]
+        stay = math.fsum(outcome.chance for outcome in row.outcomes if outcome.place == "use it again")
+        onward = [outcome for outcome in row.outcomes if outcome.place != "use it again"]
+        parts.append(f"{number}" + (" again and again" if stay >= 0.5 else ""))
+        if not row.outcomes:
+            then = next((field for field in (row.player or ()) if field.label == "Then"), None)
+            target = then.lines[0].anchor.removeprefix("→ step ") if then is not None and then.lines and then.lines[0].anchor else ""
+            if not target.isdigit():
+                break
+            number = int(target)
+            continue
+        if not onward:
+            break
+        best = max(onward, key=lambda outcome: outcome.chance)
+        if best.to is None:
+            parts.append("done")
+            break
+        number = best.to
+    if number in seen and parts[-1] != "done":
+        parts.append(f"back to {number}")
+    return "Usual path: steps " + " → ".join(parts) + ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 
 def _steps_of(view, rows) -> dict[str, list[int]]:
@@ -164,6 +202,10 @@ def _counts(view) -> dict[str, float]:
     for step in view.finishing:
         for name, units, *_ in step.priced.parts:
             found[name] = found.get(name, 0.0) + float(step.uses) * units
+    start = view.plan.start_price.name
+    if start:  # the start item, bought once and again at each restart (rule H9: the money line counts every purchase)
+        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None and math.isfinite(step.uses))
+        found[start] = 1.0 + again
     return found
 
 

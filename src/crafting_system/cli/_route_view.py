@@ -466,6 +466,10 @@ def _steps_list(rows: list[int]) -> str:
     return texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} and {texts[-1]}"
 
 
+FIRST_MATCH = (  # the head of a step's numbered list (#1709 rules 6 and H1)
+    "After each use look at the item, go down this list and take the first line that fits (the order matters). "
+    "The figure after a line is the share of uses that end on it."
+)
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
@@ -658,6 +662,7 @@ class _View:
     planner_label = PLANNER_LABEL
     divine_name = DIVINE_ORB
     unpriced_labels = (RESTART, DRAW_LABEL)
+    restart_label = RESTART
 
     @staticmethod
     def money(chaos: float) -> str:
@@ -2129,7 +2134,7 @@ class _View:
                 place, to = f"go to step {self.finish_row}", self.finish_row
             else:
                 place, to = "done", None
-            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.card(states) if states else None, not self.finishing))
+            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.finished_card() if not self.finishing else self.card(states) if states else None, not self.finishing))
         rows = self.decisions(step)
         if rows:
             for (words, went, _, share), said, states in zip(rows, self.decision_said(step), self.decision_items(step), strict=True):
@@ -2151,6 +2156,13 @@ class _View:
             states = list(dict.fromkeys(state for edge in edges for state in edge.states))
             found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None))
         return tuple(found)
+
+    def finished_card(self) -> ItemCard:
+        """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
+        if "_finished_card" not in self.__dict__:
+            asked = getattr(self.plan, "asked_target", self.plan.target)
+            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced), self.data, asked)
+        return self.__dict__["_finished_card"]
 
     def does_lines(self, step: Step) -> list[str]:
         """What one use does to the item, in a player's words (#1709 rule 5): by the kind of action, with the essence's own mod named (and
@@ -2238,13 +2250,11 @@ class _View:
         does = self.does_lines(step)
         after: Field | None = None
         if outcomes:
-            lines = [Line("Look at the item, in this order; the first that holds says what is next:")]
+            lines = [Line(FIRST_MATCH)]
             for at, outcome in enumerate(outcomes, 1):
                 text = f"{at}. {outcome.words or 'anything else'}: {outcome.place} ({chance_text(outcome.chance)}{' of uses' if at == 1 else ''})"
                 lines.append(Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text))
-            if len(lines) > SHOWN_ROWS + 1:  # the rarer middle rows folded, the last row ("anything else", often the common case) shown
-                rest = tuple(line.text + (f" {line.anchor}" if line.anchor else "") for line in lines[SHOWN_ROWS - 1 : -1])
-                lines = [*lines[: SHOWN_ROWS - 1], Line(f"the other {len(rest)} rows, in this order, before the last", more=rest, more_title="show them", more_apart=True), lines[-1]]
+            # every row shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
             after = Field("After each use" if not sure else "After it", tuple(lines))
         elif NEXT in old or SURE_NEXT in old:
             after = replace(old.get(NEXT) or old[SURE_NEXT], label="Then")
