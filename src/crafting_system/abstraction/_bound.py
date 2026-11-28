@@ -373,7 +373,7 @@ def reach_bound(
                 total += share if all(status[index] is Status.PASSING for index in leaves) else ZERO
                 continue
             _guard(part.pool)
-            split = abstraction._split(part.retained, prepared.origins, lucky=part.rolls_lucky)
+            split = abstraction._split(part.retained, prepared.origins, part.rerolled, lucky=part.rolls_lucky)  # a kept mod it rolls afresh too (an Awakener's)
             for rolled, chance in abstraction._rolled_splits(split):  # a forced mod a roll limit tells apart: each of its rolls (#993)
                 retained = rolled.status
                 todo = [index for index in leaves if retained[index] is not Status.PASSING]

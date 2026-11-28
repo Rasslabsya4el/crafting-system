@@ -903,9 +903,9 @@ class Abstraction:
         """The exact distribution of the next compressed state after `action` on `state`.
 
         Raises what the action raises for the item the state stands for (`NotApplicableError`,
-        `OutOfScopeError`), `OutOfScopeError` for a roll limit on a forced, crafted or fixed-result new mod
-        and for a Fractured Fossil whose pool holds a mod a roll limit tells apart (a mod the action draws
-        is fine: its roll is spread over its law), and `ValueError` for a state of another goal and for an
+        `OutOfScopeError`), `OutOfScopeError` for a roll limit on a new mod that lands fractured or is forced by a draw that
+        fractures, and for a Fractured Fossil whose pool holds a mod a roll limit tells apart (a mod the action draws, forces, crafts
+        or puts on as a fixed result is fine: its roll is spread over its law, #993), and `ValueError` for a state of another goal and for an
         action that reads the mods besides the fractured ones and was not enabled.
         """
         if len(state.status) != len(self.goal.leaves):

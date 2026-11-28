@@ -229,12 +229,11 @@ def test_the_elevated_mod_is_the_same_in_the_item_the_orb_makes_and_in_the_state
 
 def rolled_results(start):
     """Every finished item of the orb on `start` with the values of its new mods and of the Elevated mod it rerolls rolled (#993)."""
-    outcomes = DOMINANCE.outcomes(DATA, start)
     held = {(entry.mod_id, entry.fractured, entry.crafted) for entry in start.mods}
     found: dict = {}
-    for chance, result in outcomes.results:
-        rolling = lambda entry: (entry.mod_id, entry.fractured, entry.crafted) not in held or entry.mod_id in outcomes.rerolled  # noqa: E731
-        for each_item, each in reroll_values(DATA, result, rolling):
+    for chance, part in DOMINANCE.outcomes(DATA, start).components:  # the Elevated mod a result rerolls is that result's picked one
+        rolling = lambda entry, part=part: (entry.mod_id, entry.fractured, entry.crafted) not in held or entry.mod_id in part.rerolled  # noqa: E731
+        for each_item, each in reroll_values(DATA, part.retained, rolling):
             found[each_item] = found.get(each_item, 0) + chance * each
     return list(found.items())
 
@@ -249,6 +248,33 @@ def test_a_roll_limit_on_an_elevated_mod_follows_its_roll_where_dominance_picks_
         assert_same_distribution(kernel, compressed_distribution(rolled_results(start), limited.compress))
         # one pair of two upgrades S2 (or its Elevated version) to the Elevated S2, which passes at 12 - least rolls of 6
         assert sum(chance for state, chance in kernel.items() if state.status[0] is Status.PASSING) == Fraction(12 - least, 12)
+
+
+
+@pytest.mark.parametrize("least", [6, 9, 11])
+def test_an_elevated_mod_the_orb_does_not_pick_keeps_its_roll(least):
+    """The checker's case for #993: the Elevated S2 held at its top roll 11, P1 and the Elder prefix, three influenced mods, six pairs of 1/6.
+    The two that remove S2 Elevated fail; the two that upgrade it roll it afresh and pass with q = (12 - least)/6; the two that upgrade
+    another mod keep its 11 and pass. P = 2/6 q + 2/6."""
+    limited = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN}), min_roll=(least,)),)))
+    start = item(rolled(S2_MAVEN, 1), rolled(P1, 3), rolled(ELDER_P, 1), influences={SHAPER, ELDER})
+    start = start.changed(DATA, mods=tuple(dataclasses.replace(e, values=(11,)) if e.mod_id == S2_MAVEN else e for e in start.mods))
+    kernel = limited.kernel(limited.compress(start), DOMINANCE)
+    assert_same_distribution(kernel, compressed_distribution(rolled_results(start), limited.compress))
+    q = Fraction(12 - least, 6)
+    assert sum(chance for state, chance in kernel.items() if state.status[0] is Status.PASSING) == Fraction(2, 6) * q + Fraction(2, 6)
+
+
+def test_the_sampler_rolls_what_the_kernel_spreads():
+    """`DominanceResults.sample` rolls the new tier and the picked Elevated mod (#993): the share of samples whose Elevated S2 reaches 9 is
+    the kernel's 1/4 on the two-mod start, within the sampling noise of 4,000 draws."""
+    import random
+
+    start = item(rolled(S2_MAVEN, 1), rolled(P1, 3), influences={SHAPER})
+    outcomes = DOMINANCE.outcomes(DATA, start)
+    rng = random.Random(993)
+    hits = sum(any(e.mod_id == S2_MAVEN and e.values[0] >= 9 for e in outcomes.sample(rng).mods) for _ in range(4000))
+    assert abs(hits / 4000 - 0.25) < 0.03
 
 
 # --- what the state holds ------------------------------------------------------------------------------------------------

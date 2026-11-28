@@ -4,7 +4,8 @@ A new method that does not draw from a pool (a removal of one random mod, a swap
 what it can leave behind and gets `chance_all`, `distribution`, `sample` and the mixture the
 abstraction builds its kernel from, with nothing else to write. `given` is the item the action was
 used on: the mods of a result that `given` does not hold are the new ones, which is what
-`distribution` shows. A result is exact: a new mod stays at its lowest values (`sample` rolls none).
+`distribution` shows. A result is exact: a new mod stays at its lowest values (`sample` rolls none; a subclass whose game rolls them,
+`harvest_augment.RolledFinite` or `influence.DominanceResults`, rolls them in `sample`, as the kernel does under a roll limit, #993).
 """
 
 import random
@@ -37,14 +38,19 @@ class Finite:
     given: Item
     results: tuple[tuple[Fraction, Item], ...]
     rerolled: frozenset[str] = frozenset()  # ids of mods a result keeps but whose values the action rolls afresh; a result shows them at their lowest values (`Fixed.rerolled`)
+    rerolled_each: tuple[frozenset[str], ...] = ()  # the same per result, in the order of `results`, where it differs between them (#993: the
+    # Elevated mod an Orb of Dominance picks); empty: every result rolls `rerolled`
 
     def __post_init__(self) -> None:
         if not self.results or any(chance <= 0 for chance, _ in self.results) or sum(c for c, _ in self.results) != 1:
             raise ValueError("the results of a finite action are items with positive probabilities that sum to 1")
+        if self.rerolled_each and len(self.rerolled_each) != len(self.results):
+            raise ValueError("`rerolled_each` names the rerolled mods of every result, one set per result")
 
     @cached_property
     def components(self) -> tuple[tuple[Fraction, Fixed], ...]:
-        return tuple((chance, Fixed(self.data, item, self.rerolled)) for chance, item in self.results)
+        each = self.rerolled_each or (self.rerolled,) * len(self.results)
+        return tuple((chance, Fixed(self.data, item, rerolled)) for (chance, item), rerolled in zip(self.results, each))
 
     @property
     def fractures(self) -> bool:
