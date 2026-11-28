@@ -183,6 +183,7 @@ def _section(section, heading: bool) -> str:
 
 
 _TOP_LABELS = ("Route", "Proof", "Mean", "9 runs in 10", "Implicit", "Approximate inputs", "Prices")
+PROOF_LABELS = ("Proof",)  # the goal card's field of the planner's proof sentence (`_route_proof.PROOF`)
 SOURCES_TITLE = "Where each price and estimate comes from, in full"
 SEARCH_TITLE = "The search in full: the planner's proof and every limit, as the text report says them"
 SHOWN_CARDS = 8  # the most result cards a step shows open; the rest sit in one closed element, as its list folds its rows
@@ -256,7 +257,7 @@ def _player_section(section, heading: bool) -> str:
     if top.not_covered:
         out.append("<h2>What this plan does not cover</h2><div class=\"cd nc\">" + "".join(f"<div>{escape(line)}</div>" for line in top.not_covered) + "</div>")
     # the planner's proof sentence and every limit as the text report and the JSON say them (OR-13, OR-59): in full, closed by default
-    proof = [field for field in section.goal.fields if field.label == "Proof"]
+    proof = [field for field in section.goal.fields if field.label in PROOF_LABELS]
     if proof or section.goal.leaves_out:
         out.append(
             f'<details class="sf"><summary>{escape(SEARCH_TITLE)}</summary><div class="cd">'
