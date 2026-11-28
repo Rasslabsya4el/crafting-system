@@ -119,3 +119,32 @@ def test_no_x_mod_of_any_roll_is_never_said_of_items_that_hold_a_mod_of_x_family
 
 def test_the_legend_lists_no_tag_where_no_item_is_told_apart_by_one(toy_view):
     assert toy_view.tagged_mods() == [] and toy_view.tagged_mods() is toy_view.tagged_mods()  # kept once made
+
+
+def test_the_legend_lists_every_tag_any_step_tells_apart_with_its_mods_by_side(monkeypatch):
+    from types import SimpleNamespace
+
+    import crafting_system.actions.pool as pool
+    from crafting_system.cli import _route_view
+    from crafting_system.cli._route_view import _View
+
+    mods = {
+        "A1": SimpleNamespace(tags={"attack"}, generation_type="prefix", text="Adds (1-2) to (3-4) Fire Damage to Attacks"),
+        "A2": SimpleNamespace(tags={"attack"}, generation_type="suffix", text="(5-7)% increased Attack Speed"),
+        "C1": SimpleNamespace(tags={"caster"}, generation_type="suffix", text="(8-10)% increased Cast Speed"),
+        "N1": SimpleNamespace(tags=set(), generation_type="prefix", text="+(10-20) to maximum Life"),
+    }
+    monkeypatch.setattr(pool, "drawable_mod_ids", lambda data, item: frozenset(mods))
+    monkeypatch.setattr(_route_view, "protected_tags", lambda mod: frozenset(mod.tags))
+    monkeypatch.setattr(_route_view, "mod_text", lambda mod: mod.text)
+
+    def step(*kinds):
+        return SimpleNamespace(states=(SimpleNamespace(slots=tuple(SimpleNamespace(kind=kind) for kind in kinds)),))
+
+    view = SimpleNamespace(data=SimpleNamespace(mods=mods), start_item=None, flow=SimpleNamespace(steps=(step("~1"), step("~3@attack"), step("~4@caster"))))
+    lines = _View.tagged_mods(view)
+    assert lines == [
+        "attack mods on this base (the ones a 'Cannot roll Attack Modifiers' craft blocks): prefixes: Adds # to # Fire Damage to Attacks; suffixes: #% increased Attack Speed",
+        "caster mods on this base (the ones a 'Cannot roll Caster Modifiers' craft blocks): suffixes: #% increased Cast Speed",
+    ]  # a tag of a later step too (checker: the first version stopped at the first step holding one)
+    assert _View.tagged_mods(view) is lines
