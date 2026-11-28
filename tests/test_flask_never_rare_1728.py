@@ -8,7 +8,7 @@ base's item class in the game data (the four flask classes and the tincture), no
   Transmutation, Alteration and Augmentation, and no state of its policy is Rare (before the fix: Alchemy, Exalted Orb, Scouring).
 * Every action of the catalog on a Normal and a Magic flask is refused or leaves no Rare item; the one exception is the Recombinator, a
   deferred method (OR-37), filed apart.
-* A target cannot start from a Rare flask.
+* A target cannot start from a Rare flask, and an Orb of Scouring that keeps two (fractured) mods leaves a flask Magic.
 """
 
 import random
@@ -21,8 +21,9 @@ import crafting_system.cli  # noqa: F401  (names the page the planner's plan is 
 from crafting_system.actions import NotApplicableError, OutOfScopeError
 from crafting_system.actions.catalog import catalog_kinds
 from crafting_system.actions.magic import TransmutationOrb
+from crafting_system.actions.scour import ScouringOrb
 from crafting_system.budget import Budget
-from crafting_system.items import Item, Rarity, holds_rarity
+from crafting_system.items import ExplicitMod, Item, Rarity, holds_rarity
 from crafting_system.planner import PlanSettings, plan_target
 from crafting_system.prices.price_file import load_price_file
 from crafting_system.rules import get_rule
@@ -97,3 +98,12 @@ def test_a_target_cannot_start_from_a_rare_flask(data):
     with pytest.raises(TargetError, match="UtilityFlask is never rare"):
         parse_target(FLASK_TARGET.format(rarity="rare"), data, source="flask.yaml")
 
+
+
+def test_a_scour_that_keeps_two_mods_leaves_a_flask_magic(data):
+    kept = tuple(
+        ExplicitMod(mod_id, tuple(stat.min for stat in data.mods[mod_id].stats), fractured=True)
+        for mod_id in ("FlaskChargesUsed1", "FlaskShockImmunityDuringEffect")
+    )
+    flask = Item.build(data, base_id=GRANITE, item_level=84, rarity=Rarity.MAGIC, mods=kept)
+    assert ScouringOrb().outcomes(data, flask).sample(random.Random(3)).rarity is Rarity.MAGIC

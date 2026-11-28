@@ -15,7 +15,6 @@ from .errors import NotApplicableError
 __all__ = ["refuse_rarity"]
 
 
-
 def refuse_rarity(data: GameData, item: Item, rarity: Rarity) -> None:
     """Raise `NotApplicableError` when an item of `item`'s base cannot be of `rarity` (a game refusal: nothing is used)."""
     if not holds_rarity(data, item.base_id, rarity):
