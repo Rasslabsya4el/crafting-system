@@ -1432,10 +1432,7 @@ class _View:
                 mod = self.data.mods.get(kind[1:])
                 found = set(mod.families) if mod is not None else set()
             elif kind and not kind.startswith("~"):
-                try:
-                    found = kind_families(kind)
-                except (ValueError, KeyError):
-                    found = set()
+                found = kind_families(kind)
             cache[kind] = frozenset(found)
         return cache[kind]
 
@@ -2321,7 +2318,7 @@ class _View:
         lines = self.__dict__["_tagged_mods"] = []
         if not tags:
             return lines
-        from crafting_system.actions.pool import drawable_mod_ids
+        from crafting_system.actions import drawable_mod_ids
 
         try:
             pool = drawable_mod_ids(self.data, self.start_item)

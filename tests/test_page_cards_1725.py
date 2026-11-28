@@ -124,7 +124,7 @@ def test_the_legend_lists_no_tag_where_no_item_is_told_apart_by_one(toy_view):
 def test_the_legend_lists_every_tag_any_step_tells_apart_with_its_mods_by_side(monkeypatch):
     from types import SimpleNamespace
 
-    import crafting_system.actions.pool as pool
+    import crafting_system.actions as pool
     from crafting_system.cli import _route_view
     from crafting_system.cli._route_view import _View
 
