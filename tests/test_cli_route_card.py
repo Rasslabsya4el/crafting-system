@@ -314,7 +314,7 @@ def test_a_leaf_met_below_its_tier_is_the_wanted_text_with_a_note():
 
     assert card.suffixes == (
         Slot("+(6-11)% to Cold Resistance", "mod", ("fractured",), "T1"),
-        Slot(RESIST_TEXT, "wanted", note="tier too low"),
+        Slot(RESIST_TEXT, "wanted", note="a lower tier than asked"),
         ANY_OR_EMPTY,
     )
 
@@ -377,7 +377,7 @@ def test_a_leaf_meets_only_mods_that_can_appear_at_the_item_level():
 
     tier_2 = accepted_by_tier(DATA, BELT, 12, frozenset(life), 2)
     assert _leaf_slot(DATA, BELT, tiers, life, 2, 12, tier_2) == (Side.PREFIX, "+(25-39) to maximum Life", "T2")  # tier 1 needs 18
-    assert _leaf_slot(DATA, BELT, tiers, life, 2, 18, tier_2)[2] == "T2 or better"
+    assert _leaf_slot(DATA, BELT, tiers, life, 2, 18, tier_2)[1:] == ("+(25-54) to maximum Life", "T1 or T2")  # one ladder: its span, its tiers (#1709)
     assert _leaf_slot(DATA, BELT, tiers, life, None, 12)[2] == "any tier"  # no tier asked
 
 
@@ -396,8 +396,8 @@ def test_a_leaf_only_an_essence_mod_meets_says_the_essence_that_forces_it():
     _, text, note = _leaf_slot(DATA, BELT, tiers, {mod_id}, None, BELT_LEVEL)
 
     # a corruption-only essence has no tier word, so it is said by its name (#895)
-    assert note == "Essence of Hysteria" and text == mod_text(DATA.mods[mod_id])
-    assert essence_tier(DATA, BELT, mod_id) == "Essence of Hysteria" and essence_tier(DATA, BELT, LIFE) == ""
+    assert note == "from the Essence of Hysteria" and text == mod_text(DATA.mods[mod_id])
+    assert essence_tier(DATA, BELT, mod_id) == "from the Essence of Hysteria" and essence_tier(DATA, BELT, LIFE) == ""
 
 
 def test_an_essence_only_mod_no_essence_of_the_class_gives_says_essence_only():
@@ -504,7 +504,7 @@ def test_a_slot_below_its_tier_in_a_tracked_state_is_the_wanted_text_with_a_note
 
     card = card_of_states(ab, [ab.compress(belt(ExplicitMod(LIFE, (10,))))])
 
-    assert card.prefixes == (Slot("+# to maximum Life", "wanted", note="tier too low"), EMPTY, EMPTY)
+    assert card.prefixes == (Slot("+# to maximum Life", "wanted", note="a lower tier than asked"), EMPTY, EMPTY)
 
 
 # --- the join of several states -------------------------------------------------------------------------
@@ -673,22 +673,22 @@ def test_the_real_r10_goal_card_marks_the_fractured_movement_speed_and_says_the_
     data, target, card = real_card("r10-fractured-boots.yaml", (SPITE,))
 
     assert card.prefixes[0] == Slot("30% increased Movement Speed", "wanted", ("fractured",), "T2")
-    assert card.prefixes[1] == Slot("+# to maximum Life", "wanted", note="T2 or better")  # tier 1 or tier 2, the owner's target
+    assert card.prefixes[1] == Slot("+(100-129) to maximum Life", "wanted", note="T1 or T2")  # tier 1 or tier 2, the owner's target, its span (#1709 rule 9)
     # the route's essence forces this mod: the line says the essence's tier, not the tier 2 the mod also is on the natural ladder
-    assert card.suffixes[0] == Slot("+(43-50) to Intelligence", "wanted", note="Shrieking essence")
+    assert card.suffixes[0] == Slot("+(43-50) to Intelligence", "wanted", note="from the Shrieking essence")
     assert card.suffixes[1] == Slot("(21-25)% chance to Avoid Elemental Ailments", "wanted", note="crafted")
 
 
 def test_where_a_mod_comes_from_is_read_from_the_route_not_from_the_target_line():
     data, target, _ = real_card("r10-fractured-boots.yaml")
     base = target.base_id
-    assert essence_notes(data, base, (SPITE, "Chaos Orb", "no such essence")) == {"Intelligence8": "Shrieking essence"}
-    assert essence_notes(data, base, (ZEAL,)) == {"MovementVelocity5": "Shrieking essence"}  # an essence does force the 30% Movement Speed on boots
+    assert essence_notes(data, base, (SPITE, "Chaos Orb", "no such essence")) == {"Intelligence8": "from the Shrieking essence"}
+    assert essence_notes(data, base, (ZEAL,)) == {"MovementVelocity5": "from the Shrieking essence"}  # an essence does force the 30% Movement Speed on boots
     # the mod is the one the action itself forces: a Rune Dagger takes the Dagger's mod, though the essence's record has no line for its class
     rune_dagger = next(base_id for base_id, entry in data.base_items.items() if entry.item_class == "Rune Dagger")
     (essence,) = [each for each in data.essences.values() if each.name == "Whispering Essence of Hatred"]
     assert essence.mod_for("Rune Dagger") is None and essence.mod_for("Dagger") is not None
-    assert essence_notes(data, rune_dagger, (essence.name,)) == {essence.mod_for("Dagger"): "Whispering essence"}
+    assert essence_notes(data, rune_dagger, (essence.name,)) == {essence.mod_for("Dagger"): "from the Whispering essence"}
 
     # no route, or a route with no essence: the Intelligence is the natural mod it also is
     assert card_of_target(data, target).suffixes[0] == Slot("+(43-50) to Intelligence", "wanted", note="T2")
@@ -697,13 +697,13 @@ def test_where_a_mod_comes_from_is_read_from_the_route_not_from_the_target_line(
     recipe_start = dataclasses.replace(target.start_item, mods=(ExplicitMod("MovementVelocity5", (30,)),))
     card = card_of_target(data, target, recipe_start, essence_notes(data, base, (SPITE,)))
     assert card.prefixes[0] == Slot("30% increased Movement Speed", "wanted", note="T2")
-    assert card.suffixes[0] == Slot("+(43-50) to Intelligence", "wanted", note="Shrieking essence")
+    assert card.suffixes[0] == Slot("+(43-50) to Intelligence", "wanted", note="from the Shrieking essence")
     # a start item whose fractured mod only an essence gives has no tier of the ladder: the line says its essence
     reservation = ExplicitMod("ManaReservationEfficiencyEssence6_", (7,), fractured=True)
     helmet = load_target(EXAMPLES / "r11-reservation-helmet.yaml", data)
     held = card_of_target(data, helmet, dataclasses.replace(helmet.start_item, mods=(*helmet.start_item.mods, reservation)))
     (member,) = [slot for group in held.groups for slot in group.members if "fractured" in slot.marks]
-    assert (member.note, member.marks) == ("Shrieking essence", ("suffix", "fractured"))
+    assert (member.note, member.marks) == ("from the Shrieking essence", ("suffix", "fractured"))
 
 
 def test_the_tier_line_of_a_family_is_left_out_only_for_the_action_that_forces_its_mod():
@@ -727,7 +727,7 @@ def test_the_real_r05_goal_card_is_tier_1_life_the_fractured_attributes_and_the_
     assert card.prefixes == (Slot("+(100-114) to maximum Life", "wanted", note="T1"), ANY_OR_EMPTY, ANY_OR_EMPTY)
     assert card.suffixes == (
         Slot("+(13-16) to all Attributes", "wanted", ("fractured",), "T1"),
-        Slot("+(51-58) to Strength", "wanted", note="Deafening essence"),
+        Slot("+(51-58) to Strength", "wanted", note="from the Deafening essence"),
         ANY_OR_EMPTY,
     )
 
@@ -736,7 +736,7 @@ def test_the_real_r11_goal_card_marks_the_fractured_chaos_resistance_and_names_e
     _, _, card = real_card("r11-reservation-helmet.yaml")
 
     assert card.prefixes == (
-        Slot("#% increased Evasion Rating", "wanted", note="T3 or better"),
+        Slot("(68-100)% increased Evasion Rating", "wanted", note="T1 to T3"),
         Slot("+(130-144) to maximum Life", "wanted", note="T1"),
         ANY_OR_EMPTY,
     )
@@ -752,8 +752,8 @@ def test_the_real_r11_goal_card_marks_the_fractured_chaos_resistance_and_names_e
         Group(
             "at least 1 of 2 of these:",
             (
-                Slot(f"(7-8){reservation}", "wanted", ("suffix",), "Shrieking essence"),
-                Slot(f"(9-10){reservation}", "wanted", ("suffix",), "Deafening essence"),
+                Slot(f"(7-8){reservation}", "wanted", ("suffix",), "from the Shrieking essence"),
+                Slot(f"(9-10){reservation}", "wanted", ("suffix",), "from the Deafening essence"),
             ),
         ),
         # the guide's last step (#890, #1289): one of the six bench crafts it names, which also keeps a suffix open for it

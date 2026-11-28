@@ -164,10 +164,45 @@ class Step:
     branches: tuple[Item, ...] = ()
 
     def lines(self, label: str) -> list[Line]:
+        if label == "Note":  # a player's step says what an action does in "What it does" (#1709 rule 5): read with its notes
+            return self._named(lambda name: name in ("What it does", "Note"))
+        if label in _PLAYER_FIELDS and not any(name == label for name, _ in self.fields):  # the player's page (#1709): the same facts, other labels
+            return _PLAYER_FIELDS[label](self)
         return [line for name, lines in self.fields if name == label for line in lines]
 
     def has(self, label: str) -> bool:
-        return any(name == label for name, _ in self.fields)
+        return any(name == label for name, _ in self.fields) or bool(label in _PLAYER_FIELDS and _PLAYER_FIELDS[label](self))
+
+    def _named(self, test) -> list[Line]:
+        return [line for name, lines in self.fields if test(name) for line in lines]
+
+
+_MOD_IN_WORDS = re.compile(r"(?:^|(?<=: )|(?<=, )|(?<= and )|(?<=both )|(?<=has ))([^:,;]*? · (?:T\d+(?: or T\d+| to T\d+| or better)?|any tier))(?=$|[:,;]| and )")
+
+
+def _goal_of_player(step: "Step") -> list[Line]:
+    """A player's step names its goal mods in its numbered list ("1. it has +(100-114) to maximum Life · T1: go to step 5"): the mod lines there."""
+    found = []
+    for line in step._named(lambda name: name in ("After each use", "After it")):
+        for mod in _MOD_IN_WORDS.findall(line.text.split(": ")[0] if ": " in line.text else line.text):
+            text = re.sub(r"^\d+\. (?:it has )?(?:both )?(?:no )?", "", mod.strip())
+            if text and text not in (l.text for l in found):
+                found.append(Line(text))
+    return found
+
+
+def _cost_of_player(step: "Step") -> list[Line]:
+    """A player's step says its cost in one line ("1 × Exalted Orb 1.36 c a use; ≈ 21.3 uses ..."): its price part."""
+    return [Line(line.text.split(" a use", 1)[0], line.more, line.href) for line in step._named(lambda name: name == "Cost") if " a use" in line.text]
+
+
+_PLAYER_FIELDS = {  # the old field of a step and how a player's page says the same (#1709 rules 5 and 6)
+    "Goal": _goal_of_player,
+    "Accepts": lambda step: step._named(lambda name: name == "Use on"),
+    "Chance per use": lambda step: step._named(lambda name: name == "After each use"),
+    "Tier chances": lambda step: step._named(lambda name: name.startswith("Tier odds")),
+    "Cost per use": _cost_of_player,
+}
 
 
 @dataclass(frozen=True)
@@ -192,6 +227,7 @@ class Page:
 
 
 LEAVES_OUT = "What this answer leaves out"
+NOT_COVERED = "What this plan does not cover"  # its heading on the player's page (#1709)
 _TONES = {"w": "wanted", "m": "mod", "c": "crafted", "a": "any", "e": "empty", "i": "implicit"}
 
 
@@ -231,7 +267,9 @@ def _item(card: Node, caption: str = "") -> Item:
     name, props = "", []
     sides: list[tuple[str, list[Slot]]] = []
     for child in card.elements():
-        if "nm" in child.classes:
+        if "cap" in child.classes:  # the caption inside a result card (#1709 rule 7)
+            caption = _squash(child.text())
+        elif "nm" in child.classes:
             name = _squash(child.text())
         elif "pr" in child.classes:
             props = [_squash(el.text()) for el in child.elements() if el.tag == "span"]
@@ -262,7 +300,7 @@ def _items_of(side: Node) -> tuple[Item | None, tuple[Item, ...]]:
 
 
 def _route(section: Node) -> Route:
-    heading = next((_squash(el.text()) for el in section.elements() if el.tag == "h2"), "")
+    heading = next((_squash(el.text()) for el in section.elements() if el.tag == "h2" and _squash(el.text()) != NOT_COVERED), "")
     goal: tuple = ()
     leaves: tuple = ()
     leaves_heading = False
@@ -274,6 +312,12 @@ def _route(section: Node) -> Route:
             continue
         head = next((el for el in cards[0].elements() if el.tag == "h3"), None)
         title = _squash(head.text()) if head is not None else ""
+        if "go" in cards[0].classes:  # the player's page (#1709): "In short" and the finished item
+            target = _items_of(cards[1])[0] if len(cards) > 1 else None
+            continue
+        if head is None and "cd" in cards[0].classes:  # its facts card: every grid in it, the closed one of the price sources too
+            goal = tuple(field for grid in cards[0].walk() if "f" in grid.classes for field in _fields(grid))
+            continue
         if title == "Route goal":
             grid = next((el for el in cards[0].elements() if "f" in el.classes), None)
             goal = _fields(grid) if grid is not None else ()
@@ -289,6 +333,10 @@ def _route(section: Node) -> Route:
         grid = next((el for el in cards[0].elements() if "f" in el.classes), None)
         after, branches = _items_of(cards[1]) if len(cards) > 1 else (None, ())
         steps.append(Step(int(match.group(1)), match.group(2), cards[0].attrs.get("id", ""), _fields(grid) if grid is not None else (), after, branches))
+    covered = next((el for el in section.elements() if "nc" in el.classes), None)
+    if covered is not None:  # "What this plan does not cover" (#1709 rule 4): one list, each line with what the answer still guarantees
+        leaves_heading = True
+        leaves = ((NOT_COVERED, tuple(_line(div) for div in covered.elements() if div.tag == "div")),)
     return Route(section.attrs.get("id", ""), heading, goal, leaves, leaves_heading, target, tuple(steps))
 
 
@@ -380,12 +428,12 @@ _TIER_NOTE = re.compile(r"T\d+")
 # The one shape of a note after a mod line: what the mod is (a tier, the tiers a line of several mods accepts: "T2 or better",
 # "T1 to T3", "any tier"; crafted; the tier of the essence that forces it, "Shrieking essence", or the name of an essence with no
 # tier word, "Essence of Horror" (OR-47, #895: an essence's mod is said by the essence, not by a tier of the ladder); essence only; a grade
-# of an implicit; a tier too low for the target), then how the target holds it ("at least 1 of 4", "in some" of the states the card shows).
+# of an implicit; "a lower tier than asked" for the target), then how the target holds it ("at least 1 of 4", "in some" of the states the card shows).
 _ESSENCE_TIERS = "Whispering|Muttering|Weeping|Wailing|Screaming|Shrieking|Deafening"  # the game's seven essence tiers, lowest first
-_ESSENCE_NOTE = rf"(?:(?:{_ESSENCE_TIERS}) essence|Essence of [A-Z][a-z]+)"
+_ESSENCE_NOTE = rf"(?:from the )?(?:(?:{_ESSENCE_TIERS}) essence|Essence of [A-Z][a-z]+)"  # "from the Shrieking essence" (#1709 rule 9)
 _ESSENCE_SAID = re.compile(rf"^{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*$")
 _NOTE_OK = re.compile(
-    rf"^(?:T\d+ or better|T\d+ to T\d+|T\d+|crafted|{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*|essence only|any tier|grade \d[^,]*|tier too low)?"
+    rf"^(?:T\d+ or better|T\d+ to T\d+|(?:T\d+, )*T\d+ or T\d+|T\d+|crafted|{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*|essence only|any tier|grade \d[^,]*|a lower tier than asked)?"
     r"(?:,? ?(?:at least \d+ of \d+|in some))?"
     r"(?:,? ?shows [^,]+ at \d+% quality)?$"  # what the game shows of the mod under the catalyst quality the target asks (#1696)
 )
@@ -413,7 +461,7 @@ def check_mod_format(page: Page) -> list[Fault]:
         elif _BAD_INSIDE_TEXT.search(slot.text):
             faults.append(_fault("OR-15", check_mod_format, where, f"the note is inside the mod text, not after it: {slot.text!r}"))
         if not _NOTE_OK.match(slot.note):
-            faults.append(_fault("OR-15", check_mod_format, where, f"a note that is not a tier (`T<n>`, `T<n> or better`, `T<a> to T<b>`), `crafted`, an essence's tier or `tier too low`: {slot.note!r} on {slot.text!r}"))
+            faults.append(_fault("OR-15", check_mod_format, where, f"a note that is not a tier (`T<n>`, `T<n> or better`, `T<a> to T<b>`), `crafted`, an essence's tier or `a lower tier than asked`: {slot.note!r} on {slot.text!r}"))
         if (slot.tone == "crafted" or slot.note.startswith("crafted")) and _TIER_NOTE.search(slot.note):
             faults.append(_fault("OR-15", check_mod_format, where, f"a bench-crafted mod with a spawn tier: {slot.text!r} {slot.note}"))
     return faults
@@ -801,7 +849,7 @@ def parse_tier_line(text: str) -> tuple[str, list[dict], dict | None, bool] | No
 # The tier a mod line asks of a mod, and the family it stands for. A mod line reads `+(130-144) to maximum Life · T1` on a goal line and
 # a target card, `+# to maximum Life` in a tier line: the same family once the ranges are `#`.
 _RANGE_IN_TEXT = re.compile(r"\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)")
-_ASKED_TIER = re.compile(r"^(?:T(?P<better>\d+) or better|T(?P<lo>\d+) to T(?P<hi>\d+)|T(?P<one>\d+)|(?P<any>any tier))\b")
+_ASKED_TIER = re.compile(r"^(?:T(?P<better>\d+) or better|T(?P<lo>\d+) to T(?P<hi>\d+)|(?P<list>(?:T\d+, )*T\d+ or T\d+)|T(?P<one>\d+)|(?P<any>any tier))\b")
 _NO_BOUND = 10**6
 
 
@@ -812,7 +860,7 @@ def family_key(text: str) -> str:
 
 def asked_tiers(note: str) -> tuple[int, int] | None:
     """The tiers a note asks, as (best, worst) tier numbers: `T2` (2, 2), `T2 or better` (1, 2), `T1 to T3` (1, 3), `any tier` (1, no bound);
-    None for a note that asks no tier (`crafted`, `Shrieking essence`, `essence only`, `fractured`, none) or one the lint does not read (`tier too low, in some`: issue #667)."""
+    None for a note that asks no tier (`crafted`, `Shrieking essence`, `essence only`, `fractured`, none) or one the lint does not read (`a lower tier than asked, in some`: issue #667)."""
     found = _ASKED_TIER.match(note.strip())
     if not found:
         return None
@@ -822,6 +870,9 @@ def asked_tiers(note: str) -> tuple[int, int] | None:
         return 1, int(found["better"])
     if found["lo"]:
         return int(found["lo"]), int(found["hi"])
+    if found["list"]:  # "T1 or T2", "T1, T3 or T4" (#1709 rule 9): the best and the worst named
+        tiers = [int(t) for t in re.findall(r"\d+", found["list"])]
+        return min(tiers), max(tiers)
     return int(found["one"]), int(found["one"])
 
 

@@ -35,6 +35,11 @@ a{color:var(--text-link)}
 .b{font-size:11px;border:0.5px solid var(--border-warning);color:var(--text-warning);border-radius:4px;padding:0 4px;margin-left:4px}
 .ar{text-align:center;color:var(--text-muted);font-size:14px;margin:2px 0}
 .tg{border:1px solid var(--border-success)}.ml div{margin:1px 0}
+.cap{font-size:12px;font-weight:500;color:var(--text-primary);margin:0 0 4px}
+.go{font-size:13px;border:1px solid var(--border-accent);border-radius:12px;padding:10px 14px;background:var(--surface-1);line-height:1.5}
+.go ol{margin:4px 0 4px 18px;padding:0}.go li{margin:3px 0}
+details{margin:6px 0}summary{cursor:pointer;color:var(--text-link)}
+.cards{display:flex;flex-direction:column;gap:8px}
 </style>
 </head>
 <body>
@@ -43,31 +48,17 @@ a{color:var(--text-link)}
 
 <section id="policy">
 <div class="rw">
+<div class="go"><b>In short</b>
+<div>Average cost ≈ 41.5 c (0.14 Divine): 4 c for the item you buy plus ≈ 37.5 c of crafting.</div>
+<div>9 runs in 10 cost 91.4 c or less.</div>
+<div style="margin-top:6px"><b>What to do</b></div>
+<ol>
+<li>Buy Paua Amulet, item level 84-100 (4 c).</li>
+<li>Check the mods the bought item came with. After each use, look at the item: it has both +1 to Level of all Lightning Skill Gems · T1 and +#% to Lightning Resistance · any tier: done; +1 to Level of all Lightning Skill Gems · T1: give the item up and start again: step 4; anything else: go to step 3.</li>
+<li>Chaos Orb (1 c a use). After each use, look at the item: it has both +1 to Level of all Lightning Skill Gems · T1 and +#% to Lightning Resistance · any tier: done; +1 to Level of all Lightning Skill Gems · T1: give the item up and start again: step 4; anything else: use it again.</li>
+<li>Restart: buy Paua Amulet, item level 84-100 again, then go to step 2 (the start item bought again).</li></ol></div>
 <div class="cd tg">
-<h3>Route goal</h3>
-<div class="f">
-<div class="k">Route</div>
-<div class="v ml">
-<div>Given route: Restart on a lone gem</div></div>
-<div class="k">Mean</div>
-<div class="v ml">
-<div>≈ 41.5 c (0.14 Divine)</div></div>
-<div class="k">9 runs in 10</div>
-<div class="v ml">
-<div>91.4 c (0.3 Divine) or less</div></div>
-<div class="k">Implicit</div>
-<div class="v ml">
-<div>not asked: the base&#x27;s own implicit ((20-30)% increased Mana Regeneration Rate) stays as it is</div></div>
-<div class="k">Approximate inputs</div>
-<div class="vl ml">
-<div>The price of Paua Amulet, item level 84-100 is 4 Chaos, an approximate input: where this price comes from is not recorded. Source: trade site, instant buyout, Test, 2026-10-30.</div></div>
-<div class="k">Prices</div>
-<div class="v ml">
-<div>league Test, fetched 2026-10-30</div>
-<div>Chaos Orb: 1 Chaos, the unit every price is in</div>
-<div>Paua Amulet, item level 84-100: 4 Chaos, trade site, instant buyout, Test, 2026-10-30, no supply recorded; approximate: where this price comes from is not recorded</div>
-<div>Divine Orb: 300 Chaos, the price file&#x27;s Divine rate, Test, 2026-10-30; the Divine figures of this page are at this rate</div></div></div></div>
-<div class="cd tg">
+<div class="cap">What you are making (the finished item)</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -80,12 +71,40 @@ a{color:var(--text-link)}
 <div class="s w">+#% to Lightning Resistance<span class="n"> · any tier</span></div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div></div></div>
+<div class="rw">
+<div class="cd">
+<div class="f">
+<div class="k">Buy</div>
+<div class="v ml">
+<div>Chaos Orb: 1 c each, you use about 36 (step 3)</div>
+<div>Paua Amulet, item level 84-100: 4 c each (step 1)</div></div>
+<div class="k">Prices are estimates</div>
+<div class="v ml">
+<div>Paua Amulet, item level 84-100 4 c: where this price comes from is not recorded. Source: trade site, instant buyout, Test, 2026-10-30.</div>
+<div>Divine Orb = 300 c: the Divine figures of this page are at this rate.</div></div>
+<div class="k">Implicit</div>
+<div class="v ml">
+<div>not asked: the base&#x27;s own implicit ((20-30)% increased Mana Regeneration Rate) stays as it is</div></div>
+<div class="k">How to read a card</div>
+<div class="v ml">
+<div>Green lines are the mods the target asks for. &quot;any mod&quot; is any other mod (the chances count every one); &quot;empty&quot; is a free slot; &quot;any mod or empty&quot; can be either. A card may stand for several items that play the same way. &quot;Other&quot; mods in a step&#x27;s list are mods the target does not ask for.</div></div></div>
+<details><summary>Where each price and estimate comes from, in full</summary>
+<div class="f">
+<div class="k">Approximate inputs</div>
+<div class="vl ml">
+<div>The price of Paua Amulet, item level 84-100 is 4 Chaos, an approximate input: where this price comes from is not recorded. Source: trade site, instant buyout, Test, 2026-10-30.</div></div>
+<div class="k">Prices</div>
+<div class="v ml">
+<div>league Test, fetched 2026-10-30</div>
+<div>Chaos Orb: 1 Chaos, the unit every price is in</div>
+<div>Paua Amulet, item level 84-100: 4 Chaos, trade site, instant buyout, Test, 2026-10-30, no supply recorded; approximate: where this price comes from is not recorded</div>
+<div>Divine Orb: 300 Chaos, the price file&#x27;s Divine rate, Test, 2026-10-30; the Divine figures of this page are at this rate</div></div></div></details></div></div>
 <div class="ar">↓</div>
 <div class="rw">
 <div class="cd" id="s1">
 <h3>1. Buy Paua Amulet, item level 84-100</h3>
 <div class="f">
-<div class="k">Accepts</div>
+<div class="k">Buy</div>
 <div class="v ml">
 <div>Rare, any amulet base</div>
 <div>item level 75 or more</div>
@@ -94,11 +113,14 @@ a{color:var(--text-link)}
 <div>fractured: +#% to Lightning Resistance</div></div>
 <div class="k">Trade</div>
 <div class="v ml">
-<div><a href="https://www.pathofexile.com/trade/search/Test?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22fractured.stat_1671376347%22%2C%22disabled%22%3Afalse%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22rare%22%7D%2C%22category%22%3A%7B%22option%22%3A%22accessory.amulet%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22ilvl%22%3A%7B%22min%22%3A75%7D%2C%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22mirrored%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D" rel="noopener noreferrer" target="_blank">Search on the trade site</a></div></div>
-<div class="k">Cost per use</div>
+<div><a href="https://www.pathofexile.com/trade/search/Test?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22fractured.stat_1671376347%22%2C%22disabled%22%3Afalse%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22rare%22%7D%2C%22category%22%3A%7B%22option%22%3A%22accessory.amulet%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22ilvl%22%3A%7B%22min%22%3A75%7D%2C%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22mirrored%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D" rel="noopener noreferrer" target="_blank">Search on the trade site</a></div>
+<div>The link asks for all of the above; buy the cheapest listing.</div></div>
+<div class="k">Price</div>
 <div class="v ml">
 <div>4 c</div></div></div></div>
+<div class="cards">
 <div class="cd">
+<div class="cap">The item you buy</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -110,50 +132,34 @@ a{color:var(--text-link)}
 <div class="sd">Suffixes</div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div>
-<div class="s a">any mod or empty</div></div></div>
+<div class="s a">any mod or empty</div></div></div></div>
 <div class="ar">↓</div>
 <div class="rw">
 <div class="cd" id="s2">
 <h3>2. Check the mods the bought item came with</h3>
 <div class="f">
-<div class="k">Goal</div>
+<div class="k">Use on</div>
 <div class="v ml">
-<div>+1 to Level of all Lightning Skill Gems · T1</div>
-<div>+#% to Lightning Resistance · any tier</div>
-<div>a rare item</div></div>
-<div class="k">Accepts</div>
+<div>the item from step 1 and items from step 4</div></div>
+<div class="k">After each use</div>
 <div class="v ml">
-<div>after it the item holds 4, 5 or 6 mods</div>
-<div>other mods: any</div></div>
-<div class="k">Chance per use</div>
-<div class="v ml">
-<div>the target: ≈2.7%</div>
-<div>then Chaos Orb: ≈96% <a href="#s3">→ step 3</a></div></div>
-<div class="k">Where the item goes</div>
-<div class="v ml">
-<div>check the item from the top; the first row that holds says what is next:</div>
-<div>the item holds every mod the target asks: it is done</div>
-<div>else with +1 to Level of all Lightning Skill Gems · T1: the item is given up: a new one is bought for 4 c (≈0.94%) <a href="#s4">→ step 4</a></div>
-<div>else any other item: then Chaos Orb (≈96%) <a href="#s3">→ step 3</a></div></div>
-<div class="k">Tier chances</div>
+<div>Look at the item, in this order; the first that holds says what is next:</div>
+<div>1. it has both +1 to Level of all Lightning Skill Gems · T1 and +#% to Lightning Resistance · any tier: done (≈2.7% of uses)</div>
+<div>2. +1 to Level of all Lightning Skill Gems · T1: give the item up and start again: step 4 (≈0.94%) <a href="#s4">→ step 4</a></div>
+<div>3. anything else: go to step 3 (≈96%) <a href="#s3">→ step 3</a></div></div>
+<div class="k">Tier odds</div>
 <div class="v ml">
 <div>+1 to Level of all Lightning Skill Gems: T1 ≈3.6% · none ≈96% · every tier is the target</div>
 <div>+#% to Lightning Resistance: T1 to T8 ≈9.6% each · none ≈23% · every tier is the target</div></div>
-<div class="k">Cost per use</div>
+<div class="k">Cost</div>
 <div class="v ml">
-<div>free: the listing&#x27;s price is paid in step 1 and again by each restart</div></div>
-<div class="k">Uses on average</div>
-<div class="v ml">
-<div>≈ 1.35 in all: an item comes to this step ≈1.35 times in a run that reaches it, 1 use each time</div></div>
-<div class="k">Step cost</div>
-<div class="v ml">
-<div>free</div></div>
+<div>free: the listing&#x27;s price is paid in step 1 and again by each restart a use; ≈ 1.35 uses in a whole craft on average: you come to this step ≈1.35 times, 1 use each time; free for the step</div></div>
 <div class="k">On failure</div>
 <div class="vl ml">
 <div>≈0.94% of uses: +1 to Level of all Lightning Skill Gems · T1, the item is given up: a new one is bought for 4 c <a href="#s4">→ step 4</a></div></div></div></div>
-<div>
-<div class="sd">the target (≈2.7%)</div>
+<div class="cards">
 <div class="cd tg">
+<div class="cap">Result 1 (≈2.7%): it has both +1 to Level of all Lightning Skill Gems · T1 and +#% to Lightning Resistance · any tier → done</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -166,8 +172,8 @@ a{color:var(--text-link)}
 <div class="s w">+#% to Lightning Resistance<span class="n"> · any tier</span></div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div></div>
-<div class="sd">with +1 to Level of all Lightning Skill Gems · T1: the item is given up: a new one is bought for 4 c (≈0.94%)</div>
 <div class="cd">
+<div class="cap">Result 2 (≈0.94%): +1 to Level of all Lightning Skill Gems · T1 → step 4</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -180,8 +186,8 @@ a{color:var(--text-link)}
 <div class="s a">any mod</div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div></div>
-<div class="sd">any other item: then Chaos Orb (≈96%)</div>
 <div class="cd">
+<div class="cap">Result 3 (≈96%): anything else → step 3</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -199,48 +205,32 @@ a{color:var(--text-link)}
 <div class="cd" id="s3">
 <h3>3. Chaos Orb</h3>
 <div class="f">
-<div class="k">Goal</div>
+<div class="k">What it does</div>
 <div class="v ml">
-<div>+1 to Level of all Lightning Skill Gems · T1</div>
-<div>+#% to Lightning Resistance · any tier</div></div>
-<div class="k">Accepts</div>
+<div>Rerolls every mod of a rare item (a fractured mod stays).</div></div>
+<div class="k">Use on</div>
 <div class="v ml">
-<div>after it the item holds 4, 5 or 6 mods</div>
-<div>other mods: any</div></div>
-<div class="k">Chance per use</div>
+<div>items from step 2 and items from this step</div></div>
+<div class="k">After each use</div>
 <div class="v ml">
-<div>the target: ≈2.7%</div>
-<div>not yet, this step again: ≈96%</div></div>
-<div class="k">Where the item goes</div>
-<div class="v ml">
-<div>check the item from the top; the first row that holds says what is next:</div>
-<div>the item holds every mod the target asks: it is done</div>
-<div>else with +1 to Level of all Lightning Skill Gems · T1: the item is given up: a new one is bought for 4 c (≈0.94%) <a href="#s4">→ step 4</a></div>
-<div>else any other item: this step again (≈96%)</div></div>
-<div class="k">Tier chances</div>
+<div>Look at the item, in this order; the first that holds says what is next:</div>
+<div>1. it has both +1 to Level of all Lightning Skill Gems · T1 and +#% to Lightning Resistance · any tier: done (≈2.7% of uses)</div>
+<div>2. +1 to Level of all Lightning Skill Gems · T1: give the item up and start again: step 4 (≈0.94%) <a href="#s4">→ step 4</a></div>
+<div>3. anything else: use it again (≈96%)</div></div>
+<div class="k">Tier odds</div>
 <div class="v ml">
 <div>+1 to Level of all Lightning Skill Gems: T1 ≈3.6% · none ≈96% · every tier is the target</div>
 <div>+#% to Lightning Resistance: T1 to T8 ≈9.6% each · none ≈23% · every tier is the target</div></div>
-<div class="k">Cost per use</div>
+<div class="k">Cost</div>
 <div class="v ml">
-<div>1 × Chaos Orb 1 c</div></div>
-<div class="k">Uses on average</div>
-<div class="v ml">
-<div>≈ 36 in all: an item comes to this step ≈1.34 times in a run that reaches it, ≈27.7 uses each time (reached in ≈97% of runs)</div></div>
-<div class="k">Step cost</div>
-<div class="v ml">
-<div>≈ 36 c</div></div>
-<div class="k">On failure</div>
-<div class="vl ml">
-<div>an item that comes from step 2 holding +#% to Lightning Resistance · any tier loses it, this step again (≈0.62%) <a href="#s3">→ step 3</a></div>
-<div>≈0.91% of uses: +1 to Level of all Lightning Skill Gems · T1, the item is given up: a new one is bought for 4 c <a href="#s4">→ step 4</a></div>
-<div>≈0.026% of uses: an item that comes from step 2 holding +#% to Lightning Resistance · any tier loses it, the item is given up: a new one is bought for 4 c <a href="#s4">→ step 4</a></div></div>
+<div>1 × Chaos Orb 1 c a use; ≈ 36 uses in a whole craft on average: you come to this step ≈1.34 times, ≈27.7 uses each time (reached in ≈97% of runs); ≈ 36 c for the step</div></div>
 <div class="k">Note</div>
 <div class="v ml">
+<div>Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈1.6% of uses lose one). That is expected; the list above says where the item goes.</div>
 <div>the finished item may keep an open prefix or suffix: a further bench craft of the player&#x27;s choice can fill it (guides often end so); the target asks for none, so the plan does not pay for one</div></div></div></div>
-<div>
-<div class="sd">the target (≈2.7%)</div>
+<div class="cards">
 <div class="cd tg">
+<div class="cap">Result 1 (≈2.7%): it has both +1 to Level of all Lightning Skill Gems · T1 and +#% to Lightning Resistance · any tier → done</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -253,8 +243,8 @@ a{color:var(--text-link)}
 <div class="s w">+#% to Lightning Resistance<span class="n"> · any tier</span></div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div></div>
-<div class="sd">with +1 to Level of all Lightning Skill Gems · T1: the item is given up: a new one is bought for 4 c (≈0.94%)</div>
 <div class="cd">
+<div class="cap">Result 2 (≈0.94%): +1 to Level of all Lightning Skill Gems · T1 → step 4</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -267,8 +257,8 @@ a{color:var(--text-link)}
 <div class="s a">any mod</div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div></div>
-<div class="sd">any other item: this step again (≈96%)</div>
 <div class="cd">
+<div class="cap">Result 3 (≈96%): anything else → again</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -289,19 +279,18 @@ a{color:var(--text-link)}
 <div class="k">Trade</div>
 <div class="v ml">
 <div><a href="https://www.pathofexile.com/trade/search/Test?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22fractured.stat_1671376347%22%2C%22disabled%22%3Afalse%7D%5D%7D%5D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22rare%22%7D%2C%22category%22%3A%7B%22option%22%3A%22accessory.amulet%22%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22ilvl%22%3A%7B%22min%22%3A75%7D%2C%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%2C%22mirrored%22%3A%7B%22option%22%3A%22false%22%7D%2C%22fractured_item%22%3A%7B%22option%22%3A%22true%22%7D%7D%7D%7D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D" rel="noopener noreferrer" target="_blank">Search on the trade site</a></div></div>
-<div class="k">Cost per use</div>
+<div class="k">Then</div>
 <div class="v ml">
-<div>4 c</div></div>
-<div class="k">Uses on average</div>
-<div class="v ml">
-<div>≈26% of runs come to this step, and such a run brings an item here ≈1.35 times, 1 use each time; ≈0.349 in a run on average</div></div>
-<div class="k">Step cost</div>
-<div class="v ml">
-<div>≈ 1.4 c</div></div>
+<div>the start item bought again <a href="#s2">→ step 2</a></div></div>
 <div class="k">Next step</div>
 <div class="v ml">
-<div>the start item bought again <a href="#s2">→ step 2</a></div></div></div></div>
+<div>the start item bought again <a href="#s2">→ step 2</a></div></div>
+<div class="k">Cost</div>
+<div class="v ml">
+<div>4 c a use; ≈26% of runs come to this step, and such a run brings an item here ≈1.35 times, 1 use each time; ≈0.349 in a run on average; ≈ 1.4 c for the step</div></div></div></div>
+<div class="cards">
 <div class="cd">
+<div class="cap">After it → step 2</div>
 <div class="nm">Paua Amulet</div>
 <div class="pr"><span class="pl">Rare</span><span class="pl">item level 84</span></div>
 <div class="sd">Implicit</div>
@@ -313,7 +302,7 @@ a{color:var(--text-link)}
 <div class="sd">Suffixes</div>
 <div class="s a">any mod or empty</div>
 <div class="s a">any mod or empty</div>
-<div class="s a">any mod or empty</div></div></div></section>
+<div class="s a">any mod or empty</div></div></div></div></section>
 </main>
 </body>
 </html>

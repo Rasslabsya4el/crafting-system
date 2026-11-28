@@ -38,7 +38,7 @@ HOW_TO_READ = (
 )
 NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-named", "unpriced")
+_NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-named")  # "unpriced" keeps its own sentence: which price it lacks (OR-23)
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
 STAND_IN_SHARE = 0.2  # a stand-in price behind at least this share of the mean cost is said beside the total (rule 3)
 
@@ -109,6 +109,11 @@ def player_top(view, rows) -> PlayerTop:
             )
     if view.inp.label == view.planner_label:
         short.append(how_sure(plan))
+        if view.inp.guide is not None:  # the plan's cost against the guide's, as the proof sentence says it (OR-59); the steps in the facts card
+            said = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded).sentence
+            at = said.find(" It costs ")
+            if at >= 0:
+                short.append("Against the guide: " + said[at + 1 :])
     facts: list[tuple[str, tuple[str, ...]]] = []
     facts.append(("Buy", tuple(shopping(view, rows, uses))))
     estimates = tuple(estimate_lines(view, uses))
@@ -245,11 +250,11 @@ def not_covered(view) -> list[str]:
             other.append(view.limit_line(limit).text)
     lines = []
     if tried:
-        lines.append(f"Other ways, tried but not fully checked (one of them might be cheaper): {_names(tried)}.")
+        lines.append(f"Other ways, tried but not fully checked: {_names(tried)}. The plan shown is the best the search found; a plan that uses them may cost less.")
     if untried:
-        lines.append(f"Not tried (not offered by this planner yet, or not set for this run): {_names(untried)}. A method not tried could be cheaper.")
+        lines.append(f"Not tried (not offered by this planner yet, or not set for this run): {_names(untried)}. The plan is the best among the methods offered; a method not tried could be cheaper.")
     if useless:
-        lines.append(f"Cannot help this target: {_names(useless)}.")
+        lines.append(f"Cannot help this target: {_names(useless)}. The plan is unaffected: none of them could help.")
     lines += other
     return lines
 

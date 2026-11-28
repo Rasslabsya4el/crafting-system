@@ -79,7 +79,7 @@ def test_on_a_target_with_no_sockets_the_socket_methods_are_said_apart_and_none_
 
 def test_the_title_names_the_item_and_its_wanted_mods_in_short(r12):
     title = page_title(DATA, r12.target)
-    assert title.startswith("Route to craft: ") and ", with " in title
+    assert title.startswith("Paua Amulet, item level 84: ") and "Route to craft" not in title  # the item and its mods, in a player's words (#1709 rule 23)
     assert short_mod("+(13-14)% chance to Suppress Spell Damage") == "Suppress Spell Damage"
     assert short_mod("+# to maximum Life") == "maximum Life"
     assert short_mod("#% increased Movement Speed / (13-16)% chance to gain Onslaught for 4 seconds on Kill") == "Movement Speed"

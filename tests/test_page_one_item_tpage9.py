@@ -87,11 +87,15 @@ def test_a_step_with_a_list_draws_the_target_and_a_card_to_each_row_of_its_list_
     landing = {state for edge in step.edges if edge.kind != "goal" and edge.to is not None for state in edge.states}
     assert seen == landing  # every item the step sends on is on one card
 
+    # the page draws a result card to each outcome of the step's numbered list, its caption inside it, and no uncaptioned card (#1709 rule 7)
+    assert len(row.outcomes) == len(row.branches)
+    for outcome, branch in zip(row.outcomes, row.branches, strict=True):
+        assert outcome.card is not None and outcome.card.prefixes == branch.card.prefixes and outcome.card.suffixes == branch.card.suffixes
     html = render_page(Page("toy", (section,)))
-    column = html.split(f'id="{row.anchor}"', 1)[1].split('<div class="ar">', 1)[0]
+    column = html.split(f'id="{row.anchor}"', 1)[1].split('<div class="ar">', 1)[0].split("</h3>", 1)[1].split('<div class="cards">', 1)[1]
     cards = column.count('<div class="cd')
-    captions = column.count('<div class="sd">') - column.count(">Implicit<") - column.count(">Prefixes<") - column.count(">Suffixes<")
-    assert cards == captions == len(row.branches)  # a caption above every item card: none uncaptioned (the step's own card is cut off above)
+    captions = column.count('<div class="cap">Result ')
+    assert cards == captions == len(row.outcomes)  # a caption inside every item card: none uncaptioned
 
 
 def test_a_card_whose_every_item_holds_the_group_draws_it_and_a_card_that_names_its_members_does_not(toy_view):

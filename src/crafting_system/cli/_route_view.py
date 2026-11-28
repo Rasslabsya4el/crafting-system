@@ -2242,7 +2242,6 @@ class _View:
         cost = []
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
-            per[0] = re.sub(r"^1 × ", "", per[0])
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
         if "Uses on average" in old:
             cost.append(_uses_words(old["Uses on average"].lines[0].text))

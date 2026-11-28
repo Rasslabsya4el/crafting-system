@@ -182,7 +182,8 @@ def _section(section, heading: bool) -> str:
     return "".join(out)
 
 
-_TOP_LABELS = ("Route", "Proof", "Mean", "9 runs in 10", "Implicit", "Approximate inputs", "Prices", "Against the guide's route")
+_TOP_LABELS = ("Route", "Proof", "Mean", "9 runs in 10", "Implicit", "Approximate inputs", "Prices")
+SOURCES_TITLE = "Where each price and estimate comes from, in full"
 SHOWN_CARDS = 8  # the most result cards a step shows open; the rest sit in one closed element, as its list folds its rows
 
 
@@ -217,10 +218,7 @@ def _player_section(section, heading: bool) -> str:
     out = [f'<section id="{escape(section.anchor, quote=True)}">']
     if heading:
         out.append(f"<h2>{escape(section.title)}</h2>")
-    guide = next((field for field in section.goal.fields if field.label == "Against the guide's route"), None)
     short = "".join(f"<div>{escape(text)}</div>" for text in top.short)
-    if guide is not None:
-        short += "<div>Against the guide: " + "; ".join(_line(line) for line in guide.lines) + "</div>"
     steps = "".join(f"<li>{escape(row.short or row.title)}</li>" for row in section.rows)
     out.append(
         '<div class="rw"><div class="go"><b>In short</b>' + short + '<div style="margin-top:6px"><b>What to do</b></div><ol>' + steps + "</ol></div>"
@@ -233,7 +231,11 @@ def _player_section(section, heading: bool) -> str:
         for label, lines in top.facts
     )
     cells = "".join("".join(_field(field)) for field in extra)
-    out.append(f'<div class="rw"><div class="cd"><div class="f">{cells}{facts}</div></div></div>')
+    full = [field for field in section.goal.fields if field.label in ("Prices", "Approximate inputs")]
+    sources = ""
+    if full:  # every price's source and depth, and every approximate input, as OR-7 and OR-23 ask: in full, closed by default
+        sources = f"<details><summary>{escape(SOURCES_TITLE)}</summary>{_fields(full)}</details>"
+    out.append(f'<div class="rw"><div class="cd"><div class="f">{facts}{cells}</div>{sources}</div></div>')
     for row in section.rows:
         out.append('<div class="ar">↓</div>')
         if row.outcomes:
@@ -246,7 +248,7 @@ def _player_section(section, heading: bool) -> str:
             f"<h3>{row.number}. {escape(row.title)}</h3>" + _fields(fields) + f'</div><div class="cards">{cards}</div></div>'
         )
     if top.not_covered:
-        out.append("<h2>What this plan does not cover</h2><div class=\"cd\">" + "".join(f"<div>{escape(line)}</div>" for line in top.not_covered) + "</div>")
+        out.append("<h2>What this plan does not cover</h2><div class=\"cd nc\">" + "".join(f"<div>{escape(line)}</div>" for line in top.not_covered) + "</div>")
     out.append("</section>")
     return "".join(out)
 
