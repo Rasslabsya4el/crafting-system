@@ -38,6 +38,7 @@ from crafting_system.planner import _approx, _offer_kinds, _donors, _plan
 from crafting_system.planner._limits import SHOWN_LABELS, WITHIN_GAP, limit_text, model_gap_limits
 from crafting_system.planner._offers import offer_of
 from crafting_system.cli._route_html import render_page
+from crafting_system.cli._route_player import player_text
 from crafting_system.cli._route_view import Page, build_section, planner_limit_line, route_input
 from crafting_system.prices import PriceEntry
 from crafting_system.targets import load_target, parse_target
@@ -222,6 +223,9 @@ OTHERS: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("cli/_reference_guide.py", "reference_beside", ("RouteError", "PlanError"), EITHER, "the guide's route of a reference craft cannot be read or priced on its own offers (an action the model does not hold, #1442): the page says only the figure its file records, and the plan stands (#1584)"),
     ("cli/_report.py", "_leaf_chance", ("ValueError",), EITHER, "the chance of one use is left out of the line; display only, no plan is changed"),
     ("cli/_route_view.py", "_View.leaf_text", ("ValueError",), NOT_A_REFUSAL, "the trade site's stat list: no action is called"),
+    ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "a leaf's side for a row's words, as `leaf_text` reads it: no action is called (#1709)"),
+    ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "the same, for a lower tier said on its side (#1709)"),
+    ("cli/_route_player.py", "trust_lines", ("AttributeError", "ValueError"), EITHER, "an action whose claims cannot be read lists no rule taken on trust by its step; the page's approximate inputs still list every claim (#1709)"),
     ("cli/_route_view.py", "_View._leaf_mod_text", ("ValueError",), NOT_A_REFUSAL, "a leaf's mod text for a group's names, as `leaf_text` reads it: no action is called (#1622)"),
     ("cli/_route_view.py", "_View._start_over", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "a step whose action's declarations cannot be read at the start item is not read as starting the item over: its row keeps the action's own title (#1600)"),
     ("cli/_route_view.py", "_trade_stats", ("OSError", "ValueError", "AttributeError"), NOT_A_REFUSAL, "the recorded stat list on disk: no action is called"),
@@ -587,8 +591,8 @@ def test_a_plan_with_a_model_gap_shows_it_in_the_text_the_json_and_the_page(refu
     assert limit_text(limit) in text  # the text names every label and says what the answer still guarantees
     (entry,) = [each for each in document["limits"] if each["kind"] == "model-gap"]
     assert entry["labels"] == list(limit.labels) and entry["guarantee"] == limit.guarantee and entry["why"] == limit.reason()
-    assert escape(planner_limit_line(plan, limit).text) in page  # in a player's words (#893, `cli._limit_words`)
-    assert "Actions the planner cannot work out on some items of the route" in page  # the page's title of the group (#893)
+    assert escape(player_text(planner_limit_line(plan, limit).text)) in page  # in a player's words (#893, `cli._limit_words`, #1709)
+    assert "What this plan does not cover" in page  # the page's one list of what is not covered (#1709 rule 4)
 
 
 def test_the_guarantee_of_a_model_gap_is_the_gapped_one_on_an_approximate_answer():

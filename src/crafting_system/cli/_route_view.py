@@ -891,7 +891,8 @@ class _View:
         positions = np.flatnonzero(held)
         rows_, kernels = rows_[held], kernels[held]
         # a use's losses depend on a state only through its kernel and the leaves it meets: read each such pair once (R17: many states share them)
-        pattern = met[rows_] @ (1 << np.arange(met.shape[1], dtype=np.int64))
+        width = min(met.shape[1], 62)  # a pattern is a 64-bit number: past 62 leaves it groups by the first 62 and the kernel only, then reads each pair as before
+        pattern = met[rows_][:, :width] @ (1 << np.arange(width, dtype=np.int64)) if met.shape[1] <= 62 else np.arange(rows_.size, dtype=np.int64)
         _, first, back = np.unique(np.stack([kernels, pattern], axis=1), axis=0, return_index=True, return_inverse=True)
         back = back.reshape(-1)
         groups = None

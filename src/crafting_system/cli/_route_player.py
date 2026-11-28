@@ -41,6 +41,7 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-named")  # "unpriced" keeps its own sentence: which price it lacks (OR-23)
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
 GUARANTEE_WORDS = re.compile(r"\b(the plan|the answer|the odds|the mean)\b", re.I)  # what a "not covered" line says the answer still guarantees (OR-13)
+_GAPS = ("model-gap", "kinds-model-gap")  # what the planner cannot work out: always said, whatever its words
 STAND_IN_SHARE = 0.2  # a stand-in price behind at least this share of the mean cost is said beside the total (rule 3)
 
 
@@ -319,7 +320,7 @@ def not_covered(view) -> list[str]:
             untried += labels
         else:
             text = player_text(view.limit_line(limit).text)
-            if not re.search(r"\bstates?\b", text):  # a count of the planner's states is search log, not a limit a player acts on (rule 4)
+            if limit.kind in _GAPS or not re.search(r"\bstates?\b", text):  # a count of the planner's states is search log (rule 4); a model gap never is
                 other.append(text)
     lines = []
     if tried:
