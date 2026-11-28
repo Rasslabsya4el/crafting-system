@@ -108,3 +108,14 @@ def test_a_cost_split_is_the_start_plus_the_crafting(toy_plan):
     total = plan.start_price.chaos + plan.risk.mean.value
     assert np.isclose(float(found.group(1).replace(",", "")), total, rtol=0.05)
 
+
+
+def test_the_kinds_the_not_covered_list_sorts_by_are_the_planners_own():
+    """The player's list sorts the limits by kind names it holds as words (no private planner name): they must stay the planner's (OR-13)."""
+    from crafting_system.cli import _route_player as player
+    from crafting_system.planner import _limits
+
+    assert (player.CORRUPTING, player.OPT_IN) == (_limits.CORRUPTING, _limits.OPT_IN)
+    assert set(player._NOT_TRIED) <= {_limits.OPT_IN, _limits.NOT_BUILT, _limits.STRANDS, _limits.LISTING_GAP, _limits.NOT_NAMED}
+    assert set(player._GAPS) == {_limits.MODEL_GAP, _limits.LISTING_GAP}
+    assert set(player._DROPPED) <= {getattr(_limits, name) for name in dir(_limits) if name.isupper() and isinstance(getattr(_limits, name), str)}

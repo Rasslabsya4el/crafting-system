@@ -292,7 +292,7 @@ def _page_text(mods="", start="bought"):
 def test_the_page_titles_a_scouring_whose_next_step_is_the_start_s_own_draw_as_starting_over_on_the_same_item():
     text = _page_text()
     assert "6. Start over on the same item: Orb of Scouring, then Orb of Transmutation " in text and "1 × Orb of Scouring 1 c a use" in text
-    assert re.search(r"Regal Orb .*?go to step 6", text)  # the Regal's miss goes to the start over (the player's page, #1709)
+    assert re.search(r"\d+\. Regal Orb [^.]*?\. After each use, look at the item: [^\n]*?go to step 6", text)  # the Regal's own line sends a miss to the start over (#1709)
     assert "7. Orb of Transmutation" in text and "Restart: buy" not in text  # the reset is cheaper than the listing: nothing is bought again
 
 
