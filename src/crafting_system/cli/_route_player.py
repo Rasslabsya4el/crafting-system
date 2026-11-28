@@ -146,7 +146,7 @@ def player_top(view, rows) -> PlayerTop:
         implicit = [f"not asked: the item keeps the implicit of its own base ({article} {base}'s is {own}; another base has its own)"]
     if implicit:
         facts.append(("Implicit", tuple(implicit)))
-    facts.append(("How to read a card", (HOW_TO_READ,)))
+    facts.append(("How to read a card", (HOW_TO_READ, *getattr(view, "tagged_mods", lambda: [])())))
     return PlayerTop(tuple(short), tuple(facts), tuple(not_covered(view)))
 
 

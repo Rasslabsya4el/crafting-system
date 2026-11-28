@@ -68,7 +68,7 @@ import numpy as np
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
-from crafting_system.abstraction._kinds import kind_families, kind_tags
+from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
 from crafting_system.data import GameData
 from crafting_system.items import Item, Rarity, Side
 from crafting_system.items.model import VEILED_DOMAIN
@@ -2305,6 +2305,38 @@ class _View:
             states = list(dict.fromkeys(state for edge in edges for state in edge.states))
             found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
         return tuple(found)
+
+    def tagged_mods(self) -> list[str]:
+        """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
+        on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
+        Empty when no state holds a mod told apart by a tag."""
+        tags: set[str] = set()
+        for step in self.flow.steps:
+            for state in step.states:
+                for slot in state.slots:
+                    tags |= kind_tags(slot.kind or "")
+            if tags:
+                break
+        lines = []
+        if not tags:
+            return lines
+        from crafting_system.actions.pool import drawable_mod_ids
+
+        try:
+            pool = drawable_mod_ids(self.data, self.start_item)
+        except (OutOfScopeError, ValueError, KeyError):
+            return lines
+        for tag in sorted(tags):
+            sides: dict[str, dict[str, None]] = {}
+            for mod_id in sorted(pool):
+                mod = self.data.mods.get(mod_id)
+                if mod is not None and tag in protected_tags(mod) and mod.generation_type in ("prefix", "suffix"):
+                    name = re.sub(r"\s+", " ", re.sub(r"[+-]?\(?\d[\d.\-]*\)?", "#", mod_text(mod).split(" / ")[0])).strip()
+                    sides.setdefault(mod.generation_type, {})[name] = None
+            if sides:
+                said = "; ".join(f"{side}es: {', '.join(sorted(names))}" for side, names in sorted(sides.items()))
+                lines.append(f"{tag} mods on this base (the ones a 'Cannot roll {tag.title()} Modifiers' craft blocks): {said}")
+        return lines
 
     # -- the kinds of item one result holds (#1725) ----------------------------------------------------------
 
