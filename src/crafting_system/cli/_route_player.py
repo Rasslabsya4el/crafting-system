@@ -129,7 +129,8 @@ def player_top(view, rows) -> PlayerTop:
     if implicit and view.any_base() is not None and implicit[0].startswith("not asked: the base's own implicit ("):  # rule 15: any base keeps its own
         own = implicit[0].removeprefix("not asked: the base's own implicit (").removesuffix(") stays as it is")
         base = view.data.base_items[view.ab.base_id].name
-        implicit = [f"not asked: the item keeps the implicit of its own base (an {base}'s is {own}; another base has its own)"]
+        article = "an" if base[:1].lower() in "aeiou" else "a"
+        implicit = [f"not asked: the item keeps the implicit of its own base ({article} {base}'s is {own}; another base has its own)"]
     if implicit:
         facts.append(("Implicit", tuple(implicit)))
     facts.append(("How to read a card", (HOW_TO_READ,)))
@@ -222,7 +223,7 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
         units = use.uses if use.uses is not None else counted.get(use.name)
         many = "" if units is None else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}"
         at = " (step 1)" if use.name == start else f" (step{'s' if len(where) > 1 else ''} {_names(map(str, where))})" if where else ""
-        name = view.plan_name(use.name) or use.name
+        name = view.start_words() if use.name == start else view.plan_name(use.name) or use.name
         lines.append(f"{name}: {view.money(use.chaos)} each{many}{at}")
     return lines
 
@@ -247,7 +248,7 @@ def estimate_lines(view, uses: tuple[PriceUse, ...]) -> list[str]:
     lines = []
     for use in uses:
         if use.marks:
-            name = view.plan_name(use.name) or use.name
+            name = view.start_words() if use.name == view.plan.start_price.name else view.plan_name(use.name) or use.name
             reasons = "; ".join(mark.reason for mark in use.marks)
             lines.append(player_text(f"{name} {view.money(use.chaos)}: {reasons}. Source: {use.source}."))
     dated: dict[str, list[str]] = {}
@@ -314,7 +315,9 @@ def not_covered(view) -> list[str]:
         elif limit.kind in _NOT_TRIED:
             untried += labels
         else:
-            other.append(view.limit_line(limit).text)
+            text = player_text(view.limit_line(limit).text)
+            if not re.search(r"\bstates?\b", text):  # a count of the planner's states is search log, not a limit a player acts on (rule 4)
+                other.append(text)
     lines = []
     if tried:
         lines.append(f"Other ways, tried but not fully checked: {_names(tried)}. The plan shown is the best the search found; a plan that uses them may cost less.")

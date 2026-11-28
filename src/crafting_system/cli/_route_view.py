@@ -675,6 +675,13 @@ class _View:
     def plain(self, label: str) -> str:
         return plain_base_names(self.data, label)
 
+    def start_words(self) -> str:
+        """The bought start item as step 1 names it ("any ring, item level 75 or more, ..."): one name for one purchase (readers on R05, R12)."""
+        if "_start_title" not in self.__dict__:
+            self.__dict__["_start_title"] = self.buy_row(final=False).title if self.first is None else ""
+        title = self.__dict__["_start_title"]
+        return title.removeprefix("Buy ") if title.startswith("Buy ") else (self.plan_name(self.plan.start_price.name) or "the start item")
+
     def plan_kinds(self) -> set[str]:
         """The catalog kinds of the actions the plan's steps use (a "not covered" line says a kind the plan uses is its own, rule 4)."""
         return {
@@ -1293,7 +1300,7 @@ class _View:
         sides = {column.key[1] for column in columns if column.key[:1] in (("junk",), ("open",))}
         named = {column.key[1] for column in columns if column.key[:1] in (("leaf",), ("below",))}
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
-            if index in named or not states or not all(state.status[index] is Status.ABSENT for state in states):
+            if index in named or not states or not self._absent_said(index, states):
                 continue
             try:
                 leaf_side, _, note = self.reader.leaf(index)
@@ -1307,15 +1314,31 @@ class _View:
                 parts.append(text)
         return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
+    def _absent_said(self, index: int, states: list) -> bool:
+        """Whether a row may say "no X mod of any roll" of leaf `index`: none of its items meets it at any roll, and the leaf is no member of a
+        group and no mod an essence of the route forces (a forced mod at another tier than the leaf's stays on the card: readers on R11)."""
+        if self.leaf_group(index) is not None:
+            return False
+        if set(self.ab.goal.leaves[index].mod_ids) & set(self.forced) or self._leaf_family_forced(index):
+            return False
+        return all(state.status[index] is Status.ABSENT for state in states)
+
+    def _leaf_family_forced(self, index: int) -> bool:
+        families = {family for mod_id in self.ab.goal.leaves[index].mod_ids if mod_id in self.data.mods for family in self.data.mods[mod_id].families}
+        return any(family in self.data.mods[mod_id].families for mod_id in self.forced if mod_id in self.data.mods for family in families)
+
     def _player_noun(self, column: "_Column", states: list) -> str:
         """One condition of a row in a player's words (`player_words`)."""
         kind = column.key[0] if column.key else ""
         if kind in ("leaf", "below"):
             index = column.key[1]
             short = short_mod(self._leaf_mod_text(index))
-            if column.sign == "without" and states and all(state.status[index] is Status.ABSENT for state in states):
+            if column.sign == "without" and states and self._absent_said(index, states):
                 return f"no {short} mod of any roll"
             if kind == "below":
+                rolls = [roll for roll in (self.ab.goal.leaves[index].min_roll or ()) if roll is not None]
+                if rolls:  # a leaf that asks a roll: below it is "under roll 12", not a lower tier (readers on R06)
+                    return f"{short} under roll {rolls[0]}" if column.sign == "with" else f"no {short} under roll {rolls[0]}"
                 return f"a lower tier of {short}" if column.sign == "with" else f"no lower tier of {short}"
             return self.leaf_text(index) if column.sign == "with" else f"no {self.leaf_text(index)}"
         if kind in ("junk", "open"):
@@ -1333,7 +1356,9 @@ class _View:
             text = column.noun.removesuffix(" · crafted")
             return f"the crafted {text}" if column.sign == "with" else f"no crafted {text}"
         if column.sign == "without":
-            return f"none of {column.noun.removeprefix('any of ')}" if column.noun.startswith("any of ") else f"no {column.noun.removeprefix('an ').removeprefix('a ')}"
+            if column.noun.startswith("any of "):
+                return f"none of {column.noun.removeprefix('any of ')}"
+            return "no " + re.sub(r"^another ", "other ", column.noun.removeprefix("an ").removeprefix("a "))
         return column.noun
 
     def card(self, states: list) -> ItemCard:
@@ -2112,6 +2137,9 @@ class _View:
         before = self._passing_in_all(step.states)
         every = self._passing_in_all([state for edge in step.edges for state in edge.states])  # what every use gives: nothing to look for
         made = [self.leaf_text(i) for i in sorted(self._passing_in_all(landing) - before - every)]
+        for k, members in self._groups():  # a group of the target the use completes is said too (readers on R06: line 1 left it out)
+            if not all(sum(state.status[i] is Status.PASSING for i in members) >= k for state in step.states):
+                made.append(self._noun(("group", (k, members))))
         if not made:
             return "it has every mod the target asks"
         if len(made) == 2:
