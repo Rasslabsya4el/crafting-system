@@ -59,8 +59,10 @@ def _priced(plan: Plan, path: Path, data: GameData, target: Target) -> tuple[Pla
 
 def reference_beside(data: GameData, plan: Plan, target: Target, root: Path | None = None) -> GuideBeside | None:
     """The guide's route of the reference craft `target` states, priced on `plan`'s model for the page's block against the guide (#1584), or
-    None: no such reference, or a route that cannot be read or priced here, or the run's memory net met while pricing it (the page then says
-    only what `reference_guide` gives: a comparison never costs the plan its page). `target` is the target as its file states it (`judged_on`).
+    None when the target is no reference craft. A guide's route that cannot be read or priced on the plan (an action the model does not hold,
+    the run's memory net met while pricing it, or any other failure of the pricing: a plan saved by older code, #1699) gives a `GuideBeside`
+    that says why in `refused`, beside the figure the route file records when it records one: a comparison never costs the plan its page, and
+    its absence is said. `target` is the target as its file states it (`judged_on`).
     The guide is priced on the plan's prices (`judged_on`), not on the start price or price source a run overrides (#1584 point 1 stays open).
     Its cost: seconds on a light craft, about two minutes on R17."""
     root = find_project_root() if root is None else root
@@ -85,10 +87,24 @@ def reference_beside(data: GameData, plan: Plan, target: Target, root: Path | No
         if cost is not None and math.isclose(cost, recorded, rel_tol=0.01):
             return GuideBeside(judged, route, again, RESTART_READING, recorded=True)
         return GuideBeside(judged, route, None, recorded=True)
-    except (RouteError, PlanError):
-        return None
+    except (RouteError, PlanError):  # a route that names what the model does not hold, or that cannot be read on this plan
+        return _refused(plan, root / bench.route, NOT_PRICED)
     except BudgetExceeded:  # the run's memory net, met while the guide was priced: the plan's own page and record stand without the comparison
-        return None
+        return _refused(plan, root / bench.route, NET_MET)
+    except Exception:  # noqa: BLE001  (any other failure of the pricing: the page stands and says the comparison is missing, #1699)
+        return _refused(plan, root / bench.route, FAILED)
+
+
+NOT_PRICED = "its steps name what this plan's model cannot price"
+NET_MET = "the memory limit of this run was met while its steps were priced"
+FAILED = "pricing its steps on this plan failed"
+
+
+def _refused(plan: Plan, path: Path, why: str) -> GuideBeside:
+    """The guide's route not priced on `plan`, for the reason `why`: with the figure its file records when it records one (`recorded_cost_of`)."""
+    figure = recorded_cost_of(path)
+    reading = "" if figure is None else f"the figure its file records; not priced on this plan: {why}"
+    return GuideBeside(plan, None, None, reading=reading, recorded=figure is not None, refused=why, figure=figure)
 
 
 def reference_guide(data: GameData, target: Target, root: Path | None = None) -> float | None:

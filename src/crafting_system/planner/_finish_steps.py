@@ -29,6 +29,11 @@ QUALITY = "quality"
 IMPLICIT = "implicit"
 
 
+class FinishChainMissing(ValueError):
+    """A finish step holds no chain (`FinishStep.law` empty): the plan was saved before its finishes kept one (#1699, a `QualityFinish` of
+    before #1234 loads with the field's default). Its rows can be drawn from its mean uses; a law over the whole craft cannot be made."""
+
+
 @dataclass(frozen=True)
 class FinishStep:
     """One finish drawn as a last step: what it is (`QUALITY`, `IMPLICIT`), the offer it uses, the goal in a player's words, the mean number
@@ -68,6 +73,8 @@ class _Finished(Mapping):
         self.policy, self.main_goal = policy, main_goal
         self.nodes: dict[FinishNode, Action] = {}
         done = FinishNode(len(steps), None)
+        if hollow := [step.label for step in steps if not step.law]:  # a plan saved before its finishes kept their chain (#1699): none to hang
+            raise FinishChainMissing(f"the finish {', '.join(hollow)} holds no chain of its uses (a plan saved by older code): plan it again")
         for at, step in enumerate(steps):
             after = FinishNode(at + 1, steps[at + 1].law[0][0]) if at + 1 < len(steps) else done
             for key, outcomes in step.law:
