@@ -475,7 +475,7 @@ SURE_MATCH = (  # a sure craft's list: it always does the same; where the item g
     "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
     "The figure after a line is the share of the items that come here."
 )
-LOSER_PAIRS = 2_000_000  # the most (state, successor) pairs `_losers` reads at once: its memory stays near 100 MB
+LOSER_PAIRS = 1_000_000  # the most (state, successor) pairs `_step_losers` reads at once: its memory stays near a few hundred MB
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
@@ -855,14 +855,14 @@ class _View:
         if edge not in step.edges:  # an edge of no use of the step: the chain has nothing to say of it
             return None
         cache = self.__dict__.setdefault("_losers_cache", {})
-        key = (step.number, id(edge))
-        if key not in cache:
-            cache[key] = self._losers(step, edge)
-        return cache[key]
+        if step.number not in cache:
+            cache[step.number] = self._step_losers(step)
+        found = cache[step.number]
+        return None if found is None else found.get(id(edge), set())
 
-    def _losers(self, step: Step, edge: Edge) -> set | None:
-        """`losers`, read at once for every state of the step: each state's successors by its kernel, as one array (R17 and R20 timed out
-        reading them state by state, 30 minutes in `np.isin`)."""
+    def _step_losers(self, step: Step) -> dict | None:
+        """`losers` of every edge of `step`, read in one pass over its states' successors (by their kernels, in chunks of `LOSER_PAIRS`
+        pairs): R17 and R20 timed out reading them edge by edge and state by state. None when the chain cannot say (a state it does not hold)."""
         index = self.__dict__.get("_state_index")
         if index is None:
             index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
@@ -870,39 +870,45 @@ class _View:
         goals = self.__dict__.get("_goal_index")
         if goals is None:
             goals = self.__dict__["_goal_index"] = {state: m + j for j, state in enumerate(chain.goals)}
-        targets = [index.get(state, goals.get(state)) for state in edge.states]
-        if any(target is None for target in targets):
-            return None
+        met = _met(chain)
+        lost = np.zeros((len(step.edges), met.shape[1]), dtype=bool)
+        aims: list[np.ndarray] = []  # per edge, the states it lands in (two edges may share one: "again" and a loss to the same step)
+        for e, edge in enumerate(step.edges):
+            lost[e, list(edge.lost)] = True
+            targets = [index.get(state, goals.get(state)) for state in edge.states]
+            if any(target is None for target in targets):
+                return None
+            aims.append(np.array(sorted(set(targets)), dtype=np.int64))
         rows = [index.get(state) for state in step.states]
         if any(row is None for row in rows):
             return None
-        met = _met(chain)
-        lost = np.array(sorted(edge.lost), dtype=np.int64)
-        aim = np.zeros(met.shape[0], dtype=bool)
-        aim[np.array(targets, dtype=np.int64)] = True
         rows_ = np.array(rows, dtype=np.int64)
         kernels = chain.kernel[rows_].astype(np.int64)
-        held = met[rows_][:, lost].any(axis=1) & (kernels >= 0)  # only the items that hold a lost mod are read
+        held = met[rows_][:, lost.any(axis=0)].any(axis=1) & (kernels >= 0)  # only the items that hold a mod some edge loses are read
+        found: dict[int, set] = {id(edge): set() for edge in step.edges}
         if not held.any():
-            return set()
+            return found
+        positions = np.flatnonzero(held)
         rows_, kernels = rows_[held], kernels[held]
-        mine = met[:, lost]  # the lost leaves only: a narrow table
         ptr = chain.kernels.k_ptr
         starts, ends = ptr[kernels].astype(np.int64), ptr[kernels + 1].astype(np.int64)
-        found: set = set()
-        positions = np.flatnonzero(held)
+        ids = [id(edge) for edge in step.edges]
         at = 0
-        while at < rows_.size:  # in chunks of at most `LOSER_PAIRS` (state, successor) pairs: R17's kernels are wide
+        while at < rows_.size:
             sizes = ends[at:] - starts[at:]
             upto = at + max(1, int(np.searchsorted(np.cumsum(sizes), LOSER_PAIRS, side="right")))
             sizes = sizes[: upto - at]
             owner = np.repeat(np.arange(at, upto), sizes)
             offsets = np.arange(int(sizes.sum())) - np.repeat(np.cumsum(sizes) - sizes, sizes)
             succ = chain.kernels.k_succ[np.repeat(starts[at:upto], sizes) + offsets].astype(np.int64)
-            there = aim[succ]
-            owner, succ = owner[there], succ[there]
-            losing = (mine[rows_[owner]] & ~mine[succ]).any(axis=1)
-            found.update(step.states[int(i)] for i in positions[np.unique(owner[losing])])
+            gone = met[rows_[owner]] & ~met[succ]  # the leaves each pair's use takes off
+            for e in range(len(step.edges)):
+                if not lost[e].any() or not aims[e].size:
+                    continue
+                there = np.isin(succ, aims[e], assume_unique=False)
+                take = there & (gone & lost[e]).any(axis=1)
+                if take.any():
+                    found[ids[e]].update(step.states[int(i)] for i in positions[np.unique(owner[take])])
             at = upto
         return found
 
@@ -1132,7 +1138,8 @@ class _View:
             return f"{'one' if k == 1 else k} of {' / '.join(names)}" + (f" · {notes.pop()}" if len(notes) == 1 else "")
         if kind == "blocks":  # an unwanted mod of a wanted mod's family: it keeps the wanted one off (R24's natural Movement Speed, #1526)
             short = short_mod(self._leaf_mod_text(key[1]))
-            return f"{key[2]} (it blocks the {short} asked)" if key[2] else f"another mod of the family of {short} (it blocks that mod)"
+            # an unwanted mod of the wanted one's family takes its place (readers on R06, R11: "it blocks" read as planner words)
+            return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
         return key[1]  # a fractured mod's words, a rarity
 
     def _traits(self, state: CompressedState) -> dict[tuple, int]:
@@ -2113,6 +2120,8 @@ class _View:
             _plain("Note", *self.notes(action, step, restart, goal)),
         )
         final = any(edge.kind == "goal" for edge in step.edges) and not self.finishing  # with finish steps, the last of them makes the target
+        if step.edges and all(edge.kind == "goal" for edge in step.edges) and not self.finishing:
+            after = self.finished_or(after)  # the finished item drawn from the target where the joined card hides a wanted mod (rule H6)
         branches = self.branches(step, after)
         row = StepRow(number, self.title(action, step), fields, after, self.anchor(number), final, step_cost, branches, step.uses, not branches)
         outcomes = self.outcomes(step)
@@ -2201,7 +2210,8 @@ class _View:
                 place, to = f"go to step {self.finish_row}", self.finish_row
             else:
                 place, to = "done", None
-            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.finished_card() if not self.finishing else self.card(states) if states else None, not self.finishing))
+            card = self.card(states) if states else None
+            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.finished_or(card) if not self.finishing else card, not self.finishing))
         rows = self.decisions(step)
         if rows:
             for (words, went, _, share), said, states in zip(rows, self.decision_said(step), self.decision_items(step), strict=True):
@@ -2230,6 +2240,16 @@ class _View:
             asked = getattr(self.plan, "asked_target", self.plan.target)
             self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced), self.data, asked)
         return self.__dict__["_finished_card"]
+
+    def finished_or(self, card: ItemCard | None) -> ItemCard:
+        """`card` of a finished item, or the target's card when `card` names fewer wanted mods than the target (rule H6: R13's last card drew
+        its Life T1 as "any mod"); a card that names them all keeps its own marks (a crafted mod, a fractured one)."""
+        target = self.finished_card()
+        if card is None:
+            return target
+        def wanted(each: ItemCard) -> int:
+            return sum(slot.tone in ("wanted", "crafted") for slot in (*each.prefixes, *each.suffixes)) + sum(len(group.members) > 0 for group in each.groups)
+        return target if wanted(card) < wanted(target) else card
 
     def does_lines(self, step: Step) -> list[str]:
         """What one use does to the item, in a player's words (#1709 rule 5): by the kind of action, with the essence's own mod named (and

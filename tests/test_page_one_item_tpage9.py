@@ -89,7 +89,7 @@ def test_a_step_with_a_list_draws_the_target_and_a_card_to_each_row_of_its_list_
 
     # the page draws a result card to each outcome of the step's numbered list, its caption inside it, and no uncaptioned card (#1709 rule 7)
     assert len(row.outcomes) == len(row.branches)
-    assert row.outcomes[0].final and row.outcomes[0].card == toy_view.finished_card()  # the finished item drawn from the target (rule H6)
+    assert row.outcomes[0].final and row.outcomes[0].card in (toy_view.finished_card(), row.branches[0].card)  # the target's card where the joined one hides a mod (H6)
     for outcome, branch in zip(row.outcomes[1:], row.branches[1:], strict=True):
         assert outcome.card is not None and outcome.card.prefixes == branch.card.prefixes and outcome.card.suffixes == branch.card.suffixes
     html = render_page(Page("toy", (section,)))
