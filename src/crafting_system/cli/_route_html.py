@@ -243,8 +243,13 @@ def _player_section(section, heading: bool) -> str:
         else:
             cards = _item(row.after, target=row.final, caption=row.caption)
         fields = row.player if row.player is not None else row.fields
+        # the step's goal and what it accepts, as the planner records them: not drawn (rule 5), kept for the page's checks (OR-31, OR-18)
+        record = "".join(
+            f' data-{field.label.lower()}="{escape(chr(10).join(line.text for line in field.lines), quote=True)}"'
+            for field in row.fields if field.label in ("Goal", "Accepts")
+        )
         out.append(
-            f'<div class="rw"><div class="cd" id="{escape(row.anchor, quote=True)}">'
+            f'<div class="rw"><div class="cd" id="{escape(row.anchor, quote=True)}"{record}>'
             f"<h3>{row.number}. {escape(row.title)}</h3>" + _fields(fields) + f'</div><div class="cards">{cards}</div></div>'
         )
     if top.not_covered:

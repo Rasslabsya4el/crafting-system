@@ -454,7 +454,8 @@ def _uses_words(text: str) -> str:
     text = text.replace(" in all: an item comes to this step ", " uses in a whole craft on average: you come to this step ")
     text = text.replace(" times in a run that reaches it, ", " times, ")
     text = text.replace("an item comes to this step ", "you come to this step ")
-    if not re.search(r"uses|use each|each time", text):
+    text = re.sub(r"^1 uses\b", "1 use", text)
+    if not re.search(r"uses|use each|each time|\buse\b", text):
         lead = re.match(r"^(≈ )?[\d.,]+", text)
         text = f"{lead.group(0)} uses on average{text[lead.end():]}" if lead else text
     return text
@@ -474,6 +475,7 @@ SURE_MATCH = (  # a sure craft's list: it always does the same; where the item g
     "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
     "The figure after a line is the share of the items that come here."
 )
+LOSER_PAIRS = 2_000_000  # the most (state, successor) pairs `_losers` reads at once: its memory stays near 100 MB
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
@@ -852,29 +854,56 @@ class _View:
         a line to the Fracturing Orb named senders whose items never go there). None when the chain cannot say (a state it does not hold)."""
         if edge not in step.edges:  # an edge of no use of the step: the chain has nothing to say of it
             return None
+        cache = self.__dict__.setdefault("_losers_cache", {})
+        key = (step.number, id(edge))
+        if key not in cache:
+            cache[key] = self._losers(step, edge)
+        return cache[key]
+
+    def _losers(self, step: Step, edge: Edge) -> set | None:
+        """`losers`, read at once for every state of the step: each state's successors by its kernel, as one array (R17 and R20 timed out
+        reading them state by state, 30 minutes in `np.isin`)."""
         index = self.__dict__.get("_state_index")
         if index is None:
             index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
         chain, m = self.chain, self.chain.m
-        goals = {state: m + j for j, state in enumerate(chain.goals)}
-        targets = {index.get(state, goals.get(state)) for state in edge.states}
-        if None in targets:
+        goals = self.__dict__.get("_goal_index")
+        if goals is None:
+            goals = self.__dict__["_goal_index"] = {state: m + j for j, state in enumerate(chain.goals)}
+        targets = [index.get(state, goals.get(state)) for state in edge.states]
+        if any(target is None for target in targets):
+            return None
+        rows = [index.get(state) for state in step.states]
+        if any(row is None for row in rows):
             return None
         met = _met(chain)
-        lost = np.array(list(edge.lost), dtype=np.int64)
-        aims = np.array(sorted(targets), dtype=np.int64)
-        found = set()
-        for state in step.states:  # only the items that hold a lost mod are read: few, and each one's outcomes alone (no table of all uses)
-            i = index.get(state)
-            if i is None:
-                return None
-            k = int(chain.kernel[i])
-            if k < 0 or not met[i, lost].any():
-                continue
-            succ = chain.kernels.k_succ[chain.kernels.k_ptr[k] : chain.kernels.k_ptr[k + 1]].astype(np.int64)
-            there = succ[np.isin(succ, aims)]
-            if there.size and (met[i, lost][None, :] & ~met[there][:, lost]).any():
-                found.add(state)
+        lost = np.array(sorted(edge.lost), dtype=np.int64)
+        aim = np.zeros(met.shape[0], dtype=bool)
+        aim[np.array(targets, dtype=np.int64)] = True
+        rows_ = np.array(rows, dtype=np.int64)
+        kernels = chain.kernel[rows_].astype(np.int64)
+        held = met[rows_][:, lost].any(axis=1) & (kernels >= 0)  # only the items that hold a lost mod are read
+        if not held.any():
+            return set()
+        rows_, kernels = rows_[held], kernels[held]
+        mine = met[:, lost]  # the lost leaves only: a narrow table
+        ptr = chain.kernels.k_ptr
+        starts, ends = ptr[kernels].astype(np.int64), ptr[kernels + 1].astype(np.int64)
+        found: set = set()
+        positions = np.flatnonzero(held)
+        at = 0
+        while at < rows_.size:  # in chunks of at most `LOSER_PAIRS` (state, successor) pairs: R17's kernels are wide
+            sizes = ends[at:] - starts[at:]
+            upto = at + max(1, int(np.searchsorted(np.cumsum(sizes), LOSER_PAIRS, side="right")))
+            sizes = sizes[: upto - at]
+            owner = np.repeat(np.arange(at, upto), sizes)
+            offsets = np.arange(int(sizes.sum())) - np.repeat(np.cumsum(sizes) - sizes, sizes)
+            succ = chain.kernels.k_succ[np.repeat(starts[at:upto], sizes) + offsets].astype(np.int64)
+            there = aim[succ]
+            owner, succ = owner[there], succ[there]
+            losing = (mine[rows_[owner]] & ~mine[succ]).any(axis=1)
+            found.update(step.states[int(i)] for i in positions[np.unique(owner[losing])])
+            at = upto
         return found
 
     def holders(self, step: Step, leaves, edge: Edge | None = None) -> list[int]:
@@ -1349,8 +1378,11 @@ class _View:
             side = column.key[1]
             noun = column.noun.replace("an unwanted ", "another ").replace("unwanted ", "other ").replace("open ", "free ")
             if kind == "open" and column.sign == "with" and noun.startswith("no free "):
-                full = _capacity(self.data, self.ab.base_id, Side(side))
-                return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full"
+                rarities = {state.flags.rarity for state in states}
+                if len(rarities) != 1:  # a Magic and a Rare item hold another count of a side (checker): said without one
+                    return f"no free {side}"
+                full = _capacity(self.data, self.ab.base_id, Side(side), next(iter(rarities)))
+                return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full" if full > 1 else f"the {side} full"
             if column.sign == "without":
                 return f"no {noun.removeprefix('an ').removeprefix('a ').replace('another ', 'other ')}"
             if noun.startswith("1 free"):  # exactly one: "a free suffix" was read as "at least one" (readers on R14)
@@ -1915,7 +1947,7 @@ class _View:
             _plain("Cost per use", money(step.price)),
             _plain("Note", step.roll_note) if step.roll_note else None,
         )
-        return StepRow(1, step.title, fields, self.start_card(), self.anchor(1), final, step.price)
+        return replace(StepRow(1, step.title, fields, self.start_card(), self.anchor(1), final, step.price), caption="The item the vendor gives back", short=f"{step.title} ({money(step.price)}).")
 
     def made_row(self, final: bool) -> StepRow:
         """Row 1 of a plan whose start item has no market line and is made by its recipe (#1523): an Awakener's Orb on two single-influence
@@ -1937,7 +1969,7 @@ class _View:
         target = self.plan.target
         influences = "/".join(canonical_influences(each.value for each in target.influences))
         title = f"Make a {influences} {self.data.base_items[target.base_id].name}, item level {target.item_level}, with an {made.orb}"
-        return StepRow(1, title, fields, self.start_card(), self.anchor(1), final, price.chaos)
+        return replace(StepRow(1, title, fields, self.start_card(), self.anchor(1), final, price.chaos), caption="The item you start from", short=f"{title} ({money(price.chaos)}).")
 
     def buy_row(self, final: bool) -> StepRow:
         if self.first is not None:
@@ -1947,7 +1979,8 @@ class _View:
         price = self.plan.start_price
         if price.given:  # OR-6: the player already holds it; nothing is bought, so there is no trade field and no price
             fields = _fields(_plain("Start item", *self.start_accepts()), _plain("Cost per use", GIVEN_SOURCE))
-            return StepRow(1, "Start item (given)", fields, self.start_card(), self.anchor(1), final, price.chaos)
+            row = StepRow(1, "Start item (given)", fields, self.start_card(), self.anchor(1), final, price.chaos)
+            return replace(row, player=fields, caption="The item you start from", short="Start from the item you hold (given, not bought).")
         cost = [money(price.chaos)]
         if price.mark:  # OR-8: a thin market's price never stands unmarked
             cost.append(price.mark)

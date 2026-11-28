@@ -40,6 +40,7 @@ NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-named")  # "unpriced" keeps its own sentence: which price it lacks (OR-23)
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
+GUARANTEE_WORDS = re.compile(r"\b(the plan|the answer|the odds|the mean)\b", re.I)  # what a "not covered" line says the answer still guarantees (OR-13)
 STAND_IN_SHARE = 0.2  # a stand-in price behind at least this share of the mean cost is said beside the total (rule 3)
 
 
@@ -329,4 +330,4 @@ def not_covered(view) -> list[str]:
     return lines
 
 
-__all__ = ["HOW_TO_READ", "NOT_COVERED", "PlayerTop", "how_sure", "player_top"]
+__all__ = ["GUARANTEE_WORDS", "HOW_TO_READ", "NOT_COVERED", "PlayerTop", "how_sure", "player_top"]

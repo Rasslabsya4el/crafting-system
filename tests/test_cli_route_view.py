@@ -939,6 +939,7 @@ def test_a_page_shows_nothing_absent_and_no_stray_python_values(r12_plan, two_le
 def test_nothing_is_shown_as_absent_outside_the_buy_filter(r12_plan):
     buy = buy_step(SPEC, "Test", MODS, STATS)
     html = page_of(route_input(r12_plan), buy=buy)
+    html = re.sub(r' data-[a-z]+="[^"]*"', "", html)  # the steps' records for the page's checks, which no player sees (#1709)
 
     accepts = html[html.index(">Buy<", html.index('id="s1"')) : html.index(">Trade<")]
     assert "no influence" in accepts and "not corrupted" in accepts

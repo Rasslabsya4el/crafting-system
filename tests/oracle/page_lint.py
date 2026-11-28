@@ -177,28 +177,12 @@ class Step:
         return [line for name, lines in self.fields if test(name) for line in lines]
 
 
-_MOD_IN_WORDS = re.compile(r"(?:^|(?<=: )|(?<=, )|(?<= and )|(?<=both )|(?<=has ))([^:,;]*? · (?:T\d+(?: or T\d+| to T\d+| or better)?|any tier))(?=$|[:,;]| and )")
-
-
-def _goal_of_player(step: "Step") -> list[Line]:
-    """A player's step names its goal mods in its numbered list ("1. it has +(100-114) to maximum Life · T1: go to step 5"): the mod lines there."""
-    found = []
-    for line in step._named(lambda name: name in ("After each use", "After it")):
-        for mod in _MOD_IN_WORDS.findall(line.text.split(": ")[0] if ": " in line.text else line.text):
-            text = re.sub(r"^\d+\. (?:it has )?(?:both )?(?:no )?", "", mod.strip())
-            if text and text not in (l.text for l in found):
-                found.append(Line(text))
-    return found
-
-
 def _cost_of_player(step: "Step") -> list[Line]:
     """A player's step says its cost in one line ("1 × Exalted Orb 1.36 c a use; ≈ 21.3 uses ..."): its price part."""
     return [Line(line.text.split(" a use", 1)[0], line.more, line.href) for line in step._named(lambda name: name == "Cost") if " a use" in line.text]
 
 
 _PLAYER_FIELDS = {  # the old field of a step and how a player's page says the same (#1709 rules 5 and 6)
-    "Goal": _goal_of_player,
-    "Accepts": lambda step: step._named(lambda name: name == "Use on"),
     "Chance per use": lambda step: step._named(lambda name: name == "After each use"),
     "Tier chances": lambda step: step._named(lambda name: name.startswith("Tier odds")),
     "Cost per use": _cost_of_player,
@@ -332,7 +316,12 @@ def _route(section: Node) -> Route:
             continue
         grid = next((el for el in cards[0].elements() if "f" in el.classes), None)
         after, branches = _items_of(cards[1]) if len(cards) > 1 else (None, ())
-        steps.append(Step(int(match.group(1)), match.group(2), cards[0].attrs.get("id", ""), _fields(grid) if grid is not None else (), after, branches))
+        fields = _fields(grid) if grid is not None else ()
+        for label in ("Goal", "Accepts"):  # a player's page keeps the planner's record of a step in attributes of its card (#1709 rule 5)
+            said = cards[0].attrs.get(f"data-{label.lower()}")
+            if said is not None:
+                fields = (*fields, (label, tuple(Line(_squash(text)) for text in said.split("\n") if text.strip())))
+        steps.append(Step(int(match.group(1)), match.group(2), cards[0].attrs.get("id", ""), fields, after, branches))
     covered = next((el for el in section.elements() if "nc" in el.classes), None)
     if covered is not None:  # "What this plan does not cover" (#1709 rule 4): one list, each line with what the answer still guarantees
         leaves_heading = True

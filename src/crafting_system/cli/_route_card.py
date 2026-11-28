@@ -485,7 +485,8 @@ def _leaf_slot(
     spanned = _spanned([mod_text_of(data.mods[mod_id]) for mod_id in candidates])
     if spanned is not None and note != "any tier":  # one ladder: its ranges joined and its tiers named (#1709 rule 9, #917)
         found = sorted({tiers[mod_id] for mod_id in candidates if mod_id in tiers})
-        if found and len(found) == len(candidates) and (min_tier is None or found[-1] == min_tier):  # the page's tiers are the leaf's
+        consecutive = bool(found) and found[-1] - found[0] + 1 == len(found)  # a span over a tier not accepted would overstate it (checker)
+        if consecutive and len(found) == len(candidates) and (min_tier is None or found[-1] == min_tier):  # the page's tiers are the leaf's
             return side, spanned, _tier_list(found)
     return side, _tiers_joined((_hashes(mod_text_of(data.mods[mod_id])) for mod_id in candidates), every=note == "any tier"), note
 
