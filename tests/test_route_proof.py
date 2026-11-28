@@ -163,7 +163,9 @@ def test_the_batches_are_drawn_one_to_a_line(r12):
     rounds = next(field for field in section.goal.leaves_out if field.label == "How the methods were searched")
     assert rounds.lines[0].more_apart and rounds.lines[0].more[0].startswith("Batch 1 (")  # the record keeps one batch to a line
     html = render_page(Page("Route to craft: Paua Amulet", (section,)))
-    assert "Batch 1 (" not in html and "How the methods were searched" not in html  # the search log is off the player's page (#1709 rule 4)
+    visible, _, folded = html.partition('<details class="sf">')
+    assert "Batch 1 (" not in visible and "How the methods were searched" not in visible  # the search log is off the player's page (#1709 rule 4)
+    assert "<summary>each batch</summary><div>Batch 1 (" in folded  # and kept, one batch to a line, in the closed record of the search
 
 
 def test_a_stopped_plan_with_no_search_record_is_read_off_its_limits(r12):

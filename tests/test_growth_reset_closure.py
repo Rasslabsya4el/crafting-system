@@ -8,6 +8,7 @@ Then the declarations read from the toy boots of `listing_support` with the real
 the reset, the reset is never the reroll (the fault of #1201's wipe and of th59's control, where the group lacked the Alteration).
 """
 
+import re
 import dataclasses
 from fractions import Fraction
 
@@ -290,14 +291,14 @@ def _page_text(mods="", start="bought"):
 
 def test_the_page_titles_a_scouring_whose_next_step_is_the_start_s_own_draw_as_starting_over_on_the_same_item():
     text = _page_text()
-    assert "6. Start over on the same item: Orb of Scouring, then Orb of Transmutation Cost per use 1 × Orb of Scouring 1 c" in text
-    assert "with an unwanted suffix, then Start over on the same item: Orb of Scouring, then Orb of Transmutation" in text  # the Regal's miss
+    assert "6. Start over on the same item: Orb of Scouring, then Orb of Transmutation " in text and "1 × Orb of Scouring 1 c a use" in text
+    assert re.search(r"Regal Orb .*?go to step 6", text)  # the Regal's miss goes to the start over (the player's page, #1709)
     assert "7. Orb of Transmutation" in text and "Restart: buy" not in text  # the reset is cheaper than the listing: nothing is bought again
 
 
 def test_the_page_titles_the_scouring_of_a_fractured_start_as_starting_over_alone():
     text = _page_text(FRACTURED_A)
-    assert "Start over on the same item: Orb of Scouring Reached from" in text
+    assert re.search(r"\d+\. Start over on the same item: Orb of Scouring (What it does|Use on|Reached from|Then)", text)
     assert "Start over on the same item: Orb of Scouring, then" not in text
 
 

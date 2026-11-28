@@ -55,7 +55,8 @@ def test_the_search_log_is_off_the_page_and_each_not_covered_line_says_what_the_
     data, plan = toy_plan
     section = build_section(route_input(plan), data, None)
     html = render_page(Page("toy", (section,)))
-    assert "Batch " not in html and "How the methods were searched" not in html and "What this answer leaves out" not in html
+    visible = html.split('<details class="sf">')[0]  # the planner's full record of the search is kept closed below the list (OR-13, OR-59)
+    assert "Batch " not in visible and "How the methods were searched" not in visible and "What this answer leaves out" not in visible
     for line in section.top.not_covered:
         assert GUARANTEE_WORDS.search(line), line
 

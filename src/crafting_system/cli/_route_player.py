@@ -24,12 +24,19 @@ from dataclasses import dataclass
 from datetime import date
 
 from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_PROVED, STRANDS, proof_words
-from crafting_system.planner._limits import CORRUPTING, OPT_IN
+CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text
 
 from ._marking import PRICE_CLAIM, approximate_inputs, approximate_page_line
 from ._price_marks import PriceUse
 from ._route_proof import method_name, untried_names
+
+
+def _field_of(fields, label: str):
+    return next((field for field in fields if field.label == label), None)
+
+
+THEN = "Then"
 
 HOW_TO_READ = (
     'Green lines are the mods the target asks for. "any mod" is any other mod (the chances count every one); "empty" is a free slot; '
@@ -158,7 +165,7 @@ def usual_path(rows) -> str:
         onward = [outcome for outcome in row.outcomes if outcome.place != "use it again"]
         parts.append(f"{number}" + (" again and again" if stay >= 0.5 else ""))
         if not row.outcomes:
-            then = next((field for field in (row.player or ()) if field.label == "Then"), None)
+            then = _field_of(row.player or (), THEN)
             target = then.lines[0].anchor.removeprefix("→ step ") if then is not None and then.lines and then.lines[0].anchor else ""
             if not target.isdigit():
                 break
@@ -286,8 +293,7 @@ def trust_lines(view) -> list[str]:
         for claim in claims:
             by_claim.setdefault(claim, []).append(step.number + 1)
     for at, step in enumerate(view.finishing):
-        action = getattr(getattr(step.priced, "offer", None), "action", None)
-        for claim in (action.claims(data) if action is not None else ()):
+        for claim in step.priced.offer.action.claims(data):
             by_claim.setdefault(claim, []).append(view.finish_row + at)
     lines = []
     for item in approximate_inputs(plan, view.inp.policy, data, view.price_uses()):

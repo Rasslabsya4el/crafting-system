@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from html import escape
 
 import pytest
-from catalog_lists_support import CATALOG_LISTS, FIXTURE_WORLD, LIST, document_without, limits_without, one_element_to_a_line, page_without, text_without
+from catalog_lists_support import CATALOG_LISTS, FIXTURE_WORLD, LIST, NOT_COVERED_LIST, document_without, limits_without, one_element_to_a_line, page_without, text_without
 from cli_support import R12, price_file, r12_named
 from limits_support import of_kind
 from targets_support import DATA
@@ -139,7 +139,7 @@ def test_a_recorded_line_keeps_what_is_left_out_why_and_the_guarantee(today, pla
         assert lines_of(recorded, kind) == list(dict.fromkeys(escape(player_words(limit_text(replace(limit, labels=(LIST,))))) for limit in limits))
     assert lines_of(recorded, NOT_BUILT) and lines_of(recorded, OPT_IN)
     assert lines_of(recorded, UNPRICED) == lines_of(today["page"], UNPRICED)
-    rest = today["page"]
+    rest = NOT_COVERED_LIST.sub(lambda found: found.group(1) + "<div>LIST</div>" + found.group(3), today["page"])  # the player's list, written without its kinds (#1709)
     for kind in CATALOG_LISTS:
         for line in lines_of(today["page"], kind):
             rest = rest.replace(f"<div>{line}</div>", "", 1)
@@ -179,7 +179,7 @@ def test_a_recorded_page_has_one_element_to_a_line_and_the_pages_own_bytes_betwe
     assert max(map(len, spread.splitlines())) < len(body) / 4  # the one line of the body is many
     assert spread.count("\n") - page.count("\n") > 100 and one_element_to_a_line(spread) == spread
     kept = spread
-    for tag in ("div", "section", "h3", "details"):
+    for tag in ("div", "section", "h2", "h3", "details", "ol", "li"):  # the player's page has a list and a heading of its own (#1709)
         kept = kept.replace(f">\n<{tag}", f"><{tag}")
     assert kept == page  # only line breaks between a tag and a block element came in
 

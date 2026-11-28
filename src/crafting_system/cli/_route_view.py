@@ -476,6 +476,14 @@ SURE_MATCH = (  # a sure craft's list: it always does the same; where the item g
     "The figure after a line is the share of the items that come here."
 )
 LOSER_PAIRS = 1_000_000  # the most (state, successor) pairs `_step_losers` reads at once: its memory stays near a few hundred MB
+THEN = "Then"  # the field of a step's one way on (#1709)
+
+
+def _field_of(fields, label: str):
+    """The field of `fields` under `label`, or None."""
+    return next((field for field in fields if field.label == label), None)
+
+
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
@@ -2175,7 +2183,7 @@ class _View:
         """The step as one line of "In short" (#1709 rule 1): the action and its price, what to look at after a use, where each case goes."""
         head = row.title + (f" ({price}{'' if sure else ' a use'})" if price else "")
         if not outcomes:
-            then = next((field for field in (row.player or ()) if field.label == "Then"), None)
+            then = _field_of(row.player or (), THEN)
             line = then.lines[0] if then is not None and then.lines else None
             if line is None:
                 return f"{head}."
@@ -2369,14 +2377,14 @@ class _View:
             # every row shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
             after = Field("After each use" if not sure else "After it", tuple(lines))
         elif NEXT in old or SURE_NEXT in old:
-            after = replace(old.get(NEXT) or old[SURE_NEXT], label="Then")
+            after = replace(old.get(NEXT) or old[SURE_NEXT], label=THEN)
         else:
             onward = [edge for edge in step.edges if edge.to is not None and edge.to != step.number]
             if len(onward) == 1 or len({edge.to for edge in onward}) == 1 and onward:
                 place, to = self.place_words(step, onward[0].to)
-                after = Field("Then", (Line(place, f"#{self.anchor(to)}", f"→ step {to}") if to is not None else Line(place),))
+                after = Field(THEN, (Line(place, f"#{self.anchor(to)}", f"→ step {to}") if to is not None else Line(place),))
             elif step.edges and all(edge.kind == "goal" for edge in step.edges):
-                after = _plain("Then", f"go to step {self.finish_row}" if self.finish_row is not None else "done: the item is finished")
+                after = _plain(THEN, f"go to step {self.finish_row}" if self.finish_row is not None else "done: the item is finished")
         cost = []
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
@@ -3313,7 +3321,8 @@ def page_title(data: GameData, target: Target, wider: str | None = None) -> str:
     quality = [p.replace(" or more", "") for p in card_of_target(data, target).properties if "quality" in p]
     wanted = ", ".join(part for part in (wanted, *quality) if part)
     # the item and its mods in a player's words, once (#1709 rule 23)
-    return f"{influences + ' ' if influences else ''}{base}, item level {target.item_level}" + (f": {wanted}" if wanted else "")
+    level = "item level " + str(target.item_level)  # in the title, not a price key
+    return f"{influences + ' ' if influences else ''}{base} ({level})" + (f": {wanted}" if wanted else "")
 
 
 def _titled(slot, tier: bool = True) -> str:

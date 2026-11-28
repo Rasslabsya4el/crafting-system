@@ -91,7 +91,11 @@ def page_without(html: str, kinds: Collection[str] = CATALOG_LISTS) -> str:
             lines = dict.fromkeys(_line_without(line, kind) for line in body[len("<div>") : -len("</div>")].split("</div><div>"))
             html = html[:start] + "".join(f"<div>{line}</div>" for line in lines) + html[end:]
             at = html.find(head, start)
-    return html
+    # the player's one list of what the plan does not cover (#1709 rule 4) names the kinds of these groups by name: written without them
+    return NOT_COVERED_LIST.sub(lambda found: found.group(1) + "<div>LIST</div>" + found.group(3), html)
+
+
+NOT_COVERED_LIST = re.compile(r'(<div class="cd nc">)(.*?)(</div>(?:<details class="sf">|</section>))', re.S)
 
 
 _ELEMENT = re.compile(r"(?<=>)(?=<(?:div|section|h[1-6]|details|nav|table|tr|ul|ol|li)\b)")

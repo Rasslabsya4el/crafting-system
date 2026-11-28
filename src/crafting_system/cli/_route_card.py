@@ -529,6 +529,8 @@ def _spanned(texts: list[str]) -> str | None:
                 span[0], span[1] = min(span[0], low, high), max(span[1], low, high)
     shape = next(iter(shapes))
     pieces = shape.split("#")
+    if len(pieces) - 1 != len(spans):  # a "#" the text held already: not a figure to span
+        return None
     out = pieces[0]
     for (low, high), piece in zip(spans, pieces[1:], strict=True):
         out += (_shown(low) if low == high else f"({_shown(low)}-{_shown(high)})") + piece
