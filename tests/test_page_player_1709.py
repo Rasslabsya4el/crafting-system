@@ -69,7 +69,8 @@ def test_each_result_card_has_its_caption_inside_it_and_the_lint_reads_each_step
     for row, step in zip(section.rows, page.routes[0].steps, strict=True):
         cards = [card for card in (step.after, *step.branches) if card is not None]
         if row.outcomes:
-            assert len(cards) == len(row.outcomes) and all(card.caption.startswith("Result ") for card in cards)
+            # a result of several kinds of item draws a card per kind, each captioned (#1725)
+            assert len(cards) == sum(len(outcome.looks) or 1 for outcome in row.outcomes) and all(card.caption.startswith("Result ") for card in cards)
         goal = [field for field in row.fields if field.label == "Goal"]
         if goal:  # the planner's record of the goal reaches the lint, not the player
             assert [line.text for line in step.lines("Goal")] == [line.text for line in goal[0].lines]

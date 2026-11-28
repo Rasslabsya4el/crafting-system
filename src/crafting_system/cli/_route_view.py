@@ -184,6 +184,27 @@ class Outcome:
     to: int | None = None
     card: ItemCard | None = None
     final: bool = False  # the item is the finished target: its card is drawn as the target
+    looks: tuple["Look", ...] = ()  # the kinds of item the result holds that the plan goes on with differently, each its card (#1725); () draws `card`
+
+
+@dataclass(frozen=True)
+class Look:
+    """One kind of item a result holds (#1725, the craft board's merge rule): items whose cost to finish and whose next result shares agree
+    (within `LOOK_VALUE_TOL` and `LOOK_SHARE_TOL`) are one kind and share a card, drawn as their join; kinds that differ get a card each, so
+    a slot the plan's next decision reads is never drawn as "any mod or empty" over items it treats apart (R14's "anything else" after the
+    Annulment: junk left or not). `chance` is the kind's share of the step's uses; `place` where it goes when the result's items go on to
+    several places ("" otherwise)."""
+
+    chance: float
+    card: ItemCard
+    place: str = ""
+    to: int | None = None
+    folded: bool = False  # a rarer kind (under `LOOK_SHOWN` of its result): drawn in a closed element under the others
+
+
+LOOK_VALUE_TOL = 0.01  # two kinds of item are one when their costs to finish are within 1% (the board's V_TOL)
+LOOK_SHARE_TOL = 0.01  # and the shares of their next results within 1 point (the board's P_TOL)
+LOOK_SHOWN = 0.05  # a kind under 5% of its result's uses is drawn folded (the board draws classes at 5% of an action's uses or more)
 
 
 @dataclass(frozen=True)
@@ -2253,7 +2274,7 @@ class _View:
                 else:  # items a player sees alike that the plan sends on differently: the plan's question, said as it is
                     place = "items that look alike go on differently: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
                     to = None
-                found.append(Outcome(said, share, place, to, self.card(states) if states else None))
+                found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states)))
             return tuple(found)
         others: dict[int, list[Edge]] = {}
         for edge in step.edges:
@@ -2264,7 +2285,105 @@ class _View:
         for to, edges in others.items():
             place, link = self.place_words(step, to)
             states = list(dict.fromkeys(state for edge in edges for state in edge.states))
-            found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None))
+            found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
+        return tuple(found)
+
+    # -- the kinds of item one result holds (#1725) ----------------------------------------------------------
+
+    def _landing_shares(self, step: Step) -> dict:
+        """Per item state a use of `step` lands in, its share of the step's uses, and where it goes on (the edge's place)."""
+        cache = self.__dict__.setdefault("_landings", {})
+        if step.number not in cache:
+            found: dict = {}
+            for edge in step.edges:
+                if not edge.states:
+                    continue
+                shares = edge.shares or (edge.chance / len(edge.states),) * len(edge.states)
+                for state, share in zip(edge.states, shares, strict=True):
+                    found[state] = (found.get(state, (0.0, edge.to))[0] + share, edge.to)
+            cache[step.number] = found
+        return cache[step.number]
+
+    def _result_of(self, step: Step) -> dict:
+        """Per item state a use of `step` lands in, the result of the step's list it reads as (its row, else its place)."""
+        cache = self.__dict__.setdefault("_results_of", {})
+        if step.number not in cache:
+            found: dict = {}
+            for edge in step.edges:
+                for state in edge.states:
+                    found[state] = ("goal",) if edge.kind == "goal" else ("to", edge.to)
+            if self.decisions(step):
+                for at, states in enumerate(self.decision_items(step)):
+                    for state in states:
+                        found[state] = ("row", at)
+            cache[step.number] = found
+        return cache[step.number]
+
+    def _next_shares(self, state) -> dict | None:
+        """The shares of the results of the next use on `state` (its own step's list), None where the chain does not say it."""
+        index = self.__dict__.get("_look_index")
+        if index is None:
+            index = self.__dict__["_look_index"] = {each: i for i, each in enumerate(self.chain.states)}
+            self.__dict__["_look_step"] = {each: step for step in self.flow.steps for each in step.states}
+        i = index.get(state)
+        step = self.__dict__["_look_step"].get(state)
+        if i is None or step is None or self.chain.kernel[i] < 0:
+            return None
+        kernel = int(self.chain.kernel[i])
+        cache = self.__dict__.setdefault("_next_of_kernel", {})
+        key = (step.number, kernel)
+        if key not in cache:
+            table = self.chain.kernels
+            lo, hi = int(table.k_ptr[kernel]), int(table.k_ptr[kernel + 1])
+            result, m, found = self._result_of(step), self.chain.m, {}
+            for succ, chance in zip(table.k_succ[lo:hi].tolist(), table.k_prob[lo:hi].tolist()):
+                where = ("goal",) if succ >= m else result.get(self.chain.states[succ], ("to", None))
+                found[where] = found.get(where, 0.0) + chance
+            cache[key] = found
+        return cache[key]
+
+    def _finish_value(self, state) -> float | None:
+        try:
+            return float(self.plan.value_of(state))
+        except (AttributeError, KeyError, TypeError, IndexError):  # a stand-in plan of a test, or a state the solution does not hold
+            return None
+
+    def looks(self, step: Step, states: list) -> tuple[Look, ...]:
+        """The kinds of item `states` (the items of one result of `step`) are, each with its card, by the craft board's merge rule (#1725,
+        `.claude/scratch/craftboard/model/merge.py` variant a): two items are one kind when they go to the same place, their costs to finish
+        agree within `LOOK_VALUE_TOL` and the shares of their next results within `LOOK_SHARE_TOL`; a kind's card is the join of its items.
+        Empty when the items are one kind (the result's one card says them all)."""
+        if len(states) < 2:
+            return ()
+        landing = self._landing_shares(step)
+        kinds: list[list] = []  # [seed value, seed next shares, place, states, chance]
+        for state in sorted(states, key=lambda each: -landing.get(each, (0.0, None))[0]):
+            chance, to = landing.get(state, (0.0, None))
+            value, after = self._finish_value(state), self._next_shares(state)
+            for kind in kinds:
+                if kind[2] == to and _agree(kind[0], value, kind[1], after):
+                    kind[3].append(state)
+                    kind[4] += chance
+                    break
+            else:
+                kinds.append([value, after, to, [state], chance])
+        if len(kinds) < 2:
+            return ()
+        joined: dict = {}  # kinds drawn alike that go the same way are one card: the player could not tell them apart
+        for _, _, to, members, chance in kinds:
+            card = self.card(members)
+            entry = joined.setdefault((card, to), [[], 0.0, 0])
+            entry[0].extend(members)
+            entry[1] += chance
+            entry[2] += 1
+        if len(joined) < 2:
+            return ()
+        total = math.fsum(entry[1] for entry in joined.values())
+        places = {to for _, to in joined}
+        found = []
+        for (card, to), (members, chance, merged) in sorted(joined.items(), key=lambda entry: -entry[1][1]):
+            place, link = self.place_words(step, to) if len(places) > 1 else ("", None)
+            found.append(Look(chance, self.card(members) if merged > 1 else card, place, link, chance < LOOK_SHOWN * total))
         return tuple(found)
 
     def finished_card(self) -> ItemCard:
@@ -2855,6 +2974,16 @@ def planner_limit_line(plan: Plan, limit, proof: Proof | None = None) -> Line:
         return own
     why, guarantee = page_words(limit, proof, plan)
     return said_line(limit, lambda limit: limit_line(limit, why, guarantee))
+
+
+def _agree(value: float | None, other: float | None, shares: dict | None, others: dict | None) -> bool:
+    """Whether two items are one kind (`_View.looks`): their costs to finish within `LOOK_VALUE_TOL` (relative) and the shares of their next
+    results within `LOOK_SHARE_TOL` each; a figure the plan does not say on both sides agrees."""
+    if value is not None and other is not None and not math.isclose(value, other, rel_tol=LOOK_VALUE_TOL):
+        return False
+    if shares is not None and others is not None:
+        return all(abs(shares.get(key, 0.0) - others.get(key, 0.0)) <= LOOK_SHARE_TOL for key in shares.keys() | others.keys())
+    return True
 
 
 def said_line(limit, drawn) -> Line:

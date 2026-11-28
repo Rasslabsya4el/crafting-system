@@ -96,7 +96,8 @@ def test_a_step_with_a_list_draws_the_target_and_a_card_to_each_row_of_its_list_
     column = html.split(f'id="{row.anchor}"', 1)[1].split('<div class="ar">', 1)[0].split("</h3>", 1)[1].split('<div class="cards">', 1)[1]
     cards = column.count('<div class="cd')
     captions = column.count('<div class="cap">Result ')
-    assert cards == captions == len(row.outcomes)  # a caption inside every item card: none uncaptioned
+    # a caption inside every item card: none uncaptioned; a result of several kinds of item has a heading box and a card per kind (#1725)
+    assert cards == captions == sum(len(outcome.looks) + 1 if outcome.looks else 1 for outcome in row.outcomes)
 
 
 def test_a_card_whose_every_item_holds_the_group_draws_it_and_a_card_that_names_its_members_does_not(toy_view):
