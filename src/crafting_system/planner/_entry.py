@@ -218,20 +218,23 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
             return first
         refused = None
     assert budget is not None and budget.seconds is not None and second.seconds is not None  # `second_budget` gave a second stage
+    spent = time.perf_counter() - began
+    left = second.seconds - spent
+    if left <= 0:  # the first stage took the whole second limit: nothing is left to plan on with, and the run is of one stage
+        if first is None:
+            assert refused is not None
+            raise refused
+        return first
     if first is not None and settings.first_plan is not None:
         try:  # showing the plan in hand is the caller's; a show that fails must not lose the plan or the second stage
             settings.first_plan(first)
         except Exception:  # noqa: BLE001
             pass
-    spent = time.perf_counter() - began
     limits = (
         f"the plan was not proved within the first time limit of {_duration(budget.seconds)}, and the search had not finished every group of "
         f"methods, so it started over with the time left to the second limit of {_duration(second.seconds)}"
     )
-    left = second.seconds - spent
     try:
-        if left <= 0:
-            raise PlanError(f"no time was left to the second limit ({_duration(spent)} spent)")
         later = run(replace(second, seconds=left))
     except PlanError:
         if first is None:

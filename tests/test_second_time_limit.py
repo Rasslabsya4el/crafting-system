@@ -171,10 +171,11 @@ def test_a_refusal_that_is_no_stop_is_raised_at_once(tmp_path, data, rounds, sta
     assert len(seen) == 1
 
 
-def test_no_time_left_to_the_second_limit_keeps_the_first_plan(tmp_path, data, rounds, stages):
+def test_no_time_left_to_the_second_limit_is_a_run_of_one_stage(tmp_path, data, rounds, stages):
     seen = stages(first=15, first_takes=700.0)  # the first stage ran 700 s against a second limit of 650 s
-    plan = run(tmp_path, data, settings(second=650.0))
-    assert len(seen) == 1 and plan_stage(plan) == 1
+    shown = Shown()
+    plan = run(tmp_path, data, settings(second=650.0, shown=shown))
+    assert len(seen) == 1 and plan_stage(plan) is None and shown == []  # no second stage ran: the run is of one stage
 
 
 @pytest.mark.parametrize(
