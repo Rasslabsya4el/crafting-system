@@ -159,8 +159,11 @@ def test_actions_ruled_out_by_price_are_said_against_the_plan_shown(r12):
 
 def test_the_batches_are_drawn_one_to_a_line(r12):
     plan = searched(r12, STOPPED_ROUNDS, exact=False, within=None, stopped="not every round of the methods finished", lower=0.0)
-    html = render_page(Page("Route to craft: Paua Amulet", (build_section(route_input(plan), DATA),)))
-    assert "<summary>each batch</summary><div>Batch 1 (" in html
+    section = build_section(route_input(plan), DATA)
+    rounds = next(field for field in section.goal.leaves_out if field.label == "How the methods were searched")
+    assert rounds.lines[0].more_apart and rounds.lines[0].more[0].startswith("Batch 1 (")  # the record keeps one batch to a line
+    html = render_page(Page("Route to craft: Paua Amulet", (section,)))
+    assert "Batch 1 (" not in html and "How the methods were searched" not in html  # the search log is off the player's page (#1709 rule 4)
 
 
 def test_a_stopped_plan_with_no_search_record_is_read_off_its_limits(r12):

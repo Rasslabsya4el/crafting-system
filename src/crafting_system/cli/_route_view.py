@@ -470,6 +470,10 @@ FIRST_MATCH = (  # the head of a step's numbered list (#1709 rules 6 and H1)
     "After each use look at the item, go down this list and take the first line that fits (the order matters). "
     "The figure after a line is the share of uses that end on it."
 )
+SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
+    "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
+    "The figure after a line is the share of the items that come here."
+)
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
@@ -1349,12 +1353,14 @@ class _View:
                 return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full"
             if column.sign == "without":
                 return f"no {noun.removeprefix('an ').removeprefix('a ').replace('another ', 'other ')}"
-            if noun.startswith("1 free"):
-                return noun.replace("1 free", "a free", 1)
+            if noun.startswith("1 free"):  # exactly one: "a free suffix" was read as "at least one" (readers on R14)
+                return noun.replace("1 free", "exactly one free", 1)
             return re.sub(r"\b([1-6]) ", lambda found: f"{_NUMBER_WORDS[int(found.group(1))]} ", noun)
         if kind == "crafted":
             text = column.noun.removesuffix(" · crafted")
             return f"the crafted {text}" if column.sign == "with" else f"no crafted {text}"
+        if kind == "fractured" and column.sign == "without":  # "no X · fractured" was read as "X gone" (readers on R04)
+            return f"{column.noun.removesuffix(' · fractured')} not fractured (or not there)"
         if column.sign == "without":
             if column.noun.startswith("any of "):
                 return f"none of {column.noun.removeprefix('any of ')}"
@@ -2112,7 +2118,7 @@ class _View:
             return f"{head}, then {place}."
         cases = [f"{outcome.words or 'anything else'}: {outcome.place}" for outcome in outcomes]
         if len(cases) > SHORT_CASES:
-            cases = [*cases[: SHORT_CASES - 1], f"other cases: see step {row.number}"]
+            cases = [*cases[: SHORT_CASES - 1], f"other cases: see the full list under step {row.number} below"]
         return f"{head}. After {'it' if sure else 'each use'}, look at the item: " + "; ".join(cases) + "."
 
     # -- the step as a player reads it (#1709) ------------------------------------------------------------------
@@ -2278,9 +2284,9 @@ class _View:
         does = self.does_lines(step)
         after: Field | None = None
         if outcomes:
-            lines = [Line(FIRST_MATCH)]
+            lines = [Line(FIRST_MATCH if not sure else SURE_MATCH)]
             for at, outcome in enumerate(outcomes, 1):
-                text = f"{at}. {outcome.words or 'anything else'}: {outcome.place} ({chance_text(outcome.chance)}{' of uses' if at == 1 else ''})"
+                text = f"{at}. {outcome.words or 'anything else'}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
                 lines.append(Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text))
             # every row shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
             after = Field("After each use" if not sure else "After it", tuple(lines))
