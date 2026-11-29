@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from crafting_system.budget import NO_PLAN
+from crafting_system.budget import MEMORY, NO_PLAN, TIME
 from crafting_system.data import GameData
 from crafting_system.items.tiers import tier_table
 
@@ -169,6 +169,11 @@ def _odds_lines(wanted: tuple[WantedOdds, ...]) -> list[str]:
             f"The hardest wanted mod is {hard.mod}: the best single craft for it, {hard.method}, gives it {chance_words(hard.chance)}"
             + (f" ({hard.makers:,} crafts can give it at all)." if hard.makers > 1 else " (it is the only craft that can give it).")
         )
+    if hard.chance >= 1 - 1e-12:
+        first = (
+            "Each wanted mod alone comes every time from one craft (an essence or a bench craft, for example): no single mod is the hard one; "
+            "the hard part is having all of them on one item at once."
+        )
     lines = [first]
     others = [each for each in wanted[1:]]
     if others:
@@ -186,9 +191,11 @@ def _mod_changes(wanted: tuple[WantedOdds, ...], target) -> list[str]:
     hard, changes = wanted[0], []
     if len(wanted) > 1:
         changes.append(
-            f"Ask for fewer wanted mods: this target asks for {len(wanted)}, and every plan has to hit all of them on one item. Without {hard.mod} "
-            "the craft is easier; you could add it afterwards or settle for the item without it."
+            f"Ask for fewer wanted mods: this target asks for {len(wanted)} that the start item does not hold yet, and every plan has to hit all "
+            f"of them on one item. Without {hard.mod} the craft is easier; you could add it afterwards or settle for the item without it."
         )
+    if hard.chance >= 1 - 1e-12:  # every wanted mod comes every time from one craft alone: no mod is the hard one, the changes of one mod help nothing
+        return changes
     if hard.lower_tier:
         changes.append(f"Accept a lower tier of {hard.mod}: each lower tier the target accepts gives every craft that can roll it a better chance to hit.")
     fractured = target is not None and any(getattr(mod, "fractured", False) for mod in getattr(target.start_item, "mods", ()))
@@ -201,16 +208,11 @@ def _mod_changes(wanted: tuple[WantedOdds, ...], target) -> list[str]:
 
 
 def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit: float | None) -> NoPlanAnswer:
-    from ._entry import plans_on  # (the entry imports this module's caller; read at the call)
-
-    step, cost, proved = error.step, error.cost, error.proved
-    longer = getattr(error, "longer", None)  # whether more time may help: the entry's own reading of the plan (`plans_on`)
-    if longer is None:
-        longer = plans_on(error.plan)
+    step, cost, proved, longer = error.step, error.cost, error.proved, error.longer
     if proved:
         said = (
-            f"No usable plan: the cheapest plan the planner can make would need about {step.uses:,.0f} uses of {step.label} on one step, more "
-            f"than a player can follow (the line is {error.line:,.0f}), so it is not shown."
+            f"No usable plan: the cheapest plan among the crafts this planner can use on this item would need about {step.uses:,.0f} uses of "
+            f"{step.label} on one step, more than a player can follow (the line is {error.line:,.0f}), so it is not shown."
         )
     else:
         said = (
@@ -222,7 +224,10 @@ def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit
     if not wanted:
         why.append("The search kept no reading of which wanted mod is the hard one for this target.")
     if proved:
-        why.append("The search finished: more time would not give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more.")
+        why.append(
+            "The search finished over the crafts this planner can use (the methods it cannot use yet are not among them): more time would not "
+            "give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more."
+        )
     elif longer:
         why.append("The search stopped at its time limit before it had checked every group of methods together, so a better plan may exist.")
     to_do = _mod_changes(wanted, target)
@@ -243,10 +248,19 @@ def _no_plan(error: PlanError, target, wanted: tuple[WantedOdds, ...], limit: fl
     from ._proof_words import no_plan_words
 
     seconds = getattr(error, "seconds", None) or limit
-    said = (
-        f"No plan was found{' in the ' + _duration(seconds) + ' the search was given' if seconds else ' in the time given'}: it stopped before any "
-        "way to make this item was complete. That does not mean there is none."
-    )
+    kind = getattr(error, "limit", None) or (MEMORY if "memory limit" in str(error) else TIME)
+    if kind == MEMORY:
+        said = (
+            "No plan was found before the search reached its memory limit: it stopped before any way to make this item was complete. That does "
+            "not mean there is none."
+        )
+        more = "Give the search more memory: it stopped at its memory limit, so a run with more memory may find a plan."
+    else:
+        said = (
+            f"No plan was found{' after ' + _duration(seconds) + ' of search' if seconds else ' within the time limit'}: it stopped at its "
+            f"{'time' if kind == TIME else kind} limit before any way to make this item was complete. That does not mean there is none."
+        )
+        more = f"{MORE_TIME}: it stopped at its time limit, so a longer run may find a plan."
     why = [*_odds_lines(wanted)]
     if not wanted:
         why.append("The search kept no reading of which wanted mod is the hard one for this target.")
@@ -263,7 +277,7 @@ def _no_plan(error: PlanError, target, wanted: tuple[WantedOdds, ...], limit: fl
         if said_counts:
             why.append(f"The search tries the methods in {len(rounds):,} groups, one after another: of them, {_listed(said_counts)}.")
     to_do = [
-        f"{MORE_TIME}: it stopped at its time limit, so a longer run may find a plan.",
+        more,
         "Or plan with fewer methods (the methods setting): a smaller search may finish where this one stopped.",
         *_mod_changes(wanted, target),
     ]

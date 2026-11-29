@@ -1467,6 +1467,8 @@ def widened_plan(
             stop = PlanError(f"stopped{spent}, {NO_PLAN}: {said}")  # as `stopped_refusal` says a stop (OR-33's example)
             stop.wanted = wanted  # what the answer can say of the hard mod (`_no_plan`, #1760)
             stop.seconds = None if clock is None or clock.budget.counted else clock.elapsed()
+            # which limit stopped it: the net's own binding when one ended the rounds, else the rounds' shares of the time (or the states)
+            stop.limit = widened.error.binding.limit if isinstance(widened.error, BudgetExceeded) else (STATES if clock is not None and clock.budget.counted else "time")
             stop.rounds = tuple(record.status for record in widened.records)  # how each group of methods ended (`_rounds`): said in a count
             raise stop from widened.error
         raise widened.error if widened.error is not None else PlanError("no round of the offers made a plan")

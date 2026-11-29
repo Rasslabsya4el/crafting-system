@@ -61,6 +61,9 @@ class UnusablePlan(PlanError):
         self.cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
         self.proved = proof_words(plan).case == PROVED
         self.wanted = tuple(getattr(plan, "wanted", ()) or ())
+        from ._entry import plans_on  # (the entry imports this module: read at the call)
+
+        self.longer = plans_on(plan)  # whether the search had not finished, so more time may give a usable plan
         super().__init__(words.sentence)  # the whole answer: every caller that says a refusal by its text (the web's `run_job`) says all of it
 
     def __reduce__(self):  # (a refusal crosses a process or a file whole: its fields, not a call of `__init__` with its text)

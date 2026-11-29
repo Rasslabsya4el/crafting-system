@@ -33,7 +33,7 @@ from crafting_system.planner import (
     wanted_odds,
 )
 from crafting_system.planner._no_plan import MORE_TIME, NO_PLAN_YET, NOT_PLANNED_YET, REFUSED, UNUSABLE
-from crafting_system.targets import load_target
+from crafting_system.targets import PlainQualityRequirement, load_target
 
 PAUA = next(key for key, base in DATA.base_items.items() if base.name == "Paua Amulet")
 LIFE = WantedOdds("+(25-39) to maximum Life (tier 2 or better)", 1 / 4300, "Orb of Alchemy", 3, True, "prefix")
@@ -97,8 +97,8 @@ def test_each_change_is_offered_only_where_it_is_true(monkeypatch):
     proved.wanted = (dataclasses.replace(RESIST, side=None),)
     answer = no_plan_answer(_through_entry(monkeypatch, proved), _target())
     assert answer.to_do == () and not answer.longer
-    assert answer.said.startswith("No usable plan: the cheapest plan the planner can make would need about 1,368,925 uses of Essence of Horror")
-    assert any(line.startswith("The search finished: more time would not give a cheaper plan") for line in answer.why)
+    assert answer.said.startswith("No usable plan: the cheapest plan among the crafts this planner can use on this item would need about 1,368,925 uses")
+    assert any(line.startswith("The search finished over the crafts this planner can use") for line in answer.why)
     # a prefix or suffix, but the start item already holds a fractured mod: no fractured base is offered
     proved.wanted = (RESIST, FORCED)
     to_do = "\n".join(no_plan_answer(_through_entry(monkeypatch, proved), _target(fractured=True)).to_do)
@@ -120,8 +120,8 @@ def test_no_plan_in_the_time_given_says_so_with_the_hard_mod_and_more_time_first
     answer = no_plan_answer(error, _target())
     assert answer.kind == NO_PLAN_YET and answer.longer
     assert answer.said == (
-        "No plan was found in the 10 minutes the search was given: it stopped before any way to make this item was complete. That does not "
-        "mean there is none."
+        "No plan was found after 10 minutes of search: it stopped at its time limit before any way to make this item was complete. That does "
+        "not mean there is none."
     )
     assert answer.why[0].startswith("The hardest wanted mod is +(25-39) to maximum Life (tier 2 or better)")  # hardest first, whatever the order kept
     assert "+1 to Level of all Lightning Skill Gems: every time (Essence of Insanity)" in answer.why[1]
@@ -156,7 +156,8 @@ def test_a_refusal_crosses_a_process_whole():
     with pytest.raises(UnusablePlan) as raised:
         entry_module.check_usable(plan, 100_000)
     unusable = raised.value
-    unusable.plan, unusable.longer = None, True  # a record of the refusal holds its facts, not its plan
+    assert unusable.longer  # read when it was raised, as its cost and its proof are
+    unusable.plan = None  # a record of the refusal holds its facts, not its plan
     again = pickle.loads(pickle.dumps(unusable))
     assert isinstance(again, UnusablePlan) and str(again) == str(unusable) and (again.step, again.cost, again.wanted) == (unusable.step, unusable.cost, (LIFE,))
     assert no_plan_answer(again, _target()).text() == no_plan_answer(unusable, _target()).text()
@@ -211,3 +212,37 @@ def test_the_command_prints_the_plain_answer_before_its_own_lines_and_the_site_s
     _work.run_job(lambda: None, lambda *args: (_ for _ in ()).throw(raised.value), {}, "poe1", sent.append)
     ((state, text),) = sent
     assert state == "failed" and text.startswith("No usable plan was found") and text.endswith("Error: no usable plan found within the limit")
+
+
+def test_a_stop_at_the_memory_limit_asks_for_more_memory_not_more_time(monkeypatch):
+    stop = PlanError(f"the search stopped at the memory limit of 4,096 MB (4,100 MB held): {NO_PLAN}")
+    answer = no_plan_answer(_through_entry(monkeypatch, stop), _target())
+    assert answer.said.startswith("No plan was found before the search reached its memory limit")
+    assert answer.to_do[0].startswith("Give the search more memory") and not any(line.startswith(MORE_TIME) for line in answer.to_do)
+    stop = PlanError(f"stopped after 30 s, {NO_PLAN}: no round of the methods made a plan")
+    stop.limit, stop.seconds = "memory", 30.0  # the net's own binding, as `widened_plan` keeps it
+    assert no_plan_answer(stop).said.startswith("No plan was found before the search reached its memory limit")
+
+
+def test_when_every_wanted_mod_comes_every_time_no_mod_is_called_the_hard_one(monkeypatch):
+    stop = PlanError(f"stopped after 600 s, {NO_PLAN}: x")
+    stop.wanted = (FORCED, dataclasses.replace(FORCED, mod="+(36-40) to maximum Mana", method="Bench craft", side="prefix", lower_tier=True))
+    answer = no_plan_answer(_through_entry(monkeypatch, stop), _target())
+    assert answer.why[0].startswith("Each wanted mod alone comes every time from one craft") and "hard part is having all of them" in answer.why[0]
+    to_do = "\n".join(answer.to_do)
+    assert "fewer wanted mods" in to_do and "lower tier" not in to_do and "fractured" not in to_do
+
+
+@pytest.mark.parametrize(
+    ("change", "said", "line"),
+    [
+        (lambda target: dataclasses.replace(target, enchantment=SimpleNamespace(mod_ids=frozenset({"IncreasedLife1"}))), "This item needs an enchantment, which", "`enchantment:`"),
+        (lambda target: dataclasses.replace(target, quality=PlainQualityRequirement(20)), "This item needs quality on a weapon or armour", "`quality:`"),
+    ],
+)
+def test_each_method_not_planned_yet_names_its_target_line(change, said, line):
+    target = change(load_target(R12, DATA))
+    with pytest.raises(NotPlannedYet) as raised:
+        plan_target(DATA, target, price_file(), PlanSettings(today=TODAY))
+    answer = no_plan_answer(raised.value, target)
+    assert answer.kind == NOT_PLANNED_YET and answer.said.startswith(said) and line in answer.why[0] and line in answer.to_do[0]
