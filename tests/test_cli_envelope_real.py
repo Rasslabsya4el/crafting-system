@@ -126,7 +126,8 @@ def test_the_route_page_of_a_stopped_search_shows_the_same_certificate(stopped, 
     plan = add_risk(stopped_plan)  # the page shows the percentiles, which the fixture left out
     (cut,) = [limit for limit in plan.limits if limit.kind == SOLVE and limit.what.startswith("The search was stopped")]
     page = render_page(Page("x", (build_section(route_input(plan), data),)))
-    assert escape(planner_limit_line(plan, cut).text) in page  # in a player's words (#893, `cli._limit_words`)
+    # the count of states is search log: the text keeps the certificate below; the player's page says the label (OR-59, tunseen)
+    assert escape(planner_limit_line(plan, cut).text) not in page and "How sure: the best plan found, not proved the cheapest" in page
 
 
 def test_a_stopped_search_on_a_real_route_certifies_the_exact_cost_between_its_bounds(stopped):

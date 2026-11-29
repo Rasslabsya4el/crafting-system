@@ -994,7 +994,7 @@ def entry_gates(index: SourceIndex) -> list[tuple[str, str]]:
             break  # what follows is the solve
         if isinstance(statement, ast.If) and statement.body and isinstance(statement.body[0], ast.Raise):
             call = statement.body[0].exc
-            if isinstance(call, ast.Call) and ast.unparse(call.func) == "PlanError" and call.args:
+            if isinstance(call, ast.Call) and ast.unparse(call.func) in ("PlanError", "NotPlannedYet") and call.args:  # (a method not planned yet, #1760)
                 gates.append((ast.unparse(statement.test), " ".join(_message_text(call.args[0]).split())))
     return gates
 

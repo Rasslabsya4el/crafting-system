@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 from ._growth import step_shares
 from ._plan import PlanError
-from ._proof_words import unusable_words  # the proof sentences are made in one place (ADR-0063)
+from ._proof_words import PROVED, proof_words, unusable_words  # the proof sentences are made in one place (ADR-0063)
 
 USABLE_STEP_USES = 100_000  # the most expected uses of one step a plan may need and still be shown as one (OR-12's source: "100k orbs on one step is useless to a player")
 
@@ -57,14 +57,29 @@ class UnusablePlan(PlanError):
 
     def __init__(self, plan, step: DominantStep, line: float, words) -> None:
         self.plan, self.step, self.line, self.words = plan, step, line, words
+        # what the answer in a player's words reads (`_no_plan`, #1760), kept apart from the plan so a record of it needs no plan
+        self.cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
+        self.proved = proof_words(plan).case == PROVED
+        self.wanted = tuple(getattr(plan, "wanted", ()) or ())
+        from ._entry import plans_on  # (the entry imports this module: read at the call)
+
+        self.longer = plans_on(plan)  # whether the search had not finished, so more time may give a usable plan
         super().__init__(words.sentence)  # the whole answer: every caller that says a refusal by its text (the web's `run_job`) says all of it
+
+    def __reduce__(self):  # (a refusal crosses a process or a file whole: its fields, not a call of `__init__` with its text)
+        return (_rebuilt, (type(self), self.args, self.__dict__))
 
     def document(self) -> dict:
         """What a record keeps of it (the benchmark's entry): the plan's cost with the start item, the step, its uses, the line and the proof
         sentence."""
-        plan = self.plan
-        cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
-        return {"cost": float(cost), "step": self.step.label, "uses": self.step.uses, "step_chaos": float(self.step.chaos), "line": self.line, "sentence": self.words.sentence}
+        return {"cost": float(self.cost), "step": self.step.label, "uses": self.step.uses, "step_chaos": float(self.step.chaos), "line": self.line, "sentence": self.words.sentence}
+
+
+def _rebuilt(kind, args, fields):
+    error = Exception.__new__(kind)
+    error.args = args
+    error.__dict__.update(fields)
+    return error
 
 
 def check_usable(plan, line: float | None):

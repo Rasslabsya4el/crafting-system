@@ -98,7 +98,9 @@ def test_the_text_the_json_and_the_page_show_the_limit_in_the_same_words(unsolva
     assert [entry for entry in document["limits"] if entry["kind"] == STEPS] == [
         {"kind": STEPS, "what": limit.what, "why": limit.reason(), "guarantee": limit.guarantee, "count": 0, "labels": [], "names": []}
     ]
-    assert escape(limit_text(limit, SHOWN_LABELS)) in page and "What the steps show" in page
+    # the player's page draws no visit count, so it has no line to excuse: the record is the text's and the JSON's (the search log left the
+    # page with its closed block, tunseen: 22 of 22 readers of unseen pages stopped on it)
+    assert escape(limit_text(limit, SHOWN_LABELS)) not in page and '<details class="sf">' not in page
 
 
 def test_a_given_route_says_its_own_limit_in_its_section_and_the_plans_stays_in_the_planners(unsolvable):
