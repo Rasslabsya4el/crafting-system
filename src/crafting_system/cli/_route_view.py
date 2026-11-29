@@ -139,6 +139,10 @@ SURE_NEXT = "Next step, by the item it is used on"  # the field of a sure action
 GAPS = "never finishes: the route has gaps"
 MADE_DRAW_TITLE = "Check the mods the Awakener's Orb gave"  # the same step when row 1 made the item by its recipe (#1523)
 DRAW_TITLE = "Check the mods the bought item came with"  # the step of the draw of a bought listing (`DRAW_LABEL` is the planner's name for it, #1442)
+# the same steps when every item goes on the same way, whatever it came with: nothing to check (R20 step 2 named no action to both readers of
+# the second whole read, read13/tally2.md; one stopped there)
+MADE_NO_CHECK_TITLE = "Nothing to check on the item the Awakener's Orb made"
+NO_CHECK_TITLE = "Nothing to check on the bought item"
 DECIDE = "Where the item goes"  # the field of a step's decision list (#1526)
 AGAIN = "not yet, this step again"  # an outcome that leaves the item in the same step: the player uses the action again (#889)
 NEXT = "Next step"  # the field of a restart, in place of "On failure": buying the item again is the step, not a failure of it (#892)
@@ -543,6 +547,12 @@ STAGED_MATCH = (  # the head of a long list said group by group (#1664): the wan
     "After each use look at the item. Find the group below for the wanted mods it has at the asked tier (a lower tier counts as not had), "
     "then go down that group's lines and take the first line that fits (the order matters). "
     "The figure after a group is its share of uses; after a line, the share of uses that end on it."
+)
+# said after a list's head where the step's items may hold a lower tier of a wanted mod (R20's second readers: a T2/T3 of Mine, Burning or
+# Area Damage was named by no line of steps 6 and 11, neither "unwanted" nor "no ... mod of any roll", and one reader stopped there)
+LOWER_TIER_RULE = (
+    " An item that holds a lower tier of a wanted mod has that mod \"of some roll\" and no \"unwanted\" mod in its place: it too takes the "
+    "first line that fits it."
 )
 SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
     "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
@@ -2059,6 +2069,16 @@ class _View:
         return f"then {self.next_title(edge)}"
 
     @staticmethod
+    def draw_one_way(step: Step):
+        """The one edge of the first draw's step when every item goes on to the same step whatever it came with, none lost: the step then
+        has nothing to check (R20 step 2); None otherwise, and for any other step."""
+        if step.action is None or step.action.label != DRAW_LABEL or not step.edges:
+            return None
+        if any(edge.kind in ("failure", "goal", "again") or edge.to is None for edge in step.edges) or len({edge.to for edge in step.edges}) != 1:
+            return None
+        return step.edges[0]
+
+    @staticmethod
     def sure(action: Action) -> bool:
         """Whether one use of the action always gives the same item (a bench craft, Remove Crafted Mods): it never misses, and where its
         items go on to differs only by the item it was used on, not by chance (#984)."""
@@ -2348,7 +2368,10 @@ class _View:
             name = self.start_name()
             return f"Restart: buy {name} again" if name else "Restart: buy the start item again"
         if action.label == DRAW_LABEL:  # the first draw of a bought item (ADR-0064): the player reads what the listing came with, he uses nothing
-            return MADE_DRAW_TITLE if self.plan.start_price.made is not None else DRAW_TITLE
+            made = self.plan.start_price.made is not None
+            if step is not None and self.draw_one_way(step) is not None:
+                return MADE_NO_CHECK_TITLE if made else NO_CHECK_TITLE
+            return MADE_DRAW_TITLE if made else DRAW_TITLE
         offer = self.plan.offer_of(action).offer
         action = offer.action
         adds = action.adds(self.data, self.plan.target.start_item)
@@ -3199,7 +3222,10 @@ class _View:
         after: Field | None = None
         if outcomes:
             staged = any(outcome.stage is not None for outcome in outcomes)
-            lines = [Line(STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH)]
+            head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
+            if not staged and any(Status.BELOW in state.status for edge in step.edges for state in edge.states):
+                head += LOWER_TIER_RULE
+            lines = [Line(head)]
             rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
             rare_share, rare_count, stage = 0.0, 0, None
             for at, outcome in enumerate(outcomes, 1):
@@ -3239,6 +3265,10 @@ class _View:
             elif step.edges and all(edge.kind == "goal" for edge in step.edges):
                 after = _plain(THEN, f"go to step {self.finish_row}" if self.finish_row is not None else "done: the item is finished")
         cost = []
+        if action is not None and action.label == DRAW_LABEL and self.draw_one_way(step) is not None:  # nothing is used: no uses to count (R20)
+            made = self.plan.start_price.made is not None
+            old = {key: field for key, field in old.items() if key not in ("Cost per use", "Uses on average", "Step cost")}
+            cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1")
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
