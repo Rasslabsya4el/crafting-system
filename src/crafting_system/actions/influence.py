@@ -54,8 +54,9 @@ Memory Strands (ticket #286, ADR-0041 and its amendments; the declarations are `
   Beastcrafting does not consume strands. It draws as an Exalted Orb, but without its cut: the pool is built without one.
 """
 
+import random
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from types import ModuleType
 
@@ -77,6 +78,7 @@ from .harvest_influence import influence_spawn_test
 from .metamods import locked_sides, on_locked_side
 from .outcomes import Outcomes
 from .pool import INFLUENCE_TAGS, PoolFamily, build_pool, item_tags, tiers_of
+from .rolls import roll_values
 from .strand_use import CUT_FOLLOWS_SPEND_TABLE, NOT_SPENT_BY, SPEND_EXALTED, SpendLaw, StrandUse
 
 __all__ = [
@@ -279,6 +281,26 @@ def _influenced_exalted_orbs(data: GameData, item: Item):
 # --- the Orb of Dominance ------------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, eq=False)
+class DominanceResults(Finite):
+    """The results of an Orb of Dominance, whose `sample` rolls the values of the mod it upgrades (#993): the next tier it puts on (a new mod,
+    like any modifier, `affix_pool.values_uniform_integers`) and the Elevated mod it picks (`dominance.upgrade_next_tier_top_becomes_elevated`),
+    uniformly over the integers of each stat, as the kernel spreads them under a roll limit. The exact results show both at their lowest values."""
+
+    def sample(self, rng: random.Random) -> Item:
+        index = rng.choices(range(len(self.results)), weights=[float(chance) for chance, _ in self.results])[0]
+        result = self.results[index][1]
+        held = {(entry.mod_id, entry.fractured, entry.crafted) for entry in self.given.mods}
+        rolled = self.rerolled_each[index] if self.rerolled_each else self.rerolled
+        mods = tuple(
+            replace(entry, values=roll_values(rng, self.data.mods[entry.mod_id]))
+            if (entry.mod_id, entry.fractured, entry.crafted) not in held or entry.mod_id in rolled
+            else entry
+            for entry in result.mods
+        )
+        return result.changed(self.data, mods=mods)
+
+
 @dataclass(frozen=True)
 class OrbOfDominance(Action):
     """One Orb of Dominance.
@@ -309,10 +331,9 @@ class OrbOfDominance(Action):
         return Reads(junk=True, families=frozenset(), pool_weight=False, influenced=True)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
-        # It removes one mod and puts the next tier of another on the item: a mod it does not name in advance.
-        # Under a roll limit the state cannot follow its new tier or the Elevated mod it rerolls, and only at the states where it picks one
-        # (`rolls_unfollowed`, #993, #1195).
-        return Adds(named=None, draws=False, rolls_unfollowed=True)
+        # It removes one mod and puts the next tier of another on the item: a mod it does not name in advance. Under a roll limit the kernel rolls
+        # the new tier by its law and the Elevated mod it rerolls by the law of its slot (#993), so it no longer declares `rolls_unfollowed` (#1195).
+        return Adds(named=None, draws=False)
 
     def claims(self, data: GameData | None = None) -> frozenset[str]:
         own = (
@@ -422,6 +443,7 @@ class OrbOfDominance(Action):
         upgraded = {entry.mod_id: self._upgraded(data, item, entry, tiers) for entry in eligible}
         share = Fraction(1, len(eligible) * (len(eligible) - 1))
         results = []
+        rerolled = []
         for removed in eligible:
             for chosen in eligible:
                 if chosen is removed:
@@ -430,10 +452,10 @@ class OrbOfDominance(Action):
                     upgraded[entry.mod_id] if entry is chosen else entry for entry in item.mods if entry is not removed
                 )
                 results.append((share, item.changed(data, mods=mods)))
-        # an Elevated mod that is picked keeps its mod and has its values rolled afresh: the result shows it at its lowest values, and the state
-        # refuses a goal with a roll limit (`Fixed.rerolled`); every Elevated mod that could be picked is named, whichever is
-        rerolled = frozenset(entry.mod_id for entry in eligible if is_elevated(data.mods[entry.mod_id]))
-        return Finite(data, item, tuple(results), rerolled)
+                # an Elevated mod that is picked keeps its mod and has its values rolled afresh: the result shows it at its lowest values, and
+                # the kernel rolls it by its law (`Fixed.rerolled`, #993); an Elevated mod the orb does not pick keeps its values
+                rerolled.append(frozenset({chosen.mod_id}) if is_elevated(data.mods[chosen.mod_id]) else frozenset())
+        return DominanceResults(data, item, tuple(results), rerolled_each=tuple(rerolled))
 
 
 @kind("orb-of-dominance", order=77)

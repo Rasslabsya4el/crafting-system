@@ -14,9 +14,12 @@ item gets the Elder influence.
 """
 
 import dataclasses
+from fractions import Fraction
 
 import pytest
 from abstraction_b2_support import check_layer_1, closure, real_graph
+from abstraction_oracle import assert_same_distribution, compressed_distribution
+from abstraction_rolls_oracle import reroll_values
 from influence_support import (
     ELDER_P,
     ELDER_P_MAVEN,
@@ -224,17 +227,66 @@ def test_the_elevated_mod_is_the_same_in_the_item_the_orb_makes_and_in_the_state
     assert {state.status for state in found.kernel(found.compress(start), DOMINANCE)} == {(Status.ABSENT,), (Status.PASSING,)}
 
 
-def test_a_roll_limit_on_an_elevated_mod_is_refused_where_dominance_may_pick_it():
-    """An Elevated mod that is picked has its values rolled afresh, which the state cannot hold: under a roll limit the kernel refuses, as for an Awakener's kept mod."""
-    held = item(rolled(S2_MAVEN, 1), rolled(P1, 3), influences={SHAPER})
-    limited = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN}), min_roll=(11,)),)))
-    with pytest.raises(OutOfScopeError, match="roll"):
-        limited.kernel(limited.compress(held), DOMINANCE)
-    no_elevated = item(rolled(S2, 1), rolled(P1, 3), influences={SHAPER})
-    with pytest.raises(OutOfScopeError, match="new mod"):  # the Elevated mod the orb puts on the item is a fixed-result new mod: refused as any
-        limited.kernel(limited.compress(no_elevated), DOMINANCE)
-    plain = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN})),)))
-    assert plain.kernel(plain.compress(held), DOMINANCE)
+def rolled_results(start):
+    """Every finished item of the orb on `start` with the values of its new mods and of the Elevated mod it rerolls rolled (#993)."""
+    held = {(entry.mod_id, entry.fractured, entry.crafted) for entry in start.mods}
+    found: dict = {}
+    for chance, part in DOMINANCE.outcomes(DATA, start).components:  # the Elevated mod a result rerolls is that result's picked one
+        rolling = lambda entry, part=part: (entry.mod_id, entry.fractured, entry.crafted) not in held or entry.mod_id in part.rerolled  # noqa: E731
+        for each_item, each in reroll_values(DATA, part.retained, rolling):
+            found[each_item] = found.get(each_item, 0) + chance * each
+    return list(found.items())
+
+
+@pytest.mark.parametrize("least", [6, 9, 11])
+def test_a_roll_limit_on_an_elevated_mod_follows_its_roll_where_dominance_picks_it_or_puts_it_on(least):
+    """#993: an Elevated mod that is picked has its values rolled afresh, and one the orb puts on rolls them as a new mod: the kernel spreads both
+    over the law of the mod (it refused them before), exactly as every finished item with its values. S2 Elevated rolls 6..11."""
+    limited = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN}), min_roll=(least,)),)))
+    for start in (item(rolled(S2_MAVEN, 1), rolled(P1, 3), influences={SHAPER}), item(rolled(S2, 1), rolled(P1, 3), influences={SHAPER})):
+        kernel = limited.kernel(limited.compress(start), DOMINANCE)
+        assert_same_distribution(kernel, compressed_distribution(rolled_results(start), limited.compress))
+        # one pair of two upgrades S2 (or its Elevated version) to the Elevated S2, which passes at 12 - least rolls of 6
+        assert sum(chance for state, chance in kernel.items() if state.status[0] is Status.PASSING) == Fraction(12 - least, 12)
+
+
+@pytest.mark.parametrize("least", [6, 9, 11])
+def test_an_elevated_mod_the_orb_does_not_pick_keeps_its_roll(least):
+    """The checker's case for #993: the Elevated S2 held at its top roll 11, P1 and the Elder prefix, three influenced mods, six pairs of 1/6.
+    The two that remove S2 Elevated fail; the two that upgrade it roll it afresh and pass with q = (12 - least)/6; the two that upgrade
+    another mod keep its 11 and pass. P = 2/6 q + 2/6."""
+    limited = ability((DOMINANCE,), Goal((Wanted(frozenset({S2_MAVEN}), min_roll=(least,)),)))
+    start = item(rolled(S2_MAVEN, 1), rolled(P1, 3), rolled(ELDER_P, 1), influences={SHAPER, ELDER})
+    start = start.changed(DATA, mods=tuple(dataclasses.replace(e, values=(11,)) if e.mod_id == S2_MAVEN else e for e in start.mods))
+    kernel = limited.kernel(limited.compress(start), DOMINANCE)
+    assert_same_distribution(kernel, compressed_distribution(rolled_results(start), limited.compress))
+    q = Fraction(12 - least, 6)
+    assert sum(chance for state, chance in kernel.items() if state.status[0] is Status.PASSING) == Fraction(2, 6) * q + Fraction(2, 6)
+
+
+def test_the_sampler_rolls_what_the_kernel_spreads():
+    """`DominanceResults.sample` rolls the new tier and the picked Elevated mod (#993): the share of samples whose Elevated S2 reaches 9 is
+    the kernel's 1/4 on the two-mod start, within the sampling noise of 4,000 draws."""
+    import random
+
+    start = item(rolled(S2_MAVEN, 1), rolled(P1, 3), influences={SHAPER})
+    outcomes = DOMINANCE.outcomes(DATA, start)
+    rng = random.Random(993)
+    hits = sum(any(e.mod_id == S2_MAVEN and e.values[0] >= 9 for e in outcomes.sample(rng).mods) for _ in range(4000))
+    assert abs(hits / 4000 - 0.25) < 0.03
+
+    # the 3-mod start with the Elevated S2 at 11: gone 1/3; kept at 11 (not picked) 1/3, or picked and rolled 11 with 1/6 of 1/3; each other
+    # value 6..10 only when picked and rolled, 1/18 each
+    three = item(rolled(S2_MAVEN, 1), rolled(P1, 3), rolled(ELDER_P, 1), influences={SHAPER, ELDER})
+    three = three.changed(DATA, mods=tuple(dataclasses.replace(e, values=(11,)) if e.mod_id == S2_MAVEN else e for e in three.mods))
+    outcomes, runs = DOMINANCE.outcomes(DATA, three), 6000
+    counts: dict = {}
+    for _ in range(runs):
+        value = next((e.values[0] for e in outcomes.sample(rng).mods if e.mod_id == S2_MAVEN), None)
+        counts[value] = counts.get(value, 0) + 1
+    assert abs(counts.get(None, 0) / runs - 1 / 3) < 0.03
+    assert abs(counts.get(11, 0) / runs - (1 / 3 + 1 / 18)) < 0.03
+    assert all(abs(counts.get(v, 0) / runs - 1 / 18) < 0.015 for v in range(6, 11))
 
 
 # --- what the state holds ------------------------------------------------------------------------------------------------

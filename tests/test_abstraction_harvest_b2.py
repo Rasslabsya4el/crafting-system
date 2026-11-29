@@ -7,7 +7,7 @@
   fire resistance, the lock metamods);
 * what the state must hold for them: the tier of a swap's source mod, the tag a Harvest add draws by (the family types of the state carry it,
   and the tests show the model is wrong without it), and the families a swapped mod would clash with;
-* what the state cannot hold: a roll limit on a mod that a craft adds at a roll of its own.
+* a roll limit on a mod that a craft adds at a roll of its own: the kernel rolls it by its law (#993), checked against every item with its values.
 """
 
 import dataclasses
@@ -15,6 +15,8 @@ from fractions import Fraction
 
 import pytest
 from abstraction_b2_support import check_layer_1, closure, disagrees, real_graph
+from abstraction_oracle import assert_same_distribution, compressed_distribution
+from abstraction_rolls_oracle import with_new_values
 from abstraction_pool import COLD_RESIST, DAMAGE_1, DAMAGE_2, FIRE_RESIST, GEM, LEVEL, LIFE_1, LIVES, MANA_1, MANA_2, RESISTS, RESIST_1, RESIST_2, RESIST_3
 from harvest_augment_support import CRAFTS, META_DATA, NO_ATTACK, NO_CASTER, PCBC, amulet as tagged_amulet, lowest
 from items_support import AMULET
@@ -43,7 +45,6 @@ from crafting_system.actions import (
     HarvestDamageSwap,
     HarvestResistanceSwap,
     NotApplicableError,
-    OutOfScopeError,
     Reads,
 )
 from crafting_system.items import tier_table
@@ -158,13 +159,23 @@ def test_a_refusal_of_a_craft_is_the_refusal_of_the_kernel(craft):
         ability.kernel(ability.compress(full_fractured), HarvestAddRemove(craft))
 
 
-def test_a_roll_limit_on_a_mod_a_craft_adds_is_refused_not_answered():
-    # the added mod is drawn at a roll of its own, and the compressed result of a fixed-result mod has no roll law (the kernel's `_guard_roll`)
+def rolled_kernel(ability, data, item, craft):
+    """The kernel of `craft` on `item` against every finished item with the values of its new mods rolled (#993); returns the kernel."""
+    finished = [(result, chance) for chance, result in craft.outcomes(data, item).results]
+    kernel = ability.kernel(ability.compress(item), craft)
+    assert_same_distribution(kernel, compressed_distribution(with_new_values(data, finished, item), ability.compress))
+    return kernel
+
+
+def test_a_roll_limit_on_a_mod_a_craft_adds_rolls_it_by_its_law():
+    # #993: the added mod is drawn at a roll of its own, and the kernel spreads it over its law (it refused it before: `_guard_roll`).
+    # Lightning Resistance 2 rolls 12..17 and passes 15 at 3 rolls in 6, Lightning Resistance 3 (18..23) at every roll.
     goal = Goal((Wanted(frozenset({RESIST_2, RESIST_3}), min_roll=(15,)),))
-    ability = ability_for((HarvestAddRemove("lightning"),), goal)
+    craft = HarvestAddRemove("lightning")
+    ability = ability_for((craft,), goal)
     start = tagged_amulet(tagged(LIFE_1), tagged(DAMAGE_1))
-    with pytest.raises(OutOfScopeError, match="roll limit"):
-        ability.kernel(ability.compress(start), HarvestAddRemove("lightning"))
+    kernel = rolled_kernel(ability, META_DATA, start, craft)
+    assert 0 < sum(chance for state, chance in kernel.items() if ability.is_goal(state)) < 1
 
 
 # --- layer 1: the swaps ------------------------------------------------------------------------------------------------
@@ -262,12 +273,14 @@ def test_only_the_families_a_swap_looks_inside_are_told_apart_by_mod():
     assert f"${FIRE_RESIST}" in kinds and not any(kind.startswith("$") for kind in kinds - {f"${FIRE_RESIST}"})
 
 
-def test_a_roll_limit_on_a_mod_a_swap_makes_is_refused_not_answered():
+def test_a_roll_limit_on_a_mod_a_swap_makes_rolls_it_inside_its_tier():
+    # #993, claim harvest_swap.keeps_tier_rerolls_value: the Cold Resistance the swap makes rolls 6..11 afresh and passes 7 at 5 rolls in 6.
     goal = Goal((Wanted(frozenset({COLD_RESIST}), min_roll=(7,)),))
+    swap = HarvestResistanceSwap("fire", "cold")
     ability = ability_for(SWAPS, goal, data=WORLD)
     item = world_amulet(world_mod(FIRE_RESIST), world_mod(LIFE_1))
-    with pytest.raises(OutOfScopeError, match="roll limit"):
-        ability.kernel(ability.compress(item), HarvestResistanceSwap("fire", "cold"))
+    kernel = rolled_kernel(ability, WORLD, item, swap)
+    assert sum(chance for state, chance in kernel.items() if ability.is_goal(state)) == F(5, 6)
 
 
 # --- the pilot count ---------------------------------------------------------------------------------------------------

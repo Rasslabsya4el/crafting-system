@@ -176,8 +176,11 @@ the roll they got. A mod with one outcome keeps the label it always had, so a go
 enabled action rerolls values in place (`Reads.rerolls_values`, a Divine Orb: its result is a `Rerolled` part), every family
 with a rollable mod is told apart by mod (the kind `"$" + mod id`) and the kernel of the part gives each rerolled slot of such
 a mod a fresh contribution drawn from its law; the fractured mods and the mods of a locked side (not in `changed`) keep theirs.
-Out of scope, all `OutOfScopeError`: a `min_roll` on a mod that an action forces (an essence), crafts or puts on the item as a
-fixed result (a bench craft); a Divine Orb on a crafted slot that a roll limit looks at (the range of the real mod is not known
+A mod that an action forces (an essence), crafts (a bench craft) or puts on the item as a fixed result, and a kept mod a result
+rolls afresh whose slot names its mod (an Orb of Dominance's Elevated mod), roll their values the same way (#993): the split
+records their laws and the kernel spreads the result over them. Out of scope, all `OutOfScopeError`: a `min_roll` on such a new
+mod that lands fractured, on the forced mod of a draw that fractures, or on a kept rerolled mod whose slot does not name it; a
+Divine Orb on a crafted slot that a roll limit looks at (the range of the real mod is not known
 from its canonical id); a draw that fractures one of its mods (a Fractured Fossil) from a pool with a rollable mod; and, as
 refusals of the planner's helpers, `reach_bound` (None) for a Divine Orb itself, the pilot count (`EstimateRefused`) and
 `Coarsening` with a Divine Orb enabled. `reach_bound` bounds a drawn mod under a roll limit (#830), and the crafted-pattern bound

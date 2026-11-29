@@ -397,10 +397,10 @@ class Adds:
       action that declares nothing) says True for all three. Like the enchantment they are not part of `item_state`: the sockets are a finish
       step and stay out of the compressed state of the mods (ADR-0045).
     * `rolls_unfollowed`: under a goal with a roll limit the compressed state cannot follow this action's results at some states and can at
-      others, and which depends on the mods the item holds (an Orb of Dominance: the new tier it puts on is at its lowest values, and an
-      Elevated mod it picks keeps its mod and has its values rolled afresh; `Finite.rerolled`, #993). The search cannot drop such an action
-      from part of a group of states it judges together, so it would refuse the route; a planner leaves it out for a goal with a roll limit
-      and says so as a model gap of the listing (#1195). The default is False.
+      others, and which depends on the mods the item holds. The search cannot drop such an action from part of a group of states it judges
+      together, so it would refuse the route; a planner leaves it out for a goal with a roll limit and says so as a model gap of the listing
+      (#1195). The default is False. No action declares it since #993: the Orb of Dominance did, for the new tier it puts on and the Elevated
+      mod it rerolls (`Finite.rerolled`), until the kernel rolled a new mod and a kept rerolled one by their laws.
 
     `Adds` describes what the action puts on the item named in advance; for a drawn mod it says only
     that there is a draw, so pruning by proof (#118) goes through `outcomes` for those.
@@ -679,8 +679,8 @@ class Fixed:
     action was given; any other mod of `result` is a new one.
 
     `rerolled` are the ids of mods of `result` that the action keeps but whose values it rolls afresh (an Orb of Dominance on an Elevated mod), which
-    `result` shows at their lowest values: the compressed state keeps the contribution of the old roll, so under a goal with a roll limit the
-    kernel refuses them (as for `Outcomes.rerolled`). Empty for an action that changes no value (ticket #155).
+    `result` shows at their lowest values: under a goal with a roll limit the kernel spreads such a mod over its law when its slot names the mod,
+    and refuses it otherwise (as for `Outcomes.rerolled`; #993, the cases left are #1721). Empty for an action that changes no value (ticket #155).
     """
 
     data: GameData
