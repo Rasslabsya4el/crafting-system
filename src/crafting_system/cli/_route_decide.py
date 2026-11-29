@@ -143,7 +143,7 @@ def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, s
     conditions `(c, d)` where `d` holds exactly where `c` does not, as "with a fractured Life" and "without"), the one that leaves the
     shortest lists, at most `SPLIT_DEPTH` times. The stages part the items, so a stage's rows send each of its items to its label, as the
     flat list `flat` does, and a stage folded on the page hides no row another stage's items need. Returns the rows `(conditions, label,
-    stage index)` and the stages `(key, share, rare, mask, split)` heaviest first (`mask` the items of the stage; `split` the conditions of
+    stage index)` and the stages `(key, share, rare, mask, split)`, the heaviest key first and a key's parts together, heaviest first (`mask` the items of the stage; `split` the conditions of
     `pairs` that part it from its siblings; `rare` past `STAGES_SHOWN` of the mass, and never one rare stage alone); None where the items
     are of one stage or the stages do not shorten what a player checks (`staged_check`) against `flat`'s rows."""
     keys = [tuple(int(v) for v in stage[i]) for i in range(labels.size)]

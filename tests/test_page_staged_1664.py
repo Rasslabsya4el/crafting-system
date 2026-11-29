@@ -142,13 +142,19 @@ def test_a_list_said_by_groups_on_the_page_routes_every_item_as_the_plan_and_hea
         return "Benchcraft: All Damage" if cold and _unwanted_prefixes(state) <= 1 else "Chaos Orb"
 
     monkeypatch.setattr(_route_view, "SHOWN_ROWS", 0)
+    monkeypatch.setattr(_route_decide, "SHOWN_ROWS", 0)  # every group is parted again where a fact the player sees parts it (`_parts`)
     monkeypatch.setattr(_route_decide, "staged_check", lambda stages, rows: -1)
     view = _route_view._View(hand_input(belt(JUNK_PREFIX, JUNK_ES), (COLD_REQ, DAMAGE_REQ), chaos_until_cold), DATA, None, "", True)
     (chaos,) = [step for step in view.flow.steps if step.action is not None and step.action.label == "Chaos Orb"]
 
     stages, stage_of = view.decision_stages(chaos)
-    assert len(stages) == 2  # with the Cold and without it
-    assert {stage.words for stage in stages} == {f"with {view._stage_name(0)}", f"without {view._stage_name(0)}"}
+    cold = view._stage_name(0)
+    assert {stage.words.split("; ")[0] for stage in stages} == {f"with {cold}", f"without {cold}"}  # with the Cold and without it
+    table = view._table(chaos)
+    for stage in stages:  # the words of a second parting ("; a fractured ...") hold on every item of its part
+        for said in stage.words.split("; ")[1:]:
+            columns = [c for c, column in enumerate(table.columns) if view._player_noun(column, []) == said or column.noun == said]
+            assert columns, said
     rows, items = view.decisions(chaos), view.decision_items(chaos)
     place = {state: edge.to for edge in chaos.edges if edge.kind != "goal" for state in edge.states}
     said = [state for states in items for state in states]
@@ -167,3 +173,23 @@ def test_a_list_said_by_groups_on_the_page_routes_every_item_as_the_plan_and_hea
     heads = [text for text in texts if text.startswith("Group ")]
     assert heads and heads[0].startswith("Group A: ") and all(" of uses)" in head for head in heads)
     assert "follow its group of the list under step" in row.short
+
+
+def test_a_group_of_the_target_is_said_by_its_count_with_its_members_named_alike():
+    from test_page_decide_1526 import _chaos_view
+
+    view, _ = _chaos_view()
+    names = " / ".join(dict.fromkeys(_short(view, i) for i in (0, 1)))
+    pair = ("group", (2, (0, 1)))
+    one = ("group", (1, (0, 1)))
+
+    assert view._stage_words([(pair, 0)]) == f"without any of {names}"
+    assert view._stage_words([(pair, 1)]) == f"with exactly one of {names} (not two)"
+    assert view._stage_words([(pair, 2)]) == f"with all of {names}"
+    assert view._stage_words([(one, 1)]) == f"with at least one of {names}"
+
+
+def _short(view, index):
+    from crafting_system.cli._route_card import short_mod
+
+    return short_mod(view._leaf_mod_text(index))
