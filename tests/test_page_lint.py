@@ -46,10 +46,10 @@ def test_the_lint_imports_the_standard_library_only():
 
 def test_every_check_cites_its_rule_and_the_faults_it_finds_carry_it():
     for check in pl.CHECKS:
-        match = re.match(r"\s*(OR-\d+|#\d+ and #\d+)", check.__doc__ or "")
+        match = re.match(r"\s*(OR-\d+|#\d+ and #\d+|#\d+)", check.__doc__ or "")
         assert match, f"{check.__name__} does not open its docstring with the rule it keeps"
         assert pl.or_of(check) == match.group(1)
-    assert {pl.or_of(check) for check in pl.CHECKS} <= {*(f"OR-{n}" for n in (7, 13, 14, 15, 16, 17, 18, 19, 20, 23, 31)), "#481 and #553"}
+    assert {pl.or_of(check) for check in pl.CHECKS} <= {*(f"OR-{n}" for n in (7, 13, 14, 15, 16, 17, 18, 19, 20, 23, 31)), "#481 and #553", "#1753"}
     assert pl.or_of(pl.check_no_internal_names) == "#481 and #553"  # a decision of the main chat, not a rule of docs/owner-rules.md (which is not touched)
 
 
@@ -508,6 +508,39 @@ fixtures(
     pl.check_no_internal_names,
     counter={name: page(route(goal(("Approximate inputs", internal)), shared)) for name, (internal, _) in CANDIDATE.items()},
     example={name: page(route(goal(("Approximate inputs", plain)), shared)) for name, (_, plain) in CANDIDATE.items()},
+)
+
+
+def opening(*lines: str) -> str:
+    """The player's opening card ("In short", the usual path) and the finished item (#1709)."""
+    return f'<div class="rw"><div class="cd go">{"".join(f"<div>{escape(line)}</div>" for line in lines)}</div>{item(target=True)}</div>'
+
+
+def linked(number: int, title: str, label: str, *lines: tuple[str, int | None], caption: str = "") -> str:
+    """A step whose field `label` holds lines, each with a link to the step it names (`→ step N`) when it has one, and its result card's caption."""
+    cells = "".join(f'<div>{escape(text)}{f" <a href=\"#s{to}\">→ step {to}</a>" if to else ""}</div>' for text, to in lines)
+    card = f'<div class="cd" id="s{number}"><h3>{number}. {escape(title)}</h3><div class="f"><div class="k">{escape(label)}</div><div class="v ml">{cells}</div></div></div>'
+    after = item() if not caption else item().replace('<div class="nm">', f'<div class="cap">{escape(caption)}</div><div class="nm">', 1)
+    return f'<div class="ar">↓</div><div class="rw">{card}{after}</div>'
+
+
+PATH_TAIL = ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+PICKED = "any of +(55-60) to maximum Life: none is a mod the target asks and none blocks one; taken on ≈65% of unveils; where the item goes then is under "
+DRAW = linked(2, "Check the mods the bought item came with", "Then", ("whatever mods it came with, go on with Chaos Orb", None), caption="After it → step 3")
+LOOP = linked(3, "Chaos Orb", "After each use", ("1. it has +(130-144) to maximum Life · T1: done (≈3.1% of uses)", None), ("2. anything else: go to step 2 (≈97%)", 2))
+fixtures(
+    pl.check_in_page_references,
+    counter={
+        "R24 step 9: the pick line names a field the step does not show": page(route(goal(), linked(1, "Unveil", "Pick from the offer", (PICKED + '"Where the item goes"', None)))),
+        "R20: the usual path reads step 2's way on from a field with no link, and says back to 2": page(route(opening("Usual path: steps 2 → back to 2" + PATH_TAIL), goal(), shared, DRAW, LOOP)),
+        "an arrow to a step the step does not lead to": page(route(opening("Usual path: steps 2 → 4" + PATH_TAIL), goal(), shared, DRAW, LOOP, step(4, "Regal Orb", ("Chance per use", "100%")))),
+        "done after a step that never ends the craft": page(route(opening("Usual path: steps 2 → done" + PATH_TAIL), goal(), shared, DRAW, LOOP)),
+    },
+    example={
+        "R24 step 9: the pick line names the step's own list": page(route(goal(), linked(1, "Unveil", "Pick from the offer", (PICKED + '"After each use"', None)).replace("</div></div></div><div class=\"cd\">", '</div><div class="k">After each use</div><div class="v ml"><div>1. anything else: done (100% of uses)</div></div></div></div><div class="cd">', 1))),
+        "R20: the usual path follows step 2's caption to step 3, then step 3's link back": page(route(opening("Usual path: steps 2 → 3 → back to 2" + PATH_TAIL), goal(), shared, DRAW, LOOP)),
+        "a path that ends where the card says done": page(route(opening("Usual path: steps 2 → 3 → done" + PATH_TAIL), goal(), shared, DRAW, LOOP)),
+    },
 )
 
 

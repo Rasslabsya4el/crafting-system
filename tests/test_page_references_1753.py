@@ -1,0 +1,110 @@
+"""A reference to another part of the route page resolves against the page as rendered (#1753; readers of R24 and R20, 2026-11-29).
+
+R24 step 9: a pick line sent the reader "under 'Where the item goes'", the label of the planner's decision field, while the step shows that
+list as "After each use". R20: the usual path read step 2's way on from its "Then" field, which has no link there (the way on is the row
+right below, shown by the caption "After it → step 3"), stopped at step 2 and printed "steps 2 → back to 2".
+
+The rule: a field a line names is the step's actual label; each arrow of the usual path follows the step's actual way on; a reference that
+does not resolve is not printed. The page lint keeps it on every page it reads (`check_in_page_references`, `tests/oracle/page_lint.py`):
+the golden pages in CI, the heavy pages of `test_cli_route_page_heavy`. The reference pages are judged by the last test here when
+`CRAFTING_REFERENCE_PAGES` names a folder of their `.html` files (built from saved plans on the server; a full plan of R20 takes 15
+minutes, no CI shard builds it).
+"""
+
+import os
+from pathlib import Path
+
+import pytest
+from oracle import page_lint
+
+from crafting_system.cli._route_player import onward_link, usual_path
+from crafting_system.cli._route_view import DECIDE, THEN, Field, Line, Outcome, StepRow, _resolve_names
+
+TAIL = ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+
+
+def row(number, *outcomes, then=None, caption=""):
+    player = (Field(THEN, (then,)),) if then is not None else ()
+    return StepRow(number, f"step {number}", (), None, f"s{number}", outcomes=outcomes, player=player, caption=caption)  # type: ignore[arg-type]
+
+
+def loop_rows(second):
+    return [
+        row(1),
+        second,
+        row(3, Outcome("a", 0.8, "use it again"), Outcome("b", 0.2, "go to step 4", 4)),
+        row(4, Outcome("c", 0.6, "done"), Outcome("", 0.4, "go to step 3", 3)),
+        row(5),
+        row(6),
+    ]
+
+
+def test_a_step_whose_way_on_is_the_row_below_is_followed_by_its_caption():
+    # R20 step 2: "Then" says where without a link; the caption inside its card says "After it → step 3"
+    second = row(2, then=Line("whatever mods it came with, go on with Essence of Horror"), caption="After it → step 3")
+    assert onward_link(second) == 3
+    assert usual_path(loop_rows(second)) == "Usual path: steps 2 → 3 again and again → 4 → done" + TAIL
+
+
+def test_a_link_of_the_then_field_wins_over_the_caption():
+    second = row(2, then=Line("then Orb of Scouring", "#s4", "→ step 4"), caption="After it → step 3")
+    assert onward_link(second) == 4
+    assert usual_path(loop_rows(second)).startswith("Usual path: steps 2 → 4 → done.")
+
+
+def test_a_step_with_no_way_on_shown_ends_the_path_with_no_back_to():
+    second = row(2, then=Line("whatever mods it came with, go on"), caption="After it")
+    assert onward_link(second) is None
+    assert usual_path(loop_rows(second)) == "Usual path: steps 2" + TAIL
+    assert "back to" not in usual_path(loop_rows(row(2)))
+
+
+def test_a_path_that_comes_back_says_back_to_the_step_it_names():
+    rows = loop_rows(row(2, then=Line("then Chaos Orb", "#s3", "→ step 3")))
+    rows[3] = row(4, Outcome("c", 0.3, "done"), Outcome("", 0.7, "go to step 2", 2))
+    assert usual_path(rows) == "Usual path: steps 2 → 3 again and again → 4 → back to 2" + TAIL
+    rows[2] = row(3, Outcome("a", 1.0, "use it again"))  # a step that only stays: no way on, no "back to 3"
+    assert usual_path(rows) == "Usual path: steps 2 → 3 again and again" + TAIL
+
+
+def test_a_commonest_result_with_no_link_that_is_not_the_end_is_not_said_done():
+    # items that look alike go on differently: no one step, no link, and not the end (checker)
+    rows = loop_rows(row(2, then=Line("then Chaos Orb", "#s3", "→ step 3")))
+    rows[3] = row(4, Outcome("c", 0.6, "items that look alike go on differently: go to step 3 on ≈30%, done on ≈30%"), Outcome("", 0.4, "go to step 3", 3))
+    assert usual_path(rows) == "Usual path: steps 2 → 3 again and again → 4" + TAIL
+
+
+PICK = f'any of +(55-60) to maximum Life: none is a mod the target asks; taken on ≈65% of unveils; where the item goes then is under "{DECIDE}"'
+
+
+def _pick_text(fields):
+    return next(field for field in fields if field.label == "Pick from the offer").lines[0].text
+
+
+def test_a_pick_line_names_the_list_by_the_label_the_step_shows():
+    pick = Field("Pick from the offer", (Line(PICK),))
+    player = _resolve_names((pick, Field("After each use", (Line("1. anything else: done"),))))
+    assert _pick_text(player).endswith('where the item goes then is under "After each use"')
+    planner = _resolve_names((pick, Field(DECIDE, (Line("check the item from the top"),))))
+    assert _pick_text(planner) == PICK  # the planner's record shows the decision field under that label
+
+
+def test_a_named_field_the_step_does_not_show_is_not_printed():
+    alone = _resolve_names((Field("Pick from the offer", (Line(PICK),)),))
+    assert _pick_text(alone) == "any of +(55-60) to maximum Life: none is a mod the target asks; taken on ≈65% of unveils"
+    other = _resolve_names((Field("Pick from the offer", (Line('first; then see under "Tier odds"'),)),))
+    assert _pick_text(other) == "first"
+    lead = _resolve_names((Field("Pick from the offer", (Line('see under "Tier odds" for it; then the rest'),)),))
+    assert _pick_text(lead) == "then the rest"
+    assert _resolve_names((Field("Pick from the offer", (Line('see under "Tier odds"'),)),)) == ()  # a line that was only the reference goes
+
+
+PAGES = os.environ.get("CRAFTING_REFERENCE_PAGES", "")
+
+
+@pytest.mark.skipif(not PAGES, reason="set CRAFTING_REFERENCE_PAGES to a folder of reference pages built on the server")
+def test_every_quoted_field_name_and_usual_path_arrow_of_the_reference_pages_resolves():
+    pages = sorted(Path(PAGES).glob("*.html"))
+    assert pages, PAGES
+    faults = {path.name: page_lint.check_in_page_references(page_lint.read_page_file(path)) for path in pages}
+    assert not any(faults.values()), {name: [str(fault) for fault in found] for name, found in faults.items() if found}

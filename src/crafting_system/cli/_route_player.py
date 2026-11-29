@@ -40,8 +40,10 @@ THEN = "Then"
 
 HOW_TO_READ = (
     'Green lines are the mods the target asks for. "any mod" is any other mod (the chances count every one); "empty" is a free slot; '
-    '"any mod or empty" can be either. A card may stand for several items that play the same way. "Other" mods in a step\'s list are mods '
-    "the target does not ask for; a lower tier of a wanted mod is not one of them, and a row says it where it matters."
+    '"any mod or empty" can be either. A card may stand for several items that play the same way. "Unwanted" mods in a step\'s list are the '
+    "rolled mods the target does not ask for: a mod the target asks, a crafted mod, a veiled mod and a lower tier of a wanted mod are never "
+    'one of them, and a row names them where it matters. An "attack mod" or "caster mod" is one the game tags so (the tags a "Cannot roll Attack Modifiers" or '
+    '"Cannot roll Caster Modifiers" craft blocks); a card says "any attack mod" where the next line reads it.'
 )
 NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -144,11 +146,26 @@ def player_top(view, rows) -> PlayerTop:
         implicit = [f"not asked: the item keeps the implicit of its own base ({article} {base}'s is {own}; another base has its own)"]
     if implicit:
         facts.append(("Implicit", tuple(implicit)))
-    facts.append(("How to read a card", (HOW_TO_READ,)))
+    facts.append(("How to read a card", (HOW_TO_READ, *getattr(view, "tagged_mods", lambda: [])())))
     return PlayerTop(tuple(short), tuple(facts), tuple(not_covered(view)))
 
 
 USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)
+
+
+_STEP_ARROW = re.compile(r"→ step (\d+)$")
+
+
+def onward_link(row) -> int | None:
+    """The one step a row with no list of results sends its item to, as the rendered page shows it (#1753): the link of its "Then" field,
+    else the "→ step N" of the caption inside its card (a way on to the row right below has no link in the field: the arrow between the
+    rows shows it, #1442). None when the page shows neither."""
+    then = _field_of(row.player or (), THEN)
+    for text in (then.lines[0].anchor if then is not None and then.lines else "", getattr(row, "caption", "") or ""):
+        found = _STEP_ARROW.search(text)
+        if found:
+            return int(found.group(1))
+    return None
 
 
 def usual_path(rows) -> str:
@@ -165,21 +182,22 @@ def usual_path(rows) -> str:
         onward = [outcome for outcome in row.outcomes if outcome.place != "use it again"]
         parts.append(f"{number}" + (" again and again" if stay >= 0.5 else ""))
         if not row.outcomes:
-            then = _field_of(row.player or (), THEN)
-            target = then.lines[0].anchor.removeprefix("→ step ") if then is not None and then.lines and then.lines[0].anchor else ""
-            if not target.isdigit():
+            target = onward_link(row)
+            if target is None:  # no way on that the page shows: the path stops here, with no arrow it could not resolve (#1753)
                 break
-            number = int(target)
+            number = target
             continue
         if not onward:
             break
         best = max(onward, key=lambda outcome: outcome.chance)
-        if best.to is None:
-            parts.append("done")
+        if best.to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
+            if best.place == "done":
+                parts.append("done")
             break
         number = best.to
-    if number in seen and parts[-1] != "done":
-        parts.append(f"back to {number}")
+    else:
+        if number in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
+            parts.append(f"back to {number}")
     return "Usual path: steps " + " → ".join(parts) + ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 
@@ -302,6 +320,13 @@ def trust_lines(view) -> list[str]:
         rows = sorted(set(by_claim.get(item.claim, [])))
         head = f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: " if rows else ""
         lines.append(head + player_text(approximate_page_line(item)))
+    rows = getattr(view, "lock_rule_steps", lambda: [])()
+    if rows:  # a rule the plan rests on, checked against the game, not approximate (#1743)
+        lines.append(
+            f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: a side lock (Suffixes Cannot Be Changed, Prefixes Cannot Be Changed) is a "
+            "mod of the other side, so a reroll keeps the locked side and takes the lock off; the plan crafts it again before each use "
+            "(the wiki's metamod table and Craft of Exile's emulator)"
+        )
     return list(dict.fromkeys(lines))
 
 

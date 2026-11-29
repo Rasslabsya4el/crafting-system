@@ -13,7 +13,8 @@ plan's own data, and the page now says it in four parts, each a general rule ove
   The wanted mod said is the one whose chance moves most; a step where no chance moves by half a point is not said.
 * `again`: a craft an item comes to more than once in a run is made again after each step that took it off: how many times after each step
   (the visits of the steps that lead into it), and for a step whose items hold it, the share of its uses that takes it off.
-* `fills`: a craft that takes the last open slot of its side sends the next added mods to the other side.
+* `fills`: a craft that takes the last open slot of its side sends the next added mods to the other side; counted by the step's visits,
+  and with the share when some of its items keep the side open (#1745).
 * `instead`: the other order (the actions the craft is made before, used first) where the plan's solution holds no value for it: said as
   not priced, since the plan's data holds no figure for it (#1632's 5,102 c was priced by hand; its pricing is planner work).
 * `below_target`: a craft of the family of a mod the target asks, at a tier it does not accept, is said to be no step toward it (#1645).
@@ -142,20 +143,35 @@ def _read(states: Sequence[CompressedState], weights: Sequence[float]) -> list[t
 
 def fills(view, step, kind: str) -> str | None:
     """When the craft takes the last open slot of its side on most of the items it is made on: the next mods added can only go to the
-    other side (R11's Fire Resistance craft, R14's multimod)."""
+    other side (R11's Fire Resistance craft, R14's multimod).
+
+    Counted by the weight of the step's items (its visits), not by the number of item states; on a share short of all of them the sentence
+    says the share and that the others keep an open slot of the side (#1745: w0227's Cannot roll Attack Modifiers left an open suffix on
+    ≈15% of its items, the ones from the Orb of Annulment, and the bare sentence told the reader the next Exalted Orb could only add a prefix).
+    """
     side = next((slot.side for edge in step.edges for state in edge.states for slot in state.slots if slot.crafted and slot.kind == kind), None)
     if side is None:
         return None
-    landing = [state for edge in step.edges if edge.kind in ("forward", "goal") for state in edge.states if holds(state, kind)]
-    free = [view._free_slots(state) for state in landing]
-    if not landing or any(open_ is None for open_ in free):
+    weights = step.weights or (1.0,) * len(step.states)
+    made_on = [(state, weight) for state, weight in zip(step.states, weights, strict=True) if not holds(state, kind)]
+    free = [view._free_slots(state) for state, _ in made_on]
+    if not made_on or any(open_ is None for open_ in free):
         return None
     index = 0 if side.value == "prefix" else 1
-    full = sum(1 for open_ in free if open_[index] == 0 and open_[1 - index] > 0)
-    if full * 2 <= len(landing):
+    whole = math.fsum(weight for _, weight in made_on) or 1.0
+    share = math.fsum(weight for (_, weight), open_ in zip(made_on, free, strict=True) if open_[index] == 1 and open_[1 - index] > 0) / whole
+    if share <= 0.5:
         return None
     other = "suffix" if index == 0 else "prefix"
-    return f"it fills the last open {side.value}: a mod added next can only be a {other}"
+    said = f"it fills the last open {side.value}: a mod added next can only be a {other}"
+    if share > 0.995:
+        return said
+    # the others, each part said when it holds more than `MOVED` of the visits: an item with two or more open slots of the side keeps
+    # one; one whose other side is full has none left
+    keeps = math.fsum(weight for (_, weight), open_ in zip(made_on, free, strict=True) if open_[index] >= 2) / whole
+    parts = [words for part, words in ((keeps, f"keep an open {side.value}"), (1.0 - share - keeps, "have no open slot left")) if part > MOVED]
+    rest = "the others " + " or ".join(parts or [f"keep an open {side.value}"])
+    return f"on {_percent(share)} of the items it is made on, {said}; {rest}"
 
 
 def chances(ab, state: CompressedState, action) -> tuple[list[float], list[float]] | None:
