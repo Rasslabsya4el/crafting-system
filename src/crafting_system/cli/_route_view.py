@@ -2262,12 +2262,13 @@ class _View:
         that names no date says so, so a player knows to check the trade site."""
         price = self.plan.start_price
         use = self.supply().get(price.name) if price.name else None
-        if use is not None:
-            words = use.source
-            if use.marks:
-                words += "; " + "; ".join(mark.reason for mark in use.marks)
-        elif price.source == COMMAND_LINE_SOURCE:
+        if price.source == COMMAND_LINE_SOURCE:  # the run's own number, whatever row the price file holds (checker)
             words = "a price set by hand for this run, read from no trade listing (a stand-in)"
+        elif use is not None:
+            words = use.source
+            reasons = [mark.reason for mark in use.marks if not mark.reason.startswith("where this price comes from")]  # said once (#891)
+            if reasons:
+                words += "; " + "; ".join(reasons)
         else:
             words = price.source
         words = _player_source(words)

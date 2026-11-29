@@ -299,8 +299,9 @@ def _player_section(section, heading: bool) -> str:
 def document_title(title: str) -> str:
     """The document's own title (the browser tab): the item and "crafting route", not the heading again, which a reader of the page's
     text met twice in a row (#1747, #1755)."""
-    item = title.split(" (item level", 1)[0].split(": ", 1)[0]
-    return f"{item} crafting route" if item and item != title else title
+    if " (item level" not in title:  # no title `page_title` makes: kept as it is
+        return title
+    return f"{title.split(' (item level', 1)[0]} crafting route"
 
 
 def render_page(page) -> str:

@@ -47,6 +47,7 @@ def bought():
 def test_the_heading_is_said_once_and_the_document_title_names_the_item():
     assert document_title("Elder Shaper Eternal Burgonet (item level 86): Area Damage T1") == "Elder Shaper Eternal Burgonet crafting route"
     assert document_title("toy") == "toy"  # a title with no item level part stays as it is
+    assert document_title("Route to craft: Paua Amulet") == "Route to craft: Paua Amulet"
 
 
 def test_the_page_text_holds_its_heading_once_and_no_search_log(bought):
@@ -73,6 +74,7 @@ def test_a_time_limit_is_said_as_the_limit_and_what_the_plan_still_is():
     )
     said = budget_words(limit)
     assert said.startswith("The run stopped at its time limit (10 minutes), before every method was checked")
+    assert "What each part that stopped kept: the cost figures" not in said  # a name with no "): " keeps nothing to quote
     assert "stage" not in said and GUARANTEE_WORDS.search(said)
 
 
