@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from repoe_support import fixture_game_data
 
-from crafting_system.cli._route_trade import buy_step
+from crafting_system.cli._route_trade import buy_step, defence_words
 from crafting_system.prices import BuyMod, BuySpec, load_buy_spec
 from crafting_system.prices.trade_stats import parse_trade_stats, recorded_trade_stats
 
@@ -175,6 +175,11 @@ def test_r09s_two_toned_boots_are_found_by_their_own_implicit_and_named_by_it():
     assert query["stats"][0] == {"type": "and", "filters": [{"id": "implicit.stat_4277795662", "disabled": False}]}
     assert "implicit: +#% to Cold and Lightning Resistances" in step.accepts
     assert step.item.startswith("Two-Toned Boots, ") and "implicit +#% to Cold and Lightning Resistances" in step.item
+
+    said = buy_step(spec, "Allflame", MODS, recorded_trade_stats(), defence=defence_words(("dex_int_armour", "boots")))
+    assert said.accepts[0] == "Rare Two-Toned Boots (Evasion and Energy Shield)"  # the base in a player's words (#1749)
+    assert said.item.startswith("Two-Toned Boots (Evasion and Energy Shield), ")
+    assert query_of(said.url) == query_of(step.url)  # the words only: the site's `type` stays the base's name
 
 
 WIDER_RING = {

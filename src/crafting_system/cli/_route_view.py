@@ -2743,7 +2743,7 @@ class _View:
         if p is None or p.exact_listings is None:
             exact = "the exact item's own listings were not read"
         elif p.exact_listings == 0 or p.exact_price is None:
-            exact = f"on {p.date} the exact item had {'no' if p.exact_listings == 0 else p.exact_listings} listing{'' if p.exact_listings == 1 else 's'}, too few to price from"
+            exact = f"on {p.date} the exact item had no listing to price from"
         else:
             many = p.exact_listings != 1
             exact = (

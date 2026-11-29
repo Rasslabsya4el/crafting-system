@@ -1331,3 +1331,33 @@ def test_a_step_no_essence_can_come_before_names_the_tier_of_a_mod_an_essence_of
     assert "from the Test essence" in essence and not re.search(r"Cold Resistance · T\d", essence)  # every way passes the essence
     notes = {slot.note for slot in (*section.goal.target.prefixes, *section.goal.target.suffixes) if "Cold Resistance" in slot.text}
     assert len(notes) == 1 and re.fullmatch(r"T\d+ or from the Test essence", notes.pop())  # the item is finished both ways
+
+
+def test_a_start_priced_from_a_wider_search_has_one_buy_one_price_why_and_the_search_named_once():
+    """#1716 (dispatcher, after the readers of R05, R12, R09): the step says one thing to buy (the first link), one price (the plan's),
+    one sentence why it is that figure and what follows for the player, and names the search it was read from once, under the price."""
+    from crafting_system.cli._route_player import player_top
+    from crafting_system.cli._route_view import _View
+
+    plan, spec, body = _hand_set_wider_plan(
+        lambda P: P("trade", "Allflame", "2026-11-10", 5.0, item="wider", for_item="any amulet base", listings=5, exact_listings=1, exact_price=20.0),
+        any_base=True,
+    )
+    buy = buy_step(spec, "Allflame", MODS, STATS, body)
+    row = build_section(route_input(plan), DATA, buy).rows[0]
+    fields = {field.label: field for field in row.player}
+
+    assert [line.text for line in fields["Price"].lines] == [
+        "4 c",
+        "why this price: priced from 5 listings of similar items (any amulet, fractured +#% to Lightning Resistance);"
+        " on 2026-11-10 the exact item had only 1 listing, at 20 c, too few to price from. If the cheapest listing of the link above costs"
+        " more, your total rises by the difference.",
+        fields["Price"].lines[-1].text,
+    ]
+    assert fields["Price"].lines[-1].text.startswith("where the price was read: ") and fields["Price"].lines[-1].href == buy.priced_url
+    trade = [line for line in fields["Trade"].lines if line.href]
+    assert [line.href for line in trade] == [buy.url]  # the one link to buy from; the priced search is not in the Trade field
+    assert not any(line.text.startswith("what to do: ") for field in row.player for line in field.lines)
+    view = _View(route_input(plan), DATA, buy, "", True)
+    short = player_top(view, build_section(route_input(plan), DATA, buy).rows).short
+    assert short[0].endswith(": 4 c for the item you buy (priced from similar items: step 1 says why) plus " + short[0].split(" plus ")[1])
