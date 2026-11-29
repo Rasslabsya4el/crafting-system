@@ -40,9 +40,9 @@ THEN = "Then"
 
 HOW_TO_READ = (
     'Green lines are the mods the target asks for. "any mod" is any other mod (the chances count every one); "empty" is a free slot; '
-    '"any mod or empty" can be either. A card may stand for several items that play the same way. "Other" mods in a step\'s list are the '
-    "rolled mods the target does not ask for: a crafted mod, a veiled mod and a lower tier of a wanted mod are never one of them, and a row "
-    'names them where it matters. An "attack mod" or "caster mod" is one the game tags so (the tags a "Cannot roll Attack Modifiers" or '
+    '"any mod or empty" can be either. A card may stand for several items that play the same way. "Unwanted" mods in a step\'s list are the '
+    "rolled mods the target does not ask for: a mod the target asks, a crafted mod, a veiled mod and a lower tier of a wanted mod are never "
+    'one of them, and a row names them where it matters. An "attack mod" or "caster mod" is one the game tags so (the tags a "Cannot roll Attack Modifiers" or '
     '"Cannot roll Caster Modifiers" craft blocks); a card says "any attack mod" where the next line reads it.'
 )
 NOT_COVERED = "What this plan does not cover"

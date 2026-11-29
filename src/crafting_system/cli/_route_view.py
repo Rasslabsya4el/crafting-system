@@ -1326,6 +1326,7 @@ class _View:
         negative = np.array([column.sign == "without" for column in table.columns], dtype=bool)
         left = np.ones(len(rows), dtype=bool)
         said = []  # per row of the list, its conditions in a player's words (`player_words`)
+        self.__dict__["_words_step_states"] = [state for row in rows for state in held[row]]  # every item the step's list sorts (#1741)
         for conditions, label in decision_list(tests, labels, weight, negative):
             taken = left.copy()
             for c in conditions or ():
@@ -1393,6 +1394,19 @@ class _View:
         if below and all(any(state.status[i] is Status.BELOW for i in below) for state in states):
             names = list(dict.fromkeys(short_mod(self._leaf_mod_text(i)) for i in below))
             parts.append("a lower tier of " + (names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"))
+        else:  # a count of unwanted mods on a side where other items of the step hold a lower tier there: the row says its items hold none
+            others = self.__dict__.get("_words_step_states", ())  # (#1741: R08, R09 step 4 read a lower tier as "an unwanted prefix")
+            for index in range(len(self.plan.leaf_labels)):
+                if index in named or not states or self.leaf_group(index) is not None:
+                    continue
+                if any(state.status[index] is Status.BELOW for state in states) or not any(state.status[index] is Status.BELOW for state in others):
+                    continue
+                try:
+                    leaf_side = self.reader.leaf(index)[0]
+                except ValueError:
+                    continue
+                if leaf_side.value in sides and not self._absent_said(index, states):
+                    parts.append(f"no lower tier of {short_mod(self._leaf_mod_text(index))}")
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
             if index in named or not states or not self._absent_said(index, states):
                 continue
@@ -1456,7 +1470,8 @@ class _View:
             return self.leaf_text(index) if column.sign == "with" else f"no {self.leaf_text(index)}"
         if kind in ("junk", "open"):
             side = column.key[1]
-            noun = column.noun.replace("an unwanted ", "another ").replace("unwanted ", "other ").replace("open ", "free ")
+            # "an unwanted suffix", not "another suffix": readers of #1725 counted the wanted Strength, a crafted lock and a veiled mod as "another"
+            noun = column.noun.replace("open ", "free ")
             if kind == "open" and column.sign == "with" and noun.startswith("no free "):
                 rarities = {state.flags.rarity for state in states}
                 if len(rarities) != 1:  # a Magic and a Rare item hold another count of a side (checker): said without one
@@ -1464,7 +1479,7 @@ class _View:
                 full = _capacity(self.data, self.ab.base_id, Side(side), next(iter(rarities)))
                 return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full" if full > 1 else f"the {side} full"
             if column.sign == "without":
-                return f"no {noun.removeprefix('an ').removeprefix('a ').replace('another ', 'other ')}"
+                return f"no {noun.removeprefix('an ').removeprefix('a ')}"
             if noun.startswith("1 free"):  # exactly one: "a free suffix" was read as "at least one" (readers on R14)
                 return noun.replace("1 free", "exactly one free", 1)
             return re.sub(r"\b([1-6]) ", lambda found: f"{_NUMBER_WORDS[int(found.group(1))]} ", noun)
