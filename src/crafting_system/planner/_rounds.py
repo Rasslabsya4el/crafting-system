@@ -153,7 +153,10 @@ def told(plan: object) -> None:
     """Tell the plan in hand to whoever listens (`FOUND`), before the round lets go of what it holds (`widen`'s `release`)."""
     found = FOUND.get()
     if found is not None:
-        found(plan)
+        try:  # the listener's failure is its own: the rounds go on as if nobody listened
+            found(plan)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 @dataclass(frozen=True)

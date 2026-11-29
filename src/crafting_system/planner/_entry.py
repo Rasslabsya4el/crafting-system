@@ -24,7 +24,7 @@ from ._envelope import Standing
 from ._limits import Limit
 from ._offers import unmodelled_labels
 from ._plan import Plan, PlanError, StartPrice, make_plan, with_finishes
-from ._proof_words import PROVED, proof_words
+from ._proof_words import HELD, PROVED, proof_words
 from ._starts import plan_with_starts
 from ._usable import USABLE_STEP_USES, UnusablePlan, check_usable
 
@@ -186,9 +186,6 @@ def plan_stage(plan: Plan) -> int | None:
     return None
 
 
-HELD = "the search goes on: this is the plan it holds so far, told before its answer"  # the search record of a plan told meanwhile (#1759)
-
-
 class _Telling:
     """What `plan_target` tells `PlanSettings.found` while it runs (#1759): each plan in hand that is usable (`check_usable`) and the first
     told or cheaper than the one told before it (`plan_cost`, start item included), so a craft whose first stage ends with no plan shows the
@@ -216,13 +213,17 @@ class _Telling:
         """A plan the rounds hold (`_rounds.FOUND`, told on by `make_plan` with its finishes). What its round proved is of that round's
         methods alone, so the plan told reads as the search's best so far, never as proved (OR-59, #1182): a copy whose search record says
         the search goes on; the round's own plan, which the search goes on with, is left as it is."""
-        info = plan.search if isinstance(plan, Plan) else None
-        if info is None or plan.packed is None:  # (a round's plan of the envelope search always has its record)
+        try:  # (whatever fails here is the telling's alone: the search goes on as if nobody listened)
+            info = plan.search if isinstance(plan, Plan) else None
+            if info is None or plan.packed is None:  # (a round's plan of the envelope search always has its record)
+                return
+            if self.found is None or (self.cost is not None and not plan_cost(plan) < self.cost * (1 - 1e-9)):
+                return  # (not told: no copy made)
+            record = replace(info, exact=False, within=None, stopped=HELD, widening=())
+            held = replace(plan, packed=replace(plan.packed, info={**plan.packed.info, "envelope": record}))
+        except Exception:  # noqa: BLE001
             return
-        if self.found is None or (self.cost is not None and not plan_cost(plan) < self.cost * (1 - 1e-9)):
-            return  # (not told: no copy made)
-        record = replace(info, exact=False, within=None, stopped=HELD, widening=())
-        self.tell(replace(plan, packed=replace(plan.packed, info={**plan.packed.info, "envelope": record})))
+        self.tell(held)
 
     def answer(self, plan: Plan) -> None:
         """A stage's answer: told unless it is dearer than the plan told before it."""

@@ -32,6 +32,7 @@ from ._envelope_plan import certificate_gap
 from ._rounds import BEATEN, CLOSED, WITHIN
 
 PROVED, BEST_FOUND, NO_PLAN = "proved", "best found, not proved", "no plan"
+HELD = "the search goes on: this is the plan it holds so far, told before its answer"  # the search record of a plan told meanwhile (#1759)
 NO_USABLE = "no usable plan"  # the search ended with a plan no player would follow (`_usable`, #1628)
 NO_PLAN_SENTENCE = (
     "No plan found: the search stopped before it found any way to reach the target. That does not mean there is none; a longer run may find one."
@@ -159,6 +160,12 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
     total = _open(plan)
     cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)  # the mods and the finish steps (#1234)
     against = _guide_words(cost, guide, recorded)
+    if plan.search is not None and plan.search.stopped == HELD:  # a plan told while the search goes on (`_entry`, #1759): not its answer yet
+        said = (
+            "Best plan found so far, not proved to be the cheapest: the search is still running, and this is the cheapest plan it holds now; "
+            "a cheaper plan it finds replaces it, and its answer says what it proved."
+        )
+        return ProofWords(BEST_FOUND, said + against, total, 0, guide)
     gap = _proved_gap(plan)
     if gap is not None and any(limit.kind == _limits.IMPRINTS for limit in plan.limits):  # the search left imprints out by its rule (#1567, #1580)
         said = (

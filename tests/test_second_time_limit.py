@@ -340,3 +340,24 @@ def test_the_command_takes_the_second_limit_from_its_settings_unless_a_time_limi
     assert _main.second_limit(config, time_limit=120.0) is None  # `--time-limit` alone is the whole run's limit
     assert _main.second_limit(config, time_limit=120.0, second=900.0) == 900.0
     assert _main.second_limit(config, second=None) is None  # `--second-time-limit none`
+
+
+def test_the_command_writes_and_says_each_plan_the_rounds_hold(tmp_path, data, rounds, stages, capsys):
+    # the command's own listener inside the entry (#1759): a plan a round holds has no risk yet, and its record and line are still written
+    stages(first=3, second=NO_NET)
+    out = tmp_path / "out" / "belt.policy.json"
+    out.parent.mkdir()
+    records = []
+
+    def show(plan):
+        _main.show_plan_found(plan, out, "belt.yaml", 1_860.0)
+        records.append(json.loads(out.read_text(encoding="utf-8")))
+
+    plan = run(tmp_path, data, dataclasses.replace(settings(), found=show))
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("At minute 31")]
+    assert len(lines) == 2 and "203.33 Chaos" in lines[0] and "183.00 Chaos" in lines[1]
+    assert [round(record["totals"]["mean_cost"]["value"], 2) for record in records] == [203.33, 183.0]
+    # each reads as the best so far while the search runs, never as proved (OR-59)
+    for record in records:
+        assert record["proof"]["case"] == PROOF_BEST_FOUND and "the search is still running" in record["proof"]["sentence"]
+    assert proof_words(plan).case == PROOF_PROVED  # the answer says what it proved

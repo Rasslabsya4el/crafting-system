@@ -564,7 +564,7 @@ def make_plan(
     def mods_target() -> Target:
         return replace(target, quality=None if finished_last else target.quality, implicits=() if implicit_last else target.implicits)
 
-    listener, finishes = _rounds.FOUND.get(), []
+    listener, finishes = _rounds.FOUND.get(), {}
 
     def found(round_plan: Plan) -> None:
         # a plan in hand of the rounds (#1759) is told on with its finishes, as the answer gets them below; one whose offers would make this
@@ -574,12 +574,13 @@ def make_plan(
             offered = [p.offer.action for p in round_plan.offers if not isinstance(p.offer.action, BuyStartItem)]
             if (finished_last and not _quality_finish.holds(data, offered)) or (implicit_last and not _implicit_finish.holds(data, offered)):
                 return
-            if not finishes:
-                finishes.append((
+            flags = (finished_last, implicit_last)  # a re-plan with a finish searched has its own (none for what it searches)
+            if flags not in finishes:
+                finishes[flags] = (
                     plan_quality_finish(data, target, prices, price_source, names=target.actions) if finished_last else None,
                     plan_implicit_finish(data, target, prices, price_source, names=target.actions) if implicit_last else None,
-                ))  # fmt: skip
-            told = with_finishes(round_plan, *finishes[0])
+                )  # fmt: skip
+            told = with_finishes(round_plan, *finishes[flags])
         except Exception:  # noqa: BLE001
             return
         listener(told)
