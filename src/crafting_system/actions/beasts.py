@@ -34,6 +34,7 @@ from .fracture import FractureOutcomes
 from .mixture import Fractured
 
 __all__ = [
+    "RARE_BEAST",
     "AspectBeast",
     "TalismanFracture",
     "TalismanFractureOutcomes",

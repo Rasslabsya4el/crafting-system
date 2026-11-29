@@ -81,7 +81,9 @@ def test_each_result_card_has_its_caption_inside_it_and_the_lint_reads_each_step
 def test_a_line_that_accepts_several_tiers_of_one_ladder_shows_its_span():
     assert _spanned(["+(100-114) to maximum Life", "+(115-129) to maximum Life"]) == "+(100-129) to maximum Life"
     assert _spanned(["30% increased Movement Speed", "35% increased Movement Speed"]) == "(30-35)% increased Movement Speed"
-    assert _spanned(["+(10-20) to Strength / +(5-8) to Dexterity", "+(21-30) to Strength / +(9-12) to Dexterity"]) is None  # a hybrid
+    # a hybrid's tiers span each figure alike: a line of "#" was no line a player could match (#917, readers of unseen pages)
+    assert _spanned(["+(10-20) to Strength / +(5-8) to Dexterity", "+(21-30) to Strength / +(9-12) to Dexterity"]) == "+(10-30) to Strength / +(5-12) to Dexterity"
+    assert _spanned(["+(10-20) to Strength / +(5-8) to Dexterity", "+(21-30) to Strength / +(9-12) to Intelligence"]) is None  # two hybrids
     assert _spanned(["+(10-20) to Strength", "(5-8)% increased Damage"]) is None  # two ladders
     assert [_tier_list(t) for t in ([1], [1, 2], [1, 2, 3], [1, 3, 4])] == ["T1", "T1 or T2", "T1 to T3", "T1, T3 or T4"]
 

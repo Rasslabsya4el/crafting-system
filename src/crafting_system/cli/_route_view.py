@@ -93,7 +93,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, mod_text
-from ._route_card import short_mod, with_implicits, with_quality, with_shown
+from ._route_card import one_of_members, short_mod, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -629,7 +629,7 @@ def _conditions(key: tuple, values: np.ndarray, noun):
             return
         words = noun(key)
         yield "with", words, values == 1
-        yield "without", words.replace("one of ", "any of ", 1) if kind == "group" else words, values == 0
+        yield "without", re.sub(r"^one of(:?) ", r"any of\1 ", words, count=1) if kind == "group" else words, values == 0
         return
     side = key[1]
     what = f"open {side}" if kind == "open" else f"unwanted {side}" if kind == "junk" else f"veiled {side}" if kind == "veiled" else f"unwanted {side} mod"
@@ -724,6 +724,8 @@ ONE_PLACE = 0.95  # a pick whose items go on to one place this often is said to 
 FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_rare_uses`)
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
+
+from crafting_system.actions import RARE_BEAST  # noqa: E402  (the goods of a recipe's rare beasts, #1597)
 
 COMMAND_LINE_SOURCE = "given on the command line"  # `planner._plan.resolve_start_price`: a start price the run was handed, no price file row
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -982,7 +984,7 @@ class _View:
                 continue
             k, members, named, met = entry
             named = list(dict.fromkeys(named))
-            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(leaf)) for leaf in members))
+            names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
             if len(names) == 1:  # every member reads as one mod (its forms): no group to say
                 said.append(" / ".join(named))
             elif len(named) > 1 and met == set(members):
@@ -990,6 +992,21 @@ class _View:
             else:
                 said.append(f"{' / '.join(named)}, toward {k} of {len(members)}: {' / '.join(names)}")
         return said
+
+    def leaf_name(self, index: int) -> str:
+        """A wanted mod as a row or a title names it in short (`short_mod`): its first line, or every line of a hybrid when another wanted
+        mod has the same first line ("Armour" and "Armour / Stun and Block Recovery": a list read "no Armour mod of any roll, no Armour mod
+        of any roll", #1747)."""
+        names = self.__dict__.get("_leaf_names")
+        if names is None:
+            texts = [self._leaf_mod_text(i) for i in range(len(self.plan.leaf_labels))]
+            firsts = [short_mod(text) for text in texts]
+            names = []
+            for text, first in zip(texts, firsts, strict=True):
+                whole = " / ".join(short_mod(part) for part in text.split(" / "))
+                names.append(whole if firsts.count(first) > 1 and whole != first else first)
+            self._leaf_names = names
+        return names[index] if 0 <= index < len(names) else short_mod(self._leaf_mod_text(index))
 
     def _leaf_mod_text(self, index: int) -> str:
         try:
@@ -1303,11 +1320,11 @@ class _View:
             return f"an imprint that holds {self.leaf_text(key[1])}"
         if kind == "group":  # a k-of-n group of the target met (#1526): "one of Fire Resistance / Cold Resistance / Lightning Resistance · T2 or better"
             k, members = key[1]
-            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(leaf)) for leaf in members))
+            names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
             notes = {self.leaf_text(leaf).rpartition(" · ")[2] for leaf in members if " · " in self.leaf_text(leaf)}
             return f"{'one' if k == 1 else k} of {' / '.join(names)}" + (f" · {notes.pop()}" if len(notes) == 1 else "")
         if kind == "blocks":  # an unwanted mod of a wanted mod's family: it keeps the wanted one off (R24's natural Movement Speed, #1526)
-            short = short_mod(self._leaf_mod_text(key[1]))
+            short = self.leaf_name(key[1])
             # an unwanted mod of the wanted one's family takes its place (readers on R06, R11: "it blocks" read as planner words)
             return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
         return key[1]  # a fractured mod's words, a rarity
@@ -1755,7 +1772,7 @@ class _View:
         tier = text.rpartition(" · ")[2] if " · " in text else ""
         if tier.startswith("crafted"):
             return f"crafted {short}"
-        return f"{short} {tier}" if re.fullmatch(r"T\d+( or better)?", tier) else short
+        return f"{short} {tier}" if re.fullmatch(r"T\d+(?: or better| or T\d+| to T\d+)?", tier) else short  # "T1 or T2": a hybrid's span (w0172)
 
     def _stage_words(self, said: list[tuple[tuple, int]]) -> str:
         """A stage in a player's words: per unit the step's items differ in (a wanted mod asked alone, or a k-of-n group of the target), what
@@ -1822,7 +1839,7 @@ class _View:
             if leaf_side.value in sides:
                 below.append(index)
         if below and all(any(state.status[i] is Status.BELOW for i in below) for state in states):
-            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(i)) for i in below))
+            names = list(dict.fromkeys(self.leaf_name(i) for i in below))
             parts.append("a lower tier of " + (names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"))
         else:  # a count of unwanted mods on a side where other items of the step hold a lower tier there: the row says its items hold none
             others = self.__dict__.get("_words_step_states", ())  # (#1741: R08, R09 step 4 read a lower tier as "an unwanted prefix")
@@ -1836,7 +1853,7 @@ class _View:
                 except ValueError:
                     continue
                 if leaf_side.value in sides and not self._absent_said(index, states):
-                    parts.append(f"no lower tier of {short_mod(self._leaf_mod_text(index))}")
+                    parts.append(f"no lower tier of {self.leaf_name(index)}")
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
             if index in named or not states or not self._absent_said(index, states):
                 continue
@@ -1845,11 +1862,12 @@ class _View:
             except ValueError:
                 continue
             if leaf_side.value in sides and not note.startswith("crafted"):  # a bench-made mod is never rolled there  # "two other prefixes" was read as "two prefixes but not Life T1" (readers on R05): no Life of any roll is said
-                parts.append(f"no {short_mod(self._leaf_mod_text(index))} mod of any roll")
+                parts.append(f"no {self.leaf_name(index)} mod of any roll")
         for column in columns:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
+        parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
         return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
     def _absent_said(self, index: int, states: list) -> bool:
@@ -1889,7 +1907,7 @@ class _View:
         kind = column.key[0] if column.key else ""
         if kind in ("leaf", "below"):
             index = column.key[1]
-            short = short_mod(self._leaf_mod_text(index))
+            short = self.leaf_name(index)
             if column.sign == "without" and states and self._absent_said(index, states):
                 return f"no {short} mod of any roll"
             if kind == "below":
@@ -1908,8 +1926,11 @@ class _View:
                     return f"no free {side}"
                 full = _capacity(self.data, self.ab.base_id, Side(side), next(iter(rarities)))
                 return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full" if full > 1 else f"the {side} full"
+            veil = " (a veiled mod is not counted)" if kind == "junk" and self.plan_veils else ""  # #1737: readers counted the Veiled Prefix
             if column.sign == "without":
-                return f"no {noun.removeprefix('an ').removeprefix('a ')}"
+                return f"no {noun.removeprefix('an ').removeprefix('a ')}{veil}"
+            if veil:
+                return re.sub(r"\b([1-6]) ", lambda found: f"{_NUMBER_WORDS[int(found.group(1))]} ", noun) + veil
             if noun.startswith("1 free"):  # exactly one: "a free suffix" was read as "at least one" (readers on R14)
                 return noun.replace("1 free", "exactly one free", 1)
             if kind == "junk" and noun.startswith("an unwanted "):  # exactly one too: read as "at least one", a later row looked unreachable (readers, #1768)
@@ -1921,8 +1942,8 @@ class _View:
         if kind == "fractured" and column.sign == "without":  # "no X · fractured" was read as "X gone" (readers on R04)
             return f"{column.noun.removesuffix(' · fractured')} not fractured (or not there)"
         if column.sign == "without":
-            if column.noun.startswith("any of "):
-                return f"none of {column.noun.removeprefix('any of ')}"
+            if column.noun.startswith(("any of ", "any of: ")):
+                return f"none of {column.noun.removeprefix('any of: ').removeprefix('any of ')}"
             return "no " + re.sub(r"^another ", "other ", column.noun.removeprefix("an ").removeprefix("a "))
         return column.noun
 
@@ -1946,7 +1967,7 @@ class _View:
             if not all(sum(state.status[i] is Status.PASSING for i in members) >= k for state in states):
                 continue
             texts = {slot.text for slot in group.members}
-            if named & texts or any(text.startswith("one of ") and set(text.removeprefix("one of ").split(" / ")) <= texts for text in named):
+            if named & texts or any(text.startswith(("one of ", "one of: ")) and set(one_of_members(text)) <= texts for text in named):
                 continue
             shown.append(group)
         return replace(card, groups=tuple(shown)) if shown else card
@@ -2235,6 +2256,8 @@ class _View:
 
     def plan_name(self, price_name: str | None) -> str | None:
         """A price name as the page shows it: the base by its game name, never its id (#553, #481); words tell it from a base of its name."""
+        if price_name == RARE_BEAST:  # what a player holds or buys, not the planner's goods (#1655): any rare beast of his Menagerie
+            return f"{RARE_BEAST} (any rare beast you hold in the Menagerie)"
         return None if price_name is None else plain_base_names(self.data, price_name)
 
     def start_over(self, step: Step) -> tuple[str, float] | None:
@@ -3299,7 +3322,7 @@ class _View:
         for slot in added:
             for i in self._blocked_leaves(slot.kind):
                 if landing[0].status[i] is not Status.PASSING:
-                    return ("blocks", short_mod(self._leaf_mod_text(i)))
+                    return ("blocks", self.leaf_name(i))
         return ("junk", "")
 
     def _taken(self, made) -> str:
