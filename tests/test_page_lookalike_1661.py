@@ -33,6 +33,7 @@ def state(*kinds, tag=0):
 class Fake:
     _split_by_mods = _View._split_by_mods
     _junk_types = _View._junk_types
+    _companion_holds = staticmethod(_View._companion_holds)
 
     def _veiled(self, kind):
         return False

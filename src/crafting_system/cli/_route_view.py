@@ -752,7 +752,7 @@ def _joined_said(said: str, named: str) -> str:
     side, names = found.group(1), found.group(2)
     wanted = named[: found.start()].removesuffix(" and ")
     head = f"{said} and {wanted}" if wanted else said
-    if re.search(rf"\ban unwanted {side}\b", said):
+    if re.search(rf"\b(?:an|exactly one) unwanted {side}\b", said):
         return f"{head}, the unwanted {side} being {names}"
     if re.search(rf"\b(?:two|three|\d+) unwanted {side}es\b", said):
         return f"{head}, one of the unwanted {side}es being {names}"
@@ -1555,9 +1555,12 @@ class _View:
         while len({state_to[state] for state in left}) > 1:
             best = None
             features = sorted(set().union(*(held[state] for state in left)))
-            for leaf in (None, *sorted(set().union(*(wanted[state] for state in left)))):  # one mod alone first, then with a wanted mod held
+            companions = [None, *(("leaf", i) for i in sorted(set().union(*(wanted[state] for state in left))))]
+            for leaf in companions:  # one mod alone first, then with a wanted mod held, then with another unwanted mod held
                 for side, kind in features:
-                    takers = [state for state in left if (side, kind) in held[state] and (leaf is None or leaf in wanted[state])]
+                    if leaf is not None and leaf[0] == "mod" and leaf[1:] >= (side, kind):
+                        continue
+                    takers = [state for state in left if (side, kind) in held[state] and self._companion_holds(leaf, state, held, wanted)]
                     places = {state_to[state] for state in takers}
                     if takers and len(places) == 1 and len(takers) < len(left) and (best is None or len(takers) > len(best[3])):
                         best = (leaf, side, kind, takers)
@@ -1581,9 +1584,26 @@ class _View:
             if not names:
                 return None
             junk = f"an unwanted {side} that is {_or_names(names)}"
-            found.append((junk if leaf is None else f"{self.leaf_text(leaf)} and {junk}", to, takers))
+            if leaf is None:
+                found.append((junk, to, takers))
+            elif leaf[0] == "leaf":
+                found.append((f"{self.leaf_text(leaf[1])} and {junk}", to, takers))
+            else:  # two unwanted mods together: both named
+                other = self._type_names(Side(leaf[1]), {leaf[2]})
+                if not other:
+                    return None
+                found.append((f"an unwanted {leaf[1]} that is {_or_names(other)} and {junk}", to, takers))
         found.append(("", state_to[left[0]], left))
         return found
+
+    @staticmethod
+    def _companion_holds(companion, state, held, wanted) -> bool:
+        """Whether `state` holds what a pick's companion names: nothing, a wanted mod at the asked tier, or another unwanted mod."""
+        if companion is None:
+            return True
+        if companion[0] == "leaf":
+            return companion[1] in wanted[state]
+        return (companion[1], companion[2]) in held[state]
 
     def _type_names(self, side: Side, kinds) -> list[str]:
         """The mods of the family types `kinds` on `side`, each by its short name ("Accuracy Rating"), as a player reads them on the item."""
@@ -1814,6 +1834,8 @@ class _View:
                 return f"no {noun.removeprefix('an ').removeprefix('a ')}"
             if noun.startswith("1 free"):  # exactly one: "a free suffix" was read as "at least one" (readers on R14)
                 return noun.replace("1 free", "exactly one free", 1)
+            if kind == "junk" and noun.startswith("an unwanted "):  # exactly one too: read as "at least one", a later row looked unreachable (readers, #1768)
+                return noun.replace("an unwanted ", "exactly one unwanted ", 1)
             return re.sub(r"\b([1-6]) ", lambda found: f"{_NUMBER_WORDS[int(found.group(1))]} ", noun)
         if kind == "crafted":
             text = column.noun.removesuffix(" · crafted")
