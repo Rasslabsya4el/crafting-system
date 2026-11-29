@@ -47,7 +47,7 @@ from crafting_system.prices import PriceFile, PriceFileNotFound, stale_warning
 from crafting_system.solver import ConvergenceError
 from crafting_system.targets import StartKind, TargetError, buy_spec_of, load_target
 from crafting_system.budget import NO_PLAN
-from crafting_system.planner import DETAIL_HEADING, NO_PLAN_REFUSED, no_plan_answer, no_plan_words
+from crafting_system.planner import DETAIL_HEADING, NO_PLAN_REFUSED, answer_of, no_plan_words
 from crafting_system.planner import BUDGET_SECONDS, SOLVERS, PlanError, PlanSettings, UnusablePlan, plan_cost, plan_target, progress, say_progress_to
 
 from ._benchmark import benchmark_main
@@ -328,7 +328,7 @@ def main(
                 print(f"The plan's record (its cost, odds, start and limits) is written to {out}")
             return 2 if check is not None and not check.agrees else 0
     except (TargetError, DataError, PriceFileNotFound, PlanError, NotApplicableError, OutOfScopeError, ConvergenceError, ValueError, OSError) as error:  # the refusals are ValueErrors: named so that the Error: line is known to carry their text
-        answer = no_plan_answer(error, target) if isinstance(error, PlanError) and planning else None
+        answer = answer_of(error, target) if planning else None
         if answer is not None and answer.kind != NO_PLAN_REFUSED:  # no plan to show: what happened, why and what to change, in a player's words (#1760)
             print(answer.text(how_longer=LONGER_HINT, detail=False))
             print()

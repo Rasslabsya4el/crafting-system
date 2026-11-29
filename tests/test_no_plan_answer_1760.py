@@ -246,3 +246,11 @@ def test_each_method_not_planned_yet_names_its_target_line(change, said, line):
         plan_target(DATA, target, price_file(), PlanSettings(today=TODAY))
     answer = no_plan_answer(raised.value, target)
     assert answer.kind == NOT_PLANNED_YET and answer.said.startswith(said) and line in answer.why[0] and line in answer.to_do[0]
+
+
+def test_an_answer_that_cannot_be_made_leaves_the_refusal_as_it_was(monkeypatch):
+    import crafting_system.planner._no_plan as no_plan_module
+    from crafting_system.planner import answer_of
+
+    monkeypatch.setattr(no_plan_module, "no_plan_answer", lambda *args: 1 / 0)
+    assert answer_of(PlanError(f"stopped after 600 s, {NO_PLAN}: x")) is None and answer_of(ValueError("not a planner refusal")) is None

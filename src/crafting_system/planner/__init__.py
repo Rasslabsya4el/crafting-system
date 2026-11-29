@@ -117,11 +117,11 @@ from ._start_types import Reading as StartReading
 from ._starts import plan_with_starts
 from ._usable import USABLE_STEP_USES, DominantStep, UnusablePlan, dominant_step
 from ._no_plan import REFUSED as NO_PLAN_REFUSED
-from ._no_plan import DETAIL_HEADING, NoPlanAnswer, WantedOdds, chance_words, no_plan_answer, wanted_odds
+from ._no_plan import DETAIL_HEADING, NoPlanAnswer, answer_of, WantedOdds, chance_words, no_plan_answer, wanted_odds
 from ._plan import NotPlannedYet
 
 __all__ = [
-    "DETAIL_HEADING", "NO_PLAN_REFUSED", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
+    "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
     "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
     "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "LIMIT_DISPLAY", "LIMIT_SOLVE",

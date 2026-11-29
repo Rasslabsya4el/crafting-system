@@ -18,7 +18,7 @@ from crafting_system.solver import ConvergenceError
 from crafting_system.targets import StartKind, TargetError, buy_spec_of
 from crafting_system.budget import BudgetExceeded
 from crafting_system.cli import build_report, plan_record, policy_document, reference_beside, reference_guide, report_net, route_page
-from crafting_system.planner import NO_PLAN_REFUSED, PlanError, PlanSettings, Standing, no_plan_answer, plan_target
+from crafting_system.planner import NO_PLAN_REFUSED, PlanError, PlanSettings, Standing, answer_of, plan_target
 
 from ._request import parse_request
 from ._world import SNAPSHOT_TIME_FORMAT, World, WorldSource
@@ -114,7 +114,7 @@ def run_job(world_source: WorldSource, work: Work, request: dict, game: str, sen
         snapshot = {"league": prices.league, "fetched_at": prices.fetched_at.astimezone(UTC).strftime(SNAPSHOT_TIME_FORMAT)}
         route = {**route, "summary": {**route["summary"], "snapshot": snapshot}}
     except REFUSALS as error:  # a run with no plan to show: the planner's answer in a player's words first, its own account after it (#1760)
-        answer = no_plan_answer(error, target) if isinstance(error, PlanError) else None
+        answer = answer_of(error, target)
         send(("failed", answer.text() if answer is not None and answer.kind != NO_PLAN_REFUSED else str(error)))
     except Exception as error:  # noqa: BLE001  (a fault of the service, not a refusal of the planner: said, never swallowed)
         send(("failed", f"internal error: {type(error).__name__}: {error}\n{traceback.format_exc(limit=8)}"))

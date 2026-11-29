@@ -313,4 +313,15 @@ def no_plan_answer(error: PlanError, target=None, time_limit_seconds: float | No
     return NoPlanAnswer(REFUSED, "The planner cannot make this target as it is written.", (cause if cause.endswith(".") else cause + ".",), (), f"Error: {error}")
 
 
-__all__ = ["DETAIL_HEADING", "MORE_TIME", "NOT_PLANNED_YET", "NO_PLAN_YET", "REFUSED", "UNUSABLE", "NoPlanAnswer", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds"]
+def answer_of(error: BaseException, target=None) -> NoPlanAnswer | None:
+    """`no_plan_answer` for a caller's `except` clause: None for an error that is no `PlanError`, and None, never a new error, when the
+    words cannot be made (the caller then says the refusal as before)."""
+    if not isinstance(error, PlanError):
+        return None
+    try:
+        return no_plan_answer(error, target)
+    except Exception:  # noqa: BLE001  (the words of an answer must never hide the refusal they explain)
+        return None
+
+
+__all__ = ["answer_of", "DETAIL_HEADING", "MORE_TIME", "NOT_PLANNED_YET", "NO_PLAN_YET", "REFUSED", "UNUSABLE", "NoPlanAnswer", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds"]
