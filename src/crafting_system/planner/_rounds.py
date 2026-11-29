@@ -117,7 +117,9 @@ from __future__ import annotations
 
 import gc
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 
 from crafting_system.budget import BudgetExceeded, stage
@@ -131,6 +133,30 @@ FIRST_ROUND = frozenset({"junk"})  # the features an offer of the first round ma
 CLOSED, WITHIN, BEATEN, NONE, STOPPED, REFUSED, UNTRIED = "closed", "within", "beaten", "no plan", "stopped", "refused", "not tried"
 GROWTH_SHARES = 2  # a growth round shares the time left with what comes after it: half each (`widen`, #1414)
 GAVE_WAY = "gave way"  # a round that began with no plan in hand, made one, and had used its share: it gives the rest of the time back (#1080)
+
+# who is told each plan that becomes the rounds' plan in hand, as the round that made it ends (#1759): the planner's entry, which shows it
+# while the search goes on. It is told and nothing more: no round, share, order or figure reads it, so the plan is the same with it or without
+FOUND: ContextVar[Callable[[object], None] | None] = ContextVar("rounds_found", default=None)
+
+
+@contextmanager
+def telling(found: Callable[[object], None] | None) -> Iterator[None]:
+    """Tell `found` each plan that becomes the plan in hand of the rounds run within (`FOUND`, #1759); None tells nobody."""
+    token = FOUND.set(found)
+    try:
+        yield
+    finally:
+        FOUND.reset(token)
+
+
+def told(plan: object) -> None:
+    """Tell the plan in hand to whoever listens (`FOUND`), before the round lets go of what it holds (`widen`'s `release`)."""
+    found = FOUND.get()
+    if found is not None:
+        try:  # the listener's failure is its own: the rounds go on as if nobody listened
+            found(plan)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 @dataclass(frozen=True)
@@ -450,6 +476,7 @@ def widen(
             if plan is not None:
                 if best is None or _cheaper(upper, upper_of(plan), best_mean, best_upper):
                     best, best_upper, best_mean, improved = plan, upper_of(plan), upper, True
+                    told(plan)
                 if release is not None:
                     release(plan)
             built = plan is not None and getattr(getattr(plan, "search", None), "bound_stopped", None) is None
@@ -520,6 +547,7 @@ def widen(
         if plan is not None:
             if best is None or _cheaper(upper, upper_of(plan), best_mean, best_upper):
                 best, best_upper, best_mean, improved = plan, upper_of(plan), upper, True
+                told(plan)
             if release is not None:
                 # a finished round holds its plan and its figures only (#1076), before anything after it runs (the floors' order pass, the
                 # next round): what its search made on the way (its abstraction's memos) would otherwise stay with the plan in hand through
