@@ -71,7 +71,7 @@ from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
 from crafting_system.data import GameData
 from crafting_system.items import Item, Rarity, Side
-from crafting_system.items.model import VEILED_DOMAIN
+from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
 from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
 from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats
@@ -1942,6 +1942,77 @@ class _View:
         made = [line for kind in added_crafts(self, step, unasked=False) if (line := again(self, step, kind))]  # by the step that took it off (#1632)
         return said + (f"; {made[0]}" if made else "")
 
+    REROLLS = ("Chaos Orb", "Veiled Chaos Orb", "Orb of Scouring")  # with every Harvest reforge: the rerolls a side lock is read under (#1743)
+
+    def _lock_texts(self, states) -> list[str]:
+        """The side locks ("Suffixes Cannot Be Changed") the crafted slots of `states` hold, by their game text."""
+        found = []
+        for state in states:
+            for slot in state.slots:
+                mod = self.data.mods.get(slot.kind) if slot.crafted and slot.kind else None
+                if mod is not None and "Cannot Be Changed" in (mod.text or ""):
+                    found.append(mod_text(mod))
+        return list(dict.fromkeys(found))
+
+    def lock_reroll_note(self, action: Action, step: Step) -> str | None:
+        """At a reroll used on items under a side lock (#1743, rule 1): the lock is a mod of the other side, so the reroll keeps the locked side
+        and takes the lock off; the cards after the step draw it gone, and this says why (readers on R04, R24; the rule checked in #1724)."""
+        label = action.label
+        if not (label in self.REROLLS or "Reforge" in label):
+            return None
+        locks = self._lock_texts(step.states)
+        if not locks:
+            return None
+        return (
+            f"{' and '.join(locks)} is itself a mod of the other side (Suffixes Cannot Be Changed is a prefix, Prefixes Cannot Be Changed a "
+            "suffix): this reroll keeps every mod of the locked side, crafted ones too, may fill an open slot there, and rerolls the other "
+            "side, the lock among them, so after each use the lock is gone and is crafted again before the next use (the wiki's metamod "
+            "table and Craft of Exile's emulator agree)"
+        )
+
+    def _unveiled_leaves(self) -> list[int]:
+        return [
+            i for i, leaf in enumerate(self.ab.goal.leaves)
+            if leaf.mod_ids and all(mod_id in self.data.mods and self.data.mods[mod_id].domain == UNVEILED_DOMAIN for mod_id in leaf.mod_ids)
+        ]  # fmt: skip
+
+    def unveiled_note(self, action: Action, step: Step) -> str | None:
+        """At a step whose results hold a wanted mod that exists only unveiled (#1743, rule 2; R24's Movement Speed / Onslaught): only the
+        Unveil gives it; at another step the items that hold it already had it from the Unveil."""
+        leaves = self._unveiled_leaves()
+        if not leaves:
+            return None
+        landing = [state for edge in step.edges for state in edge.states]
+        held = [i for i in leaves if any(state.status[i] is Status.PASSING for state in landing)]
+        if not held:
+            return None
+        names = " and ".join(self.leaf_text(i) for i in held)
+        if action.label == "Unveil":
+            return (
+                f"{names} exists only as an unveiled mod: no orb, essence or beast adds it, only this Unveil does; a Movement Speed an Exalted "
+                "or a Veiled Chaos Orb rolls is the ordinary one, which takes the same place and blocks it (the game data)"
+            )
+        unveils = [other.number + 1 for other in self.flow.steps if other.action is not None and other.action.label == "Unveil"]
+        where = f" (step {unveils[0]})" if unveils else ""
+        return f"an item here that holds {names} already had it from the Unveil{where}: this step never adds it, only the Unveil does"
+
+    def bench_not_matron_note(self, action: Action, step: Step) -> str | None:
+        """At a bench craft of a metamod the Wild Bristle Matron could add (#1743, rule 3): why the plan pays the bench here."""
+        if not action.label.startswith(("Bench craft", "Benchcraft")) or not re.search(r"Cannot|Can have up to", action.label):
+            return None
+        matron = next((offer for offer in self.plan.offers if "Wild Bristle Matron" in offer.label), None)
+        if matron is None:
+            return None
+        bench = self.plan.offer_of(action)
+        if matron.cost >= bench.cost:
+            why = f"it costs more than this craft ({money(bench.cost)})"
+        else:
+            why = "on the items of this step another metamod has room too, so it could add the wrong one"
+        return (
+            f"not the Wild Bristle Matron (≈{money(matron.cost)}): it adds one metamod at random among those the item has room for, each "
+            f"equally often, and {why}; the plan pays the bench for the sure craft"
+        )
+
     def sure_draw_note(self, action: Action, step: Step, goal: list[str] | tuple[str, ...] = ()) -> str | None:
         """For a craft that draws its result at random but is sure on every item of the step (the Wild Bristle Matron on a suffix-full item,
         whose one metamod with room is Suffixes Cannot Be Changed): the craft's rule of choice (`Action.sure_reason`), the one result, and the
@@ -1978,6 +2049,8 @@ class _View:
             found.append(essence)
         if not restart and (again := self.craft_again_note(action, step)):
             found.append(again)
+        if not restart:  # the facts a reader doubts that the game rules settle (#1743, checked in #1724)
+            found += [line for line in (self.lock_reroll_note(action, step), self.unveiled_note(action, step), self.bench_not_matron_note(action, step)) if line]
         if not restart and not self.finishing and step is self.last_goal_step() and (left := self.open_note()):
             found.append(left)
         if not self.flow.measured and len(step.states) > 1:
