@@ -515,8 +515,9 @@ _SPAN_FIGURE = re.compile(rf"\(\s*(-?{_NUMBER})\s*-\s*(-?{_NUMBER})\s*\)|(?<![\w
 def _spanned(texts: list[str]) -> str | None:
     """The texts of the tiers of one ladder as one line with each figure's whole span: "+(100-114) to maximum Life" and "+(115-129) to
     maximum Life" are "+(100-129) to maximum Life", "30% increased Movement Speed" and "35% ..." are "(30-35)% ...". None when the texts are
-    not one ladder (another wording, another count of figures, a hybrid)."""
-    if len(texts) < 2 or any(" / " in text for text in texts):
+    not one ladder (another wording, another count of figures). A hybrid's tiers span each of its figures alike ("(27-42)% increased Armour /
+    (12-15)% increased Stun and Block Recovery"): a line of "#" is no line a player can match to his item (#917, readers of unseen pages)."""
+    if len(texts) < 2:
         return None
     shapes = {_SPAN_FIGURE.sub("#", text) for text in texts}
     if len(shapes) != 1:
@@ -808,6 +809,7 @@ class _StateReader:
         self._held = tuple(self.data.mods[entry.mod_id] for entry in start.fractured_mods) if start is not None else ()
         self._forced = dict(forced or {})
         self._leaves: dict[int, tuple[Side, str, str]] = {}
+        self._below: dict[int, str] = {}
         self._fractured: dict[tuple[str, tuple[Status, ...]], tuple[Side, Slot]] = {}
         self._families: dict[tuple[Side, str], Slot] = {}
 
@@ -821,12 +823,34 @@ class _StateReader:
             self._leaves[index] = (side, text, _note(note, roll_note(leaf.min_roll)))
         return self._leaves[index]
 
+    def below(self, index: int) -> str:
+        """The text of the lower tiers of leaf `index`, the mods of its family that spawn on the base at the item level and that its tier
+        judgement leaves out, spanned as one line ("(25-79)% increased Armour"); its text with every figure a `#` where they are no one ladder."""
+        if index not in self._below:
+            leaf: Wanted = self.ab.goal.leaves[index]
+            sides = {side.value for side in SIDES}
+            domain = self.data.base_items[self.ab.base_id].domain
+            lower = sorted(
+                (
+                    mod_id
+                    for mod_id in leaf.mod_ids
+                    if mod_id in self.tiers and mod_id in self.data.mods and (leaf.tier_ok is not None and mod_id not in leaf.tier_ok)
+                    and self.data.mods[mod_id].generation_type in sides and self.data.mods[mod_id].domain == domain
+                    and (self.ab.item_level is None or self.data.mods[mod_id].required_level <= self.ab.item_level)
+                ),
+                key=lambda mod_id: (self.tiers[mod_id], mod_id),
+            )
+            texts = [mod_text_of(self.data.mods[mod_id]) for mod_id in lower]
+            spanned = _spanned(texts) if len(texts) > 1 else (texts[0] if texts else None)
+            self._below[index] = spanned if spanned is not None and leaf.min_roll is None else _below_text(self.leaf(index)[1])
+        return self._below[index]
+
     def wanted(self, indexes: Sequence[int], status: Status) -> Slot:
         """The row of a mod that gives the leaves `indexes` this `status` (PASSING or BELOW)."""
         texts, notes = [], []
         for index in indexes:
             _, text, tier_note = self.leaf(index)
-            texts.append(text if status is Status.PASSING else _below_text(text))
+            texts.append(text if status is Status.PASSING else self.below(index))
             leaf = self.ab.goal.leaves[index]
             notes.append(tier_note if status is Status.PASSING else below_note(leaf.tier_ok is not None, leaf.min_roll))
         return Slot(" / ".join(dict.fromkeys(texts)), "wanted", (), _note(*dict.fromkeys(notes)))
