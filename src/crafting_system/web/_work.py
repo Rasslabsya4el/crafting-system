@@ -18,7 +18,7 @@ from crafting_system.solver import ConvergenceError
 from crafting_system.targets import StartKind, TargetError, buy_spec_of
 from crafting_system.budget import BudgetExceeded
 from crafting_system.cli import build_report, plan_record, policy_document, reference_beside, reference_guide, report_net, route_page
-from crafting_system.planner import PlanError, PlanSettings, Standing, plan_target
+from crafting_system.planner import NO_PLAN_REFUSED, PlanError, PlanSettings, Standing, no_plan_answer, plan_target
 
 from ._request import parse_request
 from ._world import SNAPSHOT_TIME_FORMAT, World, WorldSource
@@ -104,15 +104,18 @@ def plan_request(world: World, request: dict, game: str, watch: Watch) -> dict:
 
 def run_job(world_source: WorldSource, work: Work, request: dict, game: str, send: Callable[[tuple], None]) -> None:
     """The body of a worker process: one job, start to end, every word of it through `send`."""
+    target = None
     try:
         world = world_source()
-        key = parse_request(request, game, world).key
+        checked = parse_request(request, game, world)
+        key, target = checked.key, checked.target
         route = work(world, request, game, lambda standing: send(("standing", standing)))
         prices = world.prices  # the snapshot the route was planned on, so the API can say its age on any later day (#976)
         snapshot = {"league": prices.league, "fetched_at": prices.fetched_at.astimezone(UTC).strftime(SNAPSHOT_TIME_FORMAT)}
         route = {**route, "summary": {**route["summary"], "snapshot": snapshot}}
-    except REFUSALS as error:
-        send(("failed", str(error)))
+    except REFUSALS as error:  # a run with no plan to show: the planner's answer in a player's words first, its own account after it (#1760)
+        answer = no_plan_answer(error, target) if isinstance(error, PlanError) else None
+        send(("failed", answer.text() if answer is not None and answer.kind != NO_PLAN_REFUSED else str(error)))
     except Exception as error:  # noqa: BLE001  (a fault of the service, not a refusal of the planner: said, never swallowed)
         send(("failed", f"internal error: {type(error).__name__}: {error}\n{traceback.format_exc(limit=8)}"))
     else:

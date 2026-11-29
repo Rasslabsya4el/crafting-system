@@ -79,6 +79,18 @@ class PlanError(ValueError):
     """The target cannot be planned: a price is missing or no policy reaches the goal."""
 
 
+class NotPlannedYet(PlanError):
+    """The target asks for something the planner does not plan yet (a deferred method, OR-37): `method` in the game's words, `why` what the
+    target asks and where, `to_do` what the player can do instead (`_no_plan`, #1760). Its text is the refusal as it was before #1760."""
+
+    def __init__(self, text: str, method: str = "", why: tuple[str, ...] = (), to_do: tuple[str, ...] = ()) -> None:
+        super().__init__(text)
+        self.method, self.why, self.to_do = method, tuple(why), tuple(to_do)
+
+    def __reduce__(self):  # (a refusal crosses a worker's pipe whole)
+        return (type(self), (str(self), self.method, self.why, self.to_do))
+
+
 @dataclass(frozen=True)
 class StrandSetting:
     """Whether a run considers Memory Strands, and why (ADR-0040).
@@ -203,6 +215,7 @@ class Plan:
     donors: "DonorPlan | None" = None  # set when an offer takes donors (ticket #225): the product of the main item and its donors' processes
     quality_finish: QualityFinish | None = None  # the catalyst quality applied after the mods (#159, `_quality_finish`); None when none is asked or it is searched
     implicit_finish: ImplicitFinish | None = None  # the base implicit rolled by Blessed Orbs after the mods (#1231, `_implicit_finish`); None when none is asked or it is searched
+    wanted: tuple = ()  # the wanted mods open at the start with their best one-use chance, hardest first, as the rounds' growth table read them (`_no_plan.wanted_odds`, #1760); () when no table was read
 
     def __post_init__(self) -> None:
         # one place decides what a guarantee of cheapness says: an approximate answer reaches the cheapest only to within its stated gap (OR-13),
@@ -375,6 +388,72 @@ def offer_action(
         return Action(priced.label, priced.cost, (Outcome(start, 1),))
     weights = integer_weights(abstraction.kernel(state, priced.offer.action))
     return Action(priced.label, priced.cost, tuple(Outcome(s, w) for s, w in weights.items()))
+
+
+def _words_of(data: GameData, mod_ids) -> str:
+    """The game's words of the first of `mod_ids` (its stat text), for a refusal that names what the target asks."""
+    for mod_id in sorted(mod_ids):
+        mod = data.mods.get(mod_id)
+        text = getattr(mod, "text", None)
+        if text:
+            return " / ".join(" ".join(line.split()) for line in str(text).splitlines() if line.strip())
+    return ", ".join(sorted(mod_ids)) or "it"
+
+
+LAB_CLASSES = frozenset({"Helmet", "Gloves", "Boots"})  # the item classes whose enchantment the Labyrinth gives
+
+
+def refuse_not_planned(data: GameData, target: Target, setting: "StrandSetting") -> None:
+    """Raise `NotPlannedYet` when the target asks for a method the planner does not plan yet (OR-37): Memory Strands, the plain quality of
+    a weapon or armour, a corrupted implicit, an enchantment. The text of each is the refusal as it was; the words of the answer say what
+    the target asks, in the game's words, and what the player can do instead (#1760)."""
+    if setting.on:
+        raise NotPlannedYet(
+            f"Memory Strands are on ({setting.why}), which the planner cannot plan yet"
+            ": the cut and the spend of strands are not built, so an answer would silently ignore them",
+            "Memory Strands (the strands an item carries make some currency stronger)",
+            (f"Memory Strands are on: {setting.why}.",),
+            ("Plan it with Memory Strands off: a start item with no strands, and the strands setting off. The rest of the craft is planned as usual.",),
+        )  # fmt: skip
+    if isinstance(target.quality, PlainQualityRequirement):
+        raise NotPlannedYet(
+            "the target asks for the plain quality of a weapon or armour, which the planner cannot plan yet (the quality currency is not a"
+            " method of the planner); it plans the catalyst quality of a ring, an amulet or a belt",
+            "quality on a weapon or armour (Blacksmith's Whetstones, Armourer's Scraps)",
+            (f"The target's `quality:` line asks for at least {target.quality.min_percent}% quality.",),
+            (
+                "Take the `quality:` line out of the target: the mods are planned as usual.",
+                "Then raise the quality yourself on the finished item; it does not change its mods.",
+            ),
+        )  # fmt: skip
+    corrupted = [wish for wish in target.implicits if wish.corrupted]
+    if corrupted:
+        asked = "; ".join(_words_of(data, wish.mod_ids) for wish in corrupted)
+        raise NotPlannedYet(
+            "the target asks for a corrupted implicit, which the planner cannot plan yet; it plans the implicits of the base (rolled by a"
+            " Blessed Orb) and the Searing Exarch and Eater of Worlds implicits",
+            "a corrupted implicit (a Vaal Orb's corruption)",
+            (f"The target's `implicits:` asks for a corrupted implicit: {asked}.", "A Vaal Orb's outcome is a gamble on the finished item, and the planner does not price it yet."),
+            (
+                "Take the corrupted implicit (the `corrupted: true` entry under `implicits:`) out of the target: the rest of the item is planned as usual.",
+                "Then use a Vaal Orb on the finished item yourself; it may give that implicit, another, or change the item, and it cannot be undone.",
+            ),
+        )  # fmt: skip
+    if target.enchantment is not None:
+        asked = _words_of(data, target.enchantment.mod_ids)
+        item_class = getattr(data.base_items.get(target.base_id), "item_class", "")
+        lab = item_class in LAB_CLASSES
+        after = (
+            "Then enchant the finished item in the Labyrinth yourself."
+            if lab
+            else "Then add the enchantment to the finished item yourself, or buy a base that already has it."
+        )
+        raise NotPlannedYet(
+            "the target asks for an enchantment, which the planner cannot plan yet",
+            "an enchantment" + (" (the Labyrinth's)" if lab else ""),
+            (f"The target's `enchantment:` line asks for: {asked}.",),
+            ("Take the `enchantment:` line out of the target: the mods are planned as usual.", after),
+        )  # fmt: skip
 
 
 def leaf_labels(target: Target) -> tuple[str, ...]:
@@ -876,26 +955,7 @@ def _make_plan(
     """
     if solver not in SOLVERS:
         raise ValueError(f"solver must be one of {', '.join(SOLVERS)}, got {solver!r}")
-    setting = strand_setting(target.start_item, asked=strands)
-    if setting.on:
-        raise PlanError(
-            f"Memory Strands are on ({setting.why}), which the planner cannot plan yet"
-            ": the cut and the spend of strands are not built, so an answer would silently ignore them"
-        )
-    if isinstance(target.quality, PlainQualityRequirement):
-        raise PlanError(
-            "the target asks for the plain quality of a weapon or armour, which the planner cannot plan yet (the quality currency is not a"
-            " method of the planner); it plans the catalyst quality of a ring, an amulet or a belt"
-        )
-    if any(wish.corrupted for wish in target.implicits):
-        raise PlanError(
-            "the target asks for a corrupted implicit, which the planner cannot plan yet; it plans the implicits of the base (rolled by a"
-            " Blessed Orb) and the Searing Exarch and Eater of Worlds implicits"
-        )
-    if target.enchantment is not None:
-        raise PlanError(
-            "the target asks for an enchantment, which the planner cannot plan yet"
-        )
+    refuse_not_planned(data, target, strand_setting(target.start_item, asked=strands))
     priced_start = target if priced_as is None else priced_as
     price_of_start = start_price_of if start_price_of is not None else resolve_start_price(data, priced_start, prices, start_price, price_source)
     goal = Goal.from_target(target)
@@ -962,10 +1022,13 @@ def _make_plan(
             # the rounds grow from the plan in hand first (`_growth`, #1414): its table reads the offers with their costs, in the rounds' order
             rebuy = float(price_of_start.chaos) if price_of_start.bought else None  # the reset closure weighs the reset against it (#1600)
             grower = rounds_grower(data, goal, target, tuple(p for p in priced if id(p.offer) in own), listing, (*(route_actions or ()), *partners), rebuy)
+            from ._no_plan import wanted_odds  # (it reads this module's refusals: imported at the call)
+
+            wanted = () if grower is None else wanted_odds(grower.table, data, target.base_id)  # what the answer says of the hard mod (#1760)
             return widened_plan(
                 data, target, prices, groups, grouped, limits, aim=aim, rates=rates, strands=strands, price_of_start=price_of_start,
                 price_source=price_source, solver=solver, with_risk=with_risk, clock=clock, watch=watch, foresee=foresee, route_actions=route_actions,
-                grower=grower,
+                grower=grower, wanted=wanted,
             )  # fmt: skip
     if round_call is not None and round_call.upper is not None and price_cut_applies(data, target, priced, price_of_start, solve_it=solve_it, judged=judged):
         # cut against the plan in hand (`_rounds`); a judged route's offers are kept, since the route is read on the plan's offers (#1110)
@@ -1356,7 +1419,7 @@ def release_round(plan: Plan) -> None:
 def widened_plan(
     data: GameData, target: Target, prices: PriceFile, groups: Sequence[_rounds.Group], grouped: tuple[Offer, ...], limits: tuple[Limit, ...], *,
     price_of_start: StartPrice, clock: Clock | None, with_risk: bool, watch, foresee: bool, route_actions: tuple[str, ...] | None = None,
-    grower: _growth.Grower | None = None, **kwargs,
+    grower: _growth.Grower | None = None, wanted: tuple = (), **kwargs,
 ) -> Plan:
     """The plan of `groups` of `grouped` searched in rounds (`_rounds`, #1069): the cheapest plan of every round, with the Lock foreseen and its
     risk, and the answer says over which methods it is proved and which rounds were set aside or not tried (OR-13). `limits` are what the choice
@@ -1401,7 +1464,11 @@ def widened_plan(
             if isinstance(widened.error, BudgetExceeded) and clock is not None:
                 clock.bind(widened.error.binding)  # as `make_plan` binds a stop that reaches it (a forked worker's was bound on its own clock)
             spent = f" after {clock.elapsed():,.0f} s" if clock is not None and not clock.budget.counted else ""
-            raise PlanError(f"stopped{spent}, {NO_PLAN}: {said}") from widened.error  # as `stopped_refusal` says a stop (OR-33's example)
+            stop = PlanError(f"stopped{spent}, {NO_PLAN}: {said}")  # as `stopped_refusal` says a stop (OR-33's example)
+            stop.wanted = wanted  # what the answer can say of the hard mod (`_no_plan`, #1760)
+            stop.seconds = None if clock is None or clock.budget.counted else clock.elapsed()
+            stop.rounds = tuple(record.status for record in widened.records)  # how each group of methods ended (`_rounds`): said in a count
+            raise stop from widened.error
         raise widened.error if widened.error is not None else PlanError("no round of the offers made a plan")
     plan, records = widened.plan, widened.records
     closed = _rounds.all_closed(records)
@@ -1431,7 +1498,7 @@ def widened_plan(
             offered=len(grouped),
         )  # fmt: skip
     judged = () if route_actions is None else (_rounds.judged_route_limit(sorted({o.label for o in grouped} & set(route_actions)), records[0]),)
-    plan = replace(plan, limits=(*own, *_rounds.rounds_limits(records, exact, within), *judged))
+    plan = replace(plan, limits=(*own, *_rounds.rounds_limits(records, exact, within), *judged), wanted=wanted)
     if foresee:
         offered = merge_twins(data, target.start_item, plan.offers)[0] if PRUNE_BOUND and len(plan.offers) >= MIN_OFFERS else plan.offers
         fallback = plan_fallback(plan.solution, offered)

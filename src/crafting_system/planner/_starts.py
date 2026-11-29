@@ -105,6 +105,7 @@ class _Outcome:
     error: str | None
     approximate: bool
     proved: str = ""  # for a plan the envelope search did not prove the cheapest (it stopped at a proved gap or at a net, #826): what was proved
+    refusal: PlanError | None = None  # the refusal itself, so the answer of a run with no plan reads what the search kept with it (#1760)
 
 
 def _plan_candidate(
@@ -122,7 +123,7 @@ def _plan_candidate(
             price = StartPrice(candidate.price_name, candidate.price, candidate.price_source)
             plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, **kwargs)
     except PlanError as error:
-        return _Outcome(None, math.inf, math.inf, str(error), False)
+        return _Outcome(None, math.inf, math.inf, str(error), False, refusal=error)
     crafting = plan.mean_remaining + plan.finish_value  # the finishes depend on the start's own sockets and quality (#159), so starts compare with them
     return _Outcome(plan, crafting, plan.start_price.chaos + crafting, None, plan.approximation is not None, _proved(plan))
 
@@ -218,7 +219,10 @@ def _with_starts(
             if key != chosen_key:
                 outcome.plan = None  # only the plan of the answer is kept
     if chosen_key is None:
-        raise PlanError(outcomes[PLAIN_KEY].error or "no start option reaches the goal")
+        plain_outcome = outcomes[PLAIN_KEY]
+        if plain_outcome.refusal is not None:  # the plain start's own refusal, whole: its kind and what its search kept (#1760)
+            raise plain_outcome.refusal
+        raise PlanError(plain_outcome.error or "no start option reaches the goal")
     chosen = next(candidate for candidate in order if candidate.key == chosen_key)
     plan = outcomes[chosen_key].plan
     assert plan is not None

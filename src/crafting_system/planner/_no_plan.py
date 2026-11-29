@@ -1,0 +1,295 @@
+"""The answer of a run that ends with no plan a player can use, in a player's words (#1760, OR-13, OR-59).
+
+A run can end in three ways that give the user no plan: the best plan found needs more uses of one step than a player can follow
+(`UnusablePlan`, #1628), the time limit ended before any plan was complete (`budget.NO_PLAN`, OR-33), or the target asks for something
+the planner does not plan yet (`NotPlannedYet`, a deferred method of OR-37). Until #1760 the answer was the search's own account of
+itself: a proof sentence and an error that could run to thousands of characters of rounds and internal names, and none of twelve readers
+could tell from it what had happened or what to do next.
+
+`no_plan_answer(error, target)` turns any `PlanError` into a `NoPlanAnswer`, the same rules for every target:
+
+1. **What happened**, one plain sentence (`said`).
+2. **Why**, only what the search's own record holds (`why`): the wanted mod whose best single use is least likely to give it, from the
+   growth table the rounds read before they search (`WantedOdds`, read by `wanted_odds` on `_growth.OfferTable`: each offer's chance of
+   making each wanted mod in one use; nothing is searched for it), and the step of the best plan found with the most uses
+   (`_usable.DominantStep`). A run whose search had no such table (one group of methods, a refusal before the search) says nothing of the
+   wanted mods and says that it does not (OR-13).
+3. **What the user can change**, each only where it is true of this target and this record (`to_do`): fewer wanted mods (the target
+   asks for more than one); a lower tier of the hardest mod (the target asks a tier, and the base has lower ones); a bought base that
+   already holds the hardest mod, fractured (it is a prefix or a suffix and the start item holds no fractured mod); more time (the search
+   stopped at its limit before it had checked every group of methods); and for a method not planned yet, the target line to take out and
+   what the player does instead.
+4. **The search's own account** stays, after the plain part (`detail`): the text the answer was before, word for word.
+
+It changes nothing in the search: it reads what the search already kept.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from crafting_system.budget import NO_PLAN
+from crafting_system.data import GameData
+from crafting_system.items.tiers import tier_table
+
+from ._plan import NotPlannedYet, PlanError
+from ._usable import UnusablePlan
+
+UNUSABLE, NO_PLAN_YET, NOT_PLANNED_YET, REFUSED = "unusable plan", "no plan found yet", "not planned yet", "refused"
+DETAIL_HEADING = "The search's own account (technical):"
+_SIDES = ("prefix", "suffix")
+
+
+@dataclass(frozen=True)
+class WantedOdds:
+    """One wanted mod as the growth table read it before the search (`wanted_odds`): `mod` in the game's words with the tier asked;
+    `chance` the best chance one use of one craft has of leaving it on the item, and `method` that craft (0 and None: no craft the table
+    read makes it in one use); `makers` how many crafts make it at all; `lower_tier` whether the base has a lower tier than the target
+    asks; `side` its affix side (prefix, suffix) or None."""
+
+    mod: str
+    chance: float
+    method: str | None
+    makers: int
+    lower_tier: bool
+    side: str | None
+
+
+def _mod_words(data: GameData, mod_id: str) -> str:
+    mod = data.mods.get(mod_id)
+    text = getattr(mod, "text", None) or mod_id
+    return " / ".join(" ".join(line.split()) for line in str(text).splitlines() if line.strip())
+
+
+def wanted_odds(table, data: GameData, base_id: str) -> tuple[WantedOdds, ...]:
+    """The wanted mods open at the start, each with its best one-use chance over the offers of `table` (`_growth.OfferTable`), hardest
+    first (the lowest best chance; a tie by name). Read from the table the rounds already built: nothing is searched."""
+    tiers = tier_table(data, base_id)
+    found: list[WantedOdds] = []
+    for leaf in table.open:
+        wanted = table.goal.leaves[leaf]
+        best, method, makers = 0.0, None, 0
+        for entry in table.entries:
+            chances = [float(chance) for (_shape, each), chance in entry.chance.items() if each == leaf and chance > 0]
+            if not chances:
+                continue
+            makers += 1
+            if max(chances) > best:
+                best, method = max(chances), entry.label
+        accepted = sorted(wanted.tier_ok if wanted.tier_ok is not None else wanted.mod_ids)
+        tiered = [(tiers[mod_id], mod_id) for mod_id in accepted if mod_id in tiers]
+        if tiered:
+            tier, mod_id = max(tiered)  # the lowest tier the target accepts: its words are what is asked at least
+            words = _mod_words(data, mod_id)
+            if wanted.tier_ok is not None:
+                words += f" (tier {tier})" if tier == 1 else f" (tier {tier} or better)"
+        else:
+            mod_id = accepted[0] if accepted else ""
+            words = _mod_words(data, mod_id) if mod_id else "a wanted mod"
+        lower = wanted.tier_ok is not None and any(each in tiers for each in wanted.mod_ids - wanted.tier_ok)
+        mod = data.mods.get(mod_id)
+        side = getattr(mod, "generation_type", None)
+        found.append(WantedOdds(words, best, method, makers, lower, side if side in _SIDES else None))
+    return tuple(sorted(found, key=lambda odds: (odds.chance, odds.mod)))
+
+
+def chance_words(chance: float) -> str:
+    """How often one use gives a mod, as a player reads it: "about 1 time in 4,300" below one in two, "60% of the time", "every time"."""
+    if chance <= 0:
+        return "never"
+    if chance >= 1 - 1e-12:
+        return "every time"
+    if chance >= 0.5:
+        return f"{chance:.0%} of the time"
+    one_in = 1.0 / chance
+    digits = max(0, int(math.floor(math.log10(one_in))) - 1)  # two significant figures
+    rounded = round(one_in, -digits) if digits else round(one_in)
+    return f"about 1 time in {rounded:,.0f}"
+
+
+def _duration(seconds: float) -> str:
+    if seconds >= 3600:
+        hours = seconds / 3600
+        return f"{hours:,.1f} hours".replace(".0 hours", " hours")
+    if seconds >= 120:
+        return f"{seconds / 60:,.0f} minutes"
+    return f"{seconds:,.0f} seconds"
+
+
+@dataclass(frozen=True)
+class NoPlanAnswer:
+    """The answer of a run with no plan to show (module text): `kind` one of `UNUSABLE`, `NO_PLAN_YET`, `NOT_PLANNED_YET`, `REFUSED`;
+    `said` what happened, one sentence; `why` what the search's record says of why; `to_do` what the user can change; `detail` the
+    search's own account, as the answer was before #1760; `longer` whether more time may give a plan."""
+
+    kind: str
+    said: str
+    why: tuple[str, ...]
+    to_do: tuple[str, ...]
+    detail: str
+    longer: bool = False
+
+    def text(self, how_longer: str = "", detail: bool = True) -> str:
+        """The answer as text: what happened, why, what to change, then the search's own account (left out with `detail` False, for a
+        caller that prints that account itself). `how_longer` is the caller's way to give a run more time (the command line's option),
+        added to the advice of more time."""
+        lines = [self.said]
+        if self.why:
+            lines += ["", "Why:", *(f"- {each}" for each in self.why)]
+        if self.to_do:
+            lines += ["", "What you can change:"]
+            for each in self.to_do:
+                if how_longer and each.startswith(MORE_TIME):
+                    each = f"{each} ({how_longer})"
+                lines.append(f"- {each}")
+        if detail and self.detail:
+            lines += ["", DETAIL_HEADING, self.detail]
+        return "\n".join(lines)
+
+    def document(self) -> dict:
+        """What a JSON record or the site keeps of it."""
+        return {"kind": self.kind, "said": self.said, "why": list(self.why), "to_do": list(self.to_do), "detail": self.detail, "longer": self.longer}
+
+
+MORE_TIME = "Give the search more time"
+
+
+def _odds_lines(wanted: tuple[WantedOdds, ...]) -> list[str]:
+    if not wanted:
+        return []
+    hard = wanted[0]
+    if hard.chance <= 0:
+        first = (
+            f"The hardest wanted mod is {hard.mod}: none of the crafts the search read can put it on the item in one use, so it can come only "
+            "from a longer chain of crafts, if at all."
+        )
+    else:
+        first = (
+            f"The hardest wanted mod is {hard.mod}: the best single craft for it, {hard.method}, gives it {chance_words(hard.chance)}"
+            + (f" ({hard.makers:,} crafts can give it at all)." if hard.makers > 1 else " (it is the only craft that can give it).")
+        )
+    lines = [first]
+    others = [each for each in wanted[1:]]
+    if others:
+        lines.append(
+            "The other wanted mods, by the best single craft for each: "
+            + "; ".join(f"{each.mod}: {chance_words(each.chance)}" + (f" ({each.method})" if each.method else "") for each in others)
+            + "."
+        )
+    return lines
+
+
+def _mod_changes(wanted: tuple[WantedOdds, ...], target) -> list[str]:
+    if not wanted:
+        return []
+    hard, changes = wanted[0], []
+    if len(wanted) > 1:
+        changes.append(
+            f"Ask for fewer wanted mods: this target asks for {len(wanted)}, and every plan has to hit all of them on one item. Without {hard.mod} "
+            "the craft is easier; you could add it afterwards or settle for the item without it."
+        )
+    if hard.lower_tier:
+        changes.append(f"Accept a lower tier of {hard.mod}: each lower tier the target accepts gives every craft that can roll it a better chance to hit.")
+    fractured = target is not None and any(getattr(mod, "fractured", False) for mod in getattr(target.start_item, "mods", ()))
+    if hard.side is not None and not fractured:
+        changes.append(
+            f"Start from a bought base that already has {hard.mod} as a fractured mod: a fractured mod never changes, so the craft only has to "
+            "make the others (in the target file, the start item's mods, with `fractured: true`)."
+        )
+    return changes
+
+
+def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit: float | None) -> NoPlanAnswer:
+    from ._entry import plans_on  # (the entry imports this module's caller; read at the call)
+
+    step, cost, proved = error.step, error.cost, error.proved
+    longer = getattr(error, "longer", None)  # whether more time may help: the entry's own reading of the plan (`plans_on`)
+    if longer is None:
+        longer = plans_on(error.plan)
+    if proved:
+        said = (
+            f"No usable plan: the cheapest plan the planner can make would need about {step.uses:,.0f} uses of {step.label} on one step, more "
+            f"than a player can follow (the line is {error.line:,.0f}), so it is not shown."
+        )
+    else:
+        said = (
+            f"No usable plan was found{' in ' + _duration(limit) if limit else ''}: the best plan found would need about {step.uses:,.0f} uses "
+            f"of {step.label} on one step, more than a player can follow (the line is {error.line:,.0f}), so it is not shown."
+        )
+    why = [*_odds_lines(wanted)]
+    why.append(f"The best plan found costs {cost:,.2f} Chaos; its step with the most uses is {step.label}, about {step.uses:,.0f} uses.")
+    if not wanted:
+        why.append("The search kept no reading of which wanted mod is the hard one for this target.")
+    if proved:
+        why.append("The search finished: more time would not give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more.")
+    elif longer:
+        why.append("The search stopped at its time limit before it had checked every group of methods together, so a better plan may exist.")
+    to_do = _mod_changes(wanted, target)
+    if longer:
+        to_do.append(f"{MORE_TIME}: it stopped before it had tried every group of methods, so a longer run may find a usable plan.")
+    return NoPlanAnswer(UNUSABLE, said, tuple(why), tuple(to_do), _unusable_detail(error), longer)
+
+
+def _unusable_detail(error: UnusablePlan) -> str:
+    return f"Proof: {error.words.sentence}\nError: no usable plan found within the limit"
+
+
+def _listed(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else f"{'; '.join(parts[:-1])}; and {parts[-1]}"
+
+
+def _no_plan(error: PlanError, target, wanted: tuple[WantedOdds, ...], limit: float | None) -> NoPlanAnswer:
+    from ._proof_words import no_plan_words
+
+    seconds = getattr(error, "seconds", None) or limit
+    said = (
+        f"No plan was found{' in the ' + _duration(seconds) + ' the search was given' if seconds else ' in the time given'}: it stopped before any "
+        "way to make this item was complete. That does not mean there is none."
+    )
+    why = [*_odds_lines(wanted)]
+    if not wanted:
+        why.append("The search kept no reading of which wanted mod is the hard one for this target.")
+    rounds = tuple(getattr(error, "rounds", ()) or ())
+    if rounds:
+        from ._rounds import NONE, STOPPED, UNTRIED
+
+        none, stopped, untried = rounds.count(NONE), rounds.count(STOPPED), rounds.count(UNTRIED)
+        said_counts = [
+            *([f"{none:,} finished, showing that no plan of {'its' if none == 1 else 'their'} methods alone makes the item"] if none else []),
+            *([f"{stopped:,} {'was' if stopped == 1 else 'were'} stopped by the time limit"] if stopped else []),
+            *([f"{untried:,} {'was' if untried == 1 else 'were'} not tried"] if untried else []),
+        ]
+        if said_counts:
+            why.append(f"The search tries the methods in {len(rounds):,} groups, one after another: of them, {_listed(said_counts)}.")
+    to_do = [
+        f"{MORE_TIME}: it stopped at its time limit, so a longer run may find a plan.",
+        "Or plan with fewer methods (the methods setting): a smaller search may finish where this one stopped.",
+        *_mod_changes(wanted, target),
+    ]
+    detail = f"Proof: {no_plan_words().sentence}\nError: {error}"
+    return NoPlanAnswer(NO_PLAN_YET, said, tuple(why), tuple(to_do), detail, True)
+
+
+def _ranked(wanted) -> tuple[WantedOdds, ...]:
+    return tuple(sorted(wanted or (), key=lambda odds: (odds.chance, odds.mod)))  # the hardest first, whatever order the record kept
+
+
+def no_plan_answer(error: PlanError, target=None, time_limit_seconds: float | None = None) -> NoPlanAnswer:
+    """The answer of `error`, a `PlanError` that `plan_target` raised (module text). `target` is the run's target (for what it asks and
+    holds); `time_limit_seconds` the run's time limit when the caller knows it. The wanted mods' odds are the record's own: an
+    `UnusablePlan`'s plan's `wanted`, or the `wanted` a stop with no plan carries; none when the search kept none."""
+    if isinstance(error, UnusablePlan):
+        return _unusable(error, target, _ranked(error.wanted), time_limit_seconds)
+    if isinstance(error, NotPlannedYet):
+        return NoPlanAnswer(
+            NOT_PLANNED_YET, f"This item needs {error.method}, which the planner cannot plan yet.", tuple(error.why), tuple(error.to_do), f"Error: {error}"
+        )  # fmt: skip
+    if NO_PLAN in str(error):
+        return _no_plan(error, target, _ranked(getattr(error, "wanted", ())), time_limit_seconds)
+    text = str(error)
+    cause = text[:1].upper() + text[1:]
+    return NoPlanAnswer(REFUSED, "The planner cannot make this target as it is written.", (cause if cause.endswith(".") else cause + ".",), (), f"Error: {error}")
+
+
+__all__ = ["DETAIL_HEADING", "MORE_TIME", "NOT_PLANNED_YET", "NO_PLAN_YET", "REFUSED", "UNUSABLE", "NoPlanAnswer", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds"]
