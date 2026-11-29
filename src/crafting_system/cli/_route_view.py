@@ -104,7 +104,7 @@ from ._route_tiers import TierLine, tier_lines
 from ._route_purpose import added_crafts, again, purpose_lines
 from ._route_reforge import either_rarity, link_spec, reforged_start
 from ._route_unveil import joined_picks
-from ._route_decide import SHOWN_ROWS, decision_list
+from ._route_decide import SHOWN_ROWS, decision_list, staged_list
 from ._route_player import PlayerTop, player_top
 from ._route_trade import BuyStep, buy_step
 from ._start_step import ROLE_GEMS, FirstStep, first_step
@@ -185,6 +185,37 @@ class Outcome:
     card: ItemCard | None = None
     final: bool = False  # the item is the finished target: its card is drawn as the target
     looks: tuple["Look", ...] = ()  # the kinds of item the result holds that the plan goes on with differently, each its card (#1725); () draws `card`
+    stage: "Stage | None" = None  # the stage of a long list the row belongs to (#1664): its words head the stage's rows on the page
+
+
+@dataclass(frozen=True)
+class Stage:
+    """The items of a long list that hold the same wanted mods at the asked tier (#1664, `_View._staged_list`): `words` says them, `share`
+    is their share of the step's uses, `rare` marks a stage past the usual ones (folded on the page), `mask` the step's items it holds."""
+
+    words: str
+    share: float
+    rare: bool
+    mask: np.ndarray = field(repr=False, compare=False, default=None)
+
+
+def _alone(outcomes, at: int) -> bool:
+    """Whether outcome `at` is the only row of its group."""
+    return sum(outcome.stage is outcomes[at].stage for outcome in outcomes) == 1
+
+
+def _group_letter(index: int) -> str:
+    """The name of the `index`-th group of a staged list: A to Z, then AA, AB, ..."""
+    letters = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        letters = chr(ord("A") + rest) + letters
+    return letters
+
+
+def _and(parts: list[str], word: str = "and") -> str:
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
 @dataclass(frozen=True)
@@ -491,6 +522,11 @@ def _steps_list(rows: list[int]) -> str:
 FIRST_MATCH = (  # the head of a step's numbered list (#1709 rules 6 and H1)
     "After each use look at the item, go down this list and take the first line that fits (the order matters). "
     "The figure after a line is the share of uses that end on it."
+)
+STAGED_MATCH = (  # the head of a long list said group by group (#1664): the wanted mods held first, then the group's own list
+    "After each use look at the item. Find the group below for the wanted mods it has at the asked tier (a lower tier counts as not had), "
+    "then go down that group's lines and take the first line that fits (the order matters). "
+    "The figure after a group is its share of uses; after a line, the share of uses that end on it."
 )
 SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
     "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
@@ -1405,7 +1441,20 @@ class _View:
         left = np.ones(len(rows), dtype=bool)
         said = []  # per row of the list, its conditions in a player's words (`player_words`)
         self.__dict__["_words_step_states"] = [state for row in rows for state in held[row]]  # every item the step's list sorts (#1741)
-        for conditions, label in decision_list(tests, labels, weight, negative):
+        flat = decision_list(tests, labels, weight, negative)
+        staged = self._staged_list(table, flat, tests, labels, weight, negative, [held[row][0] for row in rows])
+        stage_of: list[int | None] = []  # per row of the list, its stage (an index of `stages`); None in a list of one stage
+        stages: list[Stage] = []
+        if staged is None:
+            plan_rows = [(conditions, label, None) for conditions, label in flat]
+        else:
+            plan_rows, stages = staged
+        for conditions, label, stage in plan_rows:
+            if stage is not None and (not stage_of or stage_of[-1] != stage):  # a stage's rows read only its own items, from its top
+                left = stages[stage].mask.copy()
+                # the items a row is said against are the group's: "no lower tier of X" under a group that holds X said nothing (readers, #1664)
+                self.__dict__["_words_step_states"] = [state for i in np.flatnonzero(left) for state in held[rows[i]]]
+            stage_of.append(stage)
             taken = left.copy()
             for c in conditions or ():
                 taken &= tests[c]
@@ -1414,8 +1463,10 @@ class _View:
             share = float(weight[taken].sum())
             left &= ~taken
             words = "" if conditions is None else _words([table.columns[c] for c in conditions])
-            went = alike.get(label)
             columns = tuple(conditions or ())
+            if stage is not None:  # the flat words of the row: its stage's words joined to its own, so that read from the top they hold alone
+                words = stages[stage].words + (f", {words}" if words else "")
+            went = alike.get(label)
             if went is None:
                 (to,) = label_places[label]
                 found.append((words, [(places[to][0], 1.0)], columns, share))
@@ -1433,10 +1484,11 @@ class _View:
                     weight[state] = weight.get(state, 0.0) + part
         for state in torn:
             state_to.pop(state, None)
-        found, items, said = self._part_alike(found, items, said, state_to, weight)
+        found, items, said, stage_of = self._part_alike(found, items, said, state_to, weight, stage_of)
         cache[step.number] = found
         self.__dict__.setdefault("_decision_items", {})[step.number] = items
         self.__dict__.setdefault("_decision_said", {})[step.number] = said
+        self.__dict__.setdefault("_decision_stages", {})[step.number] = (stages, stage_of)
         return found
 
     def _junk_types(self, state) -> set[tuple[str, str]]:
@@ -1449,18 +1501,19 @@ class _View:
             and all(status is Status.ABSENT for status in slot.contribution)
         }
 
-    def _part_alike(self, found, items, said, state_to, weight):
+    def _part_alike(self, found, items, said, state_to, weight, stage_of=None):
         """Rows whose items a player was said to see alike and the plan sends on differently (#1661): where the unwanted mods part them
         (the plan tells junk apart by the weights of its family, or by a family it names, which the card draws as "any mod"), the row
         becomes a short list read from the top, each new row naming the mods it takes: "... and an unwanted suffix that is +# to Accuracy
         Rating: go to step 7", the row's own words last for the rest. A row no such mods part stays one, and its place says the page
         cannot tell its items apart."""
-        out_f, out_i, out_s = [], [], []
-        for row, states, words_said in zip(found, items, said, strict=True):
+        out_f, out_i, out_s, out_g = [], [], [], []
+        stage_of = list(stage_of) if stage_of else [None] * len(found)  # a split row stays in its group (#1664)
+        for row, states, words_said, stage in zip(found, items, said, stage_of, strict=True):
             words, went, columns, share = row
             parts = self._split_by_mods(states, state_to) if len(went) > 1 else None
             if parts is None:
-                out_f.append(row), out_i.append(states), out_s.append(words_said)
+                out_f.append(row), out_i.append(states), out_s.append(words_said), out_g.append(stage)
                 continue
             edges = {edge.to: edge for edge, _ in went}
             whole = math.fsum(weight.get(state, 0.0) for state in states) or 1.0
@@ -1469,7 +1522,8 @@ class _View:
                 out_f.append((words, [(edges[to], 1.0)], columns, share * mass / whole))
                 out_i.append(taken)
                 out_s.append(_joined_said(words_said, named) if named else words_said)
-        return out_f, out_i, out_s
+                out_g.append(stage)
+        return out_f, out_i, out_s, out_g
 
     def _split_by_mods(self, states, state_to, most: int = 6):
         """The rows that part `states` by the unwanted mods they hold, read from the top: [(words, place, items)], the last with words ""
@@ -1546,6 +1600,86 @@ class _View:
                     return []
                 found.append(re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod)))  # the game's text, rolls as "#"
         return list(dict.fromkeys(found))
+
+    def decision_stages(self, step: Step) -> tuple[list["Stage"], list[int | None]]:
+        """The stages of `decisions(step)` (empty for a list of one stage) and, per row, its stage's index (None in a list of one stage)."""
+        self.decisions(step)
+        return self.__dict__.get("_decision_stages", {}).get(step.number, ([], []))
+
+    def _staged_list(self, table: "_Table", flat: list, tests: np.ndarray, labels: np.ndarray, weight: np.ndarray, negative: np.ndarray, states: list):
+        """A long list said group by group (#1664, `_route_decide.staged_list`): the items parted first by which of the wanted mods they hold
+        at the asked tier (the stage of H63 and of the craft board), of the wanted mods the step's items differ in. Returns the rows, each
+        with its stage's index, and the stages (`Stage`); None where the flat list is kept. `states` is one item state per column of
+        `tests` (the columns of one view are of one stage: the stage is a fact a player sees)."""
+        if len(flat) <= SHOWN_ROWS or not states:
+            return None
+        # a unit is a wanted mod asked alone (held or not) or a k-of-n group of the target (how many of it are held, up to k): which member
+        # is held is no stage of its own (R06: one of Life / Armour / a resistance, any of them; the rows still part them where it matters)
+        units: list[tuple] = []
+        for i in range(len(self.plan.leaf_labels)):
+            group = self.leaf_group(i)
+            unit = ("leaf", i) if group is None else ("group", group)
+            if unit not in units:
+                units.append(unit)
+
+        def value(state, unit) -> int:
+            if unit[0] == "leaf":
+                return int(state.status[unit[1]] is Status.PASSING)
+            k, members = unit[1]
+            return min(k, sum(state.status[i] is Status.PASSING for i in members))
+
+        held = np.array([[value(state, unit) for unit in units] for state in states], dtype=np.int64).reshape(len(states), len(units))
+        varying = [u for u in range(len(units)) if np.unique(held[:, u]).size > 1]
+        if not varying:
+            return None
+        pairs = []  # a fact and its opposite ("with X" and "without X") a stage may be parted by again (#1664)
+        for c, column in enumerate(table.columns):
+            if column.key[:1] in (("fractured",), ("crafted",), ("imprint",), ("imprinted",), ("below",), ("blocks",)) and column.sign == "with":
+                opposite = next((d for d, other in enumerate(table.columns) if other.key == column.key and other.sign == "without"), None)
+                if opposite is not None and np.array_equal(tests[opposite], ~tests[c]):
+                    pairs.append((c, opposite))
+        staged = staged_list(flat, tests, labels, weight, held[:, varying], negative, pairs)
+        if staged is None:
+            return None
+        rows, found = staged
+        stages = []
+        for key, share, rare, mask, split in found:
+            words = self._stage_words([(units[u], v) for u, v in zip(varying, key)])
+            said = [self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split]
+            stages.append(Stage(words + ("; " + _and(said) if said else ""), share, rare, mask))
+        return rows, stages
+
+    def _stage_name(self, index: int) -> str:
+        """A wanted mod as a group's words name it (rule H8): short, with its tier ("maximum Life T1", "crafted Elemental Damage with Attack
+        Skills"); the rows below give the full text."""
+        short = short_mod(self._leaf_mod_text(index))
+        text = self.leaf_text(index)  # "<mod> · <note>": the note says a crafted mod, a tier or an essence (no clause of its own: `leaf_text` has it)
+        tier = text.rpartition(" · ")[2] if " · " in text else ""
+        if tier.startswith("crafted"):
+            return f"crafted {short}"
+        return f"{short} {tier}" if re.fullmatch(r"T\d+( or better)?", tier) else short
+
+    def _stage_words(self, said: list[tuple[tuple, int]]) -> str:
+        """A stage in a player's words: per unit the step's items differ in (a wanted mod asked alone, or a k-of-n group of the target), what
+        its items hold at the asked tier ("with maximum Life T1 and two of Fire Resistance / Cold Resistance / Lightning Resistance; without
+        crafted Elemental Damage with Attack Skills")."""
+        has, lacks = [], []
+        for unit, value in said:
+            if unit[0] == "leaf":
+                (has if value else lacks).append(self._stage_name(unit[1]))
+                continue
+            k, members = unit[1]
+            # the members named alike, with no tier (one member's "T1" beside another's essence note read as tiers apart: checker)
+            names = " / ".join(dict.fromkeys(short_mod(self._leaf_mod_text(i)) for i in members))
+            count = _NUMBER_WORDS.get(value, str(value))
+            if value == 0:
+                lacks.append(f"any of {names}")
+            elif value < k:
+                has.append(f"exactly {count} of {names} (not {_NUMBER_WORDS.get(k, str(k))})")
+            else:  # the count is kept up to k: an item with more holds k all the same
+                has.append(f"at least {count} of {names}" if k < len(members) else f"all of {names}")
+        # "without" said of each: "no A, B or C" was read as "no A, but B or C" (the group words of #1664)
+        return "; ".join(part for part in ("with " + _and(has) if has else "", ", ".join(f"without {name}" for name in lacks)) if part)
 
     def decision_said(self, step: Step) -> list[str]:
         """Per row of `decisions(step)`, its conditions in a player's words (`player_words`), in the list's order; "" for "anything else"."""
@@ -2555,6 +2689,9 @@ class _View:
             if line.anchor:
                 place = f"go to {line.anchor.removeprefix('→ ')} ({place})" if not place.startswith("go to") else place
             return f"{head}, then {place}."
+        if any(outcome.stage is not None for outcome in outcomes):  # a row of a group holds only inside its group (#1664): no row alone here
+            groups = len(dict.fromkeys(id(outcome.stage) for outcome in outcomes if outcome.stage is not None))
+            return f"{head}. After each use, look at which wanted mods the item has and follow its group of the list under step {row.number} below ({groups} groups)."
         cases = [f"{outcome.words or 'anything else'}: {outcome.place}" for outcome in outcomes]
         if len(cases) > SHORT_CASES:
             cases = [*cases[: SHORT_CASES - 1], f"other cases: see the full list under step {row.number} below"]
@@ -2611,13 +2748,15 @@ class _View:
             found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.finished_or(card) if not self.finishing else card, not self.finishing))
         rows = self.decisions(step)
         if rows:
-            for (words, went, _, share), said, states in zip(rows, self.decision_said(step), self.decision_items(step), strict=True):
+            stages, stage_of = self.decision_stages(step)
+            for (words, went, _, share), said, states, at in zip(rows, self.decision_said(step), self.decision_items(step), stage_of, strict=True):
                 if len(went) == 1:
                     place, to = self.place_words(step, went[0][0].to)
                 else:  # items a player sees alike that the plan sends on differently: the plan's question, said as it is
                     place = f"{ALIKE_WORDS}: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
                     to = None
-                found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states)))
+                stage = stages[at] if at is not None else None
+                found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states), stage=stage))
             return tuple(found)
         others: dict[int, list[Edge]] = {}
         for edge in step.edges:
@@ -2873,11 +3012,36 @@ class _View:
         does = self.does_lines(step)
         after: Field | None = None
         if outcomes:
-            lines = [Line(FIRST_MATCH if not sure else SURE_MATCH)]
+            staged = any(outcome.stage is not None for outcome in outcomes)
+            lines = [Line(STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH)]
+            rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
+            rare_share, rare_count, stage = 0.0, 0, None
             for at, outcome in enumerate(outcomes, 1):
-                text = f"{at}. {outcome.words or 'anything else'}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
-                lines.append(Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text))
-            # every row shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
+                words = outcome.words or ("anything else" if outcome.stage is None else "any item of this group" if _alone(outcomes, at - 1) else "anything else in this group")
+                text = f"{at}. {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
+                line = Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text)
+                if outcome.stage is not stage and outcome.stage is not None:
+                    stage = outcome.stage
+                    letter = _group_letter(sum(1 for line in lines if line.text.startswith("Group ")) + len([t for t in rare if t.startswith("Group ")]))
+                    head = f"Group {letter}: {stage.words} ({chance_text(stage.share)} of uses)"
+                    if stage.rare:
+                        rare.append(head)
+                        rare_share += stage.share
+                        rare_count += 1
+                    else:
+                        lines.append(Line(head))
+                if stage is not None and stage.rare and outcome.stage is stage:
+                    rare.append(text + (f" {line.anchor}" if line.anchor else ""))
+                else:
+                    lines.append(line)
+            if rare:  # the rare stages are the last: a player whose item is none of the groups above opens them
+                # said as a heading, not as a row: readers took "none of the groups above: ..." for a line of the list (#1664)
+                first = next(text for text in rare if text.startswith("Group ")).split(":")[0].removeprefix("Group ")
+                lines.append(Line(
+                    f"Rarer groups, {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
+                    more=tuple(rare), more_title=f"show the {rare_count} rarer groups", more_apart=True,
+                ))
+            # every row of a stage shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
             after = Field("After each use" if not sure else "After it", tuple(lines))
         elif NEXT in old or SURE_NEXT in old:
             after = replace(old.get(NEXT) or old[SURE_NEXT], label=THEN)
