@@ -1303,3 +1303,31 @@ def test_a_loss_line_speaks_only_of_the_items_whose_outcomes_land_there_losing_t
                 assert view.losers(dataclasses.replace(step, edges=(*step.edges, kept)), kept) == set()
                 seen += 1
     assert seen >= 4, "the fixture's plan has failure edges, and items that keep the mod"
+
+
+def test_a_step_no_essence_can_come_before_names_the_tier_of_a_mod_an_essence_of_the_route_forces(monkeypatch):
+    """#1781 (OR-47) through the page's view: on a belt whose Cold Resistance an essence of the route forced and that also rolls with no
+    essence (R13's tier 1 Cold under the Deafening Essence of Hatred), the step before the essence says the tier, the essence's step its
+    essence, and the finished item both. A stand-in: the fixture's Essence of Hysteria is said to force the Cold Resistance."""
+    from route_view_support import COLD
+
+    from crafting_system.cli import _route_card, _route_view
+
+    stand_in = lambda data, base_id, names: {COLD: "from the Test essence"} if "Essence of Hysteria" in names else {}  # noqa: E731
+    monkeypatch.setattr(_route_view, "essence_notes", stand_in)
+    monkeypatch.setattr(_route_card, "essence_notes", stand_in)
+    start = belt(roll("LifeRegeneration1"))
+    first: list = []
+
+    def chaos_then_essence(state, ab):  # a Chaos Orb on the bought belt, the essence after it
+        first.append(first[0] if first else state)
+        return "Chaos Orb" if state == first[0] else "Essence of Hysteria"
+
+    section = build_section(hand_input(start, (COLD_REQ,), chaos_then_essence), DATA)
+    rows = {row.title: repr(row) for row in section.rows}
+    (chaos,) = [text for title, text in rows.items() if title.startswith("Chaos Orb")]
+    (essence,) = [text for title, text in rows.items() if "Hysteria" in title]
+    assert re.search(r"Cold Resistance · T\d", chaos) and "Test essence" not in chaos  # no essence can come before the first step
+    assert "from the Test essence" in essence and not re.search(r"Cold Resistance · T\d", essence)  # every way passes the essence
+    notes = {slot.note for slot in (*section.goal.target.prefixes, *section.goal.target.suffixes) if "Cold Resistance" in slot.text}
+    assert len(notes) == 1 and re.fullmatch(r"T\d+ or from the Test essence", notes.pop())  # the item is finished both ways
