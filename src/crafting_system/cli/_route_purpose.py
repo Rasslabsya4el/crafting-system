@@ -13,7 +13,8 @@ plan's own data, and the page now says it in four parts, each a general rule ove
   The wanted mod said is the one whose chance moves most; a step where no chance moves by half a point is not said.
 * `again`: a craft an item comes to more than once in a run is made again after each step that took it off: how many times after each step
   (the visits of the steps that lead into it), and for a step whose items hold it, the share of its uses that takes it off.
-* `fills`: a craft that takes the last open slot of its side sends the next added mods to the other side.
+* `fills`: a craft that takes the last open slot of its side sends the next added mods to the other side; counted by the step's visits,
+  and with the share when some of its items keep the side open (#1745).
 * `instead`: the other order (the actions the craft is made before, used first) where the plan's solution holds no value for it: said as
   not priced, since the plan's data holds no figure for it (#1632's 5,102 c was priced by hand; its pricing is planner work).
 * `below_target`: a craft of the family of a mod the target asks, at a tier it does not accept, is said to be no step toward it (#1645).
@@ -164,7 +165,10 @@ def fills(view, step, kind: str) -> str | None:
     said = f"it fills the last open {side.value}: a mod added next can only be a {other}"
     if share > 0.995:
         return said
-    return f"on {_percent(share)} of the items it is made on, {said}; the others keep an open {side.value}"
+    # the others: an item with two or more open slots of the side keeps one; one whose other side is full ends with no open slot
+    full = any(open_[index] == 1 and open_[1 - index] == 0 for open_ in free)
+    rest = f"the others keep an open {side.value} or have no open slot left" if full else f"the others keep an open {side.value}"
+    return f"on {_percent(share)} of the items it is made on, {said}; {rest}"
 
 
 def chances(ab, state: CompressedState, action) -> tuple[list[float], list[float]] | None:

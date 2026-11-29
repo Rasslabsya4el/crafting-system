@@ -48,3 +48,27 @@ def test_the_share_is_of_the_visits_not_of_the_item_states():
 
 def test_items_that_already_hold_the_craft_are_not_counted():
     assert fills(VIEW, _step([_item(1), _item(0, crafted=True)], [1.0, 5.0]), KIND) == "it fills the last open suffix: a mod added next can only be a prefix"
+
+
+def test_items_left_with_no_open_slot_are_not_said_to_keep_one():
+    # an item with the last suffix open and no open prefix is full after the craft: "keep an open suffix" would be false for it
+    full = SimpleNamespace(slots=(), open=(0, 1))
+    said = fills(VIEW, _step([_item(1), _item(2), full], [80.0, 10.0, 10.0]), KIND)
+    assert said.startswith("on 80% of the items it is made on, it fills the last open suffix")
+    assert said.endswith("; the others keep an open suffix or have no open slot left")
+
+
+def test_a_prefix_craft_sends_the_next_mod_to_the_suffixes():
+    prefix = Slot(Side.PREFIX, KIND, (), crafted=True)
+    landing = SimpleNamespace(kind="forward", states=(SimpleNamespace(slots=(prefix,)),))
+    step = SimpleNamespace(states=(SimpleNamespace(slots=(), open=(1, 2)),), weights=(), edges=(landing,))  # no weights: counted by items
+    assert fills(VIEW, step, KIND) == "it fills the last open prefix: a mod added next can only be a suffix"
+
+
+def test_half_of_the_visits_is_not_most_of_them():
+    assert fills(VIEW, _step([_item(1), _item(2)], [1.0, 1.0]), KIND) is None
+
+
+def test_an_item_whose_open_slots_are_unknown_says_nothing():
+    unknown = SimpleNamespace(slots=(), open=None)
+    assert fills(VIEW, _step([_item(1), unknown], [99.0, 1.0]), KIND) is None
