@@ -725,7 +725,7 @@ FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_r
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
 
-from crafting_system.actions.beasts import RARE_BEAST  # noqa: E402  (the goods of a recipe's rare beasts, #1597)
+from crafting_system.actions import RARE_BEAST  # noqa: E402  (the goods of a recipe's rare beasts, #1597)
 
 COMMAND_LINE_SOURCE = "given on the command line"  # `planner._plan.resolve_start_price`: a start price the run was handed, no price file row
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
