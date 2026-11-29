@@ -43,3 +43,12 @@ def test_the_other_shapes_of_the_record_and_other_limits():
     other = Limit("budget", "Stopped by a time or memory limit", "the run has a limit", "Each stage kept what it says.")
     assert stage_words(other) is other
     assert page_limits((record(SECOND_STAGE, ", since the first run stopped with no plan; 206 minutes in all"),), None)[0].what == "It searched for 206 minutes in all"
+
+
+def test_the_fracturing_orb_step_says_the_rule_the_planner_keeps():
+    # R13's second reader (read13) stopped at step 9, taking the orb for one that needs 5 mods: the step says the count the planner applies
+    from crafting_system.actions.fracture import MIN_MODS
+    from crafting_system.cli._route_view import _DOES
+
+    words = _DOES["Fracturing Orb"]
+    assert MIN_MODS == 4 and f"at least {MIN_MODS} mods" in words and "influenced" in words and "fractured mod" in words

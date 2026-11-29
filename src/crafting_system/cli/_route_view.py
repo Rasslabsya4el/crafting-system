@@ -3100,7 +3100,7 @@ class _View:
             normal = any(state.flags.rarity is Rarity.NORMAL for state in step.states)
             # a fractured mod stays whether every item here holds one or only some do (an A/B reader of R13: step 5's "rerolls every mod" on
             # items step 9 fractured)
-            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else " except a fractured mod, which stays" if any(state.fractured for state in rare) else ""
+            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else " except a fractured mod (it stays)" if any(state.fractured for state in rare) else ""
             gives = ""
             if mod_id is not None and mod_id in self.data.mods:
                 mod = self.data.mods[mod_id]
