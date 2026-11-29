@@ -65,8 +65,8 @@ from pathlib import Path
 
 import numpy as np
 
+from crafting_system.rules import get_rule
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
-from crafting_system.actions.harvest import TAGGED_RARE_REFORGE_EXISTS as _HARVEST_TAGGED
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
@@ -512,7 +512,7 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Beastcraft Add Prefix Remove Suffix": "A Bestiary recipe: adds one random prefix and removes one random suffix.",
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
-_TAGGED_REFORGES = frozenset(str(tag).lower() for tag in _HARVEST_TAGGED.value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
+_TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
