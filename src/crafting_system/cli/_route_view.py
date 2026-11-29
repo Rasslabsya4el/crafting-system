@@ -505,6 +505,38 @@ def _field_of(fields, label: str):
     return next((field for field in fields if field.label == label), None)
 
 
+ONWARD_LISTS = ("After each use", "After it", THEN, DECIDE)  # the labels of a step's field that says where the item goes on to
+_NAMED_FIELD = re.compile(r'(?:;\s*)?[^;]*\bunder "([^"]+)"[^;]*')  # a clause that sends the reader to a field of the step by its label
+
+
+def _resolve_names(fields: tuple[Field, ...]) -> tuple[Field, ...]:
+    """Each field a line of the step names (`under "X"`) resolved against the fields the step shows (#1753): kept when the step has a
+    field of that label; the step's list of where the item goes (`DECIDE`, the name `pick_lines` writes) given the label that list has
+    on the step ("After each use" on a player's step); a clause whose field the step does not show is not printed."""
+    labels = {field.label for field in fields}
+    onward = next((field.label for field in fields if field.label in ONWARD_LISTS), None)
+
+    def resolve(found: re.Match) -> str:
+        name = found.group(1)
+        if name in labels:
+            return found.group(0)
+        if name == DECIDE and onward is not None:
+            return found.group(0)[: found.start(1) - found.start(0)] + onward + '"'
+        return ""
+
+    def fixed(text: str) -> str:
+        done = _NAMED_FIELD.sub(resolve, text)
+        return done if done == text else done.removeprefix(";").strip()
+
+    resolved = []
+    for field in fields:
+        lines = tuple(replace(line, text=fixed(line.text)) for line in field.lines)
+        lines = tuple(line for line in lines if line.text or line.more)  # a line that was only the reference is not printed
+        if lines:
+            resolved.append(replace(field, lines=lines))
+    return tuple(resolved)
+
+
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 KINDS = 4  # the most kinds of item one line names, and the most conditions that name one: past them a line no longer reads as a condition
@@ -2690,7 +2722,7 @@ class _View:
             if some and not self.rerolls(step):  # a mean over items some of which hold the mod already (#1709 rule 22)
                 label = "Tier odds (per use, averaged over every item that comes here, some of which already hold a wanted mod; the chance to finish is in the list above)"
             tiers = replace(tiers, label=label)
-        return _fields(
+        return _resolve_names(_fields(
             old.get(REACHED_FROM) if not self.use_on(step) else None,
             _plain("What it does", *does) if does else None,
             _plain("Use on", self.use_on(step)) if self.use_on(step) and not restart and "Used on" not in old else None,
@@ -2704,7 +2736,7 @@ class _View:
             _plain("Cost", "; ".join(cost)) if cost else None,
             failure,
             _plain("Note", *notes),
-        )
+        ))
 
     def rerolls(self, step: Step) -> bool:
         """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of
