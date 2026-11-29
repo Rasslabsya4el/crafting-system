@@ -93,7 +93,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, mod_text
-from ._route_card import short_mod, with_implicits, with_quality, with_shown
+from ._route_card import one_of_members, short_mod, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -629,7 +629,7 @@ def _conditions(key: tuple, values: np.ndarray, noun):
             return
         words = noun(key)
         yield "with", words, values == 1
-        yield "without", words.replace("one of ", "any of ", 1) if kind == "group" else words, values == 0
+        yield "without", re.sub(r"^one of(:?) ", r"any of\1 ", words, count=1) if kind == "group" else words, values == 0
         return
     side = key[1]
     what = f"open {side}" if kind == "open" else f"unwanted {side}" if kind == "junk" else f"veiled {side}" if kind == "veiled" else f"unwanted {side} mod"
@@ -1864,8 +1864,8 @@ class _View:
         if kind == "fractured" and column.sign == "without":  # "no X · fractured" was read as "X gone" (readers on R04)
             return f"{column.noun.removesuffix(' · fractured')} not fractured (or not there)"
         if column.sign == "without":
-            if column.noun.startswith("any of "):
-                return f"none of {column.noun.removeprefix('any of ')}"
+            if column.noun.startswith(("any of ", "any of: ")):
+                return f"none of {column.noun.removeprefix('any of: ').removeprefix('any of ')}"
             return "no " + re.sub(r"^another ", "other ", column.noun.removeprefix("an ").removeprefix("a "))
         return column.noun
 
@@ -1889,7 +1889,7 @@ class _View:
             if not all(sum(state.status[i] is Status.PASSING for i in members) >= k for state in states):
                 continue
             texts = {slot.text for slot in group.members}
-            if named & texts or any(text.startswith("one of ") and set(text.removeprefix("one of ").split(" / ")) <= texts for text in named):
+            if named & texts or any(text.startswith(("one of ", "one of: ")) and set(one_of_members(text)) <= texts for text in named):
                 continue
             shown.append(group)
         return replace(card, groups=tuple(shown)) if shown else card
