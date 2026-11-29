@@ -85,6 +85,7 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
 from crafting_system.prices.price_marks import provenance_of, units_text
+from crafting_system.prices.provenance import HAND_SET
 from crafting_system.prices.query_compare import wider_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
@@ -2753,14 +2754,18 @@ class _View:
         lines = [Line(money(price.chaos))]
         if price.mark:
             lines.append(Line(price.mark))
-        stored = (price.searched or {}).get("query", price.searched or {}) if isinstance(price.searched, Mapping) else {}
-        if isinstance(stored, Mapping) and price.searched is not None and not stored.get("type"):  # read from any base: which one to buy (#1716, R05)
-            base = self.data.base_items[self.plan.target.base_id].name
-            lines.append(Line(f"buy {'an' if base[:1] in 'AEIOU' else 'a'} {base} from the link above: an item of another base does not end as the {base} this route makes"))
-        lines.append(Line(
-            f"why this price: priced from {listings} ({similar}); {exact}. If the cheapest listing of the link above costs more, your total"
-            " rises by the difference."
-        ))  # fmt: skip
+        if p is not None and p.kind == HAND_SET:  # OR-44: a number set by hand; the thin listing's figure stays in the price notes, once (dispatcher)
+            sold = f"{similar}, {count} listing{'' if count == 1 else 's'}" if count else similar
+            thin = f"the exact item was too thinly listed on {p.date} to price from" if p.exact_listings is not None else "the exact item's own listings were not read"
+            lines.append(Line(
+                f"price set by hand: what similar items sold for ({sold}); {thin}. If the cheapest listing of the link costs more, your total"
+                " rises by the difference."
+            ))  # fmt: skip
+        else:
+            lines.append(Line(
+                f"why this price: priced from {listings} ({similar}); {exact}. If the cheapest listing of the link above costs more, your total"
+                " rises by the difference."
+            ))  # fmt: skip
         source = self.start_price_source().split(";", 1)[0]
         url = self.buy.priced_url if self.buy is not None and self.buy.priced_url else None
         lines.append(Line(f"where the price was read: {source}", url) if url else Line(f"where the price was read: {source}"))

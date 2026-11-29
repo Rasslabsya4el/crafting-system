@@ -1348,13 +1348,12 @@ def test_a_start_priced_from_a_wider_search_has_one_buy_one_price_why_and_the_se
     fields = {field.label: field for field in row.player}
 
     assert [line.text for line in fields["Price"].lines] == [
-        "4 c",
-        "buy a Paua Amulet from the link above: an item of another base does not end as the Paua Amulet this route makes",  # any base read
-        "why this price: priced from 5 listings of similar items (any amulet, fractured +#% to Lightning Resistance);"
-        " on 2026-11-10 the exact item had only 1 listing, at 20 c, too few to price from. If the cheapest listing of the link above costs"
-        " more, your total rises by the difference.",
+        "4 c",  # OR-44, hand-set: the reason in the step, the thin listing's figure only in the price notes (dispatcher)
+        "price set by hand: what similar items sold for (any amulet, fractured +#% to Lightning Resistance, 5 listings); the exact item was"
+        " too thinly listed on 2026-11-10 to price from. If the cheapest listing of the link costs more, your total rises by the difference.",
         fields["Price"].lines[-1].text,
     ]
+    assert not any("20 c" in line.text for field in row.player for line in field.lines)
     assert fields["Price"].lines[-1].text.startswith("where the price was read: ") and fields["Price"].lines[-1].href == buy.priced_url
     trade = [line for line in fields["Trade"].lines if line.href]
     assert [line.href for line in trade] == [buy.url]  # the one link to buy from; the priced search is not in the Trade field
