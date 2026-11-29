@@ -165,9 +165,11 @@ def fills(view, step, kind: str) -> str | None:
     said = f"it fills the last open {side.value}: a mod added next can only be a {other}"
     if share > 0.995:
         return said
-    # the others: an item with two or more open slots of the side keeps one; one whose other side is full ends with no open slot
-    full = any(open_[index] == 1 and open_[1 - index] == 0 for open_ in free)
-    rest = f"the others keep an open {side.value} or have no open slot left" if full else f"the others keep an open {side.value}"
+    # the others, each part said when it holds more than `MOVED` of the visits: an item with two or more open slots of the side keeps
+    # one; one whose other side is full has none left
+    keeps = math.fsum(weight for (_, weight), open_ in zip(made_on, free, strict=True) if open_[index] >= 2) / whole
+    parts = [words for part, words in ((keeps, f"keep an open {side.value}"), (1.0 - share - keeps, "have no open slot left")) if part > MOVED]
+    rest = "the others " + " or ".join(parts or [f"keep an open {side.value}"])
     return f"on {_percent(share)} of the items it is made on, {said}; {rest}"
 
 

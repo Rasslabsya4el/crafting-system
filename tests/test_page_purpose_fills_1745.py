@@ -72,3 +72,9 @@ def test_half_of_the_visits_is_not_most_of_them():
 def test_an_item_whose_open_slots_are_unknown_says_nothing():
     unknown = SimpleNamespace(slots=(), open=None)
     assert fills(VIEW, _step([_item(1), unknown], [99.0, 1.0]), KIND) is None
+
+
+def test_others_that_all_end_full_are_said_to_end_full():
+    # R04's step 10: the items the craft does not leave one free prefix with end with every slot taken
+    full = SimpleNamespace(slots=(), open=(0, 1))
+    assert fills(VIEW, _step([_item(1), full], [68.0, 32.0]), KIND).endswith("; the others have no open slot left")
