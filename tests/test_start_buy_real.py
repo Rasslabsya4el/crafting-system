@@ -32,7 +32,7 @@ from crafting_system.targets.start_buy import differences_between_same_name_base
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ROOT / "examples" / "targets"
 PRICES = ROOT / "tests" / "fixtures" / "prices"
-STATS = ROOT / "tests" / "fixtures" / "trade" / "recorded" / "stats_full.json.gz"  # the trade site's stat list, 2026-10-31
+STATS = ROOT / "src" / "crafting_system" / "prices" / "trade_stats_recorded.json.gz"  # the trade site's stat list, 2026-10-31
 DERIVED = ROOT / "tests" / "reconcile" / "derived_specs"  # the buy spec of each bought target, written down for the reconcile package
 KEYS = ROOT / "tests" / "reconcile" / "expected_keys.txt"  # the independent table of keys, hand-written, read by the reconcile package too
 

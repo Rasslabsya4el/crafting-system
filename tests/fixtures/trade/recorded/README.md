@@ -57,7 +57,7 @@ are often months old (July and August); that is the #133 rule, not a mistake of 
 
 ## The full stat list (#165), 2026-10-31 12:39 UTC
 
-- `stats_full.json.gz`: the whole `GET /api/trade/data/stats` answer in the shape of the trade cache file
+- `stats_full.json.gz` (moved to `src/crafting_system/prices/trade_stats_recorded.json.gz` by #1716, where the route page reads it): the whole `GET /api/trade/data/stats` answer in the shape of the trade cache file
   `<cache dir>/trade/stats.json` (`fetched_at`, `stats`), gzipped. The route page tests of
   `test_cli_routes_real.py` unpack it into a temporary cache folder, so the buy step's trade link is
   compared against the same stat list on every machine and CI needs no network for it.
