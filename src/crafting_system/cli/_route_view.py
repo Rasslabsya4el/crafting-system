@@ -85,6 +85,7 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
 from crafting_system.prices.price_marks import provenance_of, units_text
+from crafting_system.prices.query_compare import wider_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
 from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_line
@@ -105,7 +106,7 @@ from ._route_reforge import either_rarity, link_spec, reforged_start
 from ._route_unveil import joined_picks
 from ._route_decide import SHOWN_ROWS, decision_list, staged_list
 from ._route_player import PlayerTop, player_top
-from ._route_trade import BuyStep, buy_step
+from ._route_trade import BuyStep, buy_step, defence_words
 from ._start_step import ROLE_GEMS, FirstStep, first_step
 
 # the planner's route, by what it is; how far it is proved the cheapest is the "Proof" field beside it (`_route_proof`, #1161): a plan whose
@@ -2339,9 +2340,7 @@ class _View:
             return None
         lines = [Line("Search on the trade site", self.buy.url)]
         lines += [Line(f"not in the link: {mod}") for mod in self.buy.unresolved]
-        lines += [Line(note) for note in self.buy.notes]
-        if self.buy.priced_url:  # the wider search the price was read from (OR-7): its listings, apart from the item to buy (#1716)
-            lines.append(Line(f"The listings the price was read from (a wider search: {self.buy.priced_item})", self.buy.priced_url))
+        lines += [Line(note) for note in self.buy.notes]  # the search the price was read from is linked under the price, once (`priced_lines`)
         return Field("Trade", tuple(lines))
 
     # -- the rows ------------------------------------------------------------------------------------------------
@@ -2667,7 +2666,9 @@ class _View:
         cost = old.get("Cost per use")
         price = replace(cost, label="Price") if cost is not None else None
         taken = self.plan.start_price.taken_for or ""
-        if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
+        if price is not None and self.priced_wider():  # one price, why it is that figure, and where it was read (#1716, dispatcher)
+            price = replace(price, lines=self.priced_lines())
+        elif price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
             price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
             found = (
                 "the price was read from this search, without the filters the link adds against items the plan cannot start from"
@@ -2675,7 +2676,7 @@ class _View:
                 else "the price is of the listings of the second link, a wider search than the item to buy"
             )  # the link asks the item level floor, no other influence and no fractured item; the price search did not (#1716, checker)
             price = replace(price, lines=(*price.lines, Line(found)))
-        if price is not None:  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
+        if price is not None and not self.priced_wider():  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
             price = replace(price, lines=(*price.lines, Line(f"where this price comes from: {self.start_price_source()}")))
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
         short = f"{row.title} ({money(row.cost)})." if row.cost else f"{row.title}."
@@ -2722,6 +2723,44 @@ class _View:
     def buy_spec_words(self) -> str | None:
         """"Ring, any base" when the buy step's first line names no base type ("Rare, any ring base"), else None."""
         return any_base_words(self.buy)
+
+    def priced_wider(self) -> bool:
+        """True when the bought start's price was read from a wider search than the item the link finds (a stored wider search, or a price
+        marked as a wider item's, OR-7, OR-44): the step then says one price, why it is that figure and where it was read (#1716)."""
+        if self.first is not None or self.plan.start_price.made is not None or self.plan.start_price.given:
+            return False
+        return bool(self.buy is not None and self.buy.priced_url) or "wider item" in (self.plan.start_price.taken_for or "")
+
+    def priced_lines(self) -> tuple[Line, ...]:
+        """The Price field of a start priced from a wider search (#1716): the plan's one price, one sentence why it is that figure and what
+        follows for the player, and the search it was read from named once, never as a thing to buy from."""
+        price = self.plan.start_price
+        entry = self.plan.prices.prices.get(price.name or "")
+        p = None if entry is None else entry.provenance
+        similar = (self.buy.priced_item if self.buy is not None and self.buy.priced_item else None) or wider_words(price.taken_for) or "a wider search"
+        count = p.listings if p is not None and p.listings else None
+        listings = f"{count} listing{'' if count == 1 else 's'} of similar items" if count else "the listings of similar items"
+        if p is None or p.exact_listings is None:
+            exact = "the exact item's own listings were not read"
+        elif p.exact_listings == 0 or p.exact_price is None:
+            exact = f"on {p.date} the exact item had {'no' if p.exact_listings == 0 else p.exact_listings} listing{'' if p.exact_listings == 1 else 's'}, too few to price from"
+        else:
+            many = p.exact_listings != 1
+            exact = (
+                f"on {p.date} the exact item had only {p.exact_listings} listing{'s' if many else ''}, at {money(p.exact_price)}"
+                f"{' on average' if many else ''}, too few to price from"
+            )
+        lines = [Line(money(price.chaos))]
+        if price.mark:
+            lines.append(Line(price.mark))
+        lines.append(Line(
+            f"why this price: priced from {listings} ({similar}); {exact}. If the cheapest listing of the link above costs more, your total"
+            " rises by the difference."
+        ))  # fmt: skip
+        source = self.start_price_source().split(";", 1)[0]
+        url = self.buy.priced_url if self.buy is not None and self.buy.priced_url else None
+        lines.append(Line(f"where the price was read: {source}", url) if url else Line(f"where the price was read: {source}"))
+        return tuple(lines)
 
     def exact_words(self) -> str:
         """What the exact start item had on the market when its price is a wider item's (#483, #937): its listings and their price."""
@@ -4118,7 +4157,8 @@ def route_page(
         spec = buy_spec
         if searched is None and reforged_start(data, plan) is not None:  # the link finds the Normal or Rare one the step says to buy (#1673)
             spec = link_spec(spec)
-        buy = buy_step(spec, plan.prices.league, searchable, _trade_stats(cache_dir), searched)
+        defence = defence_words(data.base_items[plan.target.base_id].tags) if any(mod.own for mod in spec.mods) else ""  # bases of one name (#1749)
+        buy = buy_step(spec, plan.prices.league, searchable, _trade_stats(cache_dir), searched, defence)
     stacked = route is not None and given is not None  # then each section has a heading with its route's name
     judged = plan if given_on is None else given_on
     recorded = guide_recorded

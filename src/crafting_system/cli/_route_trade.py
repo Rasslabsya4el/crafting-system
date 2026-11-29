@@ -69,14 +69,35 @@ def _url(league: str, body: Mapping[str, Any]) -> str:
     return f"{TRADE_SEARCH}/{quote(league, safe='')}?q={quote(json.dumps(body, separators=(',', ':')), safe='')}"
 
 
+DEFENCE_WORDS = {  # a base's armour tag as a player names its defences: what tells bases of one name apart in words (R09, #1749)
+    "str_armour": "Armour",
+    "dex_armour": "Evasion",
+    "int_armour": "Energy Shield",
+    "str_dex_armour": "Armour and Evasion",
+    "str_int_armour": "Armour and Energy Shield",
+    "dex_int_armour": "Evasion and Energy Shield",
+}
+
+
+def defence_words(tags: Iterable[str]) -> str:
+    """The defences of a base in a player's words ("Evasion and Energy Shield") from its tags; "" when it has no armour tag."""
+    return next((DEFENCE_WORDS[tag] for tag in tags if tag in DEFENCE_WORDS), "")
+
+
 def buy_step(
-    spec: BuySpec, league: str, game_mods: Iterable[Mod], stats: TradeStats | None, searched: Mapping[str, Any] | None = None
+    spec: BuySpec,
+    league: str,
+    game_mods: Iterable[Mod],
+    stats: TradeStats | None,
+    searched: Mapping[str, Any] | None = None,
+    defence: str = "",
 ) -> BuyStep:
     """The buy step for `spec`, the plan's start item: `stats` is the trade site's stat list, None when it is not at hand.
 
     `searched` is the stored search a start price was taken with when it is not the item `spec` names (a wider item, #937, OR-7): the
     link still finds `spec`'s item, at the stored search's rarity (the plan pays the Alchemy of a Normal base bought so, #1522), and the
     stored search is the second link, the listings the price came from, with that search in words (`prices.query_compare.searched_spec`).
+    `defence` is the base's defences in words, said beside the base where bases of one name differ (R09's three Two-Toned Boots, #1749).
     """
     mods = tuple(game_mods)
     wider = searched_spec(spec, searched) if searched is not None else None
@@ -95,6 +116,8 @@ def buy_step(
         except TradeSpecError:
             unresolved.append(text)
     floor = replace(spec, item_level_max=None)  # the link asks the floor (#1716); `level_note` says what a higher level changes
+    if defence and floor.base_type:  # the words only: the trade site's `type` stays the base's name
+        floor = replace(floor, base_type=f"{floor.base_type} ({defence})")
     note = level_note(spec)
     return BuyStep(
         spec.name,
