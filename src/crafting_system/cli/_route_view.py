@@ -2484,6 +2484,16 @@ class _View:
         except (AttributeError, KeyError, TypeError, IndexError):  # a stand-in plan of a test, or a state the solution does not hold
             return None
 
+    def _read_below(self, step: Step) -> tuple[int, ...]:
+        """The leaves whose lower tier a row of `step`'s list reads ("no lower tier of Life"): items that hold it and items that do not are two
+        kinds even where the plan goes on with them alike, or their joined card draws an item the list sends to another row (the board's rule:
+        a below-tier row is named where the plan acts on it; a reader of R09 step 3, #1725)."""
+        rows = self.decisions(step)
+        if not rows:
+            return ()
+        columns = self._table(step).columns
+        return tuple(sorted({columns[c].key[1] for _, _, used, _ in rows for c in used if columns[c].key[:1] == ("below",)}))
+
     def looks(self, step: Step, states: list) -> tuple[Look, ...]:
         """The kinds of item `states` (the items of one result of `step`) are, each with its card, by the craft board's merge rule (#1725,
         `.claude/scratch/craftboard/model/merge.py` variant a): two items are one kind when they go to the same place, their costs to finish
@@ -2492,21 +2502,23 @@ class _View:
         if len(states) < 2:
             return ()
         landing = self._landing_shares(step)
-        kinds: list[list] = []  # [seed value, seed next shares, place, states, chance]
+        read = self._read_below(step)
+        kinds: list[list] = []  # [seed value, seed next shares, place, states, chance, the lower tiers the step's list reads]
         for state in sorted(states, key=lambda each: -landing.get(each, (0.0, None))[0]):
             chance, to = landing.get(state, (0.0, None))
             value, after = self._finish_value(state), self._next_shares(state)
+            mark = tuple(state.status[i] is Status.BELOW for i in read)
             for kind in kinds:
-                if kind[2] == to and _agree(kind[0], value, kind[1], after):
+                if kind[2] == to and kind[5] == mark and _agree(kind[0], value, kind[1], after):
                     kind[3].append(state)
                     kind[4] += chance
                     break
             else:
-                kinds.append([value, after, to, [state], chance])
+                kinds.append([value, after, to, [state], chance, mark])
         if len(kinds) < 2:
             return ()
         joined: dict = {}  # kinds drawn alike that go the same way are one card: the player could not tell them apart
-        for _, _, to, members, chance in kinds:
+        for _, _, to, members, chance, _ in kinds:
             card = self.card(members)
             entry = joined.setdefault((card, to), [[], 0.0, 0])
             entry[0].extend(members)
