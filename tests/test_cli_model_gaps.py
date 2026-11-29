@@ -228,6 +228,7 @@ OTHERS: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "a leaf's side for a row's words, as `leaf_text` reads it: no action is called (#1709)"),
     ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "the same, for a lower tier said on its side (#1709)"),
     ("cli/_route_player.py", "trust_lines", ("AttributeError", "ValueError"), EITHER, "an action whose claims cannot be read lists no rule taken on trust by its step; the page's approximate inputs still list every claim (#1709)"),
+    ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "a leaf's side for the words 'no lower tier of X' on a counted side (#1741): no action is called"),
     ("cli/_route_view.py", "_View._leaf_mod_text", ("ValueError",), NOT_A_REFUSAL, "a leaf's mod text for a group's names, as `leaf_text` reads it: no action is called (#1622)"),
     ("cli/_route_view.py", "_View._start_over", ("NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "a step whose action's declarations cannot be read at the start item is not read as starting the item over: its row keeps the action's own title (#1600)"),
     ("cli/_route_view.py", "_View.tagged_mods", ("OutOfScopeError", "ValueError", "KeyError"), EITHER, "the base's pool for the legend's tag lines: a start item whose pool cannot be read gets no tag line (#1725)"),
