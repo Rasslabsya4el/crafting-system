@@ -746,6 +746,11 @@ def _joined_said(said: str, named: str) -> str:
     prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three)."""
     if not said:
         return named
+    pair = re.fullmatch(r"an unwanted (prefix|suffix) that is (.*) and another that is (.*)", named)
+    if pair is not None and re.search(rf"\b(?:two|three|\d+) unwanted {pair.group(1)}es\b", said):  # the two named are two of those counted
+        return f"{said}, two of the unwanted {pair.group(1)}es being {pair.group(2)} and {pair.group(3)}"
+    if pair is not None:
+        return f"{said} and {named}"
     found = re.search(r"an unwanted (prefix|suffix) that is (.*)$", named)
     if found is None:
         return f"{said} and {named}"
@@ -757,6 +762,16 @@ def _joined_said(said: str, named: str) -> str:
     if re.search(rf"\b(?:two|three|\d+) unwanted {side}es\b", said):
         return f"{head}, one of the unwanted {side}es being {names}"
     return f"{head} and an unwanted {side} that is {names}"
+
+
+def _junk_count_words(side: str, count: int) -> str:
+    """A count of the unwanted mods of a side as a row says it (`_View._player_noun`): "no unwanted prefix", "exactly one unwanted
+    prefix", "two unwanted prefixes"."""
+    if count == 0:
+        return f"no unwanted {side}"
+    if count == 1:
+        return f"exactly one unwanted {side}"
+    return f"{_NUMBER_WORDS.get(count, str(count))} unwanted {side}es"
 
 
 def _or_names(names: list[str]) -> str:
@@ -1525,9 +1540,11 @@ class _View:
                 out_g.append(stage)
         return out_f, out_i, out_s, out_g
 
-    def _split_by_mods(self, states, state_to, most: int = 6):
+    def _split_by_mods(self, states, state_to, most: int = 8):
         """The rows that part `states` by the unwanted mods they hold, read from the top: [(words, place, items)], the last with words ""
-        for the rest; None when no such list of at most `most` named rows sends every item to one place."""
+        for the rest; None when no such list of at most `most` named rows sends every item to one place. A row names a mod alone, a count
+        of the unwanted mods of a side, or a mod beside a count, a wanted mod or another unwanted mod (#1768: R06's rows need the count,
+        R11's step 8 a suffix beside a prefix); the mods one companion sends to one place are one row ("... that is A or B")."""
         if any(state not in state_to for state in states):  # an item sent two ways (or none): no row can name its one place
             return None
         left = list(states)
@@ -1551,56 +1568,101 @@ class _View:
                 names, side, to, mine, rest = best
                 return [(f"an unwanted {side} that is {_or_names(names)}", to, mine), ("", state_to[rest[0]], rest)]
         wanted = {state: {i for i, status in enumerate(state.status) if status is Status.PASSING} for state in left}
-        picks = []  # (the wanted mod held with it or None, side, family type, place, items)
+        counts = {state: self._junk_counts(state) for state in left}
+        # a count of the unwanted mods of a side is a companion where the row's items differ in it (R06: one unwanted prefix that is
+        # Mana or Energy Shield goes one way, two unwanted prefixes with one of them Mana or Energy Shield the other, #1768)
+        counted = sorted({(side, counts[state][side]) for state in left for side in ("prefix", "suffix")})
+        counted = [(side, n) for side, n in counted if len({counts[state][side] for state in left}) > 1]
+        picks = []  # (the companion held with it or None, side, family type or None for the companion alone, place, items)
         while len({state_to[state] for state in left}) > 1:
             best = None
             features = sorted(set().union(*(held[state] for state in left)))
-            companions = [None, *(("leaf", i) for i in sorted(set().union(*(wanted[state] for state in left))))]
-            for leaf in companions:  # one mod alone first, then with a wanted mod held, then with another unwanted mod held
-                for side, kind in features:
-                    if leaf is not None and leaf[0] == "mod" and leaf[1:] >= (side, kind):
-                        continue
-                    takers = [state for state in left if (side, kind) in held[state] and self._companion_holds(leaf, state, held, wanted)]
+            levels = [  # one mod alone first, then a count alone, then with a count, a wanted mod held, another unwanted mod held
+                [(None, feature) for feature in features],
+                [(("count", side, n), None) for side, n in counted],
+                [(("count", side, n), feature) for side, n in counted for feature in features if feature[0] == side],
+                [(("leaf", i), feature) for i in sorted(set().union(*(wanted[state] for state in left))) for feature in features],
+                [(("mod", *other), feature) for other in features for feature in features if other != feature],
+            ]
+            for level in levels:
+                # the mods of one side that each take items of one place beside one companion are one row ("... that is A or B"): the
+                # largest such union is the pick (R06: Mana and Energy Shield, each alone, read as two rows split by another between)
+                unions: dict[tuple, tuple[set, list]] = {}
+                for leaf, feature in level:
+                    takers = [
+                        state for state in left
+                        if (feature is None or feature in held[state]) and self._companion_holds(leaf, state, held, wanted, counts)
+                    ]
                     places = {state_to[state] for state in takers}
-                    if takers and len(places) == 1 and len(takers) < len(left) and (best is None or len(takers) > len(best[3])):
-                        best = (leaf, side, kind, takers)
+                    if not takers or len(places) != 1 or len(takers) == len(left):
+                        continue
+                    key = (leaf, None if feature is None else feature[0], next(iter(places)))
+                    kinds, taken = unions.setdefault(key, (set(), set()))
+                    if feature is not None:
+                        kinds.add(feature[1])
+                    taken.update(takers)
+                for (leaf, side, to), (kinds, taken) in unions.items():
+                    if len(taken) < len(left) and (best is None or len(taken) > len(best[3])):
+                        best = (leaf, side, kinds, [state for state in left if state in taken], to)
                 if best is not None:
                     break
-            if best is None or len(picks) >= most:
+            if best is None:
                 return None
-            leaf, side, kind, takers = best
-            picks.append((leaf, side, kind, state_to[takers[0]], takers))
+            leaf, side, kinds, takers, to = best
+            picks.append((leaf, side, kinds, to, takers))
             left = [state for state in left if state not in takers]
         rows = []
-        for leaf, side, kind, to, takers in picks:  # consecutive picks of one side and one place read as one row: "... that is A or B"
-            if rows and rows[-1][0] == leaf and rows[-1][1] == side and rows[-1][3] == to:
-                rows[-1][2].add(kind)
+        for leaf, side, kinds, to, takers in picks:  # consecutive picks of one side and one place read as one row: "... that is A or B"
+            if rows and kinds and rows[-1][0] == leaf and rows[-1][1] == side and rows[-1][3] == to and rows[-1][2]:
+                rows[-1][2].update(kinds)
                 rows[-1][4].extend(takers)
             else:
-                rows.append([leaf, side, {kind}, to, list(takers)])
+                rows.append([leaf, side, set(kinds), to, list(takers)])
+        if len(rows) > most:
+            return None
         found = []
         for leaf, side, kinds, to, takers in rows:
+            if not kinds:  # a count alone: "two unwanted prefixes"
+                found.append((_junk_count_words(leaf[1], leaf[2]), to, takers))
+                continue
             names = self._type_names(Side(side), kinds)
             if not names:
                 return None
             junk = f"an unwanted {side} that is {_or_names(names)}"
             if leaf is None:
                 found.append((junk, to, takers))
+            elif leaf[0] == "count":
+                found.append((_joined_said(_junk_count_words(leaf[1], leaf[2]), junk), to, takers))
             elif leaf[0] == "leaf":
                 found.append((f"{self.leaf_text(leaf[1])} and {junk}", to, takers))
             else:  # two unwanted mods together: both named
                 other = self._type_names(Side(leaf[1]), {leaf[2]})
                 if not other:
                     return None
-                found.append((f"an unwanted {leaf[1]} that is {_or_names(other)} and {junk}", to, takers))
+                if leaf[1] == side:  # two of one side: "... and another that is B", so that the two read as two mods
+                    found.append((f"an unwanted {side} that is {_or_names(other)} and another that is {_or_names(names)}", to, takers))
+                else:
+                    found.append((f"an unwanted {leaf[1]} that is {_or_names(other)} and {junk}", to, takers))
         found.append(("", state_to[left[0]], left))
         return found
 
+    def _junk_counts(self, state) -> dict[str, int]:
+        """How many unwanted mods `state` holds on each side, counted as the step's list counts them (`_traits`: "two unwanted prefixes"):
+        no crafted mod, no veiled mod, none that gives the goal anything."""
+        found = {"prefix": 0, "suffix": 0}
+        for slot in state.slots:
+            if not slot.crafted and not self._veiled(slot.kind) and all(status is Status.ABSENT for status in slot.contribution):
+                found[slot.side.value] += 1
+        return found
+
     @staticmethod
-    def _companion_holds(companion, state, held, wanted) -> bool:
-        """Whether `state` holds what a pick's companion names: nothing, a wanted mod at the asked tier, or another unwanted mod."""
+    def _companion_holds(companion, state, held, wanted, counts=None) -> bool:
+        """Whether `state` holds what a pick's companion names: nothing, a count of unwanted mods on a side, a wanted mod at the asked tier,
+        or another unwanted mod."""
         if companion is None:
             return True
+        if companion[0] == "count":
+            return counts is not None and counts[state][companion[1]] == companion[2]
         if companion[0] == "leaf":
             return companion[1] in wanted[state]
         return (companion[1], companion[2]) in held[state]
@@ -1613,13 +1675,29 @@ class _View:
             kinds_of = getattr(self.ab, "_kinds", None)  # a family type ("~n") by its families; a family the plan tells apart by name by its own
             if kind.startswith("~") and kinds_of is None:
                 return []
-            families = kinds_of.families_of_type(side, kind) if kind.startswith("~") else sorted(kind_families(kind))
+            families = self._type_families(side, kind) if kind.startswith("~") else sorted(kind_families(kind))
+            if not families:  # a type no pool of the plan holds: no name a player could check
+                return []
             for family in families:
                 mod = next((mod for mod in self.data.mods.values() if family in mod.families and mod.generation_type == side.value and mod.domain == domain), None)
                 if mod is None:
                     return []
                 found.append(re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod)))  # the game's text, rolls as "#"
         return list(dict.fromkeys(found))
+
+    def _type_families(self, side: Side, kind: str) -> list[str]:
+        """The families of the family type `kind` ("~n"): in the pool of an item without influence, else in the pool of the influences an
+        item of the plan holds. The numbers are one numbering over all influence sets (`TypeNumbers`), so "~n" is one type wherever met;
+        a type only an influenced pool holds (R06's Hunter belt: Gain a Flask Charge when you deal a Critical Strike, ~17) came back
+        nameless from the plain pool, and every row holding one stayed unparted (#1768)."""
+        found = self.ab._kinds.families_of_type(side, kind)
+        if found:
+            return found
+        for context in list(getattr(self.ab, "_contexts", {}).values()):
+            found = context.kinds.families_of_type(side, kind)
+            if found:
+                return found
+        return []
 
     def decision_stages(self, step: Step) -> tuple[list["Stage"], list[int | None]]:
         """The stages of `decisions(step)` (empty for a list of one stage) and, per row, its stage's index (None in a list of one stage)."""
