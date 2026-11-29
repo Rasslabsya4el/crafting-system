@@ -153,6 +153,21 @@ def player_top(view, rows) -> PlayerTop:
 USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)
 
 
+_STEP_ARROW = re.compile(r"→ step (\d+)$")
+
+
+def onward_link(row) -> int | None:
+    """The one step a row with no list of results sends its item to, as the rendered page shows it (#1753): the link of its "Then" field,
+    else the "→ step N" of the caption inside its card (a way on to the row right below has no link in the field: the arrow between the
+    rows shows it, #1442). None when the page shows neither."""
+    then = _field_of(row.player or (), THEN)
+    for text in (then.lines[0].anchor if then is not None and then.lines else "", getattr(row, "caption", "") or ""):
+        found = _STEP_ARROW.search(text)
+        if found:
+            return int(found.group(1))
+    return None
+
+
 def usual_path(rows) -> str:
     """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
     "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps."""
@@ -167,11 +182,10 @@ def usual_path(rows) -> str:
         onward = [outcome for outcome in row.outcomes if outcome.place != "use it again"]
         parts.append(f"{number}" + (" again and again" if stay >= 0.5 else ""))
         if not row.outcomes:
-            then = _field_of(row.player or (), THEN)
-            target = then.lines[0].anchor.removeprefix("→ step ") if then is not None and then.lines and then.lines[0].anchor else ""
-            if not target.isdigit():
+            target = onward_link(row)
+            if target is None:  # no way on that the page shows: the path stops here, with no arrow it could not resolve (#1753)
                 break
-            number = int(target)
+            number = target
             continue
         if not onward:
             break
@@ -180,8 +194,9 @@ def usual_path(rows) -> str:
             parts.append("done")
             break
         number = best.to
-    if number in seen and parts[-1] != "done":
-        parts.append(f"back to {number}")
+    else:
+        if number in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
+            parts.append(f"back to {number}")
     return "Usual path: steps " + " → ".join(parts) + ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 

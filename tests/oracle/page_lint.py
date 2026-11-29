@@ -198,6 +198,7 @@ class Route:
     has_leaves_out_heading: bool
     target: Item | None
     steps: tuple[Step, ...]
+    top: str = ""  # the text of the player's opening card ("In short", the usual path), when the page has one (#1709)
 
     def goal_lines(self, label: str) -> list[Line]:
         return [line for name, lines in self.goal if name == label for line in lines]
@@ -290,6 +291,7 @@ def _route(section: Node) -> Route:
     leaves_heading = False
     target = None
     steps: list[Step] = []
+    top = ""
     for row in (el for el in section.elements() if "rw" in el.classes):
         cards = list(row.elements())
         if not cards:
@@ -298,6 +300,7 @@ def _route(section: Node) -> Route:
         title = _squash(head.text()) if head is not None else ""
         if "go" in cards[0].classes:  # the player's page (#1709): "In short" and the finished item
             target = _items_of(cards[1])[0] if len(cards) > 1 else None
+            top = _squash(cards[0].text())
             continue
         if head is None and "cd" in cards[0].classes:  # its facts card: every grid in it, the closed one of the price sources too
             goal = tuple(field for grid in cards[0].walk() if "f" in grid.classes for field in _fields(grid))
@@ -326,7 +329,7 @@ def _route(section: Node) -> Route:
     if covered is not None:  # "What this plan does not cover" (#1709 rule 4): one list, each line with what the answer still guarantees
         leaves_heading = True
         leaves = ((NOT_COVERED, tuple(_line(div) for div in covered.elements() if div.tag == "div")),)
-    return Route(section.attrs.get("id", ""), heading, goal, leaves, leaves_heading, target, tuple(steps))
+    return Route(section.attrs.get("id", ""), heading, goal, leaves, leaves_heading, target, tuple(steps), top)
 
 
 def read_page(html: str) -> Page:
@@ -1129,6 +1132,61 @@ def _all_texts(route: Route) -> Iterator[tuple[str, str]]:
             yield f"step {step.number}, item card", " ".join([card.name, *card.properties] + [f"{s.text} {s.note}" for s in card.slots])
 
 
+_NAMED_FIELD = re.compile(r'under "([^"]+)"')  # a line that sends the reader to a field of its step by the field's label
+_USUAL_PATH = re.compile(r"Usual path: steps (.+?)\. \(The arrows")
+_ARROW = re.compile(r"→ step (\d+)$")
+
+
+def _ways_on(route: Route, step: Step) -> set[int]:
+    """The steps a step's card shows the item going on to: the links of its fields, the "→ step N" of the captions of its result cards."""
+    by_anchor = {f"#{other.anchor}": other.number for other in route.steps if other.anchor}
+    found = {by_anchor[line.href] for _, lines in step.fields for line in lines if line.href in by_anchor}
+    for card in ([step.after] if step.after else []) + list(step.branches):
+        arrow = _ARROW.search(card.caption)
+        if arrow:
+            found.add(int(arrow.group(1)))
+    return found
+
+
+def check_in_page_references(page: Page) -> list[Fault]:
+    """#1753: every reference to another part of the page resolves against the page as rendered. A field a step's line names
+    (`under "X"`) is a field of that step; each arrow of the usual path follows a way on that the step's card shows (a link of a field,
+    or the "→ step N" of a result card's caption), "back to N" included, and "done" follows a step whose card says so. Readers of R24
+    stopped at a heading the step did not hold, and readers of R20 at "steps 2 → back to 2" (step 2's way on was step 3). A decision of
+    the main chat under #1753, not a rule of the file."""
+    faults = []
+    for route in page.routes:
+        by_number = {step.number: step for step in route.steps}
+        for step in route.steps:
+            labels = {label for label, _ in step.fields}
+            for label, lines in step.fields:
+                for line in lines:
+                    for named in _NAMED_FIELD.finditer(f"{line.text} {line.more}"):
+                        if named.group(1) not in labels:
+                            faults.append(_fault("#1753", check_in_page_references, f"step {step.number}, {label}", f'names the field "{named.group(1)}", which the step does not show'))
+        found = _USUAL_PATH.search(route.top)
+        if found is None:
+            continue
+        here = None
+        for part in found.group(1).split(" → "):
+            to = re.fullmatch(r"(?:back to )?(\d+)(?: again and again)?", part)
+            if part == "done":
+                said = here is not None and any("done" in line.text or "finished" in line.text.lower() for _, lines in here.fields for line in lines)
+                if not said and not (here is not None and here.after is not None and here.after.caption == "Finished item"):
+                    faults.append(_fault("#1753", check_in_page_references, "usual path", f"done after step {here.number if here else '?'}, whose card says no such end"))
+                break
+            if to is None or int(to.group(1)) not in by_number:
+                faults.append(_fault("#1753", check_in_page_references, "usual path", f"{part!r} is no step of the page"))
+                break
+            number = int(to.group(1))
+            if here is not None and number not in _ways_on(route, here):
+                faults.append(_fault("#1753", check_in_page_references, "usual path", f"step {here.number} → {number}: step {here.number} shows no way on to step {number}"))
+            if part.startswith("back to"):
+                break
+            here = by_number[number]
+    return faults
+
+
 # --- the lint ------------------------------------------------------------------------------------------------
 
 CHECKS: tuple[Callable[[Page], list[Fault]], ...] = (
@@ -1149,12 +1207,13 @@ CHECKS: tuple[Callable[[Page], list[Fault]], ...] = (
     check_tier_lines,
     check_tier_step_has_tier_line,
     check_no_internal_names,
+    check_in_page_references,
 )
 
 
 def or_of(check: Callable[[Page], list[Fault]]) -> str:
     """The rule a check keeps: the `OR-n` its docstring opens with (or the issues `#481 and #553` of the one decision that is no rule)."""
-    match = re.match(r"\s*(OR-\d+|#\d+ and #\d+)", check.__doc__ or "")
+    match = re.match(r"\s*(OR-\d+|#\d+ and #\d+|#\d+)", check.__doc__ or "")
     if not match:
         raise ValueError(f"{check.__name__} cites no rule")
     return match.group(1)
