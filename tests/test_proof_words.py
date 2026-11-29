@@ -76,7 +76,8 @@ def test_the_text_the_json_and_the_page_say_the_one_sentence(tmp_path):
     sentence = document["proof"]["sentence"]
     assert document["proof"]["case"] == PROOF_PROVED and sentence.startswith("Proved: no cheaper plan exists")
     page = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
-    assert sentence in page.replace("&#x27;", "'").replace("&#39;", "'")
+    # the page says the proof as "How sure", with the proof's own count (OR-59); the sentence itself is the text's and the JSON's (tunseen)
+    assert "How sure: proved the cheapest plan" in page and re.search(r"among all ([\d,]+) crafts", sentence).group(1) in page
 
 
 def test_the_command_prints_the_proof_line_and_the_no_plan_line(tmp_path, capsys):
