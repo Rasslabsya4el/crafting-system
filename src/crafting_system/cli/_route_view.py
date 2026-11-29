@@ -1942,7 +1942,14 @@ class _View:
         made = [line for kind in added_crafts(self, step, unasked=False) if (line := again(self, step, kind))]  # by the step that took it off (#1632)
         return said + (f"; {made[0]}" if made else "")
 
-    REROLLS = ("Chaos Orb", "Veiled Chaos Orb", "Orb of Scouring")  # with every Harvest reforge: the rerolls a side lock is read under (#1743)
+    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "scouring-orb", "harvest-reforge"})  # the rerolls a side lock is read under (#1743)
+
+    def _kind(self, action: Action) -> str:
+        """The catalog kind of a step's action ("chaos-orb", "bench-craft", "unveil"), "" where the plan offers none by its label."""
+        try:
+            return getattr(self.plan.offer_of(action).offer, "kind", "") or ""
+        except StopIteration:
+            return ""
 
     def _lock_texts(self, states) -> list[str]:
         """The side locks ("Suffixes Cannot Be Changed") the crafted slots of `states` hold, by their game text."""
@@ -1957,8 +1964,7 @@ class _View:
     def lock_reroll_note(self, action: Action, step: Step) -> str | None:
         """At a reroll used on items under a side lock (#1743, rule 1): the lock is a mod of the other side, so the reroll keeps the locked side
         and takes the lock off; the cards after the step draw it gone, and this says why (readers on R04, R24; the rule checked in #1724)."""
-        label = action.label
-        if not (label in self.REROLLS or "Reforge" in label):
+        if self._kind(action) not in self.REROLL_KINDS:
             return None
         locks = self._lock_texts(step.states)
         if not locks:
@@ -1987,29 +1993,33 @@ class _View:
         if not held:
             return None
         names = " and ".join(self.leaf_text(i) for i in held)
-        if action.label == "Unveil":
+        if self._kind(action) == "unveil":
             return (
                 f"{names} exists only as an unveiled mod: no orb, essence or beast adds it, only this Unveil does; a Movement Speed an Exalted "
                 "or a Veiled Chaos Orb rolls is the ordinary one, which takes the same place and blocks it (the game data)"
             )
-        unveils = [other.number + 1 for other in self.flow.steps if other.action is not None and other.action.label == "Unveil"]
+        unveils = [other.number + 1 for other in self.flow.steps if other.action is not None and self._kind(other.action) == "unveil"]
         where = f" (step {unveils[0]})" if unveils else ""
         return f"an item here that holds {names} already had it from the Unveil{where}: this step never adds it, only the Unveil does"
 
     def bench_not_matron_note(self, action: Action, step: Step) -> str | None:
         """At a bench craft of a metamod the Wild Bristle Matron could add (#1743, rule 3): why the plan pays the bench here."""
-        if not action.label.startswith(("Bench craft", "Benchcraft")) or not re.search(r"Cannot|Can have up to", action.label):
-            return None
-        matron = next((offer for offer in self.plan.offers if "Wild Bristle Matron" in offer.label), None)
-        if matron is None:
+        if self._kind(action) != "bench-craft":
             return None
         bench = self.plan.offer_of(action)
+        adds = bench.offer.action.adds(self.data, self.plan.target.start_item)
+        texts = [self.data.mods[mod_id].text or "" for mod_id in (adds.named or ()) if mod_id in self.data.mods]
+        if not texts or not all(re.search(r"Cannot|Can have up to", text) for text in texts):  # a metamod the Matron could add
+            return None
+        matron = next((offer for offer in self.plan.offers if getattr(offer.offer, "kind", "") == "wild-bristle-matron"), None)
+        if matron is None:
+            return None
         if matron.cost >= bench.cost:
             why = f"it costs more than this craft ({money(bench.cost)})"
         else:
             why = "on the items of this step another metamod has room too, so it could add the wrong one"
         return (
-            f"not the Wild Bristle Matron (≈{money(matron.cost)}): it adds one metamod at random among those the item has room for, each "
+            f"not the Wild Bristle Matron ({money(matron.cost)}): it adds one metamod at random among those the item has room for, each "
             f"equally often, and {why}; the plan pays the bench for the sure craft"
         )
 

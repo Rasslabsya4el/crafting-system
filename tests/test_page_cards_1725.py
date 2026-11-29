@@ -148,3 +148,87 @@ def test_the_legend_lists_every_tag_any_step_tells_apart_with_its_mods_by_side(m
         "caster mods on this base (the ones a 'Cannot roll Caster Modifiers' craft blocks): suffixes: #% increased Cast Speed",
     ]  # a tag of a later step too (checker: the first version stopped at the first step holding one)
     assert _View.tagged_mods(view) is lines
+
+
+# --- the facts a reader doubts that the game rules settle (#1743, checked in #1724) ------------------------------------------------------
+
+
+def _offer(label, kind, cost=0.0, named=()):
+    from types import SimpleNamespace
+
+    action = SimpleNamespace(adds=lambda data, item: SimpleNamespace(named=named))
+    return SimpleNamespace(label=label, cost=cost, offer=SimpleNamespace(kind=kind, action=action))
+
+
+def _note_view(monkeypatch, mods, offers=(), steps=()):
+    from types import SimpleNamespace
+
+    from crafting_system.cli import _route_view
+    from crafting_system.cli._route_view import _View
+
+    monkeypatch.setattr(_route_view, "mod_text", lambda mod: mod.text)
+    view = SimpleNamespace(REROLL_KINDS=_View.REROLL_KINDS, data=SimpleNamespace(mods=mods), flow=SimpleNamespace(steps=steps))
+    view._lock_texts = lambda states: _View._lock_texts(view, states)
+    view.plan = SimpleNamespace(
+        offers=offers, offer_of=lambda action: next(o for o in offers if o.label == action.label), target=SimpleNamespace(start_item=None)
+    )
+    view._kind = lambda action: _View._kind(view, action)
+    return view
+
+
+def test_a_reroll_under_a_side_lock_says_the_lock_goes_and_is_crafted_again(monkeypatch):
+    from types import SimpleNamespace
+
+    from crafting_system.cli._route_view import _View
+
+    lock = SimpleNamespace(text="Suffixes Cannot Be Changed")
+    offers = tuple(_offer(label, kind) for label, kind in (
+        ("Harvest Reforge Life", "harvest-reforge"), ("Chaos Orb", "chaos-orb"), ("Veiled Chaos Orb", "veiled-chaos-orb"),
+        ("Orb of Scouring", "scouring-orb"), ("Exalted Orb", "exalted-orb"),
+    ))  # fmt: skip
+    view = _note_view(monkeypatch, {"Lock": lock}, offers=offers)
+    locked = SimpleNamespace(states=(SimpleNamespace(slots=(SimpleNamespace(kind="Lock", crafted=True),)),))
+    bare = SimpleNamespace(states=(SimpleNamespace(slots=()),))
+    for offer in offers[:4]:
+        said = _View.lock_reroll_note(view, offer, locked)
+        assert said and said.startswith("Suffixes Cannot Be Changed is itself a mod of the other side") and "crafted again" in said  # R04 step 13, R24 step 8
+        assert _View.lock_reroll_note(view, offer, bare) is None  # no lock on the items: nothing to say
+    assert _View.lock_reroll_note(view, offers[4], locked) is None  # not a reroll
+
+
+def test_a_bench_metamod_says_why_not_the_matron(monkeypatch):
+    from types import SimpleNamespace
+
+    from crafting_system.cli._route_view import _View
+
+    mods = {"Atk": SimpleNamespace(text="Cannot roll Attack Modifiers"), "Three": SimpleNamespace(text="Can have up to 3 Crafted Modifiers"),
+            "Gems": SimpleNamespace(text="+2 to Level of Socketed Support Gems")}  # fmt: skip
+    matron = _offer("Beastcraft Wild Bristle Matron (add a metamod)", "wild-bristle-matron", 238.0)
+    cheap = _offer("Bench craft Cannot roll Attack Modifiers", "bench-craft", 177.0, ("Atk",))
+    dear = _offer("Bench craft Can have up to 3 Crafted Modifiers", "bench-craft", 353.0, ("Three",))
+    gems = _offer("Bench craft +2 to Level of Socketed Support Gems", "bench-craft", 10.0, ("Gems",))
+    view = _note_view(monkeypatch, mods, offers=(matron, cheap, dear, gems))
+    assert "it costs more than this craft" in _View.bench_not_matron_note(view, cheap, None)  # R04 step 10, R14 step 6
+    assert "another metamod has room too" in _View.bench_not_matron_note(view, dear, None)  # R04 step 8, R14 step 8
+    assert _View.bench_not_matron_note(view, gems, None) is None  # no metamod
+    assert _View.bench_not_matron_note(_note_view(monkeypatch, mods, offers=(cheap,)), cheap, None) is None  # no Matron offered
+
+
+def test_an_unveil_only_mod_says_only_the_unveil_gives_it_and_elsewhere_that_the_item_already_had_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from crafting_system.abstraction import Status
+    from crafting_system.cli._route_view import _View
+    from crafting_system.items.model import UNVEILED_DOMAIN
+
+    mods = {"MSOnslaught": SimpleNamespace(domain=UNVEILED_DOMAIN), "Life": SimpleNamespace(domain="item")}
+    unveil, annul = _offer("Unveil", "unveil"), _offer("Orb of Annulment", "annulment-orb")
+    view = _note_view(monkeypatch, mods, offers=(unveil, annul), steps=(SimpleNamespace(number=8, action=unveil),))
+    view.ab = SimpleNamespace(goal=SimpleNamespace(leaves=(SimpleNamespace(mod_ids=("MSOnslaught",)), SimpleNamespace(mod_ids=("Life",)))))
+    view._unveiled_leaves = lambda: _View._unveiled_leaves(view)
+    view.leaf_text = lambda i: "(25-30)% increased Movement Speed / Onslaught · T1"
+    holding = SimpleNamespace(edges=(SimpleNamespace(states=(SimpleNamespace(status=(Status.PASSING, Status.ABSENT)),)),))
+    lacking = SimpleNamespace(edges=(SimpleNamespace(states=(SimpleNamespace(status=(Status.ABSENT, Status.PASSING)),)),))
+    assert "only this Unveil does" in _View.unveiled_note(view, unveil, holding)
+    assert "already had it from the Unveil (step 9)" in _View.unveiled_note(view, annul, holding)  # R24 step 6
+    assert _View.unveiled_note(view, annul, lacking) is None
