@@ -7,23 +7,26 @@ left `cli` (with `recipe_starts` off it is `_plan.make_plan`).
 """
 
 import math
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
 
 from crafting_system.actions import OutOfScopeError
-from crafting_system.budget import Budget
+from crafting_system.budget import NO_PLAN, Budget
 from crafting_system.data import GameData
 from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_GAP_PERCENT, DEFAULT_PRICE_SOURCE
 from crafting_system.targets import Target
 
-from . import _implicit_finish, _packed, _quality_finish
+from . import _implicit_finish, _limits, _packed, _quality_finish, _rounds
 from ._envelope import Standing
+from ._limits import Limit
 from ._offers import unmodelled_labels
 from ._plan import Plan, PlanError, StartPrice, make_plan, with_finishes
+from ._proof_words import PROVED, proof_words
 from ._starts import plan_with_starts
-from ._usable import USABLE_STEP_USES, check_usable
+from ._usable import USABLE_STEP_USES, UnusablePlan, check_usable
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,11 @@ class PlanSettings:
     * `usable_step_uses`: the most expected uses of one step a plan may need and still be answered as a plan (`_usable`, #1628, OR-12: a
       stop-and-say-so net on the answer, never a cut in the search); past it the entry raises `UnusablePlan`, "no usable plan found within
       the limit". None: no such net.
+    * `second_limit_seconds`: the second time limit (#1712, OR-40: a setting of the machine, the planner settings' `second_time_limit_seconds`,
+      4 hours by default there): a craft whose plan is not proved when the first limit (the budget's net) ends, and whose search did not
+      finish, is planned again to this limit, counted from the start of the craft, and keeps the cheaper plan (`plan_target`). None: one
+      stage. A request that names its own `time_limit_seconds` has one stage: its limit is the whole craft's.
+    * `first_plan`: told the plan of the first limit when the run plans on to the second, so a caller shows it meanwhile.
     """
 
     recipe_starts: bool = True
@@ -71,6 +79,8 @@ class PlanSettings:
     methods: tuple[str, ...] | None = None
     time_limit_seconds: float | None = None
     usable_step_uses: float | None = USABLE_STEP_USES
+    second_limit_seconds: float | None = None
+    first_plan: Callable[[Plan], None] | None = None
 
 
 def request_budget(budget: Budget | None, seconds: float | None) -> Budget | None:
@@ -96,18 +106,148 @@ def request_budget(budget: Budget | None, seconds: float | None) -> Budget | Non
     return replace(budget, seconds=float(seconds))
 
 
+FIRST_STAGE = "The plan of the first time limit"  # `Limit.what` of the record that says which limit the plan came from (#1712)
+SECOND_STAGE = "The plan of the second time limit"
+
+
+def second_budget(budget: Budget | None, settings: PlanSettings) -> Budget | None:
+    """The budget of the second stage before its time is counted (#1712, OR-40), or None when the run has no second stage: no second limit is
+    set, a request named its own time limit (that limit is the whole craft's, #1577), the first stage has no time net or is counted in
+    states (its work is counted in states, never in seconds: the second limit, a setting of the machine, does not apply to it), or the second
+    limit is not past the first. Raises `PlanError` for a second limit that is not a number of seconds above zero."""
+    if settings.second_limit_seconds is None or settings.time_limit_seconds is not None or budget is None:
+        return None
+    second = request_budget(None, settings.second_limit_seconds).seconds  # the same check of a number of seconds above zero
+    if budget.counted or budget.seconds is None or second <= budget.seconds:
+        return None
+    return replace(budget, seconds=second)
+
+
+def plan_cost(plan: Plan) -> float:
+    """What the plan costs in all, start item included, as its proof sentence counts it (`_proof_words.proof_words`)."""
+    return float(plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean))
+
+
+LONGER = (_rounds.STOPPED, _rounds.GAVE_WAY, _rounds.UNTRIED)  # the ends of a group of methods a longer run may change: its share ended it, or none was left
+
+
+def plans_on(plan: Plan) -> bool:
+    """Whether more time may give `plan`'s craft a better plan (#1712): the plan is not proved over every method (OR-59) and its search did
+    not finish: a net stopped the search, or a group of methods ended on its share of the time (stopped, gave way) or was not tried. A
+    group that a refusal ended took no time from the others and a longer run refuses it again, so a search whose only unfinished groups
+    were refused gets no second stage; nor does a plan whose search finished and is still not proved (proved only to a gap past 1%, or an
+    imprint rule): a longer run would search the same and say the same. A group the memory net stopped counts as stopped: the groups after
+    it had shares of the time left, which a longer run makes larger, though that group itself stops again at the same memory net."""
+    if proof_words(plan).case == PROVED:
+        return False
+    info = plan.search
+    if info is not None:
+        if info.stopped is None:
+            return False
+        return not info.widening or any(record.status in LONGER for record in info.widening)
+    # a plan with no search record (the Lock's rewrite): its limits say whether the search stopped, as the proof sentence reads them
+    return any(
+        limit.kind in (_limits.UNTRIED, _limits.REACHED)
+        or (limit.kind == _limits.ROUNDS and "not every round finished" in limit.what)
+        or (limit.kind == _limits.SOLVE and limit.what == "The search was stopped")
+        for limit in plan.limits
+    )
+
+
+def _stopped_with_no_plan(error: PlanError) -> bool:
+    """Whether the first stage's refusal is a stop that more time may lift: a net that stopped the search before any plan ("no plan found
+    yet", OR-33), or a plan refused as unusable whose search had not finished (`UnusablePlan`, #1628)."""
+    if isinstance(error, UnusablePlan):
+        return plans_on(error.plan)
+    return NO_PLAN in str(error)
+
+
+def _duration(seconds: float) -> str:
+    return f"{seconds / 60:,.0f} minutes" if seconds >= 120 else f"{seconds:,.0f} seconds"
+
+
+def _staged(plan: Plan, what: str, why: str) -> Plan:
+    record = Limit(
+        _limits.TIME_STAGES, what, why,
+        "Each run's own proof is said with the plan; the plan shown is the cheaper of the two runs, and nothing was left out between them.",
+    )  # fmt: skip
+    return replace(plan, limits=(*plan.limits, record))
+
+
+def plan_stage(plan: Plan) -> int | None:
+    """Which time limit `plan` came from (#1712): 1 or 2 for a run that planned on to its second limit, None for a run of one stage."""
+    for limit in plan.limits:
+        if limit.kind == _limits.TIME_STAGES:
+            return 2 if limit.what == SECOND_STAGE else 1
+    return None
+
+
 def plan_target(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings = PlanSettings()) -> Plan:
     """The cheapest plan for `target` at `prices` under `settings`; raises `PlanError` where no plan can be made (`plan_with_starts`), or
     where the request's time limit cannot be had (`request_budget`), and its `UnusablePlan` where the plan the search ended with needs more
-    uses of one step than `settings.usable_step_uses` (#1628)."""
+    uses of one step than `settings.usable_step_uses` (#1628).
+
+    **Two time limits (#1712, OR-39, OR-40, OR-59).** The search runs under the first limit (the budget's net). When `second_limit_seconds`
+    is set and the plan of that run is not proved and its search did not finish (`plans_on`), or it stopped before any plan, the plan in
+    hand is handed to `first_plan` to be shown meanwhile, and the search starts over with the time left to the second limit, counted from
+    the start of the craft. It starts over, not on: every group of methods takes a share of the time left (`_rounds`), so a longer net
+    changes the first rounds whose share binds, and the first run's rounds cannot be carried on. The plan returned is the second run's when
+    it costs less than the first's (or the same and is proved), the first's otherwise, and a record of its limits says which
+    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
-    plan = plan_with_starts(
-        data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
-        price_gap_percent=settings.price_gap_percent, today=settings.today, budget=budget, strands=settings.strands,
-        solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
-        route_actions=settings.route_actions, methods=settings.methods,
-    )  # fmt: skip
-    return check_usable(plan, settings.usable_step_uses)
+    second = second_budget(budget, settings)
+    began = time.perf_counter()
+
+    def run(under: Budget | None) -> Plan:
+        plan = plan_with_starts(
+            data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
+            price_gap_percent=settings.price_gap_percent, today=settings.today, budget=under, strands=settings.strands,
+            solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
+            route_actions=settings.route_actions, methods=settings.methods,
+        )  # fmt: skip
+        return check_usable(plan, settings.usable_step_uses)
+
+    try:
+        first = run(budget)
+    except PlanError as error:
+        if second is None or not _stopped_with_no_plan(error):
+            raise
+        first, refused = None, error
+    else:
+        if second is None or not plans_on(first):
+            return first
+        refused = None
+    assert budget is not None and budget.seconds is not None and second.seconds is not None  # `second_budget` gave a second stage
+    spent = time.perf_counter() - began
+    left = second.seconds - spent
+    if left <= 0:  # the first stage took the whole second limit: nothing is left to plan on with, and the run is of one stage
+        if first is None:
+            assert refused is not None
+            raise refused
+        return first
+    if first is not None and settings.first_plan is not None:
+        try:  # showing the plan in hand is the caller's; a show that fails must not lose the plan or the second stage
+            settings.first_plan(first)
+        except Exception:  # noqa: BLE001
+            pass
+    limits = (
+        f"the plan was not proved within the first time limit of {_duration(budget.seconds)}, and the search had not finished every group of "
+        f"methods, so it started over with the time left to the second limit of {_duration(second.seconds)}"
+    )
+    try:
+        later = run(replace(second, seconds=left))
+    except PlanError:
+        if first is None:
+            raise
+        return _staged(first, FIRST_STAGE, f"{limits}; that run ended with no plan it could answer with, so the plan of the first limit is kept")
+    took = _duration(time.perf_counter() - began)
+    if first is None:
+        assert refused is not None
+        return _staged(later, SECOND_STAGE, f"{limits}, since the first run stopped with no plan; {took} in all")
+    before, after = plan_cost(first), plan_cost(later)
+    if after < before * (1 - 1e-9) or (after <= before * (1 + 1e-9) and proof_words(later).case == PROVED):
+        return _staged(later, SECOND_STAGE, f"{limits}; it made this plan at {after:,.2f} Chaos, against {before:,.2f} Chaos at the first limit; {took} in all")
+    return _staged(first, FIRST_STAGE, f"{limits}; its best plan cost {after:,.2f} Chaos, no less than the {before:,.2f} Chaos of this plan, so this plan is kept; {took} in all")
 
 
 class NotModelled(PlanError):
