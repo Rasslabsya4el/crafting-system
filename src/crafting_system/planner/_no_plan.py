@@ -248,7 +248,7 @@ def _no_plan(error: PlanError, target, wanted: tuple[WantedOdds, ...], limit: fl
     from ._proof_words import no_plan_words
 
     seconds = getattr(error, "seconds", None) or limit
-    kind = getattr(error, "limit", None) or (MEMORY if "memory limit" in str(error) else TIME)
+    kind = getattr(error, "stopped_by", None) or (MEMORY if "memory limit" in str(error) else TIME)
     if kind == MEMORY:
         said = (
             "No plan was found before the search reached its memory limit: it stopped before any way to make this item was complete. That does "

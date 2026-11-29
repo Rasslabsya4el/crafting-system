@@ -220,7 +220,7 @@ def test_a_stop_at_the_memory_limit_asks_for_more_memory_not_more_time(monkeypat
     assert answer.said.startswith("No plan was found before the search reached its memory limit")
     assert answer.to_do[0].startswith("Give the search more memory") and not any(line.startswith(MORE_TIME) for line in answer.to_do)
     stop = PlanError(f"stopped after 30 s, {NO_PLAN}: no round of the methods made a plan")
-    stop.limit, stop.seconds = "memory", 30.0  # the net's own binding, as `widened_plan` keeps it
+    stop.stopped_by, stop.seconds = "memory", 30.0  # the net's own binding, as `widened_plan` keeps it
     assert no_plan_answer(stop).said.startswith("No plan was found before the search reached its memory limit")
 
 

@@ -403,57 +403,53 @@ def _words_of(data: GameData, mod_ids) -> str:
 LAB_CLASSES = frozenset({"Helmet", "Gloves", "Boots"})  # the item classes whose enchantment the Labyrinth gives
 
 
-def refuse_not_planned(data: GameData, target: Target, setting: "StrandSetting") -> None:
-    """Raise `NotPlannedYet` when the target asks for a method the planner does not plan yet (OR-37): Memory Strands, the plain quality of
-    a weapon or armour, a corrupted implicit, an enchantment. The text of each is the refusal as it was; the words of the answer say what
-    the target asks, in the game's words, and what the player can do instead (#1760)."""
-    if setting.on:
-        raise NotPlannedYet(
-            f"Memory Strands are on ({setting.why}), which the planner cannot plan yet"
-            ": the cut and the spend of strands are not built, so an answer would silently ignore them",
-            "Memory Strands (the strands an item carries make some currency stronger)",
-            (f"Memory Strands are on: {setting.why}.",),
-            ("Plan it with Memory Strands off: a start item with no strands, and the strands setting off. The rest of the craft is planned as usual.",),
-        )  # fmt: skip
-    if isinstance(target.quality, PlainQualityRequirement):
-        raise NotPlannedYet(
-            "the target asks for the plain quality of a weapon or armour, which the planner cannot plan yet (the quality currency is not a"
-            " method of the planner); it plans the catalyst quality of a ring, an amulet or a belt",
-            "quality on a weapon or armour (Blacksmith's Whetstones, Armourer's Scraps)",
-            (f"The target's `quality:` line asks for at least {target.quality.min_percent}% quality.",),
-            (
-                "Take the `quality:` line out of the target: the mods are planned as usual.",
-                "Then raise the quality yourself on the finished item; it does not change its mods.",
-            ),
-        )  # fmt: skip
-    corrupted = [wish for wish in target.implicits if wish.corrupted]
-    if corrupted:
-        asked = "; ".join(_words_of(data, wish.mod_ids) for wish in corrupted)
-        raise NotPlannedYet(
-            "the target asks for a corrupted implicit, which the planner cannot plan yet; it plans the implicits of the base (rolled by a"
-            " Blessed Orb) and the Searing Exarch and Eater of Worlds implicits",
-            "a corrupted implicit (a Vaal Orb's corruption)",
-            (f"The target's `implicits:` asks for a corrupted implicit: {asked}.", "A Vaal Orb's outcome is a gamble on the finished item, and the planner does not price it yet."),
-            (
-                "Take the corrupted implicit (the `corrupted: true` entry under `implicits:`) out of the target: the rest of the item is planned as usual.",
-                "Then use a Vaal Orb on the finished item yourself; it may give that implicit, another, or change the item, and it cannot be undone.",
-            ),
-        )  # fmt: skip
-    if target.enchantment is not None:
-        asked = _words_of(data, target.enchantment.mod_ids)
-        item_class = getattr(data.base_items.get(target.base_id), "item_class", "")
-        lab = item_class in LAB_CLASSES
-        after = (
-            "Then enchant the finished item in the Labyrinth yourself."
-            if lab
-            else "Then add the enchantment to the finished item yourself, or buy a base that already has it."
-        )
-        raise NotPlannedYet(
-            "the target asks for an enchantment, which the planner cannot plan yet",
-            "an enchantment" + (" (the Labyrinth's)" if lab else ""),
-            (f"The target's `enchantment:` line asks for: {asked}.",),
-            ("Take the `enchantment:` line out of the target: the mods are planned as usual.", after),
-        )  # fmt: skip
+Words = tuple[str, tuple[str, ...], tuple[str, ...]]  # a refusal's method in the game's words, why, and what the player can do (`NotPlannedYet`)
+
+
+def strands_words(setting: "StrandSetting") -> Words:
+    """What the refusal of a run with Memory Strands on says to a player (OR-37, #1760)."""
+    return (
+        "Memory Strands (the strands an item carries make some currency stronger)",
+        (f"Memory Strands are on: {setting.why}.",),
+        ("Plan it with Memory Strands off: a start item with no strands, and the strands setting off. The rest of the craft is planned as usual.",),
+    )
+
+
+def plain_quality_words(target: Target) -> Words:
+    """What the refusal of the plain quality of a weapon or armour says to a player (#1760)."""
+    return (
+        "quality on a weapon or armour (Blacksmith's Whetstones, Armourer's Scraps)",
+        (f"The target's `quality:` line asks for at least {target.quality.min_percent}% quality.",),
+        (
+            "Take the `quality:` line out of the target: the mods are planned as usual.",
+            "Then raise the quality yourself on the finished item; it does not change its mods.",
+        ),
+    )
+
+
+def corrupted_implicit_words(data: GameData, target: Target) -> Words:
+    """What the refusal of a corrupted implicit says to a player, naming it in the game's words (OR-37: corruption is deferred, #1760)."""
+    asked = "; ".join(_words_of(data, wish.mod_ids) for wish in target.implicits if wish.corrupted)
+    return (
+        "a corrupted implicit (a Vaal Orb's corruption)",
+        (f"The target's `implicits:` asks for a corrupted implicit: {asked}.", "A Vaal Orb's outcome is a gamble on the finished item, and the planner does not price it yet."),
+        (
+            "Take the corrupted implicit (the `corrupted: true` entry under `implicits:`) out of the target: the rest of the item is planned as usual.",
+            "Then use a Vaal Orb on the finished item yourself; it may give that implicit, another, or change the item, and it cannot be undone.",
+        ),
+    )  # fmt: skip
+
+
+def enchantment_words(data: GameData, target: Target) -> Words:
+    """What the refusal of an enchantment says to a player, naming it in the game's words (OR-37: enchanting is deferred, #1760)."""
+    asked = _words_of(data, target.enchantment.mod_ids)
+    lab = getattr(data.base_items.get(target.base_id), "item_class", "") in LAB_CLASSES
+    after = "Then enchant the finished item in the Labyrinth yourself." if lab else "Then add the enchantment to the finished item yourself, or buy a base that already has it."
+    return (
+        "an enchantment" + (" (the Labyrinth's)" if lab else ""),
+        (f"The target's `enchantment:` line asks for: {asked}.",),
+        ("Take the `enchantment:` line out of the target: the mods are planned as usual.", after),
+    )
 
 
 def leaf_labels(target: Target) -> tuple[str, ...]:
@@ -955,7 +951,30 @@ def _make_plan(
     """
     if solver not in SOLVERS:
         raise ValueError(f"solver must be one of {', '.join(SOLVERS)}, got {solver!r}")
-    refuse_not_planned(data, target, strand_setting(target.start_item, asked=strands))
+    setting = strand_setting(target.start_item, asked=strands)  # each refusal below says what it is in a player's words beside its text (#1760)
+    if setting.on:
+        raise NotPlannedYet(
+            f"Memory Strands are on ({setting.why}), which the planner cannot plan yet"
+            ": the cut and the spend of strands are not built, so an answer would silently ignore them",
+            *strands_words(setting),
+        )
+    if isinstance(target.quality, PlainQualityRequirement):
+        raise NotPlannedYet(
+            "the target asks for the plain quality of a weapon or armour, which the planner cannot plan yet (the quality currency is not a"
+            " method of the planner); it plans the catalyst quality of a ring, an amulet or a belt",
+            *plain_quality_words(target),
+        )
+    if any(wish.corrupted for wish in target.implicits):
+        raise NotPlannedYet(
+            "the target asks for a corrupted implicit, which the planner cannot plan yet; it plans the implicits of the base (rolled by a"
+            " Blessed Orb) and the Searing Exarch and Eater of Worlds implicits",
+            *corrupted_implicit_words(data, target),
+        )
+    if target.enchantment is not None:
+        raise NotPlannedYet(
+            "the target asks for an enchantment, which the planner cannot plan yet",
+            *enchantment_words(data, target),
+        )
     priced_start = target if priced_as is None else priced_as
     price_of_start = start_price_of if start_price_of is not None else resolve_start_price(data, priced_start, prices, start_price, price_source)
     goal = Goal.from_target(target)
@@ -1468,7 +1487,7 @@ def widened_plan(
             stop.wanted = wanted  # what the answer can say of the hard mod (`_no_plan`, #1760)
             stop.seconds = None if clock is None or clock.budget.counted else clock.elapsed()
             # which limit stopped it: the net's own binding when one ended the rounds, else the rounds' shares of the time (or the states)
-            stop.limit = widened.error.binding.limit if isinstance(widened.error, BudgetExceeded) else (STATES if clock is not None and clock.budget.counted else "time")
+            stop.stopped_by = widened.error.binding.limit if isinstance(widened.error, BudgetExceeded) else (STATES if clock is not None and clock.budget.counted else "time")
             stop.rounds = tuple(record.status for record in widened.records)  # how each group of methods ended (`_rounds`): said in a count
             raise stop from widened.error
         raise widened.error if widened.error is not None else PlanError("no round of the offers made a plan")
