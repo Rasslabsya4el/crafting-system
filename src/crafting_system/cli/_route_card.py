@@ -498,6 +498,20 @@ def _leaf_slot(
     return side, _tiers_joined((_hashes(mod_text_of(data.mods[mod_id])) for mod_id in candidates), every=note == "any tier"), note
 
 
+def one_of(texts) -> str:
+    """"one of A / B" for mods of one line each; "one of: A; B" when one is a hybrid, whose own lines are joined by " / " (a card read
+    "one of (33-42)% increased Armour / (14-17)% increased Stun and Block Recovery / (80-100)% increased Armour" as three mods)."""
+    texts = list(texts)
+    return f"one of: {'; '.join(texts)}" if any(" / " in text for text in texts) else f"one of {' / '.join(texts)}"
+
+
+def one_of_members(text: str) -> list[str]:
+    """The members of a line `one_of` wrote."""
+    if text.startswith("one of: "):
+        return text.removeprefix("one of: ").split("; ")
+    return text.removeprefix("one of ").split(" / ")
+
+
 def _tier_list(tiers: list[int]) -> str:
     """"T1", "T1 or T2", "T1 to T3" (consecutive), else "T1, T3 or T4"."""
     if len(tiers) == 1:
@@ -648,7 +662,7 @@ def card_of_target(data: GameData, target: Target, start: Item | None = None, fo
                 sides = {side for side, _ in drawn}
                 if len(sides) == 1:  # every member on one side: the group fills `at_least` of its slots, each one of the members
                     names = list(dict.fromkeys(short_mod(slot.text) for slot in members))
-                    text = f"one of {' / '.join(names)}" if len(names) > 1 else (names[0] if len(members) == 1 else f"{names[0]}, one of the {len(members)} below")
+                    text = one_of(names) if len(names) > 1 else (names[0] if len(members) == 1 else f"{names[0]}, one of the {len(members)} below")
                     reserved.append((sides.pop(), node.at_least, Slot(text, "wanted", stands_for="group")))
                 continue
             side, slot = leaf(node)
@@ -1018,7 +1032,7 @@ def _lower_slots(lower: list[list[Slot]], counts: list[int], room: int) -> list[
             found.append(here[0] if len({row.text for row in here}) == 1 else ANY_MOD)
         elif all(here) and all(row.tone == "wanted" for row in here):
             texts = sorted(dict.fromkeys(row.text for row in here))
-            text = texts[0] if len(texts) == 1 else f"one of {' / '.join(texts)}"
+            text = texts[0] if len(texts) == 1 else one_of(texts)
             found.append(Slot(text, "wanted", (), _note(*dict.fromkeys(row.note for row in here))))
         elif all(here):
             found.append(ANY_MOD)
@@ -1082,7 +1096,7 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             named = list(dict.fromkeys(row for each in wanted for row in each))
             if not held or len({(row.note, row.marks) for row in named}) != 1 or len(named) < 2:
                 continue
-            text = f"one of {' / '.join(sorted(dict.fromkeys(row.text for row in named)))}"  # one order whatever the states' order
+            text = one_of(sorted(dict.fromkeys(row.text for row in named)))  # one order whatever the states' order
             rows += [Slot(text, tone, named[0].marks, named[0].note)] * min(held, max(0, limit - len(rows)))
             rest = [list(each) for each in rest]
             for each, own in zip(rest, wanted):
