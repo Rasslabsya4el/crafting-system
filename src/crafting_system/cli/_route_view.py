@@ -3170,7 +3170,14 @@ def build_section(
                 row,
                 after=_any_base(row.after, base),
                 branches=tuple(dataclasses.replace(b, card=_any_base(b.card, base)) for b in row.branches),
-                outcomes=tuple(dataclasses.replace(o, card=None if o.card is None else _any_base(o.card, base)) for o in row.outcomes),
+                outcomes=tuple(
+                    dataclasses.replace(
+                        o,
+                        card=None if o.card is None else _any_base(o.card, base),
+                        looks=tuple(dataclasses.replace(look, card=_any_base(look.card, base)) for look in o.looks),  # each kind's card too (#1725)
+                    )
+                    for o in row.outcomes
+                ),
             )
             for row in rows
         ]
