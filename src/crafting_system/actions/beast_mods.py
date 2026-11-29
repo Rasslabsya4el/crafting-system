@@ -20,7 +20,10 @@ from crafting_system.items import ExplicitMod, Item, Rarity, Side
 from crafting_system.items.model import MAX_ITEM_LEVEL, MIN_ITEM_LEVEL
 from crafting_system.rules import get_rule
 
-from .beasts import ANY_RARE_CREATURE_PRICE, DEFAULT_BEAST_LEVEL, RareBeastFee, recipe_resources
+from .beasts import (
+    ANY_RARE_CREATURE_PRICE, ASPECT_MODS, ASPECT_NEEDS_OPEN_SUFFIX, DEFAULT_BEAST_LEVEL, TALISMAN_FRACTURE, TALISMAN_FRACTURE_REFUSED,
+    TALISMAN_FRACTURE_UNIFORM, RareBeastFee, recipe_resources,
+)
 from .catalog import kind
 from .contract import Action, AddedDraw, Adds, Reads
 from .errors import NotApplicableError, OutOfScopeError
@@ -109,11 +112,20 @@ def wild_bristle_metamods(data: GameData) -> tuple[Mod, ...]:
     return _metamods_of(data)[1]
 
 
+# the rules of the other beast crafts the modules share (#1717): an action names only the rules its own outcome reads
+_ASPECT_AND_TALISMAN = frozenset(rule.id for rule in (ASPECT_MODS, ASPECT_NEEDS_OPEN_SUFFIX, TALISMAN_FRACTURE, TALISMAN_FRACTURE_REFUSED, TALISMAN_FRACTURE_UNIFORM))
+
+
 @dataclass(frozen=True)
 class WildBristleMatron(RareBeastFee, Action):
     """The beast recipe that adds one of the five metamods, uniformly among those the item allows."""
 
     rare_creature_price: int = ANY_RARE_CREATURE_PRICE.value
+
+    def claims(self, data: GameData | None = None) -> frozenset[str]:
+        """The module's rules but the side swap's, the aspects' and the Talisman's (#1717)."""
+        swap = {rule.id for rule in (SIDE_SWAP_NEEDS_RARE_AND_OPEN_SLOT, SIDE_SWAP_USES_BEAST_LEVEL, SIDE_SWAP_ADDED_MOD_IS_A_DRAW, SIDE_SWAP_REMOVAL_UNIFORM, SIDE_SWAP_METAMOD_RULES, SIDE_SWAP_REFUSED_WITHOUT_REMOVABLE_MOD)}
+        return super().claims(data) - _ASPECT_AND_TALISMAN - swap
 
     def label(self, data: GameData | None = None) -> str:
         return "Beastcraft Wild Bristle Matron (add a metamod)"
@@ -192,6 +204,11 @@ class BeastSideSwap(RareBeastFee, Action):
     add_side: Side
     beast_level: int = DEFAULT_BEAST_LEVEL.value
     rare_creature_price: int = ANY_RARE_CREATURE_PRICE.value
+
+    def claims(self, data: GameData | None = None) -> frozenset[str]:
+        """The module's rules but the Matron's draw of a metamod, the aspects' and the Talisman's (#1717): the side swap keeps the
+        metamod rules of its own (`SIDE_SWAP_METAMOD_RULES`) and the ids of the metamods."""
+        return super().claims(data) - _ASPECT_AND_TALISMAN - {METAMOD_ONE_OF_FIVE.id, METAMOD_ODDS_UNIFORM.id, METAMOD_NEEDS_SLOT_AND_ROOM.id}
 
     def __post_init__(self) -> None:
         if not isinstance(self.add_side, Side):

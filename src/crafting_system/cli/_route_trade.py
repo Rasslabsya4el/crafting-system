@@ -9,7 +9,7 @@ text is not on it) is left out of the query and named in `BuyStep.unresolved`, s
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
@@ -53,7 +53,9 @@ def buy_step(
         try:
             if stats is None:
                 raise TradeSpecError("no stat list")
-            filters.append(resolve_buy_mod(mod, mods, stats))
+            found = resolve_buy_mod(mod, mods, stats)
+            shown = shown_minimum(mod, mods)  # the trade site filters by the number the item shows, not the stat's (#1747: 260 for 2.6%)
+            filters.append(replace(found, min=shown) if shown is not None and found.min is not None else found)
         except TradeSpecError:
             unresolved.append(text)
     body = dict(searched) if searched is not None else build_query(spec, filters).body()
@@ -91,8 +93,41 @@ def buy_mod_text(mod: BuyMod, game_mods: Iterable[Mod]) -> str:
     text = _named_text(mod.stat, named_mods(mod, game_mods)) or mod.stat
     text = RANGE.sub("#", MARKUP.sub(r"\1", MARKUP_LABEL.sub(r"\1", text))).replace("\n", " / ")
     if mod.minimum is not None:
-        text += f" (at least {mod.minimum:g})"
+        shown = shown_minimum(mod, game_mods)
+        text += f" (at least {(shown if shown is not None else mod.minimum):g})"
     return text
+
+
+def _plain_text(text: str) -> str:
+    return RANGE.sub("#", MARKUP.sub(r"\1", MARKUP_LABEL.sub(r"\1", text))).replace("\n", " / ")
+
+
+_ONE_RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
+
+
+def shown_minimum(mod: BuyMod, game_mods: Iterable[Mod]) -> float | None:
+    """A buy mod's minimum as the item shows it: the stat's number scaled the way the mod's text scales it ("(2.6-3.2)%" for a stat of 260
+    to 320 is 1/100); None when there is no minimum or no one-stat mod of the spec tells the scale."""
+    if mod.minimum is None:
+        return None
+    said = _plain_text(mod.stat)
+    for each in named_mods(mod, tuple(game_mods)):
+        if len(each.stats) != 1 or not each.text:
+            continue
+        if mod.stat not in each.families and mod.stat != each.id and _plain_text(each.text) != said:  # only the mods the spec names
+            continue
+        ranges = _ONE_RANGE.findall(MARKUP.sub(r"\1", MARKUP_LABEL.sub(r"\1", each.text)))
+        stat = each.stats[0]
+        if not min(stat.min, stat.max) <= mod.minimum <= max(stat.min, stat.max):  # the tier the minimum is the roll of
+            continue
+        if len(ranges) != 1 or stat.min == stat.max:
+            continue
+        low, high = sorted(float(x) for x in ranges[0])
+        k = (high - low) / (max(stat.min, stat.max) - min(stat.min, stat.max))
+        if abs(k * min(stat.min, stat.max) - low) > 1e-9 * max(1.0, abs(low)) or k == 1:
+            return None if k != 1 else mod.minimum
+        return round(mod.minimum * k, 6)
+    return None
 
 
 def _named_text(name: str, mods: tuple[Mod, ...]) -> str | None:
