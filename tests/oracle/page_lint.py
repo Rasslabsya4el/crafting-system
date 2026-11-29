@@ -1171,7 +1171,7 @@ def check_in_page_references(page: Page) -> list[Fault]:
         for part in found.group(1).split(" → "):
             to = re.fullmatch(r"(?:back to )?(\d+)(?: again and again)?", part)
             if part == "done":
-                said = here is not None and any("done" in line.text or "finished" in line.text.lower() for _, lines in here.fields for line in lines)
+                said = here is not None and any(re.search(r": done\b", line.text) for _, lines in here.fields for line in lines)
                 if not said and not (here is not None and here.after is not None and here.after.caption == "Finished item"):
                     faults.append(_fault("#1753", check_in_page_references, "usual path", f"done after step {here.number if here else '?'}, whose card says no such end"))
                 break

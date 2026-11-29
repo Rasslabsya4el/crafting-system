@@ -67,6 +67,13 @@ def test_a_path_that_comes_back_says_back_to_the_step_it_names():
     assert usual_path(rows) == "Usual path: steps 2 → 3 again and again" + TAIL
 
 
+def test_a_commonest_result_with_no_link_that_is_not_the_end_is_not_said_done():
+    # items that look alike go on differently: no one step, no link, and not the end (checker)
+    rows = loop_rows(row(2, then=Line("then Chaos Orb", "#s3", "→ step 3")))
+    rows[3] = row(4, Outcome("c", 0.6, "items that look alike go on differently: go to step 3 on ≈30%, done on ≈30%"), Outcome("", 0.4, "go to step 3", 3))
+    assert usual_path(rows) == "Usual path: steps 2 → 3 again and again → 4" + TAIL
+
+
 PICK = f'any of +(55-60) to maximum Life: none is a mod the target asks; taken on ≈65% of unveils; where the item goes then is under "{DECIDE}"'
 
 
@@ -87,6 +94,9 @@ def test_a_named_field_the_step_does_not_show_is_not_printed():
     assert _pick_text(alone) == "any of +(55-60) to maximum Life: none is a mod the target asks; taken on ≈65% of unveils"
     other = _resolve_names((Field("Pick from the offer", (Line('first; then see under "Tier odds"'),)),))
     assert _pick_text(other) == "first"
+    lead = _resolve_names((Field("Pick from the offer", (Line('see under "Tier odds" for it; then the rest'),)),))
+    assert _pick_text(lead) == "then the rest"
+    assert _resolve_names((Field("Pick from the offer", (Line('see under "Tier odds"'),)),)) == ()  # a line that was only the reference goes
 
 
 PAGES = os.environ.get("CRAFTING_REFERENCE_PAGES", "")

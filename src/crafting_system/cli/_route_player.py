@@ -190,8 +190,9 @@ def usual_path(rows) -> str:
         if not onward:
             break
         best = max(onward, key=lambda outcome: outcome.chance)
-        if best.to is None:
-            parts.append("done")
+        if best.to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
+            if best.place == "done":
+                parts.append("done")
             break
         number = best.to
     else:

@@ -506,7 +506,7 @@ def _field_of(fields, label: str):
 
 
 ONWARD_LISTS = ("After each use", "After it", THEN, DECIDE)  # the labels of a step's field that says where the item goes on to
-_NAMED_FIELD = re.compile(r'(?:;\s*)?[^;]*\bunder "([^"]+)"')  # a clause that sends the reader to a field of the step by its label
+_NAMED_FIELD = re.compile(r'(?:;\s*)?[^;]*\bunder "([^"]+)"[^;]*')  # a clause that sends the reader to a field of the step by its label
 
 
 def _resolve_names(fields: tuple[Field, ...]) -> tuple[Field, ...]:
@@ -524,7 +524,17 @@ def _resolve_names(fields: tuple[Field, ...]) -> tuple[Field, ...]:
             return found.group(0)[: found.start(1) - found.start(0)] + onward + '"'
         return ""
 
-    return tuple(replace(field, lines=tuple(replace(line, text=_NAMED_FIELD.sub(resolve, line.text)) for line in field.lines)) for field in fields)
+    def fixed(text: str) -> str:
+        done = _NAMED_FIELD.sub(resolve, text)
+        return done if done == text else done.removeprefix(";").strip()
+
+    resolved = []
+    for field in fields:
+        lines = tuple(replace(line, text=fixed(line.text)) for line in field.lines)
+        lines = tuple(line for line in lines if line.text or line.more)  # a line that was only the reference is not printed
+        if lines:
+            resolved.append(replace(field, lines=lines))
+    return tuple(resolved)
 
 
 SHORT_CASES = 5  # the most cases a step's line of "In short" names; past them it points at the step
@@ -2317,7 +2327,6 @@ class _View:
             Field("On failure", tuple(self.failure_lines(step, failing)), "warn") if failing and not restart else None,
             _plain("Note", *self.notes(action, step, restart, goal)),
         )
-        fields = _resolve_names(fields)
         final = any(edge.kind == "goal" for edge in step.edges) and not self.finishing  # with finish steps, the last of them makes the target
         if step.edges and all(edge.kind == "goal" for edge in step.edges) and not self.finishing:
             after = self.finished_or(after)  # the finished item drawn from the target where the joined card hides a wanted mod (rule H6)
