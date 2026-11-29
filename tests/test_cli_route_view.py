@@ -1111,7 +1111,7 @@ def test_the_buy_step_prints_the_line_next_to_the_price_and_a_price_for_the_same
         "4 c",
         "price taken for a wider item (any item level)",
         "what to do: buy the item the plan is worked out on (Paua Amulet, item level 84-100, fractured +#% to Lightning Resistance (any"
-        " tier)); the price is of a wider item, and the exact item's own listings were not read",
+        " tier)); the exact item's own listings were not read, while the 4 c of this plan is the price of a wider item",
     ]  # #483, #937: one line a player acts on; #1716: the item to buy is the plan's, never the wider one
     assert lines_of(same, "Cost per use") == ["4 c"]
 
@@ -1243,7 +1243,7 @@ def test_the_advice_line_says_what_the_exact_item_had_on_the_market(listings, pr
     advice = lines_of(build_section(route_input(plan), DATA).rows[0], "Cost per use")[-1]
 
     assert advice.startswith("what to do: buy the item the plan is worked out on (Paua Amulet")
-    assert words in advice and "the price is of a wider item" in advice
+    assert words in advice and advice.endswith("of this plan is the price of a wider item")
     assert ("on average" in advice) == (listings > 1)
 
 
