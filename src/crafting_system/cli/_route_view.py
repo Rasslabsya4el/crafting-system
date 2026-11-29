@@ -2982,8 +2982,8 @@ class _View:
                 lines.append("Makes the item rare with new random mods" + (f" and always gives {gives}" if gives else "") + ".")
             if essence.is_corruption_only:  # readers took a corrupted essence for one that corrupts, or that a Normal item refuses (#1773)
                 lines.append(  # claim essence.higher_levels_also_reforge_rares; the texts are the records' own (base_items.json, 3.29.3.3)
-                    f"{essence.name} is a corrupted essence, but it is used like a Deafening essence: on a normal or a rare item, which it "
-                    "leaves rare and not corrupted (its game text: \"Upgrades a normal item to rare or reforges a rare item\"; a Vaal Orb's "
+                    f"{essence.name} is a corrupted essence, but it does not corrupt the item: like a Deafening essence it takes a normal or a "
+                    "rare item and leaves it rare (its game text: \"Upgrades a normal item to rare or reforges a rare item\"; a Vaal Orb's "
                     "reads \"Corrupts an item\")."
                 )
         elif label.split(" on the bought ")[0] in _DOES:

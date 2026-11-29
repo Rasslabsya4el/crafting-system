@@ -21,8 +21,8 @@ from items_support import DATA
 HYSTERIA = "Essence of Hysteria"
 GIVES = "Damage Penetrates 5% Elemental Resistances during any Flask Effect"
 CORRUPTED = (
-    "Essence of Hysteria is a corrupted essence, but it is used like a Deafening essence: on a normal or a rare item, which it leaves rare and "
-    'not corrupted (its game text: "Upgrades a normal item to rare or reforges a rare item"; a Vaal Orb\'s reads "Corrupts an item").'
+    "Essence of Hysteria is a corrupted essence, but it does not corrupt the item: like a Deafening essence it takes a normal or a rare item "
+    'and leaves it rare (its game text: "Upgrades a normal item to rare or reforges a rare item"; a Vaal Orb\'s reads "Corrupts an item").'
 )
 
 
