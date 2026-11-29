@@ -884,6 +884,14 @@ class _StateReader:
         """The forced mods the finished item may hold with no essence too (`essence_scopes`, entry 0): `card_of_target`'s `either`."""
         return frozenset(mod for mod, also in self.scopes.get(0, {}).items() if also)
 
+    def forced_here(self) -> tuple[dict[str, str], frozenset[str]]:
+        """The forced mods a leaf line says an essence of, and those it says both of, where the lines are drawn (`within`): what
+        `card_of_target` takes to draw the target's groups under a step's card as that step has them. Outside a step, the finished item's."""
+        if self._scope is None:
+            return dict(self._forced), self.finished_either()
+        scope = dict(self._scope)
+        return {mod: note for mod, note in self._forced.items() if mod in scope}, frozenset(mod for mod, also in scope.items() if also)
+
     def at_step[T](self, number: int, draw: Callable[..., T], *args) -> T:
         """`draw(*args)` within the scope of step `number` of `scopes` (`within`); as it is when the reader has no scope for that step. A step's
         row draws the lists of the steps its items go to, so each such list is drawn within its own step, not the row's (#1778)."""

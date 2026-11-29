@@ -1941,10 +1941,13 @@ class _View:
         groups = sorted(self._groups(), key=lambda group: group[1][0])  # in the target's order, as `card_of_target` lists them (checker)
         if not groups or not states:
             return card
-        target = self.__dict__.get("_target_card")
-        if target is None:
+        forced, either = self.reader.forced_here()  # the group's members as at the step the card is drawn in (#1778)
+        targets = self.__dict__.setdefault("_target_cards", {})
+        key = (tuple(sorted(forced)), either)
+        if key not in targets:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            target = self.__dict__["_target_card"] = card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either())
+            targets[key] = card_of_target(self.data, asked, self.start_item, forced, either)
+        target = targets[key]
         if len(target.groups) != len(groups):
             return card
         named = {slot.text for slot in (*card.prefixes, *card.suffixes) if slot.tone == "wanted"}
@@ -3332,7 +3335,7 @@ class _View:
         if not self.finishing:
             return []
         asked = self.plan.asked_target
-        card = self.card(self.goal_states())
+        card = self.reader.at_step(0, self.card, self.goal_states())  # the finished item, as the target card says it (#1778)
         rows = []
         for at, step in enumerate(self.finishing):
             number = self.finish_row + at
