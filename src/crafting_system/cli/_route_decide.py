@@ -22,6 +22,8 @@ MOST_CONDITIONS = 3  # the most conditions one row joins: past them a row no lon
 TRIPLE_POOL = 24  # the conditions a triple is formed from: the ones that each cover the most of what is left
 LAST_TRIED = 3  # the heaviest places tried as the last row ("any other item"): each try is a whole list
 SHOWN_ROWS = 8  # the most rows a list of one stage shows before it is said stage by stage (`staged_list`)
+SPLIT_DEPTH = 2  # the most times a stage's list is parted again by one more fact (`staged_list`)
+SPLIT_POOL = 12  # the facts tried for one such parting: the ones that part the stage's uses most evenly
 STAGES_SHOWN = 0.9  # a staged list shows its stages, heaviest first, until they hold 90% of the uses; the rest is folded as rarer groups
 
 
@@ -134,13 +136,16 @@ def _best_row(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, left: np.
     return best
 
 
-def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, stage: np.ndarray, negative: np.ndarray | None = None):
-    """A long list said stage by stage (#1664): `stage[i]` (a row of numbers) is what a player sees first on item `i` (on the page, which wanted mods it holds
-    at the asked tier: the stage of H63 and of the craft board), and each stage gets a list of its own (`decision_list` on its items only).
-    The stages part the items, so a stage's rows send each of its items to its label, as the flat list `flat` does, and a stage folded on
-    the page hides no row another stage's items need. Returns the rows `(conditions, label, stage index)` and the stages `(key, share,
-    rare, mask)` heaviest first (`mask` the items of the stage; `rare` past `STAGES_SHOWN` of the mass, and never one rare stage alone);
-    None where the items are of one stage or the stages do not shorten what a player checks (`staged_check`) against `flat`'s rows."""
+def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, stage: np.ndarray, negative: np.ndarray | None = None, pairs=()):
+    """A long list said stage by stage (#1664): `stage[i]` (a row of numbers) is what a player sees first on item `i` (on the page, which
+    wanted mods it holds at the asked tier: the stage of H63 and of the craft board), and each stage gets a list of its own (`decision_list`
+    on its items only). A stage whose list still runs past `SHOWN_ROWS` rows is parted again by one more fact the player sees (`pairs`:
+    conditions `(c, d)` where `d` holds exactly where `c` does not, as "with a fractured Life" and "without"), the one that leaves the
+    shortest lists, at most `SPLIT_DEPTH` times. The stages part the items, so a stage's rows send each of its items to its label, as the
+    flat list `flat` does, and a stage folded on the page hides no row another stage's items need. Returns the rows `(conditions, label,
+    stage index)` and the stages `(key, share, rare, mask, split)` heaviest first (`mask` the items of the stage; `split` the conditions of
+    `pairs` that part it from its siblings; `rare` past `STAGES_SHOWN` of the mass, and never one rare stage alone); None where the items
+    are of one stage or the stages do not shorten what a player checks (`staged_check`) against `flat`'s rows."""
     keys = [tuple(int(v) for v in stage[i]) for i in range(labels.size)]
     groups: dict[tuple, list[int]] = {}
     for i, key in enumerate(keys):
@@ -150,23 +155,57 @@ def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, s
     order = sorted(groups, key=lambda key: (-float(mass[groups[key]].sum()), key))
     total = float(mass.sum())
     rows: list[tuple[tuple[int, ...] | None, int, int]] = []
-    stages: list[tuple[tuple, float, bool, np.ndarray]] = []
+    stages: list[tuple] = []
     covered = 0.0
     for key in order:
-        at = np.array(groups[key], dtype=np.int64)
-        mask = np.zeros(labels.size, dtype=bool)
-        mask[at] = True
-        share = float(mass[at].sum())
-        own = decision_list(tests[:, at], labels[at], mass[at], negative) if np.unique(labels[at]).size > 1 else [(None, int(labels[at][0]))]
-        own = heavy_first(own, tests[:, at], labels[at], mass[at])
-        stages.append((key, share, covered >= STAGES_SHOWN * total, mask))
-        covered += share
-        rows.extend((conditions, label, len(stages) - 1) for conditions, label in own)
-    if sum(rare for _, _, rare, _ in stages) == 1:  # one rare stage alone is shown: a fold of one group saves nothing
-        stages = [(key, share, False, mask) for key, share, _, mask in stages]
+        for split, at, own in _parts(np.array(groups[key], dtype=np.int64), tests, labels, mass, negative, pairs, SPLIT_DEPTH):
+            mask = np.zeros(labels.size, dtype=bool)
+            mask[at] = True
+            share = float(mass[at].sum())
+            stages.append((key, share, covered >= STAGES_SHOWN * total, mask, split))
+            covered += share
+            rows.extend((conditions, label, len(stages) - 1) for conditions, label in own)
+    if sum(stage[2] for stage in stages) == 1:  # one rare stage alone is shown: a fold of one group saves nothing
+        stages = [(key, share, False, mask, split) for key, share, _, mask, split in stages]
     if staged_check(stages, rows) >= len(flat):
         return None
     return rows, stages
+
+
+def _own(at: np.ndarray, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative):
+    """The first-match list of the items `at` alone, heavier rows first where exact."""
+    if np.unique(labels[at]).size == 1:
+        return [(None, int(labels[at][0]))]
+    return heavy_first(decision_list(tests[:, at], labels[at], mass[at], negative), tests[:, at], labels[at], mass[at])
+
+
+def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int):
+    """The items `at` of one stage as `(split, items, rows)` parts, heaviest first: the stage whole when its list has at most `SHOWN_ROWS`
+    rows (or `depth` is spent), else parted by the pair of `pairs` that leaves the shortest longest list, when that is shorter."""
+    own = _own(at, tests, labels, mass, negative)
+    if len(own) <= SHOWN_ROWS or depth <= 0 or not len(pairs):
+        return [((), at, own)]
+    whole = float(mass[at].sum()) or 1.0
+    candidates = []
+    for c, d in pairs:
+        on = tests[c, at]
+        if on.all() or not on.any():
+            continue
+        candidates.append((min(float(mass[at[on]].sum()), float(mass[at[~on]].sum())) / whole, int(on.sum()), c, d))
+    best, best_size = None, None
+    for _, _, c, d in sorted(candidates, reverse=True)[:SPLIT_POOL]:  # the most even parts first: they part the most
+        on = tests[c, at]
+        sides = [(((c, True),), at[on]), (((d, True),), at[~on])]
+        lists = [(split, side, _own(side, tests, labels, mass, negative)) for split, side in sides]
+        size = (max(len(rows) for *_, rows in lists), sum(len(rows) for *_, rows in lists))
+        if best_size is None or size < best_size:
+            best, best_size = lists, size
+    if best is None or best_size[0] >= len(own):
+        return [((), at, own)]
+    found = []
+    for split, side, _ in sorted(best, key=lambda part: -float(mass[part[1]].sum())):
+        found.extend(((*split, *more), part, rows) for more, part, rows in _parts(side, tests, labels, mass, negative, pairs, depth - 1))
+    return found
 
 
 def staged_check(stages, rows) -> int:

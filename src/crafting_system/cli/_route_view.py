@@ -1396,7 +1396,7 @@ class _View:
         said = []  # per row of the list, its conditions in a player's words (`player_words`)
         self.__dict__["_words_step_states"] = [state for row in rows for state in held[row]]  # every item the step's list sorts (#1741)
         flat = decision_list(tests, labels, weight, negative)
-        staged = self._staged_list(flat, tests, labels, weight, negative, [held[row][0] for row in rows])
+        staged = self._staged_list(table, flat, tests, labels, weight, negative, [held[row][0] for row in rows])
         stage_of: list[int | None] = []  # per row of the list, its stage (an index of `stages`); None in a list of one stage
         stages: list[Stage] = []
         if staged is None:
@@ -1438,7 +1438,7 @@ class _View:
         self.decisions(step)
         return self.__dict__.get("_decision_stages", {}).get(step.number, ([], []))
 
-    def _staged_list(self, flat: list, tests: np.ndarray, labels: np.ndarray, weight: np.ndarray, negative: np.ndarray, states: list):
+    def _staged_list(self, table: "_Table", flat: list, tests: np.ndarray, labels: np.ndarray, weight: np.ndarray, negative: np.ndarray, states: list):
         """A long list said group by group (#1664, `_route_decide.staged_list`): the items parted first by which of the wanted mods they hold
         at the asked tier (the stage of H63 and of the craft board), of the wanted mods the step's items differ in. Returns the rows, each
         with its stage's index, and the stages (`Stage`); None where the flat list is kept. `states` is one item state per column of
@@ -1464,11 +1464,21 @@ class _View:
         varying = [u for u in range(len(units)) if np.unique(held[:, u]).size > 1]
         if not varying:
             return None
-        staged = staged_list(flat, tests, labels, weight, held[:, varying], negative)
+        pairs = []  # a fact and its opposite ("with X" and "without X") a stage may be parted by again (#1664)
+        for c, column in enumerate(table.columns):
+            if column.key[:1] in (("fractured",), ("crafted",), ("imprint",), ("imprinted",), ("below",), ("blocks",)) and column.sign == "with":
+                opposite = next((d for d, other in enumerate(table.columns) if other.key == column.key and other.sign == "without"), None)
+                if opposite is not None and np.array_equal(tests[opposite], ~tests[c]):
+                    pairs.append((c, opposite))
+        staged = staged_list(flat, tests, labels, weight, held[:, varying], negative, pairs)
         if staged is None:
             return None
         rows, found = staged
-        stages = [Stage(self._stage_words([(units[u], v) for u, v in zip(varying, key)]), share, rare, mask) for key, share, rare, mask in found]
+        stages = []
+        for key, share, rare, mask, split in found:
+            words = self._stage_words([(units[u], v) for u, v in zip(varying, key)])
+            said = [self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split]
+            stages.append(Stage(words + ("; " + _and(said) if said else ""), share, rare, mask))
         return rows, stages
 
     def _stage_name(self, index: int) -> str:
@@ -1495,11 +1505,15 @@ class _View:
                 (has if value else lacks).append(self._stage_name(unit[1]))
                 continue
             k, members = unit[1]
-            names = " / ".join(dict.fromkeys(self._stage_name(i) for i in members))
+            # the members named alike, with no tier (one member's "T1" beside another's essence note read as tiers apart: checker)
+            names = " / ".join(dict.fromkeys(short_mod(self._leaf_mod_text(i)) for i in members))
+            count = _NUMBER_WORDS.get(value, str(value))
             if value == 0:
                 lacks.append(f"any of {names}")
-            else:
-                has.append(f"{_NUMBER_WORDS.get(value, str(value))} of {names}" + (f" (not {_NUMBER_WORDS.get(k, str(k))})" if value < k else ""))
+            elif value < k:
+                has.append(f"exactly {count} of {names} (not {_NUMBER_WORDS.get(k, str(k))})")
+            else:  # the count is kept up to k: an item with more holds k all the same
+                has.append(f"at least {count} of {names}" if k < len(members) else f"all of {names}")
         # "without" said of each: "no A, B or C" was read as "no A, but B or C" (the group words of #1664)
         return "; ".join(part for part in ("with " + _and(has) if has else "", ", ".join(f"without {name}" for name in lacks)) if part)
 
