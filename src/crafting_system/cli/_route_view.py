@@ -2964,7 +2964,7 @@ class _View:
             # the words follow the rarity of the items the step is used on (#1773, #1762 point 6): a normal item is made rare, a rare one
             # rerolled; a step used on both (R04 step 2: the bought Normal quiver, then the rare items it sends back) says both, in that order
             rare = [state for state in step.states if state.flags.rarity is Rarity.RARE] if essence.level >= 5 else []
-            normal = any(state.flags.rarity is not Rarity.RARE for state in step.states)
+            normal = any(state.flags.rarity is Rarity.NORMAL for state in step.states)
             kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else ""
             gives = ""
             if mod_id is not None and mod_id in self.data.mods:
@@ -2981,9 +2981,10 @@ class _View:
             else:
                 lines.append("Makes the item rare with new random mods" + (f" and always gives {gives}" if gives else "") + ".")
             if essence.is_corruption_only:  # readers took a corrupted essence for one that corrupts, or that a Normal item refuses (#1773)
-                lines.append(
-                    "A corrupted essence (Hysteria, Insanity, Horror, Delirium) is used like any other essence: on a normal or a rare item, "
-                    "and it does not corrupt the item (the game's own text of the essence)."
+                lines.append(  # claim essence.higher_levels_also_reforge_rares; the texts are the records' own (base_items.json, 3.29.3.3)
+                    f"{essence.name} is a corrupted essence, but it is used like a Deafening essence: on a normal or a rare item, which it "
+                    "leaves rare and not corrupted (its game text: \"Upgrades a normal item to rare or reforges a rare item\"; a Vaal Orb's "
+                    "reads \"Corrupts an item\")."
                 )
         elif label.split(" on the bought ")[0] in _DOES:
             lines.append(_DOES[label.split(" on the bought ")[0]])

@@ -7,8 +7,9 @@ one a Normal item refuses. On the fixture belt, with the corrupted Essence of Hy
 - started Normal and the rare results given to a Chaos Orb: the essence step holds the Normal belt only, so it makes the item rare;
 - started Rare: the step holds rare belts only, so it rerolls and the item stays rare;
 - started Normal and the essence used again on its results: the step holds both, and says both, the Normal case first;
-- each of them, the essence being corrupted, says in one line that it works on a normal or a rare item and does not corrupt it
-  (claim `essence.higher_levels_also_reforge_rares`: "a normal or rare item").
+- each of them, the essence being corrupted, says in one line that it works on a normal or a rare item and leaves it uncorrupted
+  (claim `essence.higher_levels_also_reforge_rares`: "a normal or rare item"; the records' own texts, beside the Vaal Orb's);
+- an essence that is not corrupted has no such line: the real goldens of R05 and R10 (Deafening, Shrieking) hold none.
 """
 
 from route_view_support import HYSTERIA_REQ, LIFE, belt, hand_input
@@ -20,8 +21,8 @@ from items_support import DATA
 HYSTERIA = "Essence of Hysteria"
 GIVES = "Damage Penetrates 5% Elemental Resistances during any Flask Effect"
 CORRUPTED = (
-    "A corrupted essence (Hysteria, Insanity, Horror, Delirium) is used like any other essence: on a normal or a rare item, and it does not "
-    "corrupt the item (the game's own text of the essence)."
+    "Essence of Hysteria is a corrupted essence, but it is used like a Deafening essence: on a normal or a rare item, which it leaves rare and "
+    'not corrupted (its game text: "Upgrades a normal item to rare or reforges a rare item"; a Vaal Orb\'s reads "Corrupts an item").'
 )
 
 
@@ -60,3 +61,4 @@ def test_a_step_used_on_the_normal_item_and_on_rare_ones_says_both_the_normal_ca
         "On a rare item no Scouring is needed; it stays rare.",
         CORRUPTED,
     ]
+
