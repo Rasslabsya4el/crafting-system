@@ -1772,7 +1772,8 @@ class _View:
         tier = text.rpartition(" · ")[2] if " · " in text else ""
         if tier.startswith("crafted"):
             return f"crafted {short}"
-        return f"{short} {tier}" if re.fullmatch(r"T\d+(?: or better| or T\d+| to T\d+)?", tier) else short  # "T1 or T2": a hybrid's span (w0172)
+        # "T1 or T2": a hybrid's span (w0172); a name that holds its figures ("Regenerate (64.1-128) Life per second") says its tiers already
+        return f"{short} {tier}" if re.fullmatch(r"T\d+(?: or better| or T\d+| to T\d+)?", tier) and not re.search(r"\d", short) else short
 
     def _stage_words(self, said: list[tuple[tuple, int]]) -> str:
         """A stage in a player's words: per unit the step's items differ in (a wanted mod asked alone, or a k-of-n group of the target), what
