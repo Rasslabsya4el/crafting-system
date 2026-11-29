@@ -229,10 +229,10 @@ def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit
             "give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more."
         )
     elif longer:
-        why.append("The search stopped at its time limit before it had checked every group of methods together, so a better plan may exist.")
+        why.append("The search stopped at its time or memory limit before it had checked every group of methods together, so a better plan may exist.")
     to_do = _mod_changes(wanted, target)
     if longer:
-        to_do.append(f"{MORE_TIME}: it stopped before it had tried every group of methods, so a longer run may find a usable plan.")
+        to_do.append(f"{MORE_TIME} (or memory): it stopped before it had tried every group of methods, so a longer run may find a usable plan.")
     return NoPlanAnswer(UNUSABLE, said, tuple(why), tuple(to_do), _unusable_detail(error), longer)
 
 
@@ -271,7 +271,7 @@ def _no_plan(error: PlanError, target, wanted: tuple[WantedOdds, ...], limit: fl
         none, stopped, untried = rounds.count(NONE), rounds.count(STOPPED), rounds.count(UNTRIED)
         said_counts = [
             *([f"{none:,} finished, showing that no plan of {'its' if none == 1 else 'their'} methods alone makes the item"] if none else []),
-            *([f"{stopped:,} {'was' if stopped == 1 else 'were'} stopped by the time limit"] if stopped else []),
+            *([f"{stopped:,} {'was' if stopped == 1 else 'were'} stopped by the time or memory limit"] if stopped else []),
             *([f"{untried:,} {'was' if untried == 1 else 'were'} not tried"] if untried else []),
         ]
         if said_counts:
