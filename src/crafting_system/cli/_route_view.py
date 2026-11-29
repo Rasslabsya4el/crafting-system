@@ -2669,8 +2669,12 @@ class _View:
         taken = self.plan.start_price.taken_for or ""
         if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
             price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
-            found = "the items this link finds" if self.buy is None or not self.buy.priced_url else "the listings of the second link, a wider search than the item to buy"
-            price = replace(price, lines=(*price.lines, Line(f"the price is of {found}")))
+            found = (
+                "the price was read from this search, without the filters the link adds against items the plan cannot start from"
+                if self.buy is None or not self.buy.priced_url
+                else "the price is of the listings of the second link, a wider search than the item to buy"
+            )  # the link asks the item level floor, no other influence and no fractured item; the price search did not (#1716, checker)
+            price = replace(price, lines=(*price.lines, Line(found)))
         if price is not None:  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
             price = replace(price, lines=(*price.lines, Line(f"where this price comes from: {self.start_price_source()}")))
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
