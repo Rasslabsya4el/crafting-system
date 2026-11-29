@@ -1485,14 +1485,10 @@ class _View:
         """A wanted mod as a group's words name it (rule H8): short, with its tier ("maximum Life T1", "crafted Elemental Damage with Attack
         Skills"); the rows below give the full text."""
         short = short_mod(self._leaf_mod_text(index))
-        try:
-            note = self.reader.leaf(index)[2]
-        except ValueError:
-            note = ""
-        if note.startswith("crafted"):
-            return f"crafted {short}"
-        text = self.leaf_text(index)
+        text = self.leaf_text(index)  # "<mod> · <note>": the note says a crafted mod, a tier or an essence (no clause of its own: `leaf_text` has it)
         tier = text.rpartition(" · ")[2] if " · " in text else ""
+        if tier.startswith("crafted"):
+            return f"crafted {short}"
         return f"{short} {tier}" if re.fullmatch(r"T\d+( or better)?", tier) else short
 
     def _stage_words(self, said: list[tuple[tuple, int]]) -> str:
