@@ -236,7 +236,16 @@ def _outcome_cards(row) -> str:
             drawn.append(_look_cards(at, caption, outcome.looks, chance_text))
         else:
             drawn.append(_item(outcome.card, target=outcome.final, caption=caption))
-    if len(drawn) > SHOWN_CARDS:
+    if any(getattr(outcome, "stage", None) is not None for outcome in row.outcomes):  # a list said by groups (#1664)
+        # the heaviest results' cards open, in the list's order; the others, and every card of a rare group, in one closed element
+        ranked = sorted(range(len(drawn)), key=lambda at: -row.outcomes[at].chance)
+        stage = [getattr(outcome, "stage", None) for outcome in row.outcomes]
+        open_ = {at for at in ranked[:SHOWN_CARDS] if stage[at] is None or not stage[at].rare}
+        rest = [card for at, card in enumerate(drawn) if at not in open_]
+        drawn = [card for at, card in enumerate(drawn) if at in open_]
+        if rest:
+            drawn.append(f"<details><summary>{escape(f'the cards of the other {len(rest)} results')}</summary>{''.join(rest)}</details>")
+    elif len(drawn) > SHOWN_CARDS:
         rest = drawn[SHOWN_CARDS - 1 : -1]
         drawn = [*drawn[: SHOWN_CARDS - 1], f"<details><summary>{escape(f'the cards of the other {len(rest)} results')}</summary>{''.join(rest)}</details>", drawn[-1]]
     return "".join(drawn)
