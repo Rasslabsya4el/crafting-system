@@ -1043,7 +1043,10 @@ def _make_plan(
             grower = rounds_grower(data, goal, target, tuple(p for p in priced if id(p.offer) in own), listing, (*(route_actions or ()), *partners), rebuy)
             from ._no_plan import wanted_odds  # (it reads this module's refusals: imported at the call)
 
-            wanted = () if grower is None else wanted_odds(grower.table, data, target.base_id)  # what the answer says of the hard mod (#1760)
+            try:  # what the answer says of the hard mod (#1760): words of an answer, never a reason for a run to fail
+                wanted = () if grower is None else wanted_odds(grower.table, data, target.base_id)
+            except Exception:  # noqa: BLE001
+                wanted = ()
             return widened_plan(
                 data, target, prices, groups, grouped, limits, aim=aim, rates=rates, strands=strands, price_of_start=price_of_start,
                 price_source=price_source, solver=solver, with_risk=with_risk, clock=clock, watch=watch, foresee=foresee, route_actions=route_actions,

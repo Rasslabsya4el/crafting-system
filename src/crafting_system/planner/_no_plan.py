@@ -103,6 +103,8 @@ def chance_words(chance: float) -> str:
     if chance >= 0.5:
         return f"{chance:.0%} of the time"
     one_in = 1.0 / chance
+    if not math.isfinite(one_in):
+        return "almost never"
     digits = max(0, int(math.floor(math.log10(one_in))) - 1)  # two significant figures
     rounded = round(one_in, -digits) if digits else round(one_in)
     return f"about 1 time in {rounded:,.0f}"

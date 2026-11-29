@@ -34,6 +34,7 @@ from crafting_system.prices.price_source import DEFAULT_GAP_PERCENT, DEFAULT_PRI
 from crafting_system.targets import StartBuyError, StartKind, Target, start_price_key
 
 from ._offers import Offer
+from ._rounds import _bare
 from ._envelope import Net
 from ._envelope_plan import certificate_gap, certificate_gap_text
 from ._limits import approximate_limits
@@ -123,7 +124,8 @@ def _plan_candidate(
             price = StartPrice(candidate.price_name, candidate.price, candidate.price_source)
             plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, **kwargs)
     except PlanError as error:
-        return _Outcome(None, math.inf, math.inf, str(error), False, refusal=error)
+        # kept without its tracebacks: their frames hold the search that raised it (`_rounds._bare`, #1325)
+        return _Outcome(None, math.inf, math.inf, str(error), False, refusal=_bare(error))
     crafting = plan.mean_remaining + plan.finish_value  # the finishes depend on the start's own sockets and quality (#159), so starts compare with them
     return _Outcome(plan, crafting, plan.start_price.chaos + crafting, None, plan.approximation is not None, _proved(plan))
 
