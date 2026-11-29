@@ -1536,10 +1536,10 @@ class _View:
         domain = self.data.base_items[self.ab.base_id].domain
         found: list[str] = []
         for kind in sorted(kinds):
-            try:  # a family type ("~n") by its families; a family the plan tells apart by name by its own
-                families = self.ab._kinds.families_of_type(side, kind) if kind.startswith("~") else sorted(kind_families(kind))
-            except (AttributeError, KeyError, ValueError):
+            kinds_of = getattr(self.ab, "_kinds", None)  # a family type ("~n") by its families; a family the plan tells apart by name by its own
+            if kind.startswith("~") and kinds_of is None:
                 return []
+            families = kinds_of.families_of_type(side, kind) if kind.startswith("~") else sorted(kind_families(kind))
             for family in families:
                 mod = next((mod for mod in self.data.mods.values() if family in mod.families and mod.generation_type == side.value and mod.domain == domain), None)
                 if mod is None:
