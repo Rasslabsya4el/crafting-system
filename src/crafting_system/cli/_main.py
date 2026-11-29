@@ -48,7 +48,7 @@ from crafting_system.solver import ConvergenceError
 from crafting_system.targets import StartKind, TargetError, buy_spec_of, load_target
 from crafting_system.budget import NO_PLAN
 from crafting_system.planner import no_plan_words
-from crafting_system.planner import BUDGET_SECONDS, SOLVERS, PlanError, PlanSettings, UnusablePlan, plan_target, progress, say_progress_to
+from crafting_system.planner import BUDGET_SECONDS, SOLVERS, PlanError, PlanSettings, UnusablePlan, plan_cost, plan_target, progress, say_progress_to
 
 from ._benchmark import benchmark_main
 from ._inputs import load_target_prices, write_json
@@ -128,6 +128,29 @@ def run_budget(
     return Budget(aim_seconds=aim, seconds=seconds, memory_mb=memory, gap=gap)  # type: ignore[arg-type]
 
 
+def second_limit(config: Config, time_limit: object = _FROM_SETTINGS, second: object = _FROM_SETTINGS) -> float | None:
+    """The run's second time limit (#1712, OR-40): `--second-time-limit`, else the planner settings' when the first limit is the settings'
+    too; a `--time-limit` given alone is the whole run's limit, so it has no second stage."""
+    if second is not _FROM_SETTINGS:
+        return second  # type: ignore[return-value]
+    return config.second_time_limit_seconds if time_limit is _FROM_SETTINGS else None
+
+
+def show_first_plan(plan, out: Path, name: str) -> None:
+    """The plan in hand at the first time limit, while the run plans on to its second (#1712): its record is written where the answer's
+    goes, and one line says so; the answer replaces it."""
+    try:
+        write_json(out, plan_record(plan, target_name=name))
+    except OSError as error:
+        print(f"The plan in hand at the first time limit was not written to {out}: {error}; planning on to the second time limit.", file=sys.stderr)
+        return
+    print(
+        f"The first time limit ended before the plan was proved: the plan in hand costs {plan_cost(plan):,.2f} Chaos and is written to {out}; "
+        "planning on to the second time limit.",
+        flush=True,
+    )
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -185,6 +208,10 @@ def main(
         help="stop the plan after this many seconds and say what it found and where it stopped, or none for no limit (default: the planner settings, 600)",
     )  # fmt: skip
     parser.add_argument(
+        "--second-time-limit", type=_limit, default=_FROM_SETTINGS, metavar="SECONDS",
+        help="a plan not proved when the time limit ends is planned again up to this many seconds from the start, and the cheaper plan is kept; the first plan is written meanwhile; none for one run (default: the planner settings, 14400, when --time-limit is not given; none when it is)",
+    )  # fmt: skip
+    parser.add_argument(
         "--memory-limit", type=_limit, default=_FROM_SETTINGS, metavar="MB",
         help="stop the plan when it holds this many MB of memory and say so, or none for no limit (default: the planner settings, 80%% of the machine's memory)",
     )  # fmt: skip
@@ -224,7 +251,8 @@ def main(
             price_gap_percent=config.price_gap_percent, today=run_day, budget=run_budget(config, None if args.exact else args.budget, args.time_limit, args.memory_limit, 0.0 if args.exact else args.gap / 100.0),
             strands=args.strands or config.memory_strands, solver=args.solver, judges_route=bool(args.route),
             route_actions=route_actions(Path(args.route)) if args.route else None,  # they lead the first round of the offers (#1110)
-            methods=args.methods,
+            methods=args.methods, second_limit_seconds=second_limit(config, args.time_limit, args.second_time_limit),
+            first_plan=lambda first: show_first_plan(first, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name),
         )  # fmt: skip
         plan = plan_target(game, target, price_file, settings)
         if plan.approximation is not None and args.route:
