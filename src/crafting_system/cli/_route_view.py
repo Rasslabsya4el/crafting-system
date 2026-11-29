@@ -2500,14 +2500,13 @@ class _View:
             return None
 
     def _read_below(self, step: Step) -> tuple[int, ...]:
-        """The leaves whose lower tier a row of `step`'s list reads ("no lower tier of Life"): items that hold it and items that do not are two
-        kinds even where the plan goes on with them alike, or their joined card draws an item the list sends to another row (the board's rule:
-        a below-tier row is named where the plan acts on it; a reader of R09 step 3, #1725)."""
+        """The columns of `step`'s table a row of its list reads ("no lower tier of Life", "an unwanted suffix"): items that differ on one are
+        two kinds even where the plan goes on with them alike, or their joined card draws an item the list sends to another row (the board's
+        rule: a count merges only where nothing depends on it; readers of R09 step 3 and R04 step 4, #1725)."""
         rows = self.decisions(step)
         if not rows:
             return ()
-        columns = self._table(step).columns
-        return tuple(sorted({columns[c].key[1] for _, _, used, _ in rows for c in used if columns[c].key[:1] == ("below",)}))
+        return tuple(sorted({c for _, _, used, _ in rows for c in used}))
 
     def looks(self, step: Step, states: list) -> tuple[Look, ...]:
         """The kinds of item `states` (the items of one result of `step`) are, each with its card, by the craft board's merge rule (#1725,
@@ -2518,11 +2517,12 @@ class _View:
             return ()
         landing = self._landing_shares(step)
         read = self._read_below(step)
+        table = self._table(step) if read else None
         kinds: list[list] = []  # [seed value, seed next shares, place, states, chance, the lower tiers the step's list reads]
         for state in sorted(states, key=lambda each: -landing.get(each, (0.0, None))[0]):
             chance, to = landing.get(state, (0.0, None))
             value, after = self._finish_value(state), self._next_shares(state)
-            mark = tuple(state.status[i] is Status.BELOW for i in read)
+            mark = tuple(bool(table.tests[c][table.index[state]]) for c in read) if read and state in table.index else ()
             for kind in kinds:
                 if kind[2] == to and kind[5] == mark and _agree(kind[0], value, kind[1], after):
                     kind[3].append(state)
