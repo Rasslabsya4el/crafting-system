@@ -295,13 +295,15 @@ def test_an_unknown_reading_is_refused():
         orb(CRUSADER_SUFFIX).outcomes(CONTRACT_DATA, shaper_amulet(SHAPER_PREFIX), Reading.of({"awakener.group_conflict": "neither"}))
 
 
-def test_a_kept_mod_that_is_rolled_afresh_has_no_law_under_a_roll_limit():
+def test_a_kept_mod_that_is_rolled_afresh_is_read_by_its_law_under_a_roll_limit():
+    # #993: the orb keeps the Shaper prefix and rolls its value afresh; its slot names its mod (an influence mod is a kind `$<id>`), so the
+    # kernel spreads it over its law, which for a goal that names only the Shaper suffix has one outcome: the kernel is a distribution, as
+    # without the limit (it refused it before #993)
     item = shaper_amulet(SHAPER_PREFIX, LIFE_1)
     goal = Goal((Wanted(frozenset({SHAPER_SUFFIX}), min_roll=(30,)),))
     action = orb(CRUSADER_SUFFIX)
     ab = Abstraction(CONTRACT_DATA, goal, AMULET, 84, [action])
-    with pytest.raises(OutOfScopeError, match="roll limit"):
-        ab.kernel(ab.compress(item), action)
+    assert sum(ab.kernel(ab.compress(item), action).values()) == 1
 
 
 # --- the inputs, the catalog and the claims ---------------------------------------------------------
