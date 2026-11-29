@@ -32,7 +32,7 @@ from crafting_system.targets.start_buy import differences_between_same_name_base
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ROOT / "examples" / "targets"
 PRICES = ROOT / "tests" / "fixtures" / "prices"
-STATS = ROOT / "tests" / "fixtures" / "trade" / "recorded" / "stats_full.json.gz"  # the trade site's stat list, 2026-10-31
+STATS = ROOT / "src" / "crafting_system" / "prices" / "trade_stats_recorded.json.gz"  # the trade site's stat list, 2026-10-31
 DERIVED = ROOT / "tests" / "reconcile" / "derived_specs"  # the buy spec of each bought target, written down for the reconcile package
 KEYS = ROOT / "tests" / "reconcile" / "expected_keys.txt"  # the independent table of keys, hand-written, read by the reconcile package too
 
@@ -258,13 +258,25 @@ def link_body(url: str) -> dict:
 
 @pytest.mark.parametrize("stem", [stem for stem in stems() if bought(stem) and stem != "r03-avoid-shock-boots"])
 def test_the_trade_link_of_the_page_is_the_query_built_from_the_target(data, stats, stem):
-    """#470 point 2: every bought target's buy step links the very body the price is taken with (R04, R08, R09, R12, R14 had no check)."""
-    spec = buy_spec_of(data, load_target(TARGETS / f"{stem}.yaml", data))
+    """#470 point 2: every bought target's buy step links the body the price is taken with (R04, R08, R09, R12, R14 had no check), with what
+    tells the plan's start item from the items it cannot start from (#1716): the item level floor alone, no fractured item where no start
+    mod is fractured, and a NOT group of every influence the start item lacks."""
+    target = load_target(TARGETS / f"{stem}.yaml", data)
+    spec = buy_spec_of(data, target)
 
     step = buy_step(spec, "Allflame", data.mods.values(), stats)
+    link, built = link_body(step.url)["query"], query_of(data, stats, stem)["query"]
 
     assert step.unresolved == ()
-    assert link_body(step.url) == query_of(data, stats, stem)
+    assert link["stats"][0] == built["stats"][0] and link.get("type") == built.get("type")
+    assert link["filters"]["type_filters"] == built["filters"]["type_filters"]
+    level = built["filters"]["misc_filters"]["filters"]["ilvl"]
+    assert link["filters"]["misc_filters"]["filters"]["ilvl"] == {"min": level["min"]}
+    fractured = any(mod.fractured for mod in target.start_item.mods)
+    assert link["filters"]["misc_filters"]["filters"]["fractured_item"] == {"option": "true" if fractured else "false"}
+    lacking = {f"pseudo.pseudo_has_{name}_influence" for name in ("shaper", "elder", "crusader", "hunter", "redeemer", "warlord")}
+    lacking -= {f"pseudo.pseudo_has_{each.value}_influence" for each in target.start_item.influences}
+    assert link["stats"][1] == {"type": "not", "filters": [{"id": each, "disabled": False} for each in sorted(lacking)]}
 
 
 def test_the_link_of_r03_leaves_out_the_one_stat_the_site_lists_twice_and_the_page_says_so(data, stats):

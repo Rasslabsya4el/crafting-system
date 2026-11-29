@@ -72,9 +72,8 @@ from crafting_system.abstraction._kinds import kind_families, kind_tags, protect
 from crafting_system.data import GameData
 from crafting_system.items import Item, Rarity, Side
 from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
-from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
-from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats
+from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats, recorded_trade_stats
 from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
@@ -2330,6 +2329,9 @@ class _View:
             return None
         lines = [Line("Search on the trade site", self.buy.url)]
         lines += [Line(f"not in the link: {mod}") for mod in self.buy.unresolved]
+        lines += [Line(note) for note in self.buy.notes]
+        if self.buy.priced_url:  # the wider search the price was read from (OR-7): its listings, apart from the item to buy (#1716)
+            lines.append(Line(f"The listings the price was read from (a wider search: {self.buy.priced_item})", self.buy.priced_url))
         return Field("Trade", tuple(lines))
 
     # -- the rows ------------------------------------------------------------------------------------------------
@@ -2647,16 +2649,18 @@ class _View:
             missing = [line.text.removeprefix("not in the link: ") for line in trade.lines if line.text.startswith("not in the link: ")]
             lines = [line for line in trade.lines if not line.text.startswith("not in the link: ")]
             if missing:
-                lines.append(Line(f"The link does not filter {', '.join(missing)}: check it by eye on each listing."))
+                said = Line(f"The link does not filter {', '.join(missing)}: check it by eye on each listing.")
             else:
-                lines.append(Line("The link asks for all of the above; buy the cheapest listing."))
+                said = Line("The link asks for all of the above; buy the cheapest listing.")
+            lines.insert(1, said)  # right under the link it is about, before the notes and the priced search's link (#1716)
             trade = replace(trade, lines=tuple(lines))
         cost = old.get("Cost per use")
         price = replace(cost, label="Price") if cost is not None else None
         taken = self.plan.start_price.taken_for or ""
         if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
             price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
-            price = replace(price, lines=(*price.lines, Line("the price is of the items this link finds")))
+            found = "the items this link finds" if self.buy is None or not self.buy.priced_url else "the listings of the second link, a wider search than the item to buy"
+            price = replace(price, lines=(*price.lines, Line(f"the price is of {found}")))
         if price is not None:  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
             price = replace(price, lines=(*price.lines, Line(f"where this price comes from: {self.start_price_source()}")))
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
@@ -2717,7 +2721,12 @@ class _View:
             listings = f"{p.exact_listings} listing{'' if p.exact_listings == 1 else 's'}"
             exact = f"the exact item had {listings} on {p.date}, at {money(p.exact_price)}{'' if p.exact_listings == 1 else ' on average'}"
         planned = self.plan_name(self.plan.start_price.name) or "the item of the target file"
-        return f"what to do: buy the cheapest item the trade link shows; the plan is worked out on {planned}, and {exact}, so a player buys the wider item"
+        if self.buy is not None and self.buy.priced_url:  # the link finds the plan's item; the priced search is the second link (#1716)
+            return (
+                f"what to do: buy the cheapest item the first trade link shows, the item the plan is worked out on ({planned}); the price is"
+                f" of a wider item, the listings of the second link, and {exact}"
+            )
+        return f"what to do: buy the item the plan is worked out on ({planned}); the price is of a wider item, and {exact}"
 
     def step_row(self, step: Step) -> StepRow:
         ask()  # the report's memory net (#1381)
@@ -3735,13 +3744,17 @@ def _any_base(card: ItemCard, base: tuple[str, str]) -> ItemCard:
 
 
 def _trade_stats(cache_dir: Path | None) -> TradeStats | None:
-    """The trade site's stat list from the cache the prices code keeps, None when it is not there or unreadable."""
-    if cache_dir is None:
-        return None
+    """The trade site's stat list from the cache the prices code keeps, else (none there, or a damaged one) the list that ships with the
+    package (#1716: a page built where no price was fetched still filters the start item's mods); None when neither can be read."""
+    if cache_dir is not None:
+        try:
+            document = json.loads((cache_dir / "trade" / "stats.json").read_text(encoding="utf-8"))
+            return parse_trade_stats(document.get("stats"))
+        except (OSError, ValueError, AttributeError):
+            pass  # no list in the cache, or a damaged one: the shipped list
     try:
-        document = json.loads((cache_dir / "trade" / "stats.json").read_text(encoding="utf-8"))
-        return parse_trade_stats(document.get("stats"))
-    except (OSError, ValueError, AttributeError):
+        return recorded_trade_stats()
+    except (OSError, ValueError, KeyError):
         return None
 
 
@@ -4083,8 +4096,8 @@ def route_page(
     buy = None
     if buy_spec is not None:
         searchable = [mod for mod in data.mods.values() if mod.text]  # a mod with no text (a veiled one) cannot be searched by
-        searched = plan.start_price.searched  # a start priced as a wider item: the step names and links what was priced (#937, OR-7)
-        spec = buy_spec if searched is None else searched_spec(buy_spec, searched)
+        searched = plan.start_price.searched  # a start priced as a wider item: the link finds the plan's item, the priced search is a second link (#1716, OR-7)
+        spec = buy_spec
         if searched is None and reforged_start(data, plan) is not None:  # the link finds the Normal or Rare one the step says to buy (#1673)
             spec = link_spec(spec)
         buy = buy_step(spec, plan.prices.league, searchable, _trade_stats(cache_dir), searched)

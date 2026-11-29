@@ -101,7 +101,7 @@ def probe() -> None:
     from crafting_system.prices.trade_query import BuyMod, BuySpec, build_query
     from crafting_system.prices.trade_stats import parse_trade_stats, resolve_buy_mod
 
-    stats = parse_trade_stats(json.load(gzip.open(ROOT / "tests" / "fixtures" / "trade" / "recorded" / "stats_full.json.gz"))["stats"])
+    stats = parse_trade_stats(json.load(gzip.open(ROOT / "src" / "crafting_system" / "prices" / "trade_stats_recorded.json.gz"))["stats"])
     client = TradeClient(urllib_transport(), user_agent(package_version()), RateLimiter(time.monotonic, time.sleep), RequestBudget(18), None)
 
     def belt(rarity, mods, level):

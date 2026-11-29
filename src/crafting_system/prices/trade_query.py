@@ -22,8 +22,9 @@ equipment piece bought for its mods, and each one would also widen the query has
     name (uniques)                                not covered   rare items have no name to buy by
     stats, group type "and"                       set           one group; filters sorted
     stats, ids in the `implicit` group            set           a buy mod with `implicit: true` (a corrupted implicit, ADR-0036)
-    stats, groups "if" / "count" / "not" /        not covered   a buy spec is a plain AND of mods
-      "mercenary"
+    stats, group type "not"                       set           `TradeQuery.excluded`: stats the item must not have
+                                                                (the route page's link, #1716); written only when set
+    stats, groups "if" / "count" / "mercenary"    not covered   a buy spec is a plain AND of mods
     type_filters.rarity, .category                set
     misc_filters.ilvl (min and max)               set
     misc_filters.corrupted, .mirrored             set           both written explicitly
@@ -162,6 +163,7 @@ class TradeQuery:
     status: str = DEFAULT_STATUS
     indexed: str | None = None  # listing-age window, one of INDEXED_OPTIONS; None = any time
     memory_level_min: int | None = None  # the least Memory Strand count of the item (ADR-0043); None = any
+    excluded: tuple[str, ...] = ()  # stat ids the item must not have, a "not" group (the route page's link, #1716); () writes no group
 
     def __post_init__(self) -> None:
         _check_strands("memory_level_min", self.memory_level_min)
@@ -210,10 +212,10 @@ class TradeQuery:
         stat_filters = sorted(
             (stat.to_json() for stat in self.stats), key=lambda found: json.dumps(found, sort_keys=True)
         )
-        query: dict[str, Any] = {
-            "status": {"option": self.status},
-            "stats": [{"type": "and", "filters": stat_filters}],
-        }
+        groups: list[dict[str, Any]] = [{"type": "and", "filters": stat_filters}]
+        if self.excluded:  # the trade site's NOT group: a listing with any of these stats is left out
+            groups.append({"type": "not", "filters": [StatFilter(each).to_json() for each in sorted(set(self.excluded))]})
+        query: dict[str, Any] = {"status": {"option": self.status}, "stats": groups}
         filters = {}
         for group, content in (
             ("type_filters", self._type_filters()),

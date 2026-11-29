@@ -154,6 +154,19 @@ def test_the_order_of_stat_filters_does_not_change_the_body():
     assert canonical(forward) == canonical(backward)
 
 
+def test_excluded_stats_are_a_not_group_after_the_and_group_and_none_writes_no_group():
+    """#1716: the route page's link leaves out what its item must not have with the trade site's NOT group; a query with nothing excluded
+    (every price search) keeps its one AND group, so the stored bodies and their hashes stay as they are."""
+    excluded = TradeQuery(stats=(StatFilter(LIGHTNING_RES),), excluded=(INFLUENCE_STAT_IDS["shaper"], INFLUENCE_STAT_IDS["elder"])).body()
+    plain = TradeQuery(stats=(StatFilter(LIGHTNING_RES),)).body()
+
+    assert excluded["query"]["stats"] == [
+        {"type": "and", "filters": [{"id": LIGHTNING_RES, "disabled": False}]},
+        {"type": "not", "filters": [{"id": "pseudo.pseudo_has_elder_influence", "disabled": False}, {"id": "pseudo.pseudo_has_shaper_influence", "disabled": False}]},
+    ]
+    assert plain["query"]["stats"] == [{"type": "and", "filters": [{"id": LIGHTNING_RES, "disabled": False}]}]
+
+
 @pytest.mark.parametrize(
     "bad",
     [
