@@ -363,10 +363,10 @@ def budget_words(limit) -> str:
 
 
 def _seconds(figure: str) -> str:
-    try:
-        seconds = float(figure.removesuffix("s").strip().replace(",", ""))
-    except ValueError:
+    number = re.fullmatch(r"([\d,]+(?:\.\d+)?) ?s", figure.strip())
+    if number is None:
         return figure
+    seconds = float(number.group(1).replace(",", ""))
     if seconds >= 3600 and seconds % 3600 == 0:
         return f"{seconds / 3600:g} hour{'s' if seconds != 3600 else ''}"
     if seconds >= 60 and seconds % 60 == 0:
