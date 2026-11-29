@@ -705,7 +705,12 @@ def _player_source(words: str) -> str:
 
 
 def _or_names(names: list[str]) -> str:
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+    """"A, B or C"; "one of: A; B" when one is a hybrid, whose own lines are joined by " / "."""
+    if len(names) == 1:
+        return names[0]
+    if any(" / " in name for name in names):
+        return "one of: " + "; ".join(names)
+    return f"{', '.join(names[:-1])} or {names[-1]}"
 
 
 ALIKE_WORDS = "the page cannot tell these items apart by what they show, and the plan sends them on different ways: expect any of"  # #1661
