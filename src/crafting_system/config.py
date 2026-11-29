@@ -35,6 +35,12 @@ The settings `time_limit_seconds` and `memory_limit_mb` (same table) are the sto
 line has `--time-limit` and `--memory-limit` for one run. The defaults are `crafting_system.budget`'s, written here again because this module
 imports nothing (`tests/test_budget.py` checks they agree).
 
+The setting `second_time_limit_seconds` (same table, a number above zero, default 14400: 4 hours; `"none"` turns it off) is the second time
+limit of a craft (#1712, OR-40): a plan that is not proved when `time_limit_seconds` ends, and whose search did not finish, is planned again
+up to this limit, counted from the start of the craft, and the cheaper of the two plans is the answer (`planner.PlanSettings.second_limit_seconds`);
+the plan of the first limit is shown meanwhile. A second limit not past the first sets no second stage. The command line has
+`--second-time-limit` for one run.
+
 The setting `review_ratio` (table `[benchmark]`, a number above 0 and at most 1, default 0.5, ticket #554) is the review line of `benchmark`:
 a route whose planner mean is below this share of the guide's mean prints a "needs a human" row. It is a prompt for a person to look,
 never a cut of the search or a verdict (OR-12).
@@ -62,9 +68,10 @@ _PATH_SETTINGS = {
 }
 
 _PLANNER_SETTINGS = (
-    "memory_strands", "recipe_starts", "recombinator_junk_craft", "max_imprints", "price_source", "price_gap_percent", "time_limit_seconds", "memory_limit_mb",
+    "memory_strands", "recipe_starts", "recombinator_junk_craft", "max_imprints", "price_source", "price_gap_percent", "time_limit_seconds", "memory_limit_mb", "second_time_limit_seconds",
 )  # fmt: skip
 TIME_LIMIT_SECONDS = 600.0  # `budget.NET_SECONDS` (OR-33)
+SECOND_TIME_LIMIT_SECONDS = 14_400.0  # the second time limit of a craft not proved at the first: 4 hours (#1712, OR-40)
 NO_LIMIT = "none"  # the value of a limit setting that sets no limit
 MEMORY_SHARE_SETTING = "share"  # the default memory limit: `budget.MEMORY_SHARE` of the machine's memory
 
@@ -87,6 +94,7 @@ class Config:
     benchmark_review_tolerance: float = 0.2
     time_limit_seconds: float | None = TIME_LIMIT_SECONDS  # None: no time limit
     memory_limit_mb: float | str | None = MEMORY_SHARE_SETTING  # a number of MB, `MEMORY_SHARE_SETTING`, or None: no memory limit
+    second_time_limit_seconds: float | None = SECOND_TIME_LIMIT_SECONDS  # None: no second stage
 
 
 def find_project_root(start: Path | None = None, *, search_up_to: Path | None = None) -> Path:
@@ -137,6 +145,7 @@ def load_config(env: Mapping[str, str] | None = None, project_root: Path | None 
         benchmark_review_tolerance=float(benchmark.get("review_tolerance", 0.2)),
         time_limit_seconds=_limit(planner.get("time_limit_seconds", TIME_LIMIT_SECONDS)),
         memory_limit_mb=_limit(planner.get("memory_limit_mb", MEMORY_SHARE_SETTING)),
+        second_time_limit_seconds=_limit(planner.get("second_time_limit_seconds", SECOND_TIME_LIMIT_SECONDS)),  # type: ignore[arg-type]
     )
 
 
@@ -233,7 +242,7 @@ def _read_planner(path: Path, planner: object) -> dict[str, object]:
         elif key == "price_source":
             if type(value) is not str or value not in PRICE_SOURCES:
                 raise ValueError(f"{path}: [planner] {key!r}: must be one of ninja, trade, both")
-        elif key in ("time_limit_seconds", "memory_limit_mb"):
+        elif key in ("time_limit_seconds", "memory_limit_mb", "second_time_limit_seconds"):
             allowed = (NO_LIMIT, MEMORY_SHARE_SETTING) if key == "memory_limit_mb" else (NO_LIMIT,)
             if value not in allowed and not _is_percent(value):
                 words = " or ".join(f'"{each}"' for each in allowed)
