@@ -1848,7 +1848,7 @@ class _View:
                     return f"no free {side}"
                 full = _capacity(self.data, self.ab.base_id, Side(side), next(iter(rarities)))
                 return f"all {_NUMBER_WORDS.get(full, str(full))} {side}es full" if full > 1 else f"the {side} full"
-            veil = " (a veiled mod is not counted)" if kind == "junk" and self.plan_veils() else ""  # #1737: readers counted the Veiled Prefix
+            veil = " (a veiled mod is not counted)" if kind == "junk" and self.plan_veils else ""  # #1737: readers counted the Veiled Prefix
             if column.sign == "without":
                 return f"no {noun.removeprefix('an ').removeprefix('a ')}{veil}"
             if veil:

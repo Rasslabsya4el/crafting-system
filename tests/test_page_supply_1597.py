@@ -66,7 +66,7 @@ def test_rare_beasts_of_any_kind_are_named_as_beasts_and_their_price_as_a_stand_
     swap = BeastSideSwap(Side.PREFIX)
     priced = priced_of(swap, [("Farric Wolf Alpha", 1, 2.0, "poe.ninja"), ("Chaos Orb", 3, 3.0, "a setting")])
     lines = priced_lines(DATA, priced, {}, 316.0)
-    assert lines[1].startswith("3 × rare beast of any kind 3 c: approximate, a guess")  # the stand-in in a player's words (tunseen)
+    assert lines[1].startswith("3 × rare beast of any kind 3 c: approximate, a price the owner set on 2026-10-31")  # the stand-in in a player's words (tunseen)
     assert lines[1].endswith("and no supply is known")
     assert all("Chaos Orb 3 c" not in line for line in lines)
     stand_in = PriceUse("rare beast of any kind", 1.0, "a fixed price the planner sets: no price list holds them", None, 947.3, (), paid_as="Chaos Orb")

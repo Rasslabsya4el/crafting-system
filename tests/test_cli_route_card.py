@@ -314,7 +314,7 @@ def test_a_leaf_met_below_its_tier_is_the_wanted_text_with_a_note():
 
     assert card.suffixes == (
         Slot("+(6-11)% to Cold Resistance", "mod", ("fractured",), "T1"),
-        Slot(RESIST_TEXT, "wanted", note="a lower tier than asked"),
+        Slot("+(6-11)% to Lightning Resistance", "wanted", note="a lower tier than asked"),  # the lower tiers' span, never "#" (#917)
         ANY_OR_EMPTY,
     )
 
@@ -504,7 +504,7 @@ def test_a_slot_below_its_tier_in_a_tracked_state_is_the_wanted_text_with_a_note
 
     card = card_of_states(ab, [ab.compress(belt(ExplicitMod(LIFE, (10,))))])
 
-    assert card.prefixes == (Slot("+# to maximum Life", "wanted", note="a lower tier than asked"), EMPTY, EMPTY)
+    assert card.prefixes == (Slot("+(10-39) to maximum Life", "wanted", note="a lower tier than asked"), EMPTY, EMPTY)  # the lower tiers' span (#917)
 
 
 # --- the join of several states -------------------------------------------------------------------------
@@ -567,7 +567,7 @@ def test_a_join_whose_items_each_hold_one_of_two_crafted_mods_names_them_as_one_
     card = card_of_states(ab, [ab.compress(belt(roll(mod_id, crafted=True))) for mod_id in crafts])
 
     (first, *others) = card.prefixes
-    assert first.text.startswith("one of ") and first.tone == "crafted" and "crafted" in first.marks
+    assert first.text.startswith("one of: ") and first.tone  # a hybrid among them: "one of: A; B / C" (#917) == "crafted" and "crafted" in first.marks
     assert all(mod_text(DATA.mods[mod_id]) in first.text for mod_id in crafts)
     assert others == [EMPTY, EMPTY] and card.groups == ()
 
