@@ -891,3 +891,14 @@ def test_a_reader_draws_the_leaf_as_the_step_it_is_drawn_within_has_it_and_says_
     assert reader.within({"Fast1": True}, note) == "T1 or from the Deafening essence"  # after one or not
     assert note() == "from the Deafening essence"  # outside a step: as before
     assert reader._scope is None  # `within` leaves the reader as it found it
+
+
+def test_what_the_target_card_under_a_step_takes_follows_the_step_and_outside_any_step_the_finished_item():
+    """`_StateReader.forced_here`: the forced mods and the "both" mods `card_of_target` draws the target's groups under a step's card with."""
+    reader = stub_reader(("Fast1", "35% increased Speed", 1, False))
+    reader._forced = {"Fast1": "from the Deafening essence"}
+    reader.scopes = {0: {"Fast1": True}, 2: {"Fast1": False}}
+    assert reader.forced_here() == ({"Fast1": "from the Deafening essence"}, frozenset({"Fast1"}))  # outside a step: the finished item's
+    assert reader.at_step(1, reader.forced_here) == ({"Fast1": "from the Deafening essence"}, frozenset({"Fast1"}))  # no scope for it: as outside
+    assert reader.within({}, reader.forced_here) == ({}, frozenset())  # before any essence step: the tier
+    assert reader.at_step(2, reader.forced_here) == ({"Fast1": "from the Deafening essence"}, frozenset())  # only after one: the essence
