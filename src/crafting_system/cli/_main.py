@@ -47,7 +47,7 @@ from crafting_system.prices import PriceFile, PriceFileNotFound, stale_warning
 from crafting_system.solver import ConvergenceError
 from crafting_system.targets import StartKind, TargetError, buy_spec_of, load_target
 from crafting_system.budget import NO_PLAN
-from crafting_system.planner import no_plan_words
+from crafting_system.planner import DETAIL_HEADING, NO_PLAN_REFUSED, answer_of, no_plan_words
 from crafting_system.planner import BUDGET_SECONDS, SOLVERS, PlanError, PlanSettings, UnusablePlan, plan_cost, plan_target, progress, say_progress_to
 
 from ._benchmark import benchmark_main
@@ -64,6 +64,8 @@ from ._trade import trade_main
 from ._verify import DEFAULT_RUNS, DEFAULT_SEED, verify
 
 COMMAND = "python -m crafting_system.cli"
+
+LONGER_HINT = "on the command line: --time-limit SECONDS"  # how a user of the command gives the search more time (#1760)
 
 
 def _peak_megabytes() -> int:
@@ -222,6 +224,7 @@ def main(
     args = parser.parse_args(arguments)
     previous_progress = progress()
     setting = ExitStack()
+    planning = False
 
     try:
         config = load_config(env)
@@ -254,7 +257,9 @@ def main(
             methods=args.methods, second_limit_seconds=second_limit(config, args.time_limit, args.second_time_limit),
             first_plan=lambda first: show_first_plan(first, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name),
         )  # fmt: skip
+        planning = True  # a refusal from here to the plan is the planner's: it is answered in a player's words (#1760)
         plan = plan_target(game, target, price_file, settings)
+        planning = False
         if plan.approximation is not None and args.route:
             raise PlanError("--route is not available for an approximate answer yet; run again with --exact to get an exact one")
         stage(f"plan made: mean {plan.mean_remaining:,.4f} Chaos, {len(plan.solution.values):,} states solved")
@@ -323,6 +328,11 @@ def main(
                 print(f"The plan's record (its cost, odds, start and limits) is written to {out}")
             return 2 if check is not None and not check.agrees else 0
     except (TargetError, DataError, PriceFileNotFound, PlanError, NotApplicableError, OutOfScopeError, ConvergenceError, ValueError, OSError) as error:  # the refusals are ValueErrors: named so that the Error: line is known to carry their text
+        answer = answer_of(error, target) if planning else None
+        if answer is not None and answer.kind != NO_PLAN_REFUSED:  # no plan to show: what happened, why and what to change, in a player's words (#1760)
+            print(answer.text(how_longer=LONGER_HINT, detail=False))
+            print()
+            print(DETAIL_HEADING)
         if isinstance(error, UnusablePlan):  # a plan no player would follow is no plan: its own proof sentence says why (#1628, OR-12)
             print(f"Proof: {error.words.sentence}")
             print("Error: no usable plan found within the limit", file=sys.stderr)
