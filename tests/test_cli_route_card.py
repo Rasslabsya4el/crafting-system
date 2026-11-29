@@ -567,7 +567,7 @@ def test_a_join_whose_items_each_hold_one_of_two_crafted_mods_names_them_as_one_
     card = card_of_states(ab, [ab.compress(belt(roll(mod_id, crafted=True))) for mod_id in crafts])
 
     (first, *others) = card.prefixes
-    assert first.text.startswith("one of: ") and first.tone  # a hybrid among them: "one of: A; B / C" (#917) == "crafted" and "crafted" in first.marks
+    assert first.text.startswith("one of: ") and first.tone == "crafted" and "crafted" in first.marks  # a hybrid among them: "one of: A; B / C" (#917)
     assert all(mod_text(DATA.mods[mod_id]) in first.text for mod_id in crafts)
     assert others == [EMPTY, EMPTY] and card.groups == ()
 
