@@ -265,6 +265,25 @@ def test_a_plan_the_search_walked_to_says_beside_its_mean_that_it_is_not_shown_n
     assert "Not shown near the best" not in {field.label for field in build_section(route_input(r12_plan), DATA).goal.fields}
 
 
+def test_a_walked_plan_cheaper_than_the_guide_is_not_called_a_fallback(r12_plan):
+    # readers of R08 and R09 (read13, 2026-11-29): "a fallback, not a recommendation" beside "this plan is cheaper than the guide's" could not
+    # both be followed; against a dearer guide the note says what is not known, how close it is to the cheapest (#1787's read)
+    from dataclasses import replace as replaced
+
+    from crafting_system.cli._route_view import NOT_NEAR_BEST, NOT_NEAR_BEST_UNDER_GUIDE
+    from crafting_system.planner import REACHED, Limit
+
+    walked = replaced(r12_plan, limits=(*r12_plan.limits, Limit(REACHED, "The plan began as one found by heading for the target, not by its cost", "why", "Not proved: near the best.")))
+    cost = walked.start_price.chaos + walked.risk.mean.value
+
+    def note(guide):
+        fields = {field.label: field for field in build_section(route_input(walked, guide=guide), DATA).goal.fields}
+        return fields["Not shown near the best"].lines[0].text
+
+    assert note(cost * 2) == NOT_NEAR_BEST_UNDER_GUIDE and "fallback" not in NOT_NEAR_BEST_UNDER_GUIDE
+    assert note(cost / 2) == NOT_NEAR_BEST and note(None) == NOT_NEAR_BEST  # dearer than the guide, or no guide: the fallback note as before
+
+
 def test_the_target_card_of_the_goal_row_is_the_target_item(r12_plan):
     card = build_section(route_input(r12_plan), DATA).goal.target
 

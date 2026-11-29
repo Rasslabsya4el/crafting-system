@@ -21,7 +21,7 @@ import re
 
 from crafting_system.planner import KINDS_NOT_BUILT as NOT_BUILT
 from crafting_system.planner import LIMIT_DISPLAY as DISPLAY
-from crafting_system.planner import STATE_LINE, Limit, kind_title
+from crafting_system.planner import FIRST_STAGE, SECOND_STAGE, STATE_LINE, Limit, kind_title
 
 FOSSIL_SET = "Fossils "  # `actions.fossil.ApplyFossils.label`: the planner's name of a fossil set, before the fossils' game names
 SOCKET_KINDS = ("jewellers-orb", "orb-of-fusing", "chromatic-orb", "bench-socket-count", "bench-socket-links", "bench-socket-colours")
@@ -34,6 +34,7 @@ GROUP_TITLES = {  # the planner's group title -> the page's
     "Methods searched in rounds": "How the methods were searched",
     "What a state line shows": "What an item card shows",
     "What is shown": "Items drawn together",
+    "The first and the second time limit": "How long it searched",
 }
 
 _PHRASES = (  # (planner's words, page's words), in this order: the longer phrases before the words they hold
@@ -112,12 +113,48 @@ def state_line_text(limit: Limit) -> str | None:
     return None
 
 
+_STAGE_LIMITS = re.compile(r"first time limit of (?P<first>[\d,]+ (?:minutes|seconds))\b.*?second limit of (?P<second>[\d,]+ (?:minutes|seconds))")
+_STAGE_COSTS = re.compile(r"(?P<after>[\d,]+\.\d+) Chaos, (?:against|no less than the) (?P<before>[\d,]+\.\d+) Chaos")
+_STAGE_TOOK = re.compile(r"(?P<took>[\d,]+ (?:minutes|seconds)) in all$")
+
+
+def stage_words(limit: Limit) -> Limit:
+    """The record of the run's two time limits (#1712) as a player reads it (#1787: "the plan of the second time limit ... first time limit
+    of 10 minutes ... 240 minutes" were planner's words to both readers of R13, and to readers of R04, R05, R06, R08, R09, R11, R13, R14,
+    R17 on one code, `read13/tally.md`): how long the planner searched, the plan it held at its first limit and what came of searching on.
+    The claim is the record's own: which plan is shown and the two costs. A record of another shape is kept as written."""
+    if limit.what not in (FIRST_STAGE, SECOND_STAGE):
+        return limit
+    limits, took = _STAGE_LIMITS.search(limit.why), _STAGE_TOOK.search(limit.why)
+    if limits is None:
+        return limit
+    first = limits["first"]
+    costs = _STAGE_COSTS.search(limit.why)
+    if took is None:  # the second search ended with no plan it could answer with, and its time is not recorded (`_entry.plan_target`)
+        if limit.what != FIRST_STAGE:
+            return limit
+        what, why = f"It found this plan in its first {first}", "it searched on after them, and that search gave no plan, so this one is kept"
+    else:
+        what = f"It searched for {took['took']} in all"  # the group's title says what it is about: the line opens on the figure (checker)
+        if limit.what == SECOND_STAGE and costs is not None:
+            why = f"after its first {first} it held a plan of {costs['before']} Chaos, searched on, and found this one at {costs['after']} Chaos"
+        elif limit.what == SECOND_STAGE:
+            why = f"it had no plan after its first {first}, and found this one after"
+        elif costs is not None:
+            why = f"it found this plan in its first {first}, and searching on found none cheaper ({costs['after']} Chaos at best)"
+        else:
+            why = f"it found this plan in its first {first}, and searching on gave no plan"
+    return dataclasses.replace(limit, what=what, why=why, guarantee="The plan shown is the least costly one it found.")
+
+
 def page_limits(limits: tuple[Limit, ...], target) -> tuple[Limit, ...]:
-    """The limits as the page groups them: fossil sets by their game names, and on a target that asks for no sockets the socket methods the
-    planner cannot use yet said apart, as methods that could not help it (#1514)."""
+    """The limits as the page groups them: fossil sets by their game names, the run's two time limits in a player's words (`stage_words`),
+    and on a target that asks for no sockets the socket methods the planner cannot use yet said apart, as methods that could not help it
+    (#1514)."""
     socket_titles = {kind_title(name) for name in SOCKET_KINDS}
     found: list[Limit] = []
     for limit in limits:
+        limit = stage_words(limit)
         labels = tuple(fossil_name(label) for label in limit.labels)
         if labels != limit.labels:
             limit = dataclasses.replace(limit, labels=labels)

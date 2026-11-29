@@ -259,3 +259,30 @@ def test_a_roll_asked_under_a_catalyst_quality_says_what_the_game_shows():
     assert slot.text == mod_text(belt, [35]) and slot.note == f"shows {mod_text(belt, [42])} at 20% quality"  # +35 shows +42
     bare = ItemCard("Heavy Belt", ("Rare",), (Slot(slot.text, "wanted"),), (), (), ())
     assert with_shown(bare, data, target) == bare  # no quality on the item yet: nothing is said under it
+
+
+def test_a_line_of_a_leaf_of_several_tiers_says_what_its_quality_shows_too():
+    # R05 (read13, both readers): the fractured "+(13-16) to all Attributes", a leaf of any tier, said nothing of the 20% quality while the
+    # Strength beside it said "+(61-69)": a catalyst scales both, so a line naming one tier of such a leaf says it as well
+    from items_support import DATA as GAME
+
+    from crafting_system.actions.catalyst import MATCH_BY_TAGS, boosts
+    from crafting_system.cli._route_card import ItemCard, Slot, with_shown
+    from crafting_system.data import StatRange
+    from crafting_system.items.quality import CatalystType
+    from crafting_system.targets import QualityRequirement, Requirement
+
+    intrinsic = CatalystType("intrinsic")
+    like = next(mod for mod in GAME.mods.values() if boosts(mod, intrinsic))
+    tiers = [
+        dataclasses.replace(like, id=f"ToyAllAttributes{n}", text=text, stats=(StatRange("additional_all_attributes", low, high),))
+        for n, (text, low, high) in enumerate((("+(13-16) to all Attributes", 13, 16), ("+(9-12) to all Attributes", 9, 12)))
+    ]
+    data = dataclasses.replace(GAME, mods={**GAME.mods, **{mod.id: mod for mod in tiers}})
+    assert all(boosts(mod, intrinsic) for mod in tiers)
+    leaf = Requirement(None, tiers[0].id, frozenset(mod.id for mod in tiers))  # any tier: no roll asked
+    target = type("T", (), {"quality": QualityRequirement(intrinsic, 20), "implicits": (), "requirements": (leaf,)})()
+    held = Slot("+(13-16) to all Attributes", "wanted", ("fractured",), "T1")
+    card = ItemCard("Ring", ("Rare", "Intrinsic catalyst quality 20% or more"), (), (), (), (held,))
+    (slot,) = with_shown(card, data, target).suffixes
+    assert slot.note == "T1, shows +(15-19) to all Attributes at 20% quality"  # 13 and 16 at 20% quality: 15.6 and 19.2, rounded down

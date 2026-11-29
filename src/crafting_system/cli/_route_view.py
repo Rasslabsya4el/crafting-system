@@ -65,6 +65,7 @@ from pathlib import Path
 
 import numpy as np
 
+from crafting_system.rules import get_rule
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
@@ -93,7 +94,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import one_of_members, short_mod, with_implicits, with_quality, with_shown
+from ._route_card import one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -118,6 +119,14 @@ NOT_NEAR_BEST = (
     "This route reaches the target, but the search was stopped before it found one close to the cheapest: its first plan was found by heading "
     "for the target, not by cost. Treat it as a fallback, not a recommendation; a crafter's own route may cost far less (the reason is under "
     "\"What this answer leaves out\")."
+)
+# the same fact of a walked plan that costs less than the guide's route (#1787's readers on R08 and R09, `read13/tally.md`): "a fallback, not a
+# recommendation" beside "this plan is cheaper than the guide's" were two notes a player could not follow both of; a route a crafter writes
+# down is the guide's, and this one costs less than it, so the page says what is not known, how close it is to the cheapest, and no more
+NOT_NEAR_BEST_UNDER_GUIDE = (
+    "This route reaches the target and costs less than the guide's route. Its first plan was found by heading for the target, not by cost, "
+    "and the search was stopped before it could show how close this route is to the cheapest: a cheaper one may still exist (the reason is "
+    "under \"What this answer leaves out\")."
 )
 
 
@@ -493,10 +502,17 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Orb of Transmutation": "Makes a normal item magic, with 1 or 2 random mods.",
     "Orb of Alteration": "Rerolls the mods of a magic item.",
     "Divine Orb": "Rerolls the values of the mods; no mod changes.",
+    # the orb's own game text (base_items.json 3.29.3.3, CurrencyFractureRare), claims fracturing_orb.needs_four_mods and
+    # .refused_on_influenced_or_fractured: R13's second reader stopped at step 9, taking it for an orb that needs 5 mods (read13)
+    "Fracturing Orb": (
+        "Fractures one random mod of a rare item with at least 4 mods (crafted mods count): that mod stays on the item for good. The game "
+        "refuses it on an item with fewer than 4 mods, an influenced item and one that already has a fractured mod."
+    ),
     "Remove Crafted Mods": "Removes every crafted mod.",
     "Beastcraft Add Prefix Remove Suffix": "A Bestiary recipe: adds one random prefix and removes one random suffix.",
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
+_TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
@@ -1957,7 +1973,8 @@ class _View:
     def card(self, states: list) -> ItemCard:
         """The card of the item `states` stand for (`card_of_states`), with each k-of-n group of the target that every one of them meets and
         that no slot of the card names: under the card, as on the goal card (#1657; R06's finished belt read "any mod" where it holds one of
-        Life, Armour or a resistance). A group whose members sit on both sides has no slot of its own to say it in."""
+        Life, Armour or a resistance). A group whose members sit on one side is said in that side's slots instead, as the target card says it
+        (`with_group_slots`, #1787); a group whose members sit on both sides has no slot of its own to say it in."""
         card = card_of_states(self.ab, states, self.reader)
         groups = sorted(self._groups(), key=lambda group: group[1][0])  # in the target's order, as `card_of_target` lists them (checker)
         if not groups or not states:
@@ -1977,6 +1994,12 @@ class _View:
             if not all(sum(state.status[i] is Status.PASSING for i in members) >= k for state in states):
                 continue
             texts = {slot.text for slot in group.members}
+            if group.slot is not None:  # a group of one side: said in that side's slots, as on the target card (#1657, #1787)
+                said = with_group_slots(card, group, k)
+                if said is not None:
+                    card = said
+                    continue
+                group = replace(group, slot=None, side=None)  # no slots left to say it in: under the card, as before
             if named & texts or any(text.startswith(("one of ", "one of: ")) and set(one_of_members(text)) <= texts for text in named):
                 continue
             shown.append(group)
@@ -3056,7 +3079,8 @@ class _View:
         if card is None:
             return target
         def wanted(each: ItemCard) -> int:
-            return sum(slot.tone in ("wanted", "crafted") for slot in (*each.prefixes, *each.suffixes)) + sum(len(group.members) > 0 for group in each.groups)
+            # a group said in its side's slots counts by those slots (#1787)
+            return sum(slot.tone in ("wanted", "crafted") for slot in (*each.prefixes, *each.suffixes)) + sum(len(group.members) > 0 and group.slot is None for group in each.groups)
         return target if wanted(card) < wanted(target) else card
 
     def does_lines(self, step: Step) -> list[str]:
@@ -3076,13 +3100,21 @@ class _View:
             # rerolled; a step used on both (R04 step 2: the bought Normal quiver, then the rare items it sends back) says both, in that order
             rare = [state for state in step.states if state.flags.rarity is Rarity.RARE] if essence.level >= 5 else []
             normal = any(state.flags.rarity is Rarity.NORMAL for state in step.states)
-            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else ""
+            # a fractured mod stays whether every item here holds one or only some do (an A/B reader of R13: step 5's "rerolls every mod" on
+            # items step 9 fractured)
+            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else " except a fractured mod (it stays)" if any(state.fractured for state in rare) else ""
             gives = ""
             if mod_id is not None and mod_id in self.data.mods:
                 mod = self.data.mods[mod_id]
                 asked = any(mod_id in leaf for leaf in self._leaf_mod_ids())
                 side = mod.generation_type
                 gives = f"{mod_text(mod)}" + ("" if asked else f" (the essence's own {side}; the target does not ask it, it only takes a {side})")
+                level = self.ab.item_level
+                if level is not None and mod.required_level > level:  # R04's readers: Strength of level 82 on an item level 81 quiver (claim essence.forced_mod_ignores_item_level)
+                    if mod.is_essence_only:  # it never rolls at random: no level at which it would (checker)
+                        gives += f" (only an essence gives this mod, at any item level: its level {mod.required_level} does not apply, and the item is {level})"
+                    else:
+                        gives += f" (an essence gives its mod at any item level: this one rolls only from item level {mod.required_level} otherwise, and the item is {level})"
             if rare and normal:
                 lines.append(f"On a normal item it makes the item rare with new random mods; on a rare item it rerolls every mod{kept}." + (f" Either way it always gives {gives}." if gives else ""))
                 lines.append("On a rare item no Scouring is needed; it stays rare.")
@@ -3097,6 +3129,13 @@ class _View:
                     "rare item and leaves it rare (its game text: \"Upgrades a normal item to rare or reforges a rare item\"; a Vaal Orb's "
                     "reads \"Corrupts an item\")."
                 )
+        elif (tagged := re.fullmatch(r"Harvest Reforge (.+)", label)) and tagged.group(1).lower() in _TAGGED_REFORGES:  # one of the tags only, never a "Likely" one (checker)
+            # claim harvest_reforge.rerolls_like_chaos_with_guaranteed_tag; R12's readers looked for a tag weight the craft has not (#1783 point 4)
+            tag = tagged.group(1)
+            lines.append(
+                f"Rerolls every mod of a rare item as a Chaos Orb does (a fractured mod stays), and always gives one {tag} mod: which one is drawn "
+                f"by weight among the {tag} mods the item can take."
+            )
         elif label.split(" on the bought ")[0] in _DOES:
             lines.append(_DOES[label.split(" on the bought ")[0]])
         elif label.startswith("Bench craft ") or self.title(action, step).startswith("Benchcraft: "):
@@ -3185,7 +3224,7 @@ class _View:
                 # said as a heading, not as a row: readers took "none of the groups above: ..." for a line of the list (#1664)
                 first = next(text for text in rare if text.startswith("Group ")).split(":")[0].removeprefix("Group ")
                 lines.append(Line(
-                    f"Rarer groups, {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
+                    f"Rarer groups, from group {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
                     more=tuple(rare), more_title=f"show the {rare_count} rarer groups", more_apart=True,
                 ))
             # every row of a stage shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
@@ -3498,6 +3537,15 @@ class _View:
         planner's own words said as a player reads them (`_limit_words`, #893, #1514)."""
         return said_line(limit, limit_line) if self.proof is None else planner_limit_line(self.plan, limit)
 
+    def not_near_best(self) -> str:
+        """The note of a walked plan (`walked`): `NOT_NEAR_BEST`, or `NOT_NEAR_BEST_UNDER_GUIDE` when the plan costs less than the guide's route
+        the page compares it with (its cost as the proof sentence counts it: the start item and the mean, `proof_words`)."""
+        guide, plan = self.inp.guide, self.plan
+        cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
+        if guide is not None and math.isfinite(guide) and math.isfinite(cost) and round(cost, 2) < round(guide, 2):  # as the proof sentence rounds (checker)
+            return NOT_NEAR_BEST_UNDER_GUIDE
+        return NOT_NEAR_BEST
+
     def walked(self) -> bool:
         """Whether the planner's own plan is one its search walked to and was stopped on (a `REACHED` limit, #1142); a given route never is."""
         return self.inp.label == PLANNER_LABEL and any(limit.kind == REACHED for limit in self.plan.limits)
@@ -3558,7 +3606,7 @@ class _View:
             self.proof_field(),
             self.start_field(),
             _plain("Mean", mean),
-            _plain("Not shown near the best", NOT_NEAR_BEST, tone="warn") if self.walked() else None,
+            _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
             _plain("9 runs in 10", p90),
             _plain("Success chance", chance_text(success)) if success < 1 - 1e-9 else None,
             *rule,

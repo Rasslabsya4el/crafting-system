@@ -142,6 +142,34 @@ class Group:
 
     heading: str
     members: tuple[Slot, ...]
+    slot: Slot | None = None  # a group whose members are all on one side: the slot that says it there, `at_least` times; it is drawn there only (#1787)
+    side: Side | None = None  # that side
+
+
+def group_slot(members: Sequence[Slot]) -> Slot:
+    """The slot of a group whose members are all on one side (#1787, #1657): "one of" the members in the one mod format, each with its figures,
+    and the note the members share, or each note with the members it is true of ("Fire Resistance: T1; Cold Resistance, Lightning
+    Resistance: T1 or from the Deafening essence"). Its slots say the whole group, so
+    the card draws no heading and no member lines beside them: R13's finished belt read as five or six suffix lines on a belt of three
+    suffixes, the two slots "one of Fire / Cold / Lightning Resistance" and again the three resistances under "at least 2 of 3 of these"."""
+    texts = list(dict.fromkeys(slot.text for slot in members))
+    notes = list(dict.fromkeys(slot.note for slot in members))
+    if len(notes) == 1:
+        note = notes[0]
+    else:  # each way said of the members it is true of (an A/B reader of R13: "T1 or from the Deafening essence" said of a Fire Resistance no
+        # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: T1 or from the Deafening essence"
+        names = [short_mod(slot.text) for slot in members]
+        if len(set(names)) != len(names):  # two tiers of one mod: by the figures that tell them apart, "(7-8)%" and "(9-10)%" (an A/B reader of R11);
+            # only the names said twice, so another mod of the group keeps its name (checker)
+            twice = {name for name in names if names.count(name) > 1}
+            names = [(found.group(0) if (found := _FIGURE_LEAD.match(slot.text)) else slot.text) if name in twice else name for slot, name in zip(members, names)]
+        by_note: dict[str, list[str]] = {}
+        for name, slot in zip(names, members):
+            by_note.setdefault(slot.note, []).append(name)
+        note = "; ".join(f"{', '.join(dict.fromkeys(held))}: {each}" for each, held in by_note.items() if each)
+    text = one_of(texts) if len(texts) > 1 else texts[0]
+    marks = tuple(mark for mark in members[0].marks if mark not in ("prefix", "suffix") and all(mark in slot.marks for slot in members))
+    return Slot(text, "wanted", marks, note, stands_for="group")
 
 
 @dataclass(frozen=True)
@@ -177,6 +205,9 @@ def _below_text(text: str) -> str:
 
 
 _LEAD = re.compile(r"^\+?(?:#|\([\d.]+-[\d.]+\)|[\d.]+)%?\s+(?:(?:to|increased|chance to)\s+)?")  # "reduced" and a minus sign stay: they turn the mod
+
+
+_FIGURE_LEAD = re.compile(r"^\+?(?:#|\([\d.]+-[\d.]+\)|[\d.]+)%?")  # the figure a mod's text opens with, "(7-8)%", "+(46-48)%"
 
 
 def short_mod(text: str) -> str:
@@ -715,12 +746,25 @@ def card_of_target(
                     raise ValueError(NESTED_GROUP)
                 drawn = [leaf(member, member=True) for member in node.of]
                 members = tuple(slot for _, slot in drawn)
-                groups.append(Group(f"at least {node.at_least} of {len(node.of)} of these:", members))
+                heading = f"at least {node.at_least} of {len(node.of)} of these:"
                 sides = {side for side, _ in drawn}
-                if len(sides) == 1:  # every member on one side: the group fills `at_least` of its slots, each one of the members
-                    names = list(dict.fromkeys(short_mod(slot.text) for slot in members))
-                    text = one_of(names) if len(names) > 1 else (names[0] if len(members) == 1 else f"{names[0]}, one of the {len(members)} below")
-                    reserved.append((sides.pop(), node.at_least, Slot(text, "wanted", stands_for="group")))
+                if len(sides) == 1:  # every member on one side: the group fills `at_least` of its slots, each one of the members (#1533), said there only (#1787)
+                    side = sides.pop()
+                    # a member the start item holds fractured is a slot of its own, as a leaf it meets is, with its mark (checker of read13):
+                    # the item holds it for good, and the group's slots say the members it may still take
+                    held_here = [(member, slot) for member, (_, slot) in zip(node.of, drawn) if "fractured" in slot.marks]
+                    for member, _ in held_here:
+                        wanted[side].append(leaf(member)[1])
+                    rest = tuple(slot for slot in members if "fractured" not in slot.marks)
+                    need = node.at_least - len(held_here)
+                    if need <= 0 or not rest:  # the fractured members fill the group: its slots are theirs
+                        groups.append(Group(heading, members, wanted[side][-1], side))
+                    else:
+                        slot = group_slot(rest)
+                        groups.append(Group(heading, members, slot, side))
+                        reserved.append((side, need, slot))
+                else:
+                    groups.append(Group(heading, members))
                 continue
             side, slot = leaf(node)
             wanted[side].append(slot)
@@ -731,7 +775,10 @@ def card_of_target(
         wanted[needed[0]].append(needed[1])
     for side, count_, slot in reserved:  # after the mods named alone: a group's slot is any of its members, the slots left over are open
         room = _capacity(data, target.base_id, side) - len(wanted[side])
-        wanted[side] += [slot] * max(0, min(count_, room))
+        if room < count_:  # the side has no room for the whole group: it is said under the card only, as a group of both sides is (checker)
+            groups = [Group(group.heading, group.members) if group.slot is slot else group for group in groups]
+            continue
+        wanted[side] += [slot] * count_
     influences = tuple(influence.value.title() for influence in sorted(target.influences))
     need = target.quality
     quality = _quality(_kind(need), need.min_percent, " or more") if need is not None else ""
@@ -1216,6 +1263,36 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     )
 
 
+def with_group_slots(card: ItemCard, group: Group, held: int) -> ItemCard | None:
+    """`card` of items that each hold at least `held` members of `group`, a group said in the slots of its one side (`Group.slot`), with that
+    side saying them as the target card does (#1657: R24's finished boots read "any mod" in the slot where they hold one of the three
+    resistances, and the group again under the card). The members a slot of the side names already (by its text, or in a "one of" line of
+    members only) count; the slots of the rest are the side's `any mod` slots, then its `any mod or empty` ones: the items hold those
+    members there, among what the card counts as mods it does not name. None when the side has fewer such slots than members to say."""
+    if group.slot is None or group.side is None:
+        return None
+    texts = {slot.text for slot in group.members}
+    rows = list(card.prefixes if group.side is Side.PREFIX else card.suffixes)
+
+    def names(slot: Slot) -> bool:
+        if slot.tone not in ("wanted", "crafted"):  # a group of bench crafts is named by the crafted mod the item holds (R11's Strength)
+            return False
+        if slot.text in texts or slot.text == group.slot.text:
+            return True
+        return slot.text.startswith(("one of ", "one of: ")) and set(one_of_members(slot.text)) <= texts
+
+    need = held - sum(names(slot) for slot in rows)
+    if need <= 0:
+        return card
+    open_ = [at for filler in (ANY_MOD, ANY_OR_EMPTY) for at, slot in enumerate(rows) if slot == filler]
+    if len(open_) < need:
+        return None
+    for at in sorted(open_[:need]):
+        rows[at] = group.slot
+    rows.sort(key=lambda slot: {"any": 1, "empty": 2}.get(slot.tone, 0))  # the named slots first, then the mods it does not name, then empty ones
+    return replace(card, **{"prefixes" if group.side is Side.PREFIX else "suffixes": tuple(rows)})
+
+
 def leaf_sides(data: GameData, target: Target) -> list[Side]:
     """The side of each requirement leaf of `target`, in the order of `Goal.leaves` (the text report says it of a group's members, as the card does)."""
     tiers = page_tiers(data, target.base_id, target.influences | target.start_item.influences)
@@ -1258,6 +1335,11 @@ def with_shown(card: ItemCard, data: GameData, target: Target) -> ItemCard:
             elif len(node.mod_ids) == 1 and not node.min_roll and next(iter(node.mod_ids)) in data.mods:
                 mod = data.mods[next(iter(node.mod_ids))]
                 ranged[mod_text_of(mod)] = mod
+            elif not node.min_roll:  # a leaf of several tiers: a line that names one of them, the start item's fractured mod say (R05's
+                # fractured "+(13-16) to all Attributes" beside "+(51-58) to Strength", which said its 20% quality: both readers, read13)
+                for mod_id in sorted(node.mod_ids):
+                    if mod_id in data.mods:
+                        ranged.setdefault(mod_text_of(data.mods[mod_id]), data.mods[mod_id])
 
     ranged: dict[str, Mod] = {}  # a mod asked at any roll: its range as the item shows it ("+(51-58) to Strength" shows "+(61-69)", crafters on R06)
     walk(target.requirements)

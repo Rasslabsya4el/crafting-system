@@ -275,7 +275,7 @@ def test_every_mod_line_of_the_pages_has_the_one_format_and_the_bought_item_has_
 # target card as (text, note, marks), and the essence tier the finished item shows
 OWNER_TARGETS = {
     "R05": (
-        [("+(100-114) to maximum Life", "T1", ()), ("+(13-16) to all Attributes", "T1", ("fractured",)), ("+(51-58) to Strength", "from the Deafening essence, shows +(61-69) to Strength at 20% quality", ())],
+        [("+(100-114) to maximum Life", "T1", ()), ("+(13-16) to all Attributes", "T1, shows +(15-19) to all Attributes at 20% quality", ("fractured",)), ("+(51-58) to Strength", "from the Deafening essence, shows +(61-69) to Strength at 20% quality", ())],
         "from the Deafening essence",
     ),
     "R10": (
@@ -304,10 +304,11 @@ def test_the_page_shows_the_owners_target_the_fracture_on_every_card_and_the_one
 
     card = section.goal.target
     assert [(slot.text, slot.note, slot.marks) for slot in (*card.prefixes, *card.suffixes) if slot.tone == "wanted"] == wanted
-    (held,) = [(text, note) for text, note, marks in wanted if marks == ("fractured",)]
+    # what the item shows at its quality is said on the finished item's card only (read13: R05's fractured All Attributes)
+    (held,) = [(text, note.split(", shows ")[0]) for text, note, marks in wanted if marks == ("fractured",)]
     for row in section.rows:
         for shown in (row.after, *(branch.card for branch in row.branches)):
-            fractured = [(slot.text, slot.note) for slot in (*shown.prefixes, *shown.suffixes) if "fractured" in slot.marks]
+            fractured = [(slot.text, slot.note.split(", shows ")[0]) for slot in (*shown.prefixes, *shown.suffixes) if "fractured" in slot.marks]
             assert fractured == [held], (row.title, fractured)
     last = section.rows[-1].after
     forced = [slot for slot in last.suffixes if slot.note.split(", ")[0].endswith("essence")]  # then what the item shows at its quality (#1696)

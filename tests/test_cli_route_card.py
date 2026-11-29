@@ -744,13 +744,14 @@ def test_the_real_r11_goal_card_marks_the_fractured_chaos_resistance_and_names_e
         ANY_OR_EMPTY,
     )
     # the leaf takes any tier; the bought helmet's fractured mod is tier 1 and stays on the item
-    # each group fills one suffix (#1533): the item holds three suffixes, never the fractured one, two open ones and eight members
-    assert card.suffixes == (
-        Slot("+(31-35)% to Chaos Resistance", "wanted", ("fractured",), "T1"),
-        Slot("Mana Reservation Efficiency of Skills, one of the 2 below", "wanted", stands_for="group"),
-        Slot("one of Fire Resistance / Cold Resistance / Lightning Resistance / Strength / Dexterity / Intelligence", "wanted", stands_for="group"),
-    )
+    # each group fills one suffix (#1533) and is said there only, its members in full with their essences or the bench (#1787)
     reservation = "% increased Mana Reservation Efficiency of Skills"
+    crafts = ("+(29-35)% to Fire Resistance", "+(29-35)% to Cold Resistance", "+(29-35)% to Lightning Resistance", "+(26-30) to Strength", "+(26-30) to Dexterity", "+(26-30) to Intelligence")
+    ways = "(7-8)%: from the Shrieking essence; (9-10)%: from the Deafening essence"  # two tiers of one mod: by their figures
+    essences = Slot(f"one of (7-8){reservation} / (9-10){reservation}", "wanted", (), ways, "group")
+    # the guide's last step (#890, #1289): one of the six bench crafts it names, which also keeps a suffix open for it
+    bench = Slot("one of " + " / ".join(crafts), "wanted", (), "crafted", "group")
+    assert card.suffixes == (Slot("+(31-35)% to Chaos Resistance", "wanted", ("fractured",), "T1"), essences, bench)
     assert card.groups == (
         Group(
             "at least 1 of 2 of these:",
@@ -758,20 +759,14 @@ def test_the_real_r11_goal_card_marks_the_fractured_chaos_resistance_and_names_e
                 Slot(f"(7-8){reservation}", "wanted", ("suffix",), "from the Shrieking essence"),
                 Slot(f"(9-10){reservation}", "wanted", ("suffix",), "from the Deafening essence"),
             ),
+            essences,
+            Side.SUFFIX,
         ),
-        # the guide's last step (#890, #1289): one of the six bench crafts it names, which also keeps a suffix open for it
-        Group(
-            "at least 1 of 6 of these:",
-            (
-                Slot("+(29-35)% to Fire Resistance", "wanted", ("suffix",), "crafted"),
-                Slot("+(29-35)% to Cold Resistance", "wanted", ("suffix",), "crafted"),
-                Slot("+(29-35)% to Lightning Resistance", "wanted", ("suffix",), "crafted"),
-                Slot("+(26-30) to Strength", "wanted", ("suffix",), "crafted"),
-                Slot("+(26-30) to Dexterity", "wanted", ("suffix",), "crafted"),
-                Slot("+(26-30) to Intelligence", "wanted", ("suffix",), "crafted"),
-            ),
-        ),
+        Group("at least 1 of 6 of these:", tuple(Slot(text, "wanted", ("suffix",), "crafted") for text in crafts), bench, Side.SUFFIX),
     )
+    # drawn once: in the slots, never again as a heading with its members under the card (#1787)
+    html = _item(card, target=True)
+    assert '<div class="gh">' not in html and html.count(f'<div class="s w">one of (7-8){reservation}') == 1
 
 
 def test_the_real_r12_states_are_the_start_and_the_goal_and_neither_shows_markup(r12):

@@ -135,7 +135,9 @@ def _item(card: ItemCard, target: bool = False, caption: str = "") -> str:
     parts += [_slot(slot) for slot in card.prefixes]
     parts.append('<div class="sd">Suffixes</div>')
     parts += [_slot(slot) for slot in card.suffixes]
-    for group in card.groups:  # a group once: its heading, its members under it
+    for group in card.groups:  # a group once: its heading, its members under it; one said in its side's slots is drawn there only (#1787)
+        if group.slot is not None:
+            continue
         parts.append(f'<div class="gh">{escape(group.heading)}</div>')  # its own style: not a third list of the item beside Prefixes and Suffixes
         parts += [_slot(slot) for slot in group.members]
     if card.offer:
