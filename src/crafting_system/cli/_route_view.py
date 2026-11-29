@@ -3201,7 +3201,7 @@ class _View:
                 # said as a heading, not as a row: readers took "none of the groups above: ..." for a line of the list (#1664)
                 first = next(text for text in rare if text.startswith("Group ")).split(":")[0].removeprefix("Group ")
                 lines.append(Line(
-                    f"Rarer groups, {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
+                    f"Rarer groups, from group {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
                     more=tuple(rare), more_title=f"show the {rare_count} rarer groups", more_apart=True,
                 ))
             # every row of a stage shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
