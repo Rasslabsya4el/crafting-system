@@ -109,6 +109,8 @@ def player_top(view, rows) -> PlayerTop:
     if math.isfinite(mean):
         whole = mean + shift
         split = f": {money(shift)} for the item you buy plus {money(mean)} of crafting" if shift > 0 else ""
+        if shift > 0 and view.priced_wider():  # one price, the plan's; step 1 says why it is that figure (#1716, dispatcher)
+            split = f": {money(shift)} for the item you buy (priced from similar items: step 1 says why) plus {money(mean)} of crafting"
         share = whole / divine
         said = f"{share:,.0f}" if share >= 100 else f"{share:.2g}"  # "650 Divine", never "6.5e+02" (readers on R20)
         short.append(f"Average cost {money(whole)} ({said} Divine){split}.")
@@ -126,7 +128,14 @@ def player_top(view, rows) -> PlayerTop:
             said = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded).sentence
             at = said.find(" It costs ")
             if at >= 0:
-                short.append("Against the guide: " + said[at + 1 :])
+                against = "Against the guide: " + said[at + 1 :]
+                if view.priced_wider():  # the comparison holds only where both starts are priced alike, and says so (#1716, dispatcher)
+                    against += (
+                        " The guide's figure is the one its route file records; its start item may be priced another way."
+                        if view.inp.guide_recorded
+                        else f" Both start from the same bought item at the same {money(shift)}, so its price does not change which is cheaper."
+                    )
+                short.append(against)
     path = usual_path(rows)
     if path:
         short.append(path)

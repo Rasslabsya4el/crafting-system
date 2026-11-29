@@ -38,7 +38,7 @@ CLASSIC_OFFERS = True  # tests/conftest.py: this module plans with `cli_support.
 
 ROOT = Path(__file__).resolve().parents[1]
 PRICES = ROOT / "tests" / "fixtures" / "prices" / "routes-allflame-2026-07-31.json"
-TRADE_STATS = ROOT / "tests" / "fixtures" / "trade" / "recorded" / "stats_full.json.gz"  # the trade site's stat list, 2026-10-31
+TRADE_STATS = ROOT / "src" / "crafting_system" / "prices" / "trade_stats_recorded.json.gz"  # the trade site's stat list, 2026-10-31
 RUNS = {"R10": 3_000, "R11": 300, "R05": 3_000}  # R11 takes about a thousand uses per finish, so fewer runs
 UNPRICED_ESSENCES = {
     f"{level} Essence of {name}"

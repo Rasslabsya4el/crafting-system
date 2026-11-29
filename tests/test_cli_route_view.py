@@ -358,14 +358,17 @@ def test_the_command_writes_the_page_next_to_the_json(tmp_path, capsys):
     assert "buy_spec" not in json.loads(out.read_text(encoding="utf-8"))  # the page is a view; the JSON policy is the same with or without it
 
 
-def test_the_buy_step_of_a_bought_target_always_has_the_trade_link_and_without_the_stat_list_the_mod_is_named(tmp_path):
+def test_the_buy_step_of_a_bought_target_always_has_the_trade_link_and_without_the_stat_list_in_the_cache_the_shipped_one_filters(tmp_path):
+    """#1716: a cache with no stat list (a machine that never fetched a price) still gives a link that filters the start's mods, from the
+    list that ships with the package; nothing is left to check by eye."""
     run_command(tmp_path / "a")  # no stats.json in this cache
 
     page = (tmp_path / "a" / "out" / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
 
     assert ">Buy<" in page and "Rare Paua Amulet" in page and "item level 84 or more" in page
     assert "fractured: +#% to Lightning Resistance<" in page  # bought at any tier (#522): no minimum
-    assert "The link does not filter +#% to Lightning Resistance" in page and TRADE_LINK in page  # what to check by eye (#1709 rule 11)
+    assert "The link does not filter" not in page and TRADE_LINK in page
+    assert "The link asks for all of the above; buy the cheapest listing." in page
 
 
 def test_the_buy_spec_flag_is_gone_because_the_spec_is_computed_from_the_target(tmp_path):
@@ -1019,17 +1022,22 @@ def test_write_route_page_without_a_stat_list_in_the_cache_writes_the_page(tmp_p
     path = write_route_page(tmp_path / "deep" / "x.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path / "none")
 
     assert path.read_text(encoding="utf-8").startswith("<!doctype html>")
-    assert "The link does not filter +#% to Lightning Resistance" in path.read_text(encoding="utf-8")
+    assert "The link does not filter" not in path.read_text(encoding="utf-8")  # the shipped list filters it (#1716)
 
 
-def test_a_damaged_stat_list_in_the_cache_is_ignored(tmp_path, r12_plan):
+def test_a_damaged_stat_list_in_the_cache_gives_way_to_the_shipped_one(tmp_path, r12_plan, monkeypatch):
     (tmp_path / "trade").mkdir()
     (tmp_path / "trade" / "stats.json").write_text("{not json", encoding="utf-8")
     report = build_report(r12_plan, DATA)
 
     path = write_route_page(tmp_path / "x.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path)
+    assert "The link does not filter" not in path.read_text(encoding="utf-8")  # #1716
 
-    assert "The link does not filter" in path.read_text(encoding="utf-8")
+    from crafting_system.cli import _route_view
+
+    monkeypatch.setattr(_route_view, "recorded_trade_stats", lambda: (_ for _ in ()).throw(OSError("gone")))  # neither list: the page says so
+    path = write_route_page(tmp_path / "y.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path)
+    assert "The link does not filter +#% to Lightning Resistance" in path.read_text(encoding="utf-8")
 
 
 # --- the numbers ----------------------------------------------------------------------------------------------
@@ -1102,9 +1110,9 @@ def test_the_buy_step_prints_the_line_next_to_the_price_and_a_price_for_the_same
     assert lines_of(wider, "Cost per use") == [
         "4 c",
         "price taken for a wider item (any item level)",
-        "what to do: buy the cheapest item the trade link shows; the plan is worked out on Paua Amulet, item level 84-100, fractured "
-        "+#% to Lightning Resistance (any tier), and the exact item's own listings were not read, so a player buys the wider item",
-    ]  # #483, #937: one line a player acts on
+        "what to do: buy the item the plan is worked out on (Paua Amulet, item level 84-100, fractured +#% to Lightning Resistance (any"
+        " tier)); the exact item's own listings were not read, while the 4 c of this plan is the price of a wider item",
+    ]  # #483, #937: one line a player acts on; #1716: the item to buy is the plan's, never the wider one
     assert lines_of(same, "Cost per use") == ["4 c"]
 
 
@@ -1225,7 +1233,7 @@ def _hand_set_wider_plan(provenance_of, any_base: bool = False):
     ("listings", "price", "words"),
     [
         (0, None, "the exact item had no listings on 2026-11-10"),  # R14: the exact item has no market at all
-        (1, 20.0, "the exact item had 1 listing on 2026-11-10, at 20 c,"),
+        (1, 20.0, "the exact item had 1 listing on 2026-11-10, at 20 c"),
         (3, 3616.73, "the exact item had 3 listings on 2026-11-10, at "),
     ],
 )
@@ -1234,8 +1242,8 @@ def test_the_advice_line_says_what_the_exact_item_had_on_the_market(listings, pr
     plan, _, _ = _hand_set_wider_plan(lambda P: P("trade", "Allflame", "2026-11-10", 5.0, item="wider", for_item="any item level", exact_listings=listings, exact_price=price))
     advice = lines_of(build_section(route_input(plan), DATA).rows[0], "Cost per use")[-1]
 
-    assert advice.startswith("what to do: buy the cheapest item the trade link shows; the plan is worked out on Paua Amulet")
-    assert words in advice and advice.endswith("so a player buys the wider item")
+    assert advice.startswith("what to do: buy the item the plan is worked out on (Paua Amulet")
+    assert words in advice and advice.endswith("of this plan is the price of a wider item")
     assert ("on average" in advice) == (listings > 1)
 
 
@@ -1323,3 +1331,33 @@ def test_a_step_no_essence_can_come_before_names_the_tier_of_a_mod_an_essence_of
     assert "from the Test essence" in essence and not re.search(r"Cold Resistance · T\d", essence)  # every way passes the essence
     notes = {slot.note for slot in (*section.goal.target.prefixes, *section.goal.target.suffixes) if "Cold Resistance" in slot.text}
     assert len(notes) == 1 and re.fullmatch(r"T\d+ or from the Test essence", notes.pop())  # the item is finished both ways
+
+
+def test_a_start_priced_from_a_wider_search_has_one_buy_one_price_why_and_the_search_named_once():
+    """#1716 (dispatcher, after the readers of R05, R12, R09): the step says one thing to buy (the first link), one price (the plan's),
+    one sentence why it is that figure and what follows for the player, and names the search it was read from once, under the price."""
+    from crafting_system.cli._route_player import player_top
+    from crafting_system.cli._route_view import _View
+
+    plan, spec, body = _hand_set_wider_plan(
+        lambda P: P("trade", "Allflame", "2026-11-10", 5.0, item="wider", for_item="any amulet base", listings=5, exact_listings=1, exact_price=20.0),
+        any_base=True,
+    )
+    buy = buy_step(spec, "Allflame", MODS, STATS, body)
+    row = build_section(route_input(plan), DATA, buy).rows[0]
+    fields = {field.label: field for field in row.player}
+
+    assert [line.text for line in fields["Price"].lines] == [
+        "4 c",  # OR-44, hand-set: the reason in the step, the thin listing's figure only in the price notes (dispatcher)
+        "price set by hand: what similar items sold for (any amulet, fractured +#% to Lightning Resistance, 5 listings); the exact item was"
+        " too thinly listed on 2026-11-10 to price from. If the cheapest listing of the link costs more, your total rises by the difference.",
+        fields["Price"].lines[-1].text,
+    ]
+    assert not any("20 c" in line.text for field in row.player for line in field.lines)
+    assert fields["Price"].lines[-1].text.startswith("where the price was read: ") and fields["Price"].lines[-1].href == buy.priced_url
+    trade = [line for line in fields["Trade"].lines if line.href]
+    assert [line.href for line in trade] == [buy.url]  # the one link to buy from; the priced search is not in the Trade field
+    assert not any(line.text.startswith("what to do: ") for field in row.player for line in field.lines)
+    view = _View(route_input(plan), DATA, buy, "", True)
+    short = player_top(view, build_section(route_input(plan), DATA, buy).rows).short
+    assert short[0].endswith(": 4 c for the item you buy (priced from similar items: step 1 says why) plus " + short[0].split(" plus ")[1])
