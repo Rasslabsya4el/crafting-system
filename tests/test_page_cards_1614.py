@@ -50,7 +50,7 @@ def test_a_group_of_two_of_three_suffixes_fills_two_suffix_slots_and_the_side_ke
     # five or six suffix lines on R13's belt of three)
     one_of = "one of +(6-11)% to Fire Resistance / +(6-11)% to Cold Resistance / +(6-11)% to Lightning Resistance"
     assert slots(card) == ["Prefixes Cannot Be Changed", one_of, one_of]  # three suffixes, never the lock, two open ones and three members
-    assert card.suffixes[1] == Slot(one_of, "wanted", note="T1 or T8", stands_for="group")  # the members' tiers on the fixture's ladders, each said once
+    assert card.suffixes[1] == Slot(one_of, "wanted", note="Fire Resistance, Cold Resistance: T1; Lightning Resistance: T8", stands_for="group")  # each tier with the members it is of, on the fixture's ladders
     (group,) = card.groups  # kept for the title's words, said in its two slots only: the group knows them (OR-15, said once)
     assert len(group.members) == 3 and group.slot == card.suffixes[1] and group.side is Side.SUFFIX
     assert card.prefixes == (ANY_OR_EMPTY,) * 3
@@ -213,9 +213,13 @@ def test_a_group_slot_says_the_ways_of_its_members_once():
     from crafting_system.cli._route_card import group_slot
 
     members = (Slot("+(46-48)% to Fire Resistance", "wanted", ("suffix",), "T1"), Slot("+(46-48)% to Cold Resistance", "wanted", ("suffix",), "T1 or from the Deafening essence"))
-    assert group_slot(members) == Slot("one of +(46-48)% to Fire Resistance / +(46-48)% to Cold Resistance", "wanted", (), "T1 or from the Deafening essence", "group")
-    rolled = (Slot("(10-12)% increased Attributes", "wanted", ("prefix",), "T1, roll 12 or more"), Slot("+(51-58) to Strength", "wanted", ("prefix",), "T1"))
-    assert group_slot(rolled).note == "T1, roll 12 or more; T1"  # a roll's "or more" is no way of its own: each note is kept whole
+    # each note said of the members it is true of: no essence of the route gives the Fire Resistance (an A/B reader of R13, read13)
+    note = "Fire Resistance: T1; Cold Resistance: T1 or from the Deafening essence"
+    assert group_slot(members) == Slot("one of +(46-48)% to Fire Resistance / +(46-48)% to Cold Resistance", "wanted", (), note, "group")
+    same = (members[1], Slot("+(46-48)% to Lightning Resistance", "wanted", ("suffix",), members[1].note))
+    assert group_slot(same).note == "T1 or from the Deafening essence"  # one note for all: said once
+    tiers = (Slot("(7-8)% increased Mana Reservation", "wanted", (), "from the Shrieking essence"), Slot("(9-10)% increased Mana Reservation", "wanted", (), "from the Deafening essence"))
+    assert group_slot(tiers).note == "(7-8)% increased Mana Reservation: from the Shrieking essence; (9-10)% increased Mana Reservation: from the Deafening essence"
 
 
 def replace_suffixes(card, suffixes):

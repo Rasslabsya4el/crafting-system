@@ -148,17 +148,22 @@ class Group:
 
 def group_slot(members: Sequence[Slot]) -> Slot:
     """The slot of a group whose members are all on one side (#1787, #1657): "one of" the members in the one mod format, each with its figures,
-    and the note the members share, their tiers or essences said once ("T1 or from the Deafening essence"). Its slots say the whole group, so
+    and the note the members share, or each note with the members it is true of ("Fire Resistance: T1; Cold Resistance, Lightning
+    Resistance: T1 or from the Deafening essence"). Its slots say the whole group, so
     the card draws no heading and no member lines beside them: R13's finished belt read as five or six suffix lines on a belt of three
     suffixes, the two slots "one of Fire / Cold / Lightning Resistance" and again the three resistances under "at least 2 of 3 of these"."""
     texts = list(dict.fromkeys(slot.text for slot in members))
-    notes = list(dict.fromkeys(slot.note for slot in members if slot.note))
-    # where notes differ, their ways are said once each: "T1" and "T1 or from the Deafening essence" are "T1 or from the Deafening essence";
-    # notes with a roll ("T1, roll 30 or more", whose "or more" is no way of its own) are said each whole, apart
-    if len(notes) > 1 and any("," in note for note in notes):
-        note = "; ".join(notes)
-    else:
-        note = " or ".join(dict.fromkeys(part for each in notes for part in each.split(" or ")))
+    notes = list(dict.fromkeys(slot.note for slot in members))
+    if len(notes) == 1:
+        note = notes[0]
+    else:  # each way said of the members it is true of (an A/B reader of R13: "T1 or from the Deafening essence" said of a Fire Resistance no
+        # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: T1 or from the Deafening essence"
+        names = [short_mod(slot.text) for slot in members]
+        names = names if len(set(names)) == len(names) else [slot.text for slot in members]  # two tiers of one mod: by their texts
+        by_note: dict[str, list[str]] = {}
+        for name, slot in zip(names, members):
+            by_note.setdefault(slot.note, []).append(name)
+        note = "; ".join(f"{', '.join(dict.fromkeys(held))}: {each}" for each, held in by_note.items() if each)
     text = one_of(texts) if len(texts) > 1 else texts[0]
     marks = tuple(mark for mark in members[0].marks if mark not in ("prefix", "suffix") and all(mark in slot.marks for slot in members))
     return Slot(text, "wanted", marks, note, stands_for="group")

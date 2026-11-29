@@ -747,7 +747,8 @@ def test_the_real_r11_goal_card_marks_the_fractured_chaos_resistance_and_names_e
     # each group fills one suffix (#1533) and is said there only, its members in full with their essences or the bench (#1787)
     reservation = "% increased Mana Reservation Efficiency of Skills"
     crafts = ("+(29-35)% to Fire Resistance", "+(29-35)% to Cold Resistance", "+(29-35)% to Lightning Resistance", "+(26-30) to Strength", "+(26-30) to Dexterity", "+(26-30) to Intelligence")
-    essences = Slot(f"one of (7-8){reservation} / (9-10){reservation}", "wanted", (), "from the Shrieking essence or from the Deafening essence", "group")
+    ways = f"(7-8){reservation}: from the Shrieking essence; (9-10){reservation}: from the Deafening essence"  # two tiers of one mod: by their texts
+    essences = Slot(f"one of (7-8){reservation} / (9-10){reservation}", "wanted", (), ways, "group")
     # the guide's last step (#890, #1289): one of the six bench crafts it names, which also keeps a suffix open for it
     bench = Slot("one of " + " / ".join(crafts), "wanted", (), "crafted", "group")
     assert card.suffixes == (Slot("+(31-35)% to Chaos Resistance", "wanted", ("fractured",), "T1"), essences, bench)
@@ -765,7 +766,7 @@ def test_the_real_r11_goal_card_marks_the_fractured_chaos_resistance_and_names_e
     )
     # drawn once: in the slots, never again as a heading with its members under the card (#1787)
     html = _item(card, target=True)
-    assert 'class="gh"' not in html and html.count("(7-8)" + reservation) == 1
+    assert '<div class="gh">' not in html and html.count(f'<div class="s w">one of (7-8){reservation}') == 1
 
 
 def test_the_real_r12_states_are_the_start_and_the_goal_and_neither_shows_markup(r12):
