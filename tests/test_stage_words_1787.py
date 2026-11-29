@@ -24,22 +24,22 @@ def record(what: str, tail: str) -> Limit:
 def test_a_plan_of_the_second_limit_says_the_search_time_and_both_costs():
     said = stage_words(record(SECOND_STAGE, "; it made this plan at 1,419.72 Chaos, against 1,468.19 Chaos at the first limit; 236 minutes in all"))
 
-    assert said.what == "How long it searched"
-    assert said.why == "it searched for 236 minutes in all; after its first 10 minutes it held a plan of 1,468.19 Chaos, searched on, and found this one at 1,419.72 Chaos"
+    assert said.what == "It searched for 236 minutes in all"  # under the group "How long it searched"
+    assert said.why == "after its first 10 minutes it held a plan of 1,468.19 Chaos, searched on, and found this one at 1,419.72 Chaos"
     assert "time limit" not in said.why and "group of methods" not in said.why and "proved" not in said.why
 
 
 def test_a_plan_kept_from_the_first_limit_says_searching_on_found_none_cheaper():
     said = stage_words(record(FIRST_STAGE, "; its best plan cost 120.00 Chaos, no less than the 108.63 Chaos of this plan, so this plan is kept; 213 minutes in all"))
 
-    assert said.why == "it searched for 213 minutes in all; it found this plan in its first 10 minutes, and searching on found none cheaper (120.00 Chaos at best)"
+    assert (said.what, said.why) == ("It searched for 213 minutes in all", "it found this plan in its first 10 minutes, and searching on found none cheaper (120.00 Chaos at best)")
 
 
 def test_the_other_shapes_of_the_record_and_other_limits():
     none_first = stage_words(record(SECOND_STAGE, ", since the first run stopped with no plan; 206 minutes in all"))
-    assert none_first.why == "it searched for 206 minutes in all; it had no plan after its first 10 minutes, and found this one after"
+    assert none_first.why == "it had no plan after its first 10 minutes, and found this one after"
     kept = stage_words(record(FIRST_STAGE, "; that run ended with no plan it could answer with, so the plan of the first limit is kept"))
-    assert kept.what == FIRST_STAGE  # no time in all is recorded: the record is kept as written
+    assert (kept.what, kept.why) == ("It found this plan in its first 10 minutes", "it searched on after them, and that search gave no plan, so this one is kept")
     other = Limit("budget", "Stopped by a time or memory limit", "the run has a limit", "Each stage kept what it says.")
     assert stage_words(other) is other
-    assert page_limits((record(SECOND_STAGE, ", since the first run stopped with no plan; 206 minutes in all"),), None)[0].what == "How long it searched"
+    assert page_limits((record(SECOND_STAGE, ", since the first run stopped with no plan; 206 minutes in all"),), None)[0].what == "It searched for 206 minutes in all"

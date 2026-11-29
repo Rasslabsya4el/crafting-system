@@ -743,9 +743,20 @@ def card_of_target(
                 heading = f"at least {node.at_least} of {len(node.of)} of these:"
                 sides = {side for side, _ in drawn}
                 if len(sides) == 1:  # every member on one side: the group fills `at_least` of its slots, each one of the members (#1533), said there only (#1787)
-                    side, slot = sides.pop(), group_slot(members)
-                    groups.append(Group(heading, members, slot, side))
-                    reserved.append((side, node.at_least, slot))
+                    side = sides.pop()
+                    # a member the start item holds fractured is a slot of its own, as a leaf it meets is, with its mark (checker of read13):
+                    # the item holds it for good, and the group's slots say the members it may still take
+                    held_here = [(member, slot) for member, (_, slot) in zip(node.of, drawn) if "fractured" in slot.marks]
+                    for member, _ in held_here:
+                        wanted[side].append(leaf(member)[1])
+                    rest = tuple(slot for slot in members if "fractured" not in slot.marks)
+                    need = node.at_least - len(held_here)
+                    if need <= 0 or not rest:  # the fractured members fill the group: its slots are theirs
+                        groups.append(Group(heading, members, wanted[side][-1], side))
+                    else:
+                        slot = group_slot(rest)
+                        groups.append(Group(heading, members, slot, side))
+                        reserved.append((side, need, slot))
                 else:
                     groups.append(Group(heading, members))
                 continue
@@ -758,9 +769,10 @@ def card_of_target(
         wanted[needed[0]].append(needed[1])
     for side, count_, slot in reserved:  # after the mods named alone: a group's slot is any of its members, the slots left over are open
         room = _capacity(data, target.base_id, side) - len(wanted[side])
-        wanted[side] += [slot] * max(0, min(count_, room))
-        if room < count_:  # the side has no room for the whole group: it is said under the card, as a group of both sides is
+        if room < count_:  # the side has no room for the whole group: it is said under the card only, as a group of both sides is (checker)
             groups = [Group(group.heading, group.members) if group.slot is slot else group for group in groups]
+            continue
+        wanted[side] += [slot] * count_
     influences = tuple(influence.value.title() for influence in sorted(target.influences))
     need = target.quality
     quality = _quality(_kind(need), need.min_percent, " or more") if need is not None else ""

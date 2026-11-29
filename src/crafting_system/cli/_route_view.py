@@ -501,6 +501,12 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Orb of Transmutation": "Makes a normal item magic, with 1 or 2 random mods.",
     "Orb of Alteration": "Rerolls the mods of a magic item.",
     "Divine Orb": "Rerolls the values of the mods; no mod changes.",
+    # the orb's own game text (base_items.json 3.29.3.3, CurrencyFractureRare), claims fracturing_orb.needs_four_mods and
+    # .refused_on_influenced_or_fractured: R13's second reader stopped at step 9, taking it for an orb that needs 5 mods (read13)
+    "Fracturing Orb": (
+        "Fractures one random mod of a rare item with at least 4 mods (crafted mods count): that mod stays on the item for good. The game "
+        "refuses it on an item with fewer than 4 mods, an influenced item and one that already has a fractured mod."
+    ),
     "Remove Crafted Mods": "Removes every crafted mod.",
     "Beastcraft Add Prefix Remove Suffix": "A Bestiary recipe: adds one random prefix and removes one random suffix.",
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
@@ -3092,13 +3098,18 @@ class _View:
             # rerolled; a step used on both (R04 step 2: the bought Normal quiver, then the rare items it sends back) says both, in that order
             rare = [state for state in step.states if state.flags.rarity is Rarity.RARE] if essence.level >= 5 else []
             normal = any(state.flags.rarity is Rarity.NORMAL for state in step.states)
-            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else ""
+            # a fractured mod stays whether every item here holds one or only some do (an A/B reader of R13: step 5's "rerolls every mod" on
+            # items step 9 fractured)
+            kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else " except a fractured mod, which stays" if any(state.fractured for state in rare) else ""
             gives = ""
             if mod_id is not None and mod_id in self.data.mods:
                 mod = self.data.mods[mod_id]
                 asked = any(mod_id in leaf for leaf in self._leaf_mod_ids())
                 side = mod.generation_type
                 gives = f"{mod_text(mod)}" + ("" if asked else f" (the essence's own {side}; the target does not ask it, it only takes a {side})")
+                level = self.ab.item_level
+                if level is not None and mod.required_level > level:  # R04's readers: Strength of level 82 on an item level 81 quiver (claim essence.forced_mod_ignores_item_level)
+                    gives += f" (an essence gives its mod at any item level: this one rolls only from item level {mod.required_level} otherwise, and the item is {level})"
             if rare and normal:
                 lines.append(f"On a normal item it makes the item rare with new random mods; on a rare item it rerolls every mod{kept}." + (f" Either way it always gives {gives}." if gives else ""))
                 lines.append("On a rare item no Scouring is needed; it stays rare.")
@@ -3113,6 +3124,13 @@ class _View:
                     "rare item and leaves it rare (its game text: \"Upgrades a normal item to rare or reforges a rare item\"; a Vaal Orb's "
                     "reads \"Corrupts an item\")."
                 )
+        elif (tagged := re.fullmatch(r"Harvest Reforge ([A-Z][a-z]+(?: [A-Z][a-z]+)?)", label)) and tagged.group(1) != "Influence":
+            # claim harvest_reforge.rerolls_like_chaos_with_guaranteed_tag; R12's readers looked for a tag weight the craft has not (#1783 point 4)
+            tag = tagged.group(1)
+            lines.append(
+                f"Rerolls every mod of a rare item as a Chaos Orb does (a fractured mod stays), and always gives one {tag} mod: which one is drawn "
+                f"by weight among the {tag} mods the item can take."
+            )
         elif label.split(" on the bought ")[0] in _DOES:
             lines.append(_DOES[label.split(" on the bought ")[0]])
         elif label.startswith("Bench craft ") or self.title(action, step).startswith("Benchcraft: "):
@@ -3519,7 +3537,7 @@ class _View:
         the page compares it with (its cost as the proof sentence counts it: the start item and the mean, `proof_words`)."""
         guide, plan = self.inp.guide, self.plan
         cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
-        if guide is not None and math.isfinite(guide) and math.isfinite(cost) and cost < guide:
+        if guide is not None and math.isfinite(guide) and math.isfinite(cost) and round(cost, 2) < round(guide, 2):  # as the proof sentence rounds (checker)
             return NOT_NEAR_BEST_UNDER_GUIDE
         return NOT_NEAR_BEST
 

@@ -126,20 +126,25 @@ def stage_words(limit: Limit) -> Limit:
     if limit.what not in (FIRST_STAGE, SECOND_STAGE):
         return limit
     limits, took = _STAGE_LIMITS.search(limit.why), _STAGE_TOOK.search(limit.why)
-    if limits is None or took is None:
+    if limits is None:
         return limit
-    first, whole = limits["first"], took["took"]
+    first = limits["first"]
     costs = _STAGE_COSTS.search(limit.why)
-    if limit.what == SECOND_STAGE and costs is not None:
-        why = (f"it searched for {whole} in all; after its first {first} it held a plan of {costs['before']} Chaos, searched on, "
-               f"and found this one at {costs['after']} Chaos")  # fmt: skip
-    elif limit.what == SECOND_STAGE:
-        why = f"it searched for {whole} in all; it had no plan after its first {first}, and found this one after"
-    elif costs is not None:
-        why = f"it searched for {whole} in all; it found this plan in its first {first}, and searching on found none cheaper ({costs['after']} Chaos at best)"
+    if took is None:  # the second search ended with no plan it could answer with, and its time is not recorded (`_entry.plan_target`)
+        if limit.what != FIRST_STAGE:
+            return limit
+        what, why = f"It found this plan in its first {first}", "it searched on after them, and that search gave no plan, so this one is kept"
     else:
-        why = f"it searched for {whole} in all; it found this plan in its first {first}, and searching on gave no plan"
-    return dataclasses.replace(limit, what="How long it searched", why=why, guarantee="The plan shown is the least costly one it found.")
+        what = f"It searched for {took['took']} in all"  # the group's title says what it is about: the line opens on the figure (checker)
+        if limit.what == SECOND_STAGE and costs is not None:
+            why = f"after its first {first} it held a plan of {costs['before']} Chaos, searched on, and found this one at {costs['after']} Chaos"
+        elif limit.what == SECOND_STAGE:
+            why = f"it had no plan after its first {first}, and found this one after"
+        elif costs is not None:
+            why = f"it found this plan in its first {first}, and searching on found none cheaper ({costs['after']} Chaos at best)"
+        else:
+            why = f"it found this plan in its first {first}, and searching on gave no plan"
+    return dataclasses.replace(limit, what=what, why=why, guarantee="The plan shown is the least costly one it found.")
 
 
 def page_limits(limits: tuple[Limit, ...], target) -> tuple[Limit, ...]:

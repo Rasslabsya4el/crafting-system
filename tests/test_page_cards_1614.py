@@ -59,7 +59,8 @@ def test_a_group_of_two_of_three_suffixes_fills_two_suffix_slots_and_the_side_ke
 def test_a_group_never_draws_more_slots_than_its_side_has_left():
     card = card_of_target(DATA, belt_target(leaf(LOCK), leaf(FIRE), KOfN(2, (leaf(COLD), leaf(LIGHTNING)))))
 
-    assert len(card.suffixes) == 3 and slots(card)[2] == "one of +(6-11)% to Cold Resistance / +(6-11)% to Lightning Resistance"
+    # two members wanted, one slot left: the group is said under the card only, its slot open (checker of read13: else it was said twice)
+    assert len(card.suffixes) == 3 and slots(card)[2] == "any mod or empty" and card.groups[0].slot is None
 
 
 # --- #1614: the multimod two crafted mods need, and the title ---------------------------------------------
@@ -226,3 +227,27 @@ def replace_suffixes(card, suffixes):
     from dataclasses import replace
 
     return replace(card, suffixes=suffixes)
+
+
+def test_a_member_the_start_item_holds_fractured_is_its_own_slot_and_the_group_says_the_rest():
+    # checker of read13: the group's slot kept only the marks every member has, so a fractured member lost its mark
+    from items_support import roll
+
+    start = item(roll(FIRE, fractured=True), base_id=BELT, item_level=86)
+    target = Target(BELT, 86, frozenset(), (KOfN(2, (leaf(FIRE), leaf(COLD), leaf(LIGHTNING))),), start, start=StartKind.GIVEN)
+    card = card_of_target(DATA, target)
+    (group,) = card.groups
+
+    fire = card.suffixes[0]
+    assert "fractured" in fire.marks and "+(6-11)% to Fire Resistance" in fire.text  # the held member, with its mark
+    assert card.suffixes[1] == group.slot and group.slot.text == "one of +(6-11)% to Cold Resistance / +(6-11)% to Lightning Resistance"
+    assert card.suffixes[2] == ANY_OR_EMPTY  # 2 of 3: the fractured one and one more, the third slot open
+
+
+def test_a_group_its_side_has_no_room_for_is_said_under_the_card_only():
+    # checker of read13: a second group with one slot left drew one "one of" slot and its heading too
+    card = card_of_target(DATA, belt_target(KOfN(2, (leaf(FIRE), leaf(COLD), leaf(LIGHTNING))), KOfN(2, (leaf(FIRE), leaf(COLD)))))
+    first, second = card.groups
+
+    assert first.slot is not None and second.slot is None  # the second has one slot left for its two: said under the card
+    assert [slot.stands_for for slot in card.suffixes] == ["group", "group", ""]
