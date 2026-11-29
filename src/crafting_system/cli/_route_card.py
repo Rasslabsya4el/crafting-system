@@ -159,7 +159,8 @@ def group_slot(members: Sequence[Slot]) -> Slot:
     else:  # each way said of the members it is true of (an A/B reader of R13: "T1 or from the Deafening essence" said of a Fire Resistance no
         # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: T1 or from the Deafening essence"
         names = [short_mod(slot.text) for slot in members]
-        names = names if len(set(names)) == len(names) else [slot.text for slot in members]  # two tiers of one mod: by their texts
+        if len(set(names)) != len(names):  # two tiers of one mod: by the figures that tell them apart, "(7-8)%" and "(9-10)%" (an A/B reader of R11)
+            names = [(found.group(0) if (found := _FIGURE_LEAD.match(slot.text)) else slot.text) for slot in members]
         by_note: dict[str, list[str]] = {}
         for name, slot in zip(names, members):
             by_note.setdefault(slot.note, []).append(name)
@@ -202,6 +203,9 @@ def _below_text(text: str) -> str:
 
 
 _LEAD = re.compile(r"^\+?(?:#|\([\d.]+-[\d.]+\)|[\d.]+)%?\s+(?:(?:to|increased|chance to)\s+)?")  # "reduced" and a minus sign stay: they turn the mod
+
+
+_FIGURE_LEAD = re.compile(r"^\+?(?:#|\([\d.]+-[\d.]+\)|[\d.]+)%?")  # the figure a mod's text opens with, "(7-8)%", "+(46-48)%"
 
 
 def short_mod(text: str) -> str:

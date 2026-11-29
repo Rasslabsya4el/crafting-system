@@ -220,7 +220,7 @@ def test_a_group_slot_says_the_ways_of_its_members_once():
     same = (members[1], Slot("+(46-48)% to Lightning Resistance", "wanted", ("suffix",), members[1].note))
     assert group_slot(same).note == "T1 or from the Deafening essence"  # one note for all: said once
     tiers = (Slot("(7-8)% increased Mana Reservation", "wanted", (), "from the Shrieking essence"), Slot("(9-10)% increased Mana Reservation", "wanted", (), "from the Deafening essence"))
-    assert group_slot(tiers).note == "(7-8)% increased Mana Reservation: from the Shrieking essence; (9-10)% increased Mana Reservation: from the Deafening essence"
+    assert group_slot(tiers).note == "(7-8)%: from the Shrieking essence; (9-10)%: from the Deafening essence"  # the figures tell two tiers apart
 
 
 def replace_suffixes(card, suffixes):
