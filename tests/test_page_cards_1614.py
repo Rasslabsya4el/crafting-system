@@ -196,6 +196,9 @@ def test_a_step_card_says_the_held_group_members_in_its_any_mod_slots_not_under_
     both = replace_suffixes(card, (Slot("Prefixes Cannot Be Changed", "crafted"), ANY_MOD, ANY_OR_EMPTY))
     assert [slot.text for slot in with_group_slots(both, group, 2).suffixes] == ["Prefixes Cannot Be Changed", group.slot.text, group.slot.text]
     assert with_group_slots(said, group, 2) == said
+    # a member held as the bench made it (a group of crafts) is named by its crafted line: nothing more to say (R11's crafted Strength, read13)
+    crafted = replace_suffixes(card, (Slot("Prefixes Cannot Be Changed", "crafted"), Slot(fire.text, "crafted", ("crafted",)), Slot(group.members[1].text, "wanted")))
+    assert with_group_slots(crafted, group, 2) == crafted
     # no slot left that could hold them: None, the caller draws the group under the card as before
     assert with_group_slots(replace_suffixes(card, (Slot("Prefixes Cannot Be Changed", "crafted"), Slot(fire.text, "wanted"), EMPTY)), group, 2) is None
 

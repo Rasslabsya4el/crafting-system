@@ -1252,7 +1252,7 @@ def with_group_slots(card: ItemCard, group: Group, held: int) -> ItemCard | None
     rows = list(card.prefixes if group.side is Side.PREFIX else card.suffixes)
 
     def names(slot: Slot) -> bool:
-        if slot.tone != "wanted":
+        if slot.tone not in ("wanted", "crafted"):  # a group of bench crafts is named by the crafted mod the item holds (R11's Strength)
             return False
         if slot.text in texts or slot.text == group.slot.text:
             return True
