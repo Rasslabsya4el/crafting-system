@@ -161,27 +161,32 @@ def _odds_lines(wanted: tuple[WantedOdds, ...]) -> list[str]:
     hard = wanted[0]
     if hard.chance <= 0:
         first = (
-            f"The hardest wanted mod is {hard.mod}: none of the crafts the search read can put it on the item in one use, so it can come only "
-            "from a longer chain of crafts, if at all."
+            f"The hardest wanted mod is {hard.mod}: in the search's first reading of the crafts, none of them puts it on the item in one use, "
+            "so it can come only from a longer chain of crafts, if at all."
+        )
+    elif hard.chance >= 1 - 1e-12:
+        first = (
+            "In the search's first reading of the crafts, each wanted mod alone comes every time from one craft (an essence or a bench craft, "
+            "for example): no single mod is the hard one; the hard part is having all of them on one item at once."
         )
     else:
         first = (
-            f"The hardest wanted mod is {hard.mod}: the best single craft for it, {hard.method}, gives it {chance_words(hard.chance)}"
+            f"The hardest wanted mod is {hard.mod}: in the search's first reading of the crafts, the best single craft for it, {hard.method}, "
+            f"gives it {chance_words(hard.chance)}"
             + (f" ({hard.makers:,} crafts can give it at all)." if hard.makers > 1 else " (it is the only craft that can give it).")
         )
-    if hard.chance >= 1 - 1e-12:
-        first = (
-            "Each wanted mod alone comes every time from one craft (an essence or a bench craft, for example): no single mod is the hard one; "
-            "the hard part is having all of them on one item at once."
-        )
     lines = [first]
-    others = [each for each in wanted[1:]]
+    others = list(wanted[1:])
     if others:
         lines.append(
-            "The other wanted mods, by the best single craft for each: "
+            "The other wanted mods, by the best single craft for each in the same reading: "
             + "; ".join(f"{each.mod}: {chance_words(each.chance)}" + (f" ({each.method})" if each.method else "") for each in others)
             + "."
         )
+    lines.append(
+        "That first reading is a quick figure the search uses to choose which crafts to try first, made before it searched, not an exact chance; "
+        "and a plan has to have every wanted mod on the same item at once."
+    )
     return lines
 
 

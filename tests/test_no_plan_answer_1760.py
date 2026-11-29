@@ -74,7 +74,7 @@ def test_an_unusable_plan_says_what_happened_why_and_what_to_change_then_the_sea
     )
     why = "\n".join(answer.why)
     # the hardest wanted mod first, by the table's best single craft; the others after it; the plan's biggest step and its count
-    assert "The hardest wanted mod is +(25-39) to maximum Life (tier 2 or better): the best single craft for it, Orb of Alchemy, gives it about 1 time in 4,300" in why
+    assert "The hardest wanted mod is +(25-39) to maximum Life (tier 2 or better): in the search's first reading of the crafts, the best single craft for it, Orb of Alchemy, gives it about 1 time in 4,300" in why
     assert "+(46-48)% to Lightning Resistance (tier 1): about 1 time in 40 (Chaos Orb)" in why
     assert "its step with the most uses is Essence of Horror, about 1,368,925 uses" in why
     to_do = "\n".join(answer.to_do)
@@ -228,7 +228,7 @@ def test_when_every_wanted_mod_comes_every_time_no_mod_is_called_the_hard_one(mo
     stop = PlanError(f"stopped after 600 s, {NO_PLAN}: x")
     stop.wanted = (FORCED, dataclasses.replace(FORCED, mod="+(36-40) to maximum Mana", method="Bench craft", side="prefix", lower_tier=True))
     answer = no_plan_answer(_through_entry(monkeypatch, stop), _target())
-    assert answer.why[0].startswith("Each wanted mod alone comes every time from one craft") and "hard part is having all of them" in answer.why[0]
+    assert answer.why[0].startswith("In the search's first reading of the crafts, each wanted mod alone comes every time from one craft") and "hard part is having all of them" in answer.why[0]
     to_do = "\n".join(answer.to_do)
     assert "fewer wanted mods" in to_do and "lower tier" not in to_do and "fractured" not in to_do
 
