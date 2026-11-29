@@ -735,7 +735,10 @@ def _totals(plan: Plan, shift: float, divine: float) -> dict:
     risk = plan.risk
     if risk is None:
         finishes = plan.craft_mean - plan.mean_remaining  # the finish steps after the mods (#1234)
-        mean = Estimate(plan.craft_mean, plan.approximation.lower + finishes, plan.approximation.upper + finishes)
+        # an approximate answer has its certified interval; a plan told while the search goes on (#1759) has its risk measured only once it
+        # is the answer, so its mean stands alone
+        low, high = (plan.mean_remaining, plan.mean_remaining) if plan.approximation is None else (plan.approximation.lower, plan.approximation.upper)
+        mean = Estimate(plan.craft_mean, low + finishes, high + finishes)
         return {
             "mean_cost": _estimate(mean, shift),
             "mean_cost_divine": _number((plan.craft_mean + shift) / divine),
