@@ -2983,7 +2983,9 @@ class _View:
         for i, leaf in enumerate(self.ab.goal.leaves):
             for mod_id in leaf.mod_ids:
                 mod = self.data.mods.get(mod_id)
-                if mod is None or mod.generation_type not in ("prefix", "suffix") or not self._lower_tiers(i, mod):
+                if mod is None or mod.generation_type not in ("prefix", "suffix") or mod.domain == "crafted" or mod.is_essence_only:
+                    continue  # a bench craft or an essence's own mod: the rolled mods of its family are no lower tier of it (R04's crafted resists)
+                if not self._lower_tiers(i, mod):
                     continue
                 for side, kind in types:
                     if side.value != mod.generation_type:  # a mod of the other side is another mod, not a lower tier (checker: R20's Socketed Gems)
