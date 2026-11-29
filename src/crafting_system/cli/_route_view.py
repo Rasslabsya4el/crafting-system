@@ -689,6 +689,21 @@ FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_r
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
 
+COMMAND_LINE_SOURCE = "given on the command line"  # `planner._plan.resolve_start_price`: a start price the run was handed, no price file row
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_SOURCE_PLAYER_WORDS = (  # a price record's source words that a player would read as a market reading, said as what they are (#1046, #1706)
+    ("hand price, ", "a price set by hand, read from no trade listing (a stand-in), "),
+    ("default price, ", "a default price, read from no trade listing (a stand-in), "),
+)
+
+
+def _player_source(words: str) -> str:
+    for old, new in _SOURCE_PLAYER_WORDS:
+        if words.startswith(old):
+            return new + words[len(old):]
+    return words
+
+
 def _rare_uses(uses: float, reached: float, times: float, per: str) -> str:
     """The uses of a step that only some runs reach, the mean over every run first, then the share of runs that come and how often they come
     (#1597: "comes ≈215 times in a run that reaches it (reached in ≈0.026% of runs)" read as the craft's count beside a sure step)."""
@@ -1581,7 +1596,8 @@ class _View:
             else:  # items a player sees alike that the plan sends on differently
                 parts = ", ".join(f"{self._place(step, edge)} on {chance_text(share)}" for edge, share in went)
                 lines.append(Line(f"{lead}items that look alike go on differently ({chance_text(share)}): {parts}"))
-            texts.append(lines[-1].text + (f" {lines[-1].anchor}" if lines[-1].anchor else ""))
+            said = lines[-1]  # a folded row says its place once: "go to step 4", not "go to step 4 → step 4" (readers of unseen pages)
+            texts.append(said.text + (f" {said.anchor}" if said.anchor and not re.search(rf"{re.escape(said.anchor.removeprefix('→ '))}(?!\d)", said.text) else ""))
         if len(lines) > SHOWN_ROWS:  # the first rows, the rarer middle folded, and the last row ("any other item", often the common case) shown
             rest = texts[SHOWN_ROWS - 2 : -1]
             fold = Line(f"else check the other {len(rest)} rows, in this order, before the last row", more=tuple(rest), more_title="show them", more_apart=True)
@@ -2233,10 +2249,31 @@ class _View:
         if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
             price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
             price = replace(price, lines=(*price.lines, Line("the price is of the items this link finds")))
+        if price is not None:  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
+            price = replace(price, lines=(*price.lines, Line(f"where this price comes from: {self.start_price_source()}")))
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
         short = f"{row.title} ({money(row.cost)})." if row.cost else f"{row.title}."
         caption = "The item you buy" + (" (its other mods do not matter: the next step rerolls them)" if self._next_rerolls() else "")
         return replace(row, player=player, caption=caption, short=short, price=money(row.cost) if row.cost else "")
+
+    def start_price_source(self) -> str:
+        """Where the bought start item's price comes from, in a player's words, by the price's own record (#891, #1046): the row of the
+        price file it was read from with its source and date, or the price given to the run by hand, which no listing backs. A record
+        that names no date says so, so a player knows to check the trade site."""
+        price = self.plan.start_price
+        use = self.supply().get(price.name) if price.name else None
+        if use is not None:
+            words = use.source
+            if use.marks:
+                words += "; " + "; ".join(mark.reason for mark in use.marks)
+        elif price.source == COMMAND_LINE_SOURCE:
+            words = "a price set by hand for this run, read from no trade listing (a stand-in)"
+        else:
+            words = price.source
+        words = _player_source(words)
+        if not _DATE.search(words):
+            words += "; no date recorded: check the trade site before you buy"
+        return words
 
     def _next_rerolls(self) -> bool:
         return bool(self.flow.steps) and self.rerolls(self.flow.steps[0])

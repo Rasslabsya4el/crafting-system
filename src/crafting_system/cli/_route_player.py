@@ -254,6 +254,11 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
         at = " (step 1)" if use.name == start else f" (step{'s' if len(where) > 1 else ''} {_names(map(str, where))})" if where else ""
         name = view.start_words() if use.name == start else view.plan_name(use.name) or use.name
         lines.append(f"{name}: {view.money(use.chaos)} each{many}{at}")
+    price = view.plan.start_price
+    if start and price.bought and getattr(price, "made", None) is None and start not in {use.name for use in uses}:
+        units = counted.get(start)  # a start price no price file holds (one given to the run): bought all the same (#891)
+        many = "" if units is None else f", you buy about {units_text(units)}"
+        lines.insert(0, f"{view.start_words()}: {view.money(price.chaos)} each{many} (step 1)")
     return lines
 
 
@@ -275,6 +280,10 @@ def player_text(text: str) -> str:
 def estimate_lines(view, uses: tuple[PriceUse, ...]) -> list[str]:
     """The prices that are estimates, each with why, and the dates of the prices with their age against the newest (rule 17)."""
     lines = []
+    price = view.plan.start_price
+    start_listed = any(use.marks and use.name == price.name for use in uses)
+    if price.name and price.bought and getattr(price, "made", None) is None and not start_listed:  # the start price's source and date, always (#891, #1046)
+        lines.append(f"{view.start_words()} {view.money(price.chaos)} (the item you buy): {view.start_price_source()}.")
     for use in uses:
         if use.marks:
             name = view.start_words() if use.name == view.plan.start_price.name else view.plan_name(use.name) or use.name
@@ -330,6 +339,33 @@ def trust_lines(view) -> list[str]:
     return list(dict.fromkeys(lines))
 
 
+BUDGET, RISK = "time-and-memory", "risk"  # the kinds of `planner._limits.budget_limit` and `risk_limits`
+_RISK_WHY = re.compile(r" \(the run's time limit was reached[^()]*(?:\([^()]*\)[^()]*)*\)")
+_LIMIT_FIGURE = re.compile(r"(time|memory) limit of ([\d,.]+ ?(?:s|GB|MB|KB|GiB|MiB))")
+
+
+def budget_words(limit) -> str:
+    """What a run's time or memory limit stopped, as a player reads it: which limit, its figure, and what the plan still is."""
+    found = list(dict.fromkeys(_LIMIT_FIGURE.findall(" ".join(limit.names))))
+    said = _names([f"its {kind} limit ({_seconds(figure) if kind == 'time' else figure})" for kind, figure in found]) if found else "its time or memory limit"
+    return (
+        f"The run stopped at {said}, before every method was checked: the plan shown is the best found by then, and the mean cost "
+        "given for it is exact."
+    )
+
+
+def _seconds(figure: str) -> str:
+    try:
+        seconds = float(figure.removesuffix("s").strip().replace(",", ""))
+    except ValueError:
+        return figure
+    if seconds >= 3600 and seconds % 3600 == 0:
+        return f"{seconds / 3600:g} hour{'s' if seconds != 3600 else ''}"
+    if seconds >= 60 and seconds % 60 == 0:
+        return f"{seconds / 60:g} minutes"
+    return f"{seconds:,.0f} seconds"
+
+
 def not_covered(view) -> list[str]:
     """What the plan does not cover, as one plain list (rule 4): the methods tried but not checked to the end (a kind the plan itself uses
     is said so), the methods not tried, the methods that cannot help this target, then the other limits a player needs, in their sentences."""
@@ -349,8 +385,12 @@ def not_covered(view) -> list[str]:
             useless.append("socket crafts (the target asks for no sockets)")
         elif limit.kind in _NOT_TRIED:
             untried += labels
+        elif limit.kind == BUDGET:  # the stages a time or memory limit stopped, in a player's words, not the planner's (22 readers of unseen pages)
+            other.append(budget_words(limit))
         else:
             text = player_text(view.limit_line(limit).text)
+            if limit.kind == RISK and text.startswith("Not computed: "):
+                text = _RISK_WHY.sub(" (the run's time ran out before they were worked out)", text, count=1)
             if limit.kind in _GAPS or not re.search(r"\bstates?\b", text):  # a count of the planner's states is search log (rule 4); a model gap never is
                 other.append(text)
     lines = []
