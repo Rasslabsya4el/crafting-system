@@ -1,13 +1,13 @@
 """Rows of a step's list whose items a player was told he sees alike and the plan sends on differently (#1661): where the unwanted mods
 the plan tells apart (by the weights of their family, or a family it names) part them, the row becomes rows that name those mods; else
 its place says the page cannot tell the items apart. Counted on the plans of 8 unseen targets and R05, R11, R24 (`.claude/scratch/tunseen/la/`):
-15 such rows, 9 parted (R11 7 of 8, w0151 2 of 5, w0352 0 of 2). No number of the plan changes. Rules: OR-16, OR-18, OR-46.
+15 such rows, 12 parted (w0151 5 of 5, R11 7 of 8, w0352 0 of 2); w0283, not in the 8, 10 of 15. No number of the plan changes. Rules: OR-16, OR-18, OR-46.
 """
 
 from dataclasses import dataclass
 
 from crafting_system.abstraction import Status
-from crafting_system.cli._route_view import ALIKE_WORDS, _View
+from crafting_system.cli._route_view import ALIKE_WORDS, _joined_said, _View
 from crafting_system.items import Side
 
 
@@ -53,7 +53,7 @@ def test_items_parted_by_an_unwanted_mod_are_said_by_that_mod():
 def test_items_no_unwanted_mod_parts_stay_one_row():
     a, b = state(("suffix", "~4")), state(("suffix", "~4"), tag=1)
     assert Fake()._split_by_mods([a, b], {a: 7, b: 6}) is None
-    assert ALIKE_WORDS.startswith("nothing on the item tells these apart")
+    assert ALIKE_WORDS.startswith("the page cannot say what tells these apart")
 
 
 def test_items_parted_by_an_unwanted_mod_beside_a_wanted_one_are_said_by_both():
@@ -67,3 +67,20 @@ def test_items_parted_by_an_unwanted_mod_beside_a_wanted_one_are_said_by_both():
         ("+(100-114) to maximum Life · T1 and an unwanted prefix that is #% increased Light Radius", 7, [a]),  # then with a wanted mod
         ("", 6, [b]),
     ]
+
+
+def test_a_named_mod_is_one_of_the_unwanted_mods_the_row_already_counts():
+    assert _joined_said("an unwanted prefix and exactly one free prefix", "an unwanted prefix that is A") == (
+        "an unwanted prefix and exactly one free prefix, the unwanted prefix being A"
+    )
+    assert _joined_said("two unwanted prefixes", "an unwanted prefix that is A or B") == "two unwanted prefixes, one of the unwanted prefixes being A or B"
+    assert _joined_said("two unwanted prefixes", "Attack Speed and an unwanted prefix that is A") == (
+        "two unwanted prefixes and Attack Speed, one of the unwanted prefixes being A"
+    )
+    assert _joined_said("no free suffix", "an unwanted prefix that is A") == "no free suffix and an unwanted prefix that is A"
+    assert _joined_said("", "an unwanted prefix that is A") == "an unwanted prefix that is A"
+
+
+def test_an_item_the_plan_sends_two_ways_is_never_named_to_one():
+    a, b = state(("suffix", "IncreasedAccuracy")), state(("suffix", "~4"))
+    assert Fake()._split_by_mods([a, b], {a: 7}) is None  # b is no key: the caller drops a state on edges to two places

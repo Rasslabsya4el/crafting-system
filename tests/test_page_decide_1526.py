@@ -111,7 +111,7 @@ def test_a_long_list_shows_its_first_rows_and_the_rest_below_and_look_alike_item
     assert len(shown) == SHOWN_ROWS
     assert shown[-2].text == f"else check the other {len(rows) - SHOWN_ROWS + 1} rows, in this order, before the last row"
     assert len(shown[-2].more) == len(rows) - SHOWN_ROWS + 1  # every row is on the page, the rarer middle folded
-    assert shown[-1].text.startswith("else any other item: nothing on the item tells these apart, and the plan sends them on different ways (50%): ")
+    assert shown[-1].text.startswith("else any other item: the page cannot say what tells these apart, and the plan sends them on different ways (50%): ")
     assert "on 75%" in shown[-1].text and "on 25%" in shown[-1].text
 
 

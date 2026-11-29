@@ -705,14 +705,22 @@ def _player_source(words: str) -> str:
 
 
 def _joined_said(said: str, named: str) -> str:
-    """A row's words with the mods that part it: "... and an unwanted prefix that is A or B"; where the row already counts one unwanted
-    mod of that side, "..., the unwanted prefix being A or B" (a reader read "an unwanted prefix ... and an unwanted prefix that is" as two)."""
+    """A row's words with what parts it (`_View._split_by_mods`): "... and an unwanted prefix that is A or B"; where the row already counts
+    the unwanted mods of that side, the named one is one of them: "an unwanted prefix, the unwanted prefix being A", "two unwanted
+    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three)."""
     if not said:
         return named
     found = re.search(r"an unwanted (prefix|suffix) that is (.*)$", named)
-    if found and named.startswith("an unwanted ") and re.search(rf"\ban unwanted {found.group(1)}\b", said):
-        return f"{said}, the unwanted {found.group(1)} being {found.group(2)}"
-    return f"{said} and {named}"
+    if found is None:
+        return f"{said} and {named}"
+    side, names = found.group(1), found.group(2)
+    wanted = named[: found.start()].removesuffix(" and ")
+    head = f"{said} and {wanted}" if wanted else said
+    if re.search(rf"\ban unwanted {side}\b", said):
+        return f"{head}, the unwanted {side} being {names}"
+    if re.search(rf"\b(?:two|three|\d+) unwanted {side}es\b", said):
+        return f"{head}, one of the unwanted {side}es being {names}"
+    return f"{head} and an unwanted {side} that is {names}"
 
 
 def _or_names(names: list[str]) -> str:
@@ -724,7 +732,7 @@ def _or_names(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} or {names[-1]}"
 
 
-ALIKE_WORDS = "nothing on the item tells these apart, and the plan sends them on different ways"  # #1661: said, not hidden
+ALIKE_WORDS = "the page cannot say what tells these apart, and the plan sends them on different ways"  # #1661: said, not hidden
 
 
 def _rare_uses(uses: float, reached: float, times: float, per: str) -> str:
@@ -1414,13 +1422,17 @@ class _View:
             else:
                 whole = math.fsum(went.values())
                 found.append((words, [(places[to][0], went[to] / whole) for to in sorted(went, key=lambda to: -went[to])], columns, share))
-        state_to, weight = {}, {}
+        state_to, weight, torn = {}, {}, set()
         for edge in step.edges:
             if edge.kind != "goal" and edge.to is not None:
                 shares = edge.shares or (edge.chance / len(edge.states),) * len(edge.states)
                 for state, part in zip(edge.states, shares, strict=True):
+                    if state_to.get(state, edge.to) != edge.to:
+                        torn.add(state)  # an item the plan sends two ways: no mod of it can say one place (checker)
                     state_to[state] = edge.to
                     weight[state] = weight.get(state, 0.0) + part
+        for state in torn:
+            state_to.pop(state, None)
         found, items, said = self._part_alike(found, items, said, state_to, weight)
         cache[step.number] = found
         self.__dict__.setdefault("_decision_items", {})[step.number] = items
@@ -1444,12 +1456,9 @@ class _View:
         Rating: go to step 7", the row's own words last for the rest. A row no such mods part stays one, and its place says the page
         cannot tell its items apart."""
         out_f, out_i, out_s = [], [], []
-        parted = self.__dict__.setdefault("_alike_parted", [0, 0])  # [rows left alike, rows parted], for the ticket's count
         for row, states, words_said in zip(found, items, said, strict=True):
             words, went, columns, share = row
             parts = self._split_by_mods(states, state_to) if len(went) > 1 else None
-            if len(went) > 1:
-                parted[0 if parts is None else 1] += 1
             if parts is None:
                 out_f.append(row), out_i.append(states), out_s.append(words_said)
                 continue
@@ -1465,7 +1474,9 @@ class _View:
     def _split_by_mods(self, states, state_to, most: int = 6):
         """The rows that part `states` by the unwanted mods they hold, read from the top: [(words, place, items)], the last with words ""
         for the rest; None when no such list of at most `most` named rows sends every item to one place."""
-        left = [state for state in states if state in state_to]
+        if any(state not in state_to for state in states):  # an item sent two ways (or none): no row can name its one place
+            return None
+        left = list(states)
         if len({state_to[state] for state in left}) < 2:
             return None
         held = {state: self._junk_types(state) for state in left}
