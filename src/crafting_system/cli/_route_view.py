@@ -3135,7 +3135,9 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
         if stand_in is None:
             lines.append(f"{count_} × {name} {money(chaos)}")
             continue
-        lines.append(f"{stand_in.count} × {stand_in.goods} {money(chaos)}: approximate, {stand_in.why}, and no supply is known")
+        from ._route_player import player_text  # the planner's words of a stand-in, as the facts card says them (one wording)
+
+        lines.append(f"{stand_in.count} × {stand_in.goods} {money(chaos)}: approximate, {player_text(stand_in.why)}, and no supply is known")
     if len(priced.parts) > 1:
         lines.append(f"total {money(priced.cost)}")
     lines.extend(f"{name}: {mark}" for name, mark in priced.marks)  # OR-8: a part priced from a thin market carries its mark
