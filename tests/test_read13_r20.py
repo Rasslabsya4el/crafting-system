@@ -42,3 +42,29 @@ def test_the_draw_step_words_when_nothing_is_checked():
     from crafting_system.cli._route_view import MADE_NO_CHECK_TITLE, NO_CHECK_TITLE
 
     assert MADE_NO_CHECK_TITLE.startswith("Nothing to check") and NO_CHECK_TITLE.startswith("Nothing to check")
+
+
+def test_a_junk_slot_of_a_wanted_family_type_is_said_a_lower_tier_counted_unwanted():
+    # audit 102 / read13/trace/r20_lower.out: R20's leaves take only T1; a T3 Mine Damage is held by its family type "~24" with no contribution,
+    # i.e. as a mod the target does not need, and the steps send it by their "unwanted" lines
+    from crafting_system.abstraction import Status
+    from crafting_system.cli._route_player import HOW_TO_READ, LOWER_NEVER, LOWER_SEE_BELOW
+    from crafting_system.cli._route_view import LOWER_AS_UNWANTED, LOWER_AS_UNWANTED_LEGEND
+    from crafting_system.items import Side
+
+    mine = SimpleNamespace(families=("MineSupported",))
+    kinds = SimpleNamespace(families_of_type=lambda side, kind: ["MineSupported"] if kind == "~24" else ["Other"])
+    view = SimpleNamespace(
+        ab=SimpleNamespace(_kinds=kinds, goal=SimpleNamespace(leaves=(SimpleNamespace(mod_ids=frozenset({"MineT1"})),))),
+        data=SimpleNamespace(mods={"MineT1": mine}), _veiled=lambda kind: False,
+    )  # fmt: skip
+
+    def state(kind, contribution):
+        return SimpleNamespace(slots=(SimpleNamespace(side=Side.SUFFIX, kind=kind, crafted=False, contribution=(contribution,)),))
+
+    assert _View.lower_as_junk(view, [state("~24", Status.ABSENT)]) == [0]  # a T3 Mine: the plan's junk of Mine's family type
+    assert _View.lower_as_junk(view, [state("~24", Status.PASSING)]) == []  # the T1 itself
+    assert _View.lower_as_junk(view, [state("~11", Status.ABSENT)]) == []  # junk of another family
+    assert "counts as an unwanted mod" in LOWER_AS_UNWANTED and "{names}" in LOWER_AS_UNWANTED_LEGEND
+    assert LOWER_NEVER in HOW_TO_READ and "never" in HOW_TO_READ.replace(LOWER_NEVER, LOWER_SEE_BELOW)  # the legend no longer says "never" of a lower tier
+    assert "lower tier of a wanted mod are never" not in HOW_TO_READ.replace(LOWER_NEVER, LOWER_SEE_BELOW)

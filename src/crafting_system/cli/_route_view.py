@@ -555,6 +555,17 @@ LOWER_TIER_RULE = (
     "in its place, so the lines that ask for either do not fit it: it takes the first other line that fits (often \"anything else\"), and "
     "the step there is the plan's way on for that item."
 )
+# said where the plan counts a lower tier of a wanted mod as one of the unwanted mods: a leaf that takes only the tiers it names (R20's T1 Mine,
+# Burning and Area Damage) leaves the other tiers of its family to the family type the plan holds junk by (read13/trace/r20_lower.out: steps 3
+# to 11 hold them so and send them by the "unwanted" lines; none is locked at step 6). The legend's "a lower tier ... never one of them" is then
+# untrue on that page (audit 102)
+LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts as an unwanted mod: the lines that count unwanted mods count it."
+LOWER_AS_UNWANTED_LEGEND = (
+    "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
+    "lists count such a mod with the other mods it does not need."
+)
+
+
 def lower_tier_head(head: str, words: list[str], below: bool) -> str:
     """A list's head with `LOWER_TIER_RULE` when its items may hold a lower tier of a wanted mod (`below`) and a line asks for an "unwanted" mod
     or for "no … mod of any roll", the two kinds of line such an item does not fit (checker of read13); the head as it is otherwise."""
@@ -2957,6 +2968,34 @@ class _View:
             found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
         return tuple(found)
 
+    def lower_as_junk(self, states) -> list[int]:
+        """The wanted leaves a junk slot of `states` may be a lower tier of: a slot the plan holds by a family type ("~n", no contribution to
+        any leaf) whose families include a leaf's own (`_kinds.families_of_type`). The plan counts such a mod as one it does not need (R20)."""
+        types = {(slot.side, slot.kind) for state in states for slot in state.slots
+                 if slot.kind and slot.kind.startswith("~") and not slot.crafted and not self._veiled(slot.kind)
+                 and all(status is Status.ABSENT for status in slot.contribution)}  # fmt: skip
+        if not types:
+            return []
+        cache = self.__dict__.setdefault("_type_families", {})
+        families: set[str] = set()
+        for key in types:
+            if key not in cache:
+                try:
+                    cache[key] = set(self.ab._kinds.families_of_type(*key))
+                except (ValueError, KeyError):
+                    cache[key] = set()
+            families |= cache[key]
+        return [i for i, leaf in enumerate(self.ab.goal.leaves)
+                if any(families & set(self.data.mods[mod_id].families) for mod_id in leaf.mod_ids if mod_id in self.data.mods)]  # fmt: skip
+
+    def lower_tier_lines(self) -> list[str]:
+        """The legend's line where the plan counts a lower tier of a wanted mod as unwanted on some step (`lower_as_junk`), else none."""
+        if "_lower_lines" not in self.__dict__:
+            leaves = sorted({i for step in self.flow.steps for i in self.lower_as_junk(step.states)})
+            names = _and([self.leaf_name(i) for i in leaves], "or") if leaves else ""
+            self.__dict__["_lower_lines"] = [LOWER_AS_UNWANTED_LEGEND.format(names=names)] if leaves else []
+        return self.__dict__["_lower_lines"]
+
     def tagged_mods(self) -> list[str]:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
         on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
@@ -3233,6 +3272,9 @@ class _View:
             head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
             if not staged:
                 head = lower_tier_head(head, [outcome.words for outcome in outcomes], any(Status.BELOW in state.status for edge in step.edges for state in edge.states))
+            junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
+            if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
+                head += LOWER_AS_UNWANTED.format(names=_and([self.leaf_name(i) for i in junk_lower], "or"))
             lines = [Line(head)]
             rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
             rare_share, rare_count, stage = 0.0, 0, None
