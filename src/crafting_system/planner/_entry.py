@@ -62,7 +62,11 @@ class PlanSettings:
       4 hours by default there): a craft whose plan is not proved when the first limit (the budget's net) ends, and whose search did not
       finish, is planned again to this limit, counted from the start of the craft, and keeps the cheaper plan (`plan_target`). None: one
       stage. A request that names its own `time_limit_seconds` has one stage: its limit is the whole craft's.
-    * `first_plan`: told the plan of the first limit when the run plans on to the second, so a caller shows it meanwhile.
+    * `found`: told each plan the run holds while it goes on, so a caller shows it meanwhile (#1712, #1759): in a run that may plan on to a
+      second limit, every plan the search holds that is usable and the first or cheaper than the one told before (start item included,
+      `plan_cost`), as soon as the rounds hold it, in either stage, and the first limit's plan when the run plans on. The plan returned is
+      the answer; each one told is the plan in hand then, without its risk and the Lock's foresight, which only the answer is given. A run
+      of one stage tells nothing: its answer comes at its limit.
     """
 
     recipe_starts: bool = True
@@ -80,7 +84,7 @@ class PlanSettings:
     time_limit_seconds: float | None = None
     usable_step_uses: float | None = USABLE_STEP_USES
     second_limit_seconds: float | None = None
-    first_plan: Callable[[Plan], None] | None = None
+    found: Callable[[Plan], None] | None = None
 
 
 def request_budget(budget: Budget | None, seconds: float | None) -> Budget | None:
@@ -182,6 +186,49 @@ def plan_stage(plan: Plan) -> int | None:
     return None
 
 
+HELD = "the search goes on: this is the plan it holds so far, told before its answer"  # the search record of a plan told meanwhile (#1759)
+
+
+class _Telling:
+    """What `plan_target` tells `PlanSettings.found` while it runs (#1759): each plan in hand that is usable (`check_usable`) and the first
+    told or cheaper than the one told before it (`plan_cost`, start item included), so a craft whose first stage ends with no plan shows the
+    plan its second stage holds at the minute it holds it, not when that stage ends (R04 in launch mode: 17,359 c held at minute 31, shown
+    after four hours). A plan dearer than the one told is not told: what was shown stays the cheapest found so far. Telling is the caller's
+    business: a show that fails, or a plan that cannot be read, loses neither the plan nor the run, and nothing here changes the search."""
+
+    def __init__(self, found: Callable[[Plan], None] | None, uses: float | None) -> None:
+        self.found, self.uses, self.cost = found, uses, None  # `cost`: the cost of the plan told last, None before the first
+
+    def tell(self, plan: Plan, *, same_too: bool = False) -> None:
+        if self.found is None:
+            return
+        try:
+            cost = plan_cost(plan)
+            if self.cost is not None and not (cost < self.cost * (1 - 1e-9) or (same_too and cost <= self.cost * (1 + 1e-9))):
+                return
+            check_usable(plan, self.uses)  # a plan the answer would refuse as unusable (#1628) is not shown either
+            self.found(plan)
+        except Exception:  # noqa: BLE001 (showing the plan in hand is the caller's; a show that fails must not lose the plan or the run)
+            return
+        self.cost = cost
+
+    def round_plan(self, plan: object) -> None:
+        """A plan the rounds hold (`_rounds.FOUND`, told on by `make_plan` with its finishes). What its round proved is of that round's
+        methods alone, so the plan told reads as the search's best so far, never as proved (OR-59, #1182): a copy whose search record says
+        the search goes on; the round's own plan, which the search goes on with, is left as it is."""
+        info = plan.search if isinstance(plan, Plan) else None
+        if info is None or plan.packed is None:  # (a round's plan of the envelope search always has its record)
+            return
+        if self.found is None or (self.cost is not None and not plan_cost(plan) < self.cost * (1 - 1e-9)):
+            return  # (not told: no copy made)
+        record = replace(info, exact=False, within=None, stopped=HELD, widening=())
+        self.tell(replace(plan, packed=replace(plan.packed, info={**plan.packed.info, "envelope": record})))
+
+    def answer(self, plan: Plan) -> None:
+        """A stage's answer: told unless it is dearer than the plan told before it."""
+        self.tell(plan, same_too=True)
+
+
 def plan_target(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings = PlanSettings()) -> Plan:
     """The cheapest plan for `target` at `prices` under `settings`; raises `PlanError` where no plan can be made (`plan_with_starts`), or
     where the request's time limit cannot be had (`request_budget`), and its `UnusablePlan` where the plan the search ended with needs more
@@ -189,22 +236,24 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
 
     **Two time limits (#1712, OR-39, OR-40, OR-59).** The search runs under the first limit (the budget's net). When `second_limit_seconds`
     is set and the plan of that run is not proved and its search did not finish (`plans_on`), or it stopped before any plan, the plan in
-    hand is handed to `first_plan` to be shown meanwhile, and the search starts over with the time left to the second limit, counted from
-    the start of the craft. It starts over, not on: every group of methods takes a share of the time left (`_rounds`), so a longer net
+    hand is handed to `found` to be shown meanwhile, and the search starts over with the time left to the second limit, counted from
+    the start of the craft (and every cheaper plan the search holds meanwhile, in either stage, is handed to `found` as it holds it: `_Telling`). It starts over, not on: every group of methods takes a share of the time left (`_rounds`), so a longer net
     changes the first rounds whose share binds, and the first run's rounds cannot be carried on. The plan returned is the second run's when
     it costs less than the first's (or the same and is proved), the first's otherwise, and a record of its limits says which
     (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
     second = second_budget(budget, settings)
     began = time.perf_counter()
+    tell = _Telling(settings.found if second is not None else None, settings.usable_step_uses)
 
     def run(under: Budget | None) -> Plan:
-        plan = plan_with_starts(
-            data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
-            price_gap_percent=settings.price_gap_percent, today=settings.today, budget=under, strands=settings.strands,
-            solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
-            route_actions=settings.route_actions, methods=settings.methods,
-        )  # fmt: skip
+        with _rounds.telling(tell.round_plan if tell.found is not None else None):
+            plan = plan_with_starts(
+                data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
+                price_gap_percent=settings.price_gap_percent, today=settings.today, budget=under, strands=settings.strands,
+                solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
+                route_actions=settings.route_actions, methods=settings.methods,
+            )  # fmt: skip
         return check_usable(plan, settings.usable_step_uses)
 
     try:
@@ -225,11 +274,8 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
             assert refused is not None
             raise refused
         return first
-    if first is not None and settings.first_plan is not None:
-        try:  # showing the plan in hand is the caller's; a show that fails must not lose the plan or the second stage
-            settings.first_plan(first)
-        except Exception:  # noqa: BLE001
-            pass
+    if first is not None:
+        tell.answer(first)  # the first limit's answer, its risk and Lock included, replaces a plan in hand of the same cost told before it
     limits = (
         f"the plan was not proved within the first time limit of {_duration(budget.seconds)}, and the search had not finished every group of "
         f"methods, so it started over with the time left to the second limit of {_duration(second.seconds)}"

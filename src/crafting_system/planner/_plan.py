@@ -564,8 +564,28 @@ def make_plan(
     def mods_target() -> Target:
         return replace(target, quality=None if finished_last else target.quality, implicits=() if implicit_last else target.implicits)
 
+    listener, finishes = _rounds.FOUND.get(), []
+
+    def found(round_plan: Plan) -> None:
+        # a plan in hand of the rounds (#1759) is told on with its finishes, as the answer gets them below; one whose offers would make this
+        # run plan again with the quality or the implicit searched is not told (that run's plans are). It reads the flags as they stand then
+        # (what fails here is the telling's alone: the search never sees it, and a finish refused is said by the answer below)
+        try:
+            offered = [p.offer.action for p in round_plan.offers if not isinstance(p.offer.action, BuyStartItem)]
+            if (finished_last and not _quality_finish.holds(data, offered)) or (implicit_last and not _implicit_finish.holds(data, offered)):
+                return
+            if not finishes:
+                finishes.append((
+                    plan_quality_finish(data, target, prices, price_source, names=target.actions) if finished_last else None,
+                    plan_implicit_finish(data, target, prices, price_source, names=target.actions) if implicit_last else None,
+                ))  # fmt: skip
+            told = with_finishes(round_plan, *finishes[0])
+        except Exception:  # noqa: BLE001
+            return
+        listener(told)
+
     # one store of exact draws for the whole plan: no round, start option or second item makes a walk another made (`actions.draw.DrawStore`, #1194)
-    with running(plan_budget.start() if plan_budget is not None else None) as clock, sharing():
+    with running(plan_budget.start() if plan_budget is not None else None) as clock, sharing(), _rounds.telling(None if listener is None else found):
         try:
             plan = _make_plan(
                 data, mods_target(), prices, start_price=start_price, offers=offers,

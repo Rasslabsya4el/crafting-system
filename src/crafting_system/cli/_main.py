@@ -136,17 +136,19 @@ def second_limit(config: Config, time_limit: object = _FROM_SETTINGS, second: ob
     return config.second_time_limit_seconds if time_limit is _FROM_SETTINGS else None
 
 
-def show_first_plan(plan, out: Path, name: str) -> None:
-    """The plan in hand at the first time limit, while the run plans on to its second (#1712): its record is written where the answer's
-    goes, and one line says so; the answer replaces it."""
+def show_plan_found(plan, out: Path, name: str, seconds: float) -> None:
+    """A plan the run holds while it goes on (#1712, #1759: the planner's entry tells each one cheaper than the one before, in either
+    stage), `seconds` into the run: its record is written where the answer's goes, and one line says so with the minute; a cheaper plan
+    told later replaces it, and the answer replaces the last."""
+    minute = f"minute {seconds / 60:,.0f}"
     try:
         write_json(out, plan_record(plan, target_name=name))
     except OSError as error:
-        print(f"The plan in hand at the first time limit was not written to {out}: {error}; planning on to the second time limit.", file=sys.stderr)
+        print(f"The plan in hand at {minute} was not written to {out}: {error}; the search goes on.", file=sys.stderr)
         return
     print(
-        f"The first time limit ended before the plan was proved: the plan in hand costs {plan_cost(plan):,.2f} Chaos and is written to {out}; "
-        "planning on to the second time limit.",
+        f"At {minute} the search holds a plan that costs {plan_cost(plan):,.2f} Chaos, best found so far, not the answer yet; it is written to {out}, "
+        "and the search goes on.",
         flush=True,
     )
 
@@ -252,7 +254,7 @@ def main(
             strands=args.strands or config.memory_strands, solver=args.solver, judges_route=bool(args.route),
             route_actions=route_actions(Path(args.route)) if args.route else None,  # they lead the first round of the offers (#1110)
             methods=args.methods, second_limit_seconds=second_limit(config, args.time_limit, args.second_time_limit),
-            first_plan=lambda first: show_first_plan(first, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name),
+            found=lambda held: show_plan_found(held, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name, time.perf_counter() - began),
         )  # fmt: skip
         plan = plan_target(game, target, price_file, settings)
         if plan.approximation is not None and args.route:

@@ -61,7 +61,7 @@ def stages(monkeypatch):
     real = entry.plan_with_starts
 
     def set_up(first, second=None, first_takes: float = FIRST, second_takes: float = 1_000.0):
-        seen: list[Budget] = []
+        seen = Seen()
 
         def plan_with_starts(*args, **kwargs):
             budget = kwargs["budget"]
@@ -71,7 +71,10 @@ def stages(monkeypatch):
             if isinstance(how, Exception):
                 raise how
             kwargs["budget"] = None if how is NO_NET else Budget.in_states(how)
-            return real(*args, **kwargs)
+            try:
+                return real(*args, **kwargs)
+            finally:
+                seen.ended += 1
 
         monkeypatch.setattr(entry, "plan_with_starts", plan_with_starts)
         return seen
@@ -79,13 +82,31 @@ def stages(monkeypatch):
     return set_up
 
 
+class Seen(list):
+    """The budgets the stages were run under, in order, and how many stages have ended."""
+
+    ended = 0
+
+
 class Shown(list):
-    """What `first_plan` was told, in order."""
+    """What `found` was told, in order; with `seen`, also when: (the stage running, the stages ended) as each was told."""
+
+    def __init__(self, seen: Seen | None = None) -> None:
+        super().__init__()
+        self.seen, self.when = seen, []
+
+    def append(self, plan) -> None:
+        super().append(plan)
+        if self.seen is not None:
+            self.when.append((len(self.seen), self.seen.ended))
+
+    def costs(self) -> list[float]:
+        return [round(plan_cost(plan), 2) for plan in self]
 
 
 def settings(second: float | None = SECOND, shown: Shown | None = None, **rest) -> entry.PlanSettings:
     told = shown if shown is not None else Shown()
-    return dataclasses.replace(_settings(None), budget=MACHINE, second_limit_seconds=second, first_plan=told.append, **rest)
+    return dataclasses.replace(_settings(None), budget=MACHINE, second_limit_seconds=second, found=told.append, **rest)
 
 
 def stage_record(plan):
@@ -98,23 +119,29 @@ def run(tmp_path, data, asked):
 
 def test_a_plan_proved_at_the_first_limit_is_returned_at_once(tmp_path, data, rounds, stages):
     seen = stages(first=NO_NET)
-    shown = Shown()
+    shown = Shown(seen)
     plan = run(tmp_path, data, settings(shown=shown))
     assert len(seen) == 1 and seen[0] == MACHINE  # one stage, under the first limit
     assert proof_words(plan).case == PROOF_PROVED and plan_cost(plan) == pytest.approx(183.0)
-    assert plan_stage(plan) is None and not stage_record(plan) and shown == []
+    assert plan_stage(plan) is None and not stage_record(plan)
+    # the plans the rounds held were told meanwhile (#1759), round 1's 203.33 then round 2's 183.00, while the stage ran; each reads as the
+    # best so far, never as proved: only the answer is proved
+    assert shown.costs() == [203.33, 183.0] and shown.when == [(1, 0), (1, 0)]
+    assert {proof_words(told).case for told in shown} == {PROOF_BEST_FOUND} and {told.search.stopped for told in shown} == {entry.HELD}
 
 
 def test_a_plan_not_proved_plans_on_and_the_second_limit_counts_from_the_start(tmp_path, data, rounds, stages):
     seen = stages(first=15, second=NO_NET)
-    shown = Shown()
+    shown = Shown(seen)
     plan = run(tmp_path, data, settings(shown=shown))
     # the second stage has the second limit less the 600 s the first took: 13,800 s; the aim, the memory net and the gap are the machine's
     assert [budget.seconds for budget in seen] == [FIRST, SECOND - FIRST]
     assert seen[1] == dataclasses.replace(MACHINE, seconds=13_800.0)
-    # the plan in hand at the first limit was handed on to be shown meanwhile: 203.33 Chaos, not proved
-    assert len(shown) == 1 and plan_cost(shown[0]) == pytest.approx(203.0 + 1 / 3)
-    assert proof_words(shown[0]).case == PROOF_BEST_FOUND
+    # told meanwhile (#1759): round 1's plan as the first stage held it (203.33), the first limit's answer of the same cost when the run
+    # planned on, then the second stage's cheaper 183.00 while that stage ran; none reads as proved
+    assert shown.costs() == [203.33, 203.33, 183.0] and shown.when == [(1, 0), (1, 1), (2, 1)]
+    assert {proof_words(told).case for told in shown} == {PROOF_BEST_FOUND}
+    assert shown[1].search.stopped != entry.HELD  # the first limit's own answer, its record as the answer has it
     # the second stage's plan is cheaper (183.00) and proved: it is the answer, and the answer says it came from the second limit
     assert plan_cost(plan) == pytest.approx(183.0) and proof_words(plan).case == PROOF_PROVED
     assert plan_stage(plan) == 2
@@ -149,13 +176,54 @@ def test_a_second_stage_that_fails_keeps_the_first_plan(tmp_path, data, rounds, 
     assert "that run ended with no plan it could answer with, so the plan of the first limit is kept" in stage_record(plan)[0].reason()
 
 
-def test_a_first_stage_with_no_plan_yet_plans_on_and_shows_nothing_meanwhile(tmp_path, data, rounds, stages):
+def test_a_first_stage_with_no_plan_yet_shows_each_cheaper_plan_of_the_second_as_it_is_found(tmp_path, data, rounds, stages):
+    # #1759 (R04 in launch mode: no plan at the first limit, 17,359 c held at minute 31 and shown only when the second stage ended)
     seen = stages(first=3, second=NO_NET)
-    shown = Shown()
+    shown = Shown(seen)
     plan = run(tmp_path, data, settings(shown=shown))
-    assert len(seen) == 2 and shown == []
+    assert len(seen) == 2
+    # nothing at the first limit; in the second stage, round 1's plan (203.33) as soon as its round ended, then the cheaper 183.00 of round
+    # 2, both while the second stage still ran (it had not ended: one stage ended, the first)
+    assert shown.costs() == [203.33, 183.0] and shown.when == [(2, 1), (2, 1)]
+    # the answer is as it was before the plans were told: the second stage's, with its record
     assert plan_stage(plan) == 2 and plan_cost(plan) == pytest.approx(183.0)
     assert "since the first run stopped with no plan" in stage_record(plan)[0].reason()
+
+
+def test_a_plan_dearer_than_the_one_shown_is_not_shown(tmp_path, data, rounds, stages):
+    seen = stages(first=15, second=8)  # the second stage's only plan, round 1's 615.00, is dearer than the 203.33 shown
+    shown = Shown(seen)
+    plan = run(tmp_path, data, settings(shown=shown))
+    assert shown.costs() == [203.33, 203.33] and shown.when == [(1, 0), (1, 1)]  # nothing told in the second stage
+    assert plan_stage(plan) == 1 and plan_cost(plan) == pytest.approx(203.0 + 1 / 3)
+
+
+def test_a_cheaper_plan_of_the_second_stage_replaces_the_first_limits(tmp_path, data, rounds, stages):
+    seen = stages(first=8, second=NO_NET)  # 615.00 at the first limit; the second stage holds 203.33, then 183.00
+    shown = Shown(seen)
+    run(tmp_path, data, settings(shown=shown))
+    # the second stage's round 1 plan is cheaper than the 615.00 shown: told as its round ended, before the stage did; so is round 2's
+    assert shown.costs() == [615.0, 615.0, 203.33, 183.0] and shown.when == [(1, 0), (1, 1), (2, 1), (2, 1)]
+
+
+@pytest.mark.parametrize("first,second", [(NO_NET, None), (15, NO_NET), (15, 8), (3, NO_NET), (8, NO_NET)])
+def test_telling_the_plans_changes_neither_the_answer_nor_its_records(tmp_path, data, rounds, stages, first, second):
+    stages(first=first, second=second)
+    told = run(tmp_path, data, settings(shown=Shown()))
+    stages(first=first, second=second)
+    quiet = run(tmp_path, data, dataclasses.replace(settings(), found=None))
+    assert plan_cost(told) == plan_cost(quiet) and told.limits == quiet.limits and proof_words(told) == proof_words(quiet)
+    untimed = lambda plan: [dataclasses.replace(record, seconds=0.0) for record in plan.search.widening]  # noqa: E731 (a round's seconds are the real clock's)
+    assert untimed(told) == untimed(quiet) and told.policy == quiet.policy
+
+
+def test_an_unusable_plan_is_not_shown(tmp_path, data, rounds, stages):
+    # a plan the answer would refuse as unusable (#1628) is not shown meanwhile either
+    stages(first=15, second=NO_NET)
+    shown = Shown()
+    with pytest.raises(entry.UnusablePlan):
+        run(tmp_path, data, settings(shown=shown, usable_step_uses=0.5))
+    assert shown == []
 
 
 def test_no_plan_at_either_limit_raises_the_second_stages_words(tmp_path, data, rounds, stages):
@@ -175,7 +243,8 @@ def test_no_time_left_to_the_second_limit_is_a_run_of_one_stage(tmp_path, data, 
     seen = stages(first=15, first_takes=700.0)  # the first stage ran 700 s against a second limit of 650 s
     shown = Shown()
     plan = run(tmp_path, data, settings(second=650.0, shown=shown))
-    assert len(seen) == 1 and plan_stage(plan) is None and shown == []  # no second stage ran: the run is of one stage
+    assert len(seen) == 1 and plan_stage(plan) is None  # no second stage ran: the run is of one stage
+    assert shown.costs() == [203.33]  # the plan held while the first stage ran was told; the answer is the run's, returned
 
 
 @pytest.mark.parametrize(
@@ -234,7 +303,7 @@ def test_a_show_that_fails_loses_neither_the_plan_nor_the_second_stage(tmp_path,
     def broken(plan):
         raise OSError("the disk is full")
 
-    plan = run(tmp_path, data, dataclasses.replace(settings(), first_plan=broken))
+    plan = run(tmp_path, data, dataclasses.replace(settings(), found=broken))
     assert len(seen) == 2 and plan_stage(plan) == 2
 
 
@@ -242,13 +311,13 @@ def test_the_command_writes_the_first_plan_meanwhile_and_says_so(tmp_path, data,
     plan = run(tmp_path, data, _settings(15))
     out = tmp_path / "out" / "belt.policy.json"
     out.parent.mkdir()
-    _main.show_first_plan(plan, out, "belt.yaml")
+    _main.show_plan_found(plan, out, "belt.yaml", 1_860.0)
     assert json.loads(out.read_text(encoding="utf-8"))["proof"]["case"] == PROOF_BEST_FOUND
     said = capsys.readouterr().out
-    assert "the plan in hand costs 203.33 Chaos and is written to" in said and "planning on to the second time limit" in said
+    assert said.startswith("At minute 31 the search holds a plan that costs 203.33 Chaos, best found so far") and "and the search goes on" in said
     # a record that cannot be written is said, and the run goes on
     (tmp_path / "a file").write_text("")
-    _main.show_first_plan(plan, tmp_path / "a file" / "x.json", "belt.yaml")  # a folder that is a file
+    _main.show_plan_found(plan, tmp_path / "a file" / "x.json", "belt.yaml", 60.0)  # a folder that is a file
     assert "not written" in capsys.readouterr().err
 
 
