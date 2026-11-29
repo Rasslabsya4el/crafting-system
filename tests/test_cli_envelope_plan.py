@@ -64,7 +64,8 @@ def test_the_limit_is_in_the_plan_the_text_the_json_and_the_page_and_only_in_an_
     assert limit_text(cut) in render_text(report)
     assert any(entry["what"] == cut.what and entry["guarantee"] == cut.guarantee for entry in policy_document(report)["limits"])
     page = render_page(Page("x", (build_section(route_input(envelope), DATA),)))
-    assert escape(planner_limit_line(envelope, cut).text) in page  # in a player's words (#893)
+    # the search's own count is search log: the text and the JSON keep it, the player's page does not (unseen-page readers, tunseen)
+    assert escape(planner_limit_line(envelope, cut).text) not in page and "What this plan does not cover" in page
 
 
 @pytest.fixture(scope="module")

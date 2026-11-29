@@ -9,6 +9,8 @@ it on the right, `↓` between rows. The goal card and the target item card are 
 marks the target and the final state. Deterministic: the same page model gives the same bytes.
 """
 
+import re
+from dataclasses import replace
 from html import escape
 
 from crafting_system.planner import HEADING
@@ -70,11 +72,20 @@ def _more(line) -> str:
     return f"<details><summary>{escape(title)}</summary>{escape(', '.join(line.more))}</details>"
 
 
+_ARROW = re.compile(r"^→ (step \d+)$")
+
+
 def _line(line) -> str:
     if line.href is None:
         return escape(line.text) + _more(line)
     external = not line.href.startswith("#")
     if line.anchor:
+        arrow = _ARROW.match(line.anchor)
+        at = line.text.rfind(arrow.group(1)) if arrow else -1
+        if at >= 0 and not line.text[at + len(arrow.group(1)) : at + len(arrow.group(1)) + 1].isdigit():
+            # the row already says "go to step 4": the link is on those words, not a second "→ step 4" after them (readers of unseen pages)
+            end = at + len(arrow.group(1))
+            return escape(line.text[:at]) + _link(line.href, line.text[at:end], external) + escape(line.text[end:])
         return f"{escape(line.text)} {_link(line.href, line.anchor, external)}"
     return _link(line.href, line.text, external)
 
@@ -260,7 +271,12 @@ def _player_section(section, heading: bool) -> str:
         for label, lines in top.facts
     )
     cells = "".join("".join(_field(field)) for field in extra)
-    full = [field for field in section.goal.fields if field.label in ("Prices", "Approximate inputs")]
+    from ._route_player import player_text  # the planner's words of a price or rule note, as the facts card says them (one wording)
+
+    full = [
+        replace(field, lines=tuple(replace(line, text=player_text(line.text)) for line in field.lines))
+        for field in section.goal.fields if field.label in ("Prices", "Approximate inputs")
+    ]
     sources = ""
     if full:  # every price's source and depth, and every approximate input, as OR-7 and OR-23 ask: in full, closed by default
         sources = f"<details><summary>{escape(SOURCES_TITLE)}</summary>{_fields(full)}</details>"
@@ -283,15 +299,18 @@ def _player_section(section, heading: bool) -> str:
         )
     if top.not_covered:
         out.append("<h2>What this plan does not cover</h2><div class=\"cd nc\">" + "".join(f"<div>{escape(line)}</div>" for line in top.not_covered) + "</div>")
-    # the planner's proof sentence and every limit as the text report and the JSON say them (OR-13, OR-59): in full, closed by default
-    proof = [field for field in section.goal.fields if field.label in PROOF_LABELS]
-    if proof or section.goal.leaves_out:
-        out.append(
-            f'<details class="sf"><summary>{escape(SEARCH_TITLE)}</summary><div class="cd">'
-            + (_fields(proof) if proof else "") + _leaves_out(section.goal.leaves_out) + "</div></details>"
-        )
+    # the planner's proof sentence and every limit stay in the text report and the JSON (OR-13, OR-59): the player's page says them once, in
+    # "How sure" and "What this plan does not cover"; the search log (batches, states, groups) reached every one of 22 readers of unseen pages
     out.append("</section>")
     return "".join(out)
+
+
+def document_title(title: str) -> str:
+    """The document's own title (the browser tab): the item and "crafting route", not the heading again, which a reader of the page's
+    text met twice in a row (#1747, #1755)."""
+    if " (item level" not in title:  # no title `page_title` makes: kept as it is
+        return title
+    return f"{title.split(' (item level', 1)[0]} crafting route"
 
 
 def render_page(page) -> str:
@@ -304,6 +323,6 @@ def render_page(page) -> str:
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{escape(page.title)}</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n<main>\n"
+        f"<title>{escape(document_title(page.title))}</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n<main>\n"
         f"<h1>{escape(page.title)}</h1>\n{nav}\n{body}\n</main>\n</body>\n</html>\n"
     )
