@@ -250,6 +250,8 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
             continue
         where = steps.get(use.name, [])
         units = use.uses if use.uses is not None else counted.get(use.name)
+        if not where and not units and any(other.paid_as == use.name for other in uses):  # the currency a stand-in is paid in, bought as that (#1747)
+            continue
         many = "" if units is None else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}"
         at = " (step 1)" if use.name == start else f" (step{'s' if len(where) > 1 else ''} {_names(map(str, where))})" if where else ""
         name = view.start_words() if use.name == start else view.plan_name(use.name) or use.name

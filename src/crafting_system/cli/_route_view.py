@@ -900,7 +900,7 @@ class _View:
                 continue
             k, members, named, met = entry
             named = list(dict.fromkeys(named))
-            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(leaf)) for leaf in members))
+            names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
             if len(names) == 1:  # every member reads as one mod (its forms): no group to say
                 said.append(" / ".join(named))
             elif len(named) > 1 and met == set(members):
@@ -908,6 +908,21 @@ class _View:
             else:
                 said.append(f"{' / '.join(named)}, toward {k} of {len(members)}: {' / '.join(names)}")
         return said
+
+    def leaf_name(self, index: int) -> str:
+        """A wanted mod as a row or a title names it in short (`short_mod`): its first line, or every line of a hybrid when another wanted
+        mod has the same first line ("Armour" and "Armour / Stun and Block Recovery": a list read "no Armour mod of any roll, no Armour mod
+        of any roll", #1747)."""
+        names = self.__dict__.get("_leaf_names")
+        if names is None:
+            texts = [self._leaf_mod_text(i) for i in range(len(self.plan.leaf_labels))]
+            firsts = [short_mod(text) for text in texts]
+            names = []
+            for text, first in zip(texts, firsts, strict=True):
+                whole = " / ".join(short_mod(part) for part in text.split(" / "))
+                names.append(whole if firsts.count(first) > 1 and whole != first else first)
+            self._leaf_names = names
+        return names[index] if 0 <= index < len(names) else short_mod(self._leaf_mod_text(index))
 
     def _leaf_mod_text(self, index: int) -> str:
         try:
@@ -1221,11 +1236,11 @@ class _View:
             return f"an imprint that holds {self.leaf_text(key[1])}"
         if kind == "group":  # a k-of-n group of the target met (#1526): "one of Fire Resistance / Cold Resistance / Lightning Resistance · T2 or better"
             k, members = key[1]
-            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(leaf)) for leaf in members))
+            names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
             notes = {self.leaf_text(leaf).rpartition(" · ")[2] for leaf in members if " · " in self.leaf_text(leaf)}
             return f"{'one' if k == 1 else k} of {' / '.join(names)}" + (f" · {notes.pop()}" if len(notes) == 1 else "")
         if kind == "blocks":  # an unwanted mod of a wanted mod's family: it keeps the wanted one off (R24's natural Movement Speed, #1526)
-            short = short_mod(self._leaf_mod_text(key[1]))
+            short = self.leaf_name(key[1])
             # an unwanted mod of the wanted one's family takes its place (readers on R06, R11: "it blocks" read as planner words)
             return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
         return key[1]  # a fractured mod's words, a rarity
@@ -1439,7 +1454,7 @@ class _View:
             if leaf_side.value in sides:
                 below.append(index)
         if below and all(any(state.status[i] is Status.BELOW for i in below) for state in states):
-            names = list(dict.fromkeys(short_mod(self._leaf_mod_text(i)) for i in below))
+            names = list(dict.fromkeys(self.leaf_name(i) for i in below))
             parts.append("a lower tier of " + (names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"))
         else:  # a count of unwanted mods on a side where other items of the step hold a lower tier there: the row says its items hold none
             others = self.__dict__.get("_words_step_states", ())  # (#1741: R08, R09 step 4 read a lower tier as "an unwanted prefix")
@@ -1453,7 +1468,7 @@ class _View:
                 except ValueError:
                     continue
                 if leaf_side.value in sides and not self._absent_said(index, states):
-                    parts.append(f"no lower tier of {short_mod(self._leaf_mod_text(index))}")
+                    parts.append(f"no lower tier of {self.leaf_name(index)}")
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
             if index in named or not states or not self._absent_said(index, states):
                 continue
@@ -1462,11 +1477,12 @@ class _View:
             except ValueError:
                 continue
             if leaf_side.value in sides and not note.startswith("crafted"):  # a bench-made mod is never rolled there  # "two other prefixes" was read as "two prefixes but not Life T1" (readers on R05): no Life of any roll is said
-                parts.append(f"no {short_mod(self._leaf_mod_text(index))} mod of any roll")
+                parts.append(f"no {self.leaf_name(index)} mod of any roll")
         for column in columns:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
+        parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
         return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
     def _absent_said(self, index: int, states: list) -> bool:
@@ -1506,7 +1522,7 @@ class _View:
         kind = column.key[0] if column.key else ""
         if kind in ("leaf", "below"):
             index = column.key[1]
-            short = short_mod(self._leaf_mod_text(index))
+            short = self.leaf_name(index)
             if column.sign == "without" and states and self._absent_said(index, states):
                 return f"no {short} mod of any roll"
             if kind == "below":
@@ -2869,7 +2885,7 @@ class _View:
         for slot in added:
             for i in self._blocked_leaves(slot.kind):
                 if landing[0].status[i] is not Status.PASSING:
-                    return ("blocks", short_mod(self._leaf_mod_text(i)))
+                    return ("blocks", self.leaf_name(i))
         return ("junk", "")
 
     def _taken(self, made) -> str:
