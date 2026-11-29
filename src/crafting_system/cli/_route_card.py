@@ -159,8 +159,10 @@ def group_slot(members: Sequence[Slot]) -> Slot:
     else:  # each way said of the members it is true of (an A/B reader of R13: "T1 or from the Deafening essence" said of a Fire Resistance no
         # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: T1 or from the Deafening essence"
         names = [short_mod(slot.text) for slot in members]
-        if len(set(names)) != len(names):  # two tiers of one mod: by the figures that tell them apart, "(7-8)%" and "(9-10)%" (an A/B reader of R11)
-            names = [(found.group(0) if (found := _FIGURE_LEAD.match(slot.text)) else slot.text) for slot in members]
+        if len(set(names)) != len(names):  # two tiers of one mod: by the figures that tell them apart, "(7-8)%" and "(9-10)%" (an A/B reader of R11);
+            # only the names said twice, so another mod of the group keeps its name (checker)
+            twice = {name for name in names if names.count(name) > 1}
+            names = [(found.group(0) if (found := _FIGURE_LEAD.match(slot.text)) else slot.text) if name in twice else name for slot, name in zip(members, names)]
         by_note: dict[str, list[str]] = {}
         for name, slot in zip(names, members):
             by_note.setdefault(slot.note, []).append(name)

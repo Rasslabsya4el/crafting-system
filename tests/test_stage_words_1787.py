@@ -52,3 +52,22 @@ def test_the_fracturing_orb_step_says_the_rule_the_planner_keeps():
 
     words = _DOES["Fracturing Orb"]
     assert MIN_MODS == 4 and f"at least {MIN_MODS} mods" in words and "influenced" in words and "fractured mod" in words
+
+
+def test_the_tagged_reforge_line_is_said_of_the_tags_only():
+    # checker of read13: "Harvest Reforge More Likely" fullmatched a loose pattern and read "always gives one More Likely mod"
+    from crafting_system.actions.harvest_likelihood import HarvestReforgeLikelihood
+    from crafting_system.cli._route_view import _TAGGED_REFORGES
+
+    assert {"lightning", "fire", "life"} <= _TAGGED_REFORGES and "influence" not in _TAGGED_REFORGES
+    assert not any("likely" in tag for tag in _TAGGED_REFORGES)
+    assert HarvestReforgeLikelihood.__name__  # its labels are "Harvest Reforge ... Likely": no key of the tags
+
+
+def test_an_essence_only_mod_past_the_item_level_is_not_said_to_roll_at_some_level():
+    # checker of read13: R05's Strength (StrengthEssence7_, level 82, never rolls at random) read "rolls only from item level 82 otherwise"
+    from pathlib import Path
+
+    golden = (Path(__file__).parent / "golden" / "real_r05.html").read_text(encoding="utf-8")
+    assert "only an essence gives this mod, at any item level: its level 82 does not apply, and the item is 75" in golden
+    assert "rolls only from item level 82 otherwise" not in golden

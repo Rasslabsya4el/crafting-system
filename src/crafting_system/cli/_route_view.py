@@ -66,6 +66,7 @@ from pathlib import Path
 import numpy as np
 
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
+from crafting_system.actions.harvest import TAGGED_RARE_REFORGE_EXISTS as _HARVEST_TAGGED
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
@@ -511,6 +512,7 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Beastcraft Add Prefix Remove Suffix": "A Bestiary recipe: adds one random prefix and removes one random suffix.",
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
+_TAGGED_REFORGES = frozenset(str(tag).lower() for tag in _HARVEST_TAGGED.value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
@@ -3109,7 +3111,10 @@ class _View:
                 gives = f"{mod_text(mod)}" + ("" if asked else f" (the essence's own {side}; the target does not ask it, it only takes a {side})")
                 level = self.ab.item_level
                 if level is not None and mod.required_level > level:  # R04's readers: Strength of level 82 on an item level 81 quiver (claim essence.forced_mod_ignores_item_level)
-                    gives += f" (an essence gives its mod at any item level: this one rolls only from item level {mod.required_level} otherwise, and the item is {level})"
+                    if mod.is_essence_only:  # it never rolls at random: no level at which it would (checker)
+                        gives += f" (only an essence gives this mod, at any item level: its level {mod.required_level} does not apply, and the item is {level})"
+                    else:
+                        gives += f" (an essence gives its mod at any item level: this one rolls only from item level {mod.required_level} otherwise, and the item is {level})"
             if rare and normal:
                 lines.append(f"On a normal item it makes the item rare with new random mods; on a rare item it rerolls every mod{kept}." + (f" Either way it always gives {gives}." if gives else ""))
                 lines.append("On a rare item no Scouring is needed; it stays rare.")
@@ -3124,7 +3129,7 @@ class _View:
                     "rare item and leaves it rare (its game text: \"Upgrades a normal item to rare or reforges a rare item\"; a Vaal Orb's "
                     "reads \"Corrupts an item\")."
                 )
-        elif (tagged := re.fullmatch(r"Harvest Reforge ([A-Z][a-z]+(?: [A-Z][a-z]+)?)", label)) and tagged.group(1) != "Influence":
+        elif (tagged := re.fullmatch(r"Harvest Reforge (.+)", label)) and tagged.group(1).lower() in _TAGGED_REFORGES:  # one of the tags only, never a "Likely" one (checker)
             # claim harvest_reforge.rerolls_like_chaos_with_guaranteed_tag; R12's readers looked for a tag weight the craft has not (#1783 point 4)
             tag = tagged.group(1)
             lines.append(
