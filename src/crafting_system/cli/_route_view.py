@@ -1406,6 +1406,8 @@ class _View:
         for conditions, label, stage in plan_rows:
             if stage is not None and (not stage_of or stage_of[-1] != stage):  # a stage's rows read only its own items, from its top
                 left = stages[stage].mask.copy()
+                # the items a row is said against are the group's: "no lower tier of X" under a group that holds X said nothing (readers, #1664)
+                self.__dict__["_words_step_states"] = [state for i in np.flatnonzero(left) for state in held[rows[i]]]
             stage_of.append(stage)
             taken = left.copy()
             for c in conditions or ():
@@ -2832,7 +2834,12 @@ class _View:
                 else:
                     lines.append(line)
             if rare:  # the rare stages are the last: a player whose item is none of the groups above opens them
-                lines.append(Line(f"none of the groups above: {rare_count} rarer groups ({chance_text(rare_share)} of uses together)", more=tuple(rare), more_title="show them", more_apart=True))
+                # said as a heading, not as a row: readers took "none of the groups above: ..." for a line of the list (#1664)
+                first = next(text for text in rare if text.startswith("Group ")).split(":")[0].removeprefix("Group ")
+                lines.append(Line(
+                    f"Rarer groups, {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
+                    more=tuple(rare), more_title=f"show the {rare_count} rarer groups", more_apart=True,
+                ))
             # every row of a stage shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
             after = Field("After each use" if not sure else "After it", tuple(lines))
         elif NEXT in old or SURE_NEXT in old:
