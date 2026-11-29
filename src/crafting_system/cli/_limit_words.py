@@ -99,11 +99,13 @@ def state_line_text(limit: Limit) -> str | None:
         return None
     if limit.what.startswith("A state lists the other mods only as a count per side"):
         return (
-            "An item card names the mods the target asks for; every other mod shows only as \"any mod\" or \"an unwanted mod\" on its side, "
-            "not by name. The odds and costs count every one of them. A card that stands for several items names a wanted mod only where "
-            "every one of them holds it (\"one of A / B\" where each holds one of the two), and a group of the target (\"at least 1 of\") under "
-            "its sides where every one of them holds that many. Under a step whose list says where each item goes, a card is the items of one "
-            "row of the list, under that row's words."
+            "An item card names the mods the target asks for; every other mod shows only as \"any mod\" or \"an unwanted mod\" on its side "
+            "(\"any attack mod\" where the plan tells it apart by its tag), not by name. The odds and costs count every one of them. A card that "
+            "stands for several items names a wanted mod, or a lower tier of one, only where every one of them holds it (\"one of A / B\" where "
+            "each holds one of the two; \"a lower tier of A or empty\" where each holds it or nothing there), and a group of the target (\"at "
+            "least 1 of\") under its sides where every one of them holds that many. Under a step whose list says where each item goes, the "
+            "cards are the items of one row of the list, under that row's words: one card, or one per kind of item where the plan goes on "
+            "with its items differently."
         )
     if limit.what.startswith("A state does not list the other mods"):
         return "An item card names only the mods the target asks for. The odds and costs do not depend on the others: no method of the route reads them."

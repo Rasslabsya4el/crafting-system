@@ -40,8 +40,10 @@ THEN = "Then"
 
 HOW_TO_READ = (
     'Green lines are the mods the target asks for. "any mod" is any other mod (the chances count every one); "empty" is a free slot; '
-    '"any mod or empty" can be either. A card may stand for several items that play the same way. "Other" mods in a step\'s list are mods '
-    "the target does not ask for; a lower tier of a wanted mod is not one of them, and a row says it where it matters."
+    '"any mod or empty" can be either. A card may stand for several items that play the same way. "Unwanted" mods in a step\'s list are the '
+    "rolled mods the target does not ask for: a mod the target asks, a crafted mod, a veiled mod and a lower tier of a wanted mod are never "
+    'one of them, and a row names them where it matters. An "attack mod" or "caster mod" is one the game tags so (the tags a "Cannot roll Attack Modifiers" or '
+    '"Cannot roll Caster Modifiers" craft blocks); a card says "any attack mod" where the next line reads it.'
 )
 NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -144,7 +146,7 @@ def player_top(view, rows) -> PlayerTop:
         implicit = [f"not asked: the item keeps the implicit of its own base ({article} {base}'s is {own}; another base has its own)"]
     if implicit:
         facts.append(("Implicit", tuple(implicit)))
-    facts.append(("How to read a card", (HOW_TO_READ,)))
+    facts.append(("How to read a card", (HOW_TO_READ, *getattr(view, "tagged_mods", lambda: [])())))
     return PlayerTop(tuple(short), tuple(facts), tuple(not_covered(view)))
 
 
@@ -302,6 +304,13 @@ def trust_lines(view) -> list[str]:
         rows = sorted(set(by_claim.get(item.claim, [])))
         head = f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: " if rows else ""
         lines.append(head + player_text(approximate_page_line(item)))
+    rows = getattr(view, "lock_rule_steps", lambda: [])()
+    if rows:  # a rule the plan rests on, checked against the game, not approximate (#1743)
+        lines.append(
+            f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: a side lock (Suffixes Cannot Be Changed, Prefixes Cannot Be Changed) is a "
+            "mod of the other side, so a reroll keeps the locked side and takes the lock off; the plan crafts it again before each use "
+            "(the wiki's metamod table and Craft of Exile's emulator)"
+        )
     return list(dict.fromkeys(lines))
 
 

@@ -76,6 +76,7 @@ from typing import Literal
 
 from crafting_system.abstraction import CompressedState, Status, Wanted, status_of
 from crafting_system.abstraction import Slot as StateSlot
+from crafting_system.abstraction._kinds import kind_tags
 from crafting_system.actions import OutOfScopeError, crafted_limit_of, forced_mod_id, tiers_of
 from crafting_system.data import GameData, Mod
 from crafting_system.items import (
@@ -161,6 +162,12 @@ EMPTY = Slot("empty", "empty")
 
 def _hashes(text: str) -> str:
     return _RANGE.sub("#", text)
+
+
+def _below_text(text: str) -> str:
+    """A wanted mod's text as its lower tiers read: every figure a `#`, a fixed one too ("35% increased Movement Speed" is
+    "#% increased Movement Speed": a lower tier of it is never 35%, #1725)."""
+    return re.sub(rf"(?<![\w#]){_NUMBER}(?![\w])", "#", _hashes(text))
 
 
 _LEAD = re.compile(r"^\+?(?:#|\([\d.]+-[\d.]+\)|[\d.]+)%?\s+(?:(?:to|increased|chance to)\s+)?")  # "reduced" and a minus sign stay: they turn the mod
@@ -819,7 +826,7 @@ class _StateReader:
         texts, notes = [], []
         for index in indexes:
             _, text, tier_note = self.leaf(index)
-            texts.append(text if status is Status.PASSING else _hashes(text))
+            texts.append(text if status is Status.PASSING else _below_text(text))
             leaf = self.ab.goal.leaves[index]
             notes.append(tier_note if status is Status.PASSING else below_note(leaf.tier_ok is not None, leaf.min_roll))
         return Slot(" / ".join(dict.fromkeys(texts)), "wanted", (), _note(*dict.fromkeys(notes)))
@@ -879,7 +886,11 @@ class _StateReader:
         if mod is not None and mod.domain == VEILED_DOMAIN:
             return Slot(f"Veiled {slot.side.value.title()}", "mod", ("veiled",))
         if key not in self._families:
-            self._families[key] = self._family_row(slot)
+            row = self._family_row(slot)
+            tags = kind_tags(slot.kind)
+            if row == ANY_MOD and tags:  # a mod the plan tells apart by its tag only: the card says the tag, as the step's list reads it (#1725, R14)
+                row = Slot(f"any {' and '.join(sorted(tags))} mod", "any")
+            self._families[key] = row
         return self._families[key]
 
     def _family_row(self, slot: StateSlot) -> Slot:
@@ -960,6 +971,43 @@ def _rank(row: Slot) -> int:
 BELOW_NOTES = (LOWER_TIER, "below roll")  # the note of a wanted family's row below what the target asks: on a joined card, one of the "any mod" slots
 
 
+def _is_lower(row: Slot) -> bool:
+    """A row the plan's next decision may read that a joined card draws as a mod of a count (#1725): a wanted family's mod below what the
+    target asks, not fractured, or a mod told apart by its tag only ("any attack mod")."""
+    if row.tone == "any":
+        return row.text.startswith("any ") and row.text.endswith(" mod") and row != ANY_MOD
+    return row.tone == "wanted" and "fractured" not in row.marks and row.note.startswith(BELOW_NOTES)
+
+
+def _lower_slots(lower: list[list[Slot]], counts: list[int], room: int) -> list[Slot]:
+    """The slots of the mods the states of a joined card hold beside its shared rows, one position at a time: per state its lower tiers of
+    wanted families first (`lower`), then its other mods, `counts[i]` in all. A position where every state holds a lower tier names it (one
+    of the families when they differ) with its note, "#% increased Energy Shield · a lower tier than asked"; where each state holds a lower tier
+    or nothing, "a lower tier of #% increased Energy Shield or empty"; else `any mod` where every state holds a mod there and `any mod or
+    empty` where some do not. The count of `any mod` and `any mod or empty` slots is the one of the states' counts, as before (#1725: R08's
+    "no other prefix" row drew its lower tier of Energy Shield as "any mod", and readers read it as another mod)."""
+    found: list[Slot] = []
+    for at in range(min(max(counts, default=0), room)):
+        here = [each[at] if at < len(each) else None for each in lower]
+        filled = [at < count for count in counts]
+        if all(here) and all(row.tone == "any" for row in here):  # a tag every state's mod there has: said when it is one tag
+            found.append(here[0] if len({row.text for row in here}) == 1 else ANY_MOD)
+        elif all(here) and all(row.tone == "wanted" for row in here):
+            texts = sorted(dict.fromkeys(row.text for row in here))
+            text = texts[0] if len(texts) == 1 else f"one of {' / '.join(texts)}"
+            found.append(Slot(text, "wanted", (), _note(*dict.fromkeys(row.note for row in here))))
+        elif all(here):
+            found.append(ANY_MOD)
+        elif all(row is not None and row.tone == "wanted" or not full for row, full in zip(here, filled)) and any(here):
+            texts = sorted(dict.fromkeys(row.text for row in here if row is not None))
+            found.append(Slot(f"a lower tier of {' or '.join(texts)} or empty", "any"))
+        elif all(row is not None and row.tone == "any" or not full for row, full in zip(here, filled)) and len({row.text for row in here if row is not None}) == 1:
+            found.append(Slot(f"{next(row.text for row in here if row is not None)} or empty", "any"))
+        else:
+            found.append(ANY_MOD if all(filled) else ANY_OR_EMPTY)
+    return found
+
+
 def _shared_rows(per_state: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]]]:
     """The rows every state has (as many times as each has it at least), and per state the rows it has beside them."""
     counts = [Counter(rows) for rows in per_state]
@@ -1016,13 +1064,15 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             for each, own in zip(rest, wanted):
                 for row in own[:held]:
                     each.remove(row)
+        # the lower tiers of wanted families, then the mods told apart by a tag, that only some states hold (#1725)
+        lower = [sorted((row for row in each if _is_lower(row)), key=lambda row: (row.tone != "wanted", row.text)) for each in rest]
         if reader.tracked:
             counts = [entry.junk[side] + len(each) for entry, each in zip(read, rest)]  # what a state holds beside the shared rows
-            rows += [ANY_MOD] * min(min(counts), max(0, limit - len(rows)))
-            spread = max(counts) - min(counts)
-            rows += [ANY_OR_EMPTY] * max(0, min(spread, limit - len(rows)))
+            rows += _lower_slots(lower, counts, max(0, limit - len(rows)))
             sides[side] = _fill(rows, limit)
-        else:
+        else:  # the rest of the slots is not known: a lower tier is named only where every state holds one there
+            held = min(len(each) for each in lower)
+            rows += _lower_slots([each[:held] for each in lower], [held] * len(lower), max(0, limit - len(rows)))
             sides[side] = _fill(rows, limit, EMPTY if only_normal else ANY_OR_EMPTY)
     return ItemCard(
         data.base_items[base_id].name,
