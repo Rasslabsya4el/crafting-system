@@ -2753,6 +2753,10 @@ class _View:
         lines = [Line(money(price.chaos))]
         if price.mark:
             lines.append(Line(price.mark))
+        stored = (price.searched or {}).get("query", price.searched or {}) if isinstance(price.searched, Mapping) else {}
+        if isinstance(stored, Mapping) and price.searched is not None and not stored.get("type"):  # read from any base: which one to buy (#1716, R05)
+            base = self.data.base_items[self.plan.target.base_id].name
+            lines.append(Line(f"buy {'an' if base[:1] in 'AEIOU' else 'a'} {base} from the link above: an item of another base does not end as the {base} this route makes"))
         lines.append(Line(
             f"why this price: priced from {listings} ({similar}); {exact}. If the cheapest listing of the link above costs more, your total"
             " rises by the difference."

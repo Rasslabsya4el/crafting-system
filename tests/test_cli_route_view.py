@@ -1349,6 +1349,7 @@ def test_a_start_priced_from_a_wider_search_has_one_buy_one_price_why_and_the_se
 
     assert [line.text for line in fields["Price"].lines] == [
         "4 c",
+        "buy a Paua Amulet from the link above: an item of another base does not end as the Paua Amulet this route makes",  # any base read
         "why this price: priced from 5 listings of similar items (any amulet, fractured +#% to Lightning Resistance);"
         " on 2026-11-10 the exact item had only 1 listing, at 20 c, too few to price from. If the cheapest listing of the link above costs"
         " more, your total rises by the difference.",
