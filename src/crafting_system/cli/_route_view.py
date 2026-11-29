@@ -92,7 +92,7 @@ from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_li
 from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
-from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, mod_text
+from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
 from ._route_card import short_mod, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
@@ -797,6 +797,7 @@ class _View:
         used = [step.action.label for step in self.flow.steps if step.action is not None]
         self.forced = essence_notes(data, self.ab.base_id, used)
         self.reader = _StateReader(self.ab, self.start_item, self.forced, self.plan.target.influences)
+        self.reader.scopes = essence_scopes(data, self.ab.base_id, self.flow.steps, lambda action: action.label == RESTART)  # per step (#1778)
         # the finishes drawn as the last rows, after the mods (#1234): a mods' goal leads to the first of them, not to the target
         self.finishing = tuple(getattr(self.plan, "finish_steps", ()))  # a stand-in plan of a test has none
         self.finish_row = len(self.flow.steps) + 2 if self.finishing else None
@@ -1266,6 +1267,9 @@ class _View:
         return ""  # no words that hold on this branch's items alone: a condition some other branch's items share would send a player wrong
 
     def _table(self, step: Step) -> "_Table":
+        return self.reader.at_step(step.number, self._step_table, step)  # its words as at that step, whichever row asks first (#1778)
+
+    def _step_table(self, step: Step) -> "_Table":
         """The conditions of `_traits` on every item a use of `step` leaves, kept per step."""
         tables = self.__dict__.setdefault("_tables", {})
         if step.number not in tables:
@@ -1387,6 +1391,9 @@ class _View:
         return found
 
     def decisions(self, step: Step) -> list[tuple[str, list[tuple[Edge, float]], tuple[int, ...], float]]:
+        return self.reader.at_step(step.number, self._step_decisions, step)  # its words as at that step, whichever row asks first (#1778)
+
+    def _step_decisions(self, step: Step) -> list[tuple[str, list[tuple[Edge, float]], tuple[int, ...], float]]:
         """Where the items a use of `step` leaves go next, as a list read from the top (`_route_decide`, #1526): each row the conditions that
         hold on its items ("" for any other item) and the branches they go on by, with each one's share of the row's items (one branch, or
         several when items a player sees alike go on differently: a question for the planner, never words that would send a player wrong), and
@@ -1859,7 +1866,7 @@ class _View:
         target = self.__dict__.get("_target_card")
         if target is None:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            target = self.__dict__["_target_card"] = card_of_target(self.data, asked, self.start_item, self.forced)
+            target = self.__dict__["_target_card"] = card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either())
         if len(target.groups) != len(groups):
             return card
         named = {slot.text for slot in (*card.prefixes, *card.suffixes) if slot.tone == "wanted"}
@@ -2935,7 +2942,7 @@ class _View:
         """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
         if "_finished_card" not in self.__dict__:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced), self.data, asked)
+            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked)
         return self.__dict__["_finished_card"]
 
     def finished_or(self, card: ItemCard | None) -> ItemCard:
@@ -3464,7 +3471,7 @@ class _View:
             for title, group in grouped(limits)
         )
         asked = getattr(plan, "asked_target", plan.target)  # the target as asked, its quality and implicit wishes with it (#1234)
-        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.start_item, self.forced), self.data, asked), leaves_out)
+        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
 
 
 def _leaf_count(node) -> int:
@@ -3598,7 +3605,7 @@ def build_section(
     _require_limits(inp.plan)
     view = _View(inp, data, buy, prefix, route_field)
     rows = [view.buy_row(final=not view.flow.steps and not view.finishing)]
-    rows += [view.step_row(step) for step in view.flow.steps]
+    rows += [view.reader.at_step(step.number, view.step_row, step) for step in view.flow.steps]  # each row's lines as at its step (#1778)
     rows += view.finish_rows()
     goal = view.goal_card()
     base = view.any_base()

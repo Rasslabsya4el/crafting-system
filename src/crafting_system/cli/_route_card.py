@@ -28,8 +28,14 @@ influences (`page_tiers`, 1 is the best: a Hunter bow's Chaos Damage over Time i
 essence's tier, `Shrieking essence`, `Deafening essence` (OR-47, #895), because the essence's level, not a tier of the ladder, is what the player
 chooses. Where a mod comes from is a fact of the route, not of the target file: the caller passes `forced`, the mods the essences of the
 route force on this item with the note of each (`essence_notes`), and a leaf that one mod meets says that note when the mod is among
-them (the Shrieking Essence of Spite forces on boots the mod that is also tier 2 of Intelligence; with another route, or no route, the
-line says `T2`). An essence-only mod needs no route to say it: only an essence gives it, so it says the essence of the base's class that
+them. A mod an essence forces that also spawns with no essence (the Shrieking Essence of Spite forces on boots the mod that is also tier 2
+of Intelligence; the Deafening Essence of Hatred forces on a belt the tier 1 Cold Resistance) looks the same either way on the item, so
+a step's lines say where it can come from at that step (#1778, OR-47: "the same mod rolled with no essence keeps its tier number"): its
+tier, `T1`, where no essence step that forces it can come before (the bought item's check, a step after a restart), as with another route
+or no route; `from the Deafening essence` where every way to the step passes such an essence step; `T1 or from the Deafening essence`
+where the step is reached both ways. Which it is is read from the route's steps (`essence_scopes`), and a step's lines are drawn within
+it (`_StateReader.within`); the target card and the finished item say it as the steps that finish the item have it (`card_of_target`'s
+`either`), and a card drawn with no route's steps says the essence. An essence-only mod needs no route to say it: only an essence gives it, so it says the essence of the base's class that
 does (`essence_tier`), and `essence only` when none does. A leaf that several mods can
 meet (the candidates are those that spawn on the base at the item level and that the leaf's tier judgement accepts, `tier_ok`) writes the texts
 of all of them with `#` for the ranges, joined by ` or `, and the note `T2 or better` (`min_tier`) or
@@ -68,7 +74,7 @@ a mod gives each leaf, to count the tiers a canonical fractured mod stands for).
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import reduce
 from operator import and_
@@ -365,6 +371,48 @@ def essence_notes(data: GameData, base_id: str, names: Iterable[str]) -> dict[st
     return found
 
 
+def essence_scopes(data: GameData, base_id: str, steps: Sequence, is_restart: Callable[[object], bool]) -> dict[int, dict[str, bool]]:
+    """Per step of a route (`Step.number`), the mods an essence step of the route can have forced on the items the step makes (the items its
+    lines and cards speak of, #1778), each with whether such an item can also have come there with no essence step forcing that mod; under
+    0, the same of the finished item (the steps whose edge reaches the goal).
+
+    A way to a step runs along the route's edges from the first step (the bought item), step after step; a restart starts again from a new
+    item, so no way runs through it. The step's own action counts: an essence step's items hold the mod it forces. The steps are
+    `_route_flow.Step`s: `number`, `action` (its `label` names the essence, as `essence_notes` reads it) and `edges` (`to`, a step number or
+    None for the goal). An edge joins steps, not item states, so a step reached one way by some items and the other way by others is both.
+    """
+    numbers = [step.number for step in steps]
+    own = {step.number: frozenset(essence_notes(data, base_id, [step.action.label])) if step.action is not None else frozenset() for step in steps}
+    mods = frozenset().union(*own.values())
+    first = numbers[0] if numbers else None
+    into = {number: [] for number in numbers}  # the steps an edge leads from into each step, a restart left out
+    for step in steps:
+        if step.action is not None and not is_restart(step.action):
+            for edge in step.edges:
+                if edge.to in into:
+                    into[edge.to].append(step.number)
+    scopes: dict[int, dict[str, bool]] = {number: {} for number in (0, *numbers)}
+    finishing = [step.number for step in steps if step.action is not None and any(edge.to is None for edge in step.edges)]
+    for mod in mods:
+        forces = {number: mod in own[number] for number in numbers}
+        came = {number: False for number in numbers}  # an item reaches the step having had an essence that forces `mod`
+        free = {number: number == first for number in numbers}  # an item reaches the step without one
+        changed = True
+        while changed:  # to a fixed point; each pass only turns values on
+            changed = False
+            for number in numbers:
+                was = (came[number], free[number])
+                came[number] = came[number] or any(came[at] or forces[at] for at in into[number])
+                free[number] = free[number] or any(free[at] and not forces[at] for at in into[number])
+                changed = changed or (came[number], free[number]) != was
+        for number in numbers:
+            if forces[number] or came[number]:
+                scopes[number][mod] = free[number] and not forces[number]
+        if any(forces[number] or came[number] for number in finishing):
+            scopes[0][mod] = any(free[number] and not forces[number] for number in finishing)
+    return scopes
+
+
 def fractured_meeting(leaf, held: Sequence[ExplicitMod]) -> ExplicitMod | None:
     """The fractured mod among `held` (the start item's) that meets the requirement leaf, by the one judgement (`status_of`); None when none does."""
     for entry in held:
@@ -450,10 +498,12 @@ def _leaf_slot(
     item_level: int | None = None,
     tier_ok: frozenset[str] | None = None,
     forced: Mapping[str, str] | None = None,
+    either: frozenset[str] = frozenset(),
 ) -> tuple[Side, str, str]:
     """The side, the text and the tier note of a requirement leaf (see the module docstring).
 
     `forced` are the mods the route's essences force on this item, each with its essence's note (`essence_notes`); None for no route.
+    `either` are the ones among them the item may hold with no essence too, where the line is drawn (`essence_scopes`): it names both.
     """
     base_domain = data.base_items[base_id].domain
     sides = {side.value for side in SIDES}
@@ -484,7 +534,10 @@ def _leaf_slot(
         return Side(mod.generation_type), mod_text_of(mod), note
     side = Side(data.mods[candidates[0]].generation_type)
     if len(candidates) == 1:
-        return side, mod_text_of(data.mods[candidates[0]]), (forced or {}).get(candidates[0]) or _tier_note(tiers, candidates)
+        tier, essence = _tier_note(tiers, candidates), (forced or {}).get(candidates[0])
+        # a mod that also spawns with no essence and may have come either way here: the player sees the same mod, the line says both (#1778)
+        both = essence and tier and candidates[0] in either
+        return side, mod_text_of(data.mods[candidates[0]]), f"{tier} or {essence}" if both else essence or tier
     limited = tier_ok is not None and any(mod_id not in tier_ok for mod_id in spawning)  # the leaf's tier limit left some spawning mod out
     if getattr(tiers, "tierless", False):  # no tiers: each mod with its ranges (#963)
         return side, " or ".join(dict.fromkeys(mod_text_of(data.mods[mod_id]) for mod_id in candidates)), _tier_note(tiers, candidates, min_tier, limited)
@@ -605,7 +658,9 @@ def card_of_item(
 # --- the card of the target -----------------------------------------------------------------------------
 
 
-def card_of_target(data: GameData, target: Target, start: Item | None = None, forced: Mapping[str, str] | None = None) -> ItemCard:
+def card_of_target(
+    data: GameData, target: Target, start: Item | None = None, forced: Mapping[str, str] | None = None, either: Iterable[str] = ()
+) -> ItemCard:
     """The goal as an item: a wanted slot per requirement leaf on its mod's side, the rest `any mod or empty`.
 
     A leaf drawn from several mods says `any of N tiers` and writes its ranges as `#`. A k-of-n group is
@@ -613,8 +668,10 @@ def card_of_target(data: GameData, target: Target, start: Item | None = None, fo
     requirement is a wanted implicit, the quality requirement a property pill. A leaf that a fractured mod of
     `start` meets (the item the route starts from; the target's own start item when None) is that mod with its
     tier, marked `fractured`: the finished item holds it, since a fracture never leaves the item (#895). `forced`
-    are the mods the route's essences force (`essence_notes`): a leaf one of them meets says the essence's tier.
+    are the mods the route's essences force (`essence_notes`): a leaf one of them meets says the essence's tier; `either` are the ones the
+    finished item may hold with no essence too (`essence_scopes`, its entry 0): such a leaf says both, `T1 or from the Deafening essence`.
     """
+    either = frozenset(either)
     begin = target.start_item if start is None else start
     tiers = page_tiers(data, target.base_id, target.influences | begin.influences)
     wanted: dict[Side, list[Slot]] = {side: [] for side in SIDES}
@@ -629,7 +686,7 @@ def card_of_target(data: GameData, target: Target, start: Item | None = None, fo
             side, text, marks = Side(mod.generation_type), mod_text_of(mod), ("fractured",)
             tier_note = _tier_note(tiers, [mod.id]) or essence_tier(data, target.base_id, mod.id)  # an essence-only mod has no tier of the ladder
         else:
-            side, text, tier_note = _leaf_slot(data, target.base_id, tiers, node.mod_ids, node.min_tier, target.item_level, node.tier_ok, forced)
+            side, text, tier_note = _leaf_slot(data, target.base_id, tiers, node.mod_ids, node.min_tier, target.item_level, node.tier_ok, forced, either)
             marks = ()
         tier_note = _note(tier_note, roll_note(node.min_roll))
         return side, Slot(text, "wanted", (*((side.value,) if member else ()), *marks), tier_note)
@@ -807,19 +864,48 @@ class _StateReader:
         self.tracked = tracks_junk(abstraction)
         self._held = tuple(self.data.mods[entry.mod_id] for entry in start.fractured_mods) if start is not None else ()
         self._forced = dict(forced or {})
-        self._leaves: dict[int, tuple[Side, str, str]] = {}
-        self._fractured: dict[tuple[str, tuple[Status, ...]], tuple[Side, Slot]] = {}
+        self._scope: tuple[tuple[str, bool], ...] | None = None  # where the lines are drawn (`within`); None: outside a step
+        self.scopes: Mapping[int, Mapping[str, bool]] = {}  # per step number, its `essence_scopes` (the route's view sets them; none: no step's)
+        self._leaves: dict[tuple[int, tuple[tuple[str, bool], ...] | None], tuple[Side, str, str]] = {}
+        self._fractured: dict[tuple[str, tuple[Status, ...], tuple[tuple[str, bool], ...] | None], tuple[Side, Slot]] = {}
         self._families: dict[tuple[Side, str], Slot] = {}
 
+    def within[T](self, scope: Mapping[str, bool], draw: Callable[..., T], *args) -> T:
+        """`draw(*args)` with the leaf lines drawn as at one step of the route (#1778): `scope` is that step's of `essence_scopes`, the forced
+        mods an essence step can have given its items, each with whether they may hold it with no essence too. A forced mod not in it says
+        its tier. Outside `within`, a forced mod says its essence."""
+        before, self._scope = self._scope, tuple(sorted(scope.items()))
+        try:
+            return draw(*args)
+        finally:
+            self._scope = before
+
+    def finished_either(self) -> frozenset[str]:
+        """The forced mods the finished item may hold with no essence too (`essence_scopes`, entry 0): `card_of_target`'s `either`."""
+        return frozenset(mod for mod, also in self.scopes.get(0, {}).items() if also)
+
+    def at_step[T](self, number: int, draw: Callable[..., T], *args) -> T:
+        """`draw(*args)` within the scope of step `number` of `scopes` (`within`); as it is when the reader has no scope for that step. A step's
+        row draws the lists of the steps its items go to, so each such list is drawn within its own step, not the row's (#1778)."""
+        scope = self.scopes.get(number)
+        return draw(*args) if scope is None else self.within(scope, draw, *args)
+
     def leaf(self, index: int) -> tuple[Side, str, str]:
-        """The side, text and tier note of the goal leaf number `index`."""
-        if index not in self._leaves:
+        """The side, text and tier note of the goal leaf number `index`, where the lines are drawn (`within`)."""
+        key = (index, self._scope)
+        if key not in self._leaves:
+            if self._scope is None:
+                forced, either = self._forced, frozenset()
+            else:
+                scope = dict(self._scope)
+                forced = {mod: note for mod, note in self._forced.items() if mod in scope}
+                either = frozenset(mod for mod, also in scope.items() if also)
             leaf: Wanted = self.ab.goal.leaves[index]
             side, text, note = _leaf_slot(
-                self.data, self.ab.base_id, self.tiers, leaf.mod_ids, leaf.min_tier, self.ab.item_level, leaf.tier_ok, self._forced
+                self.data, self.ab.base_id, self.tiers, leaf.mod_ids, leaf.min_tier, self.ab.item_level, leaf.tier_ok, forced, either
             )
-            self._leaves[index] = (side, text, _note(note, roll_note(leaf.min_roll)))
-        return self._leaves[index]
+            self._leaves[key] = (side, text, _note(note, roll_note(leaf.min_roll)))
+        return self._leaves[key]
 
     def wanted(self, indexes: Sequence[int], status: Status) -> Slot:
         """The row of a mod that gives the leaves `indexes` this `status` (PASSING or BELOW)."""
@@ -833,7 +919,7 @@ class _StateReader:
 
     def fractured(self, mod_id: str, contribution: tuple[Status, ...]) -> tuple[Side, Slot]:
         """A fractured mod stands for every tier of its families, side and domain that gives the same contribution."""
-        key = (mod_id, contribution)
+        key = (mod_id, contribution, self._scope)  # a fractured wanted mod is drawn as its leaf, whose note follows the scope (`within`)
         if key not in self._fractured:
             self._fractured[key] = self._fractured_row(mod_id, contribution)
         return self._fractured[key]

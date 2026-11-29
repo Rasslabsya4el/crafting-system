@@ -28,8 +28,10 @@ from crafting_system.cli._route_card import (
     card_of_states,
     card_of_target,
     essence_notes,
+    essence_scopes,
     essence_tier,
     mod_text,
+    page_tiers,
     tracks_junk,
 )
 from crafting_system.cli._route_html import _item
@@ -335,6 +337,7 @@ def stub_reader(*mods) -> _StateReader:
     reader._fractured, reader._families = {}, {}
     reader._held = ()  # no start item: a fractured entry is drawn as the tiers it stands for
     reader._forced = {}  # no essence of a route
+    reader._scope = None  # drawn outside a step of a route
     return reader
 
 
@@ -809,3 +812,82 @@ def test_fixed_tiers_of_a_line_of_any_tier_are_said_once_and_hybrid_mods_are_kep
     assert _tiers_joined(hybrids, every=True) == "one of: " + "; ".join(hybrids)
     assert _tiers_joined(hybrids[:1] * 2) == hybrids[0]  # one hybrid mod alone stays as it is
     assert _tiers_joined(["+# to maximum Life", "+# to maximum Mana"]) == "+# to maximum Life or +# to maximum Mana"
+
+
+# --- a mod an essence forces that also spawns with no essence: what a step's line says of it (#1778, OR-47) ---------------------------------
+
+HATRED, COLD_T1 = "Deafening Essence of Hatred", "ColdResist8"  # on a belt the essence forces the very mod that is the natural tier 1
+
+
+def _step(number: int, label: str | None, *to: int | None):
+    """A step of a hand-made route: its number, the label of its action (None: no action) and the steps its edges lead to (None: the goal)."""
+    return SimpleNamespace(number=number, action=None if label is None else SimpleNamespace(label=label), edges=tuple(SimpleNamespace(to=t) for t in to))
+
+
+def test_a_step_knows_whether_an_essence_forcing_the_mod_can_come_before_it_and_whether_the_item_can_come_without_one():
+    """Hand-worked route on a Leather Belt: 1 the bought item's check, to 2 or 4; 2 Regal, to 3 or 4; 3 Hatred, to 3, 4 or 6; 4 Exalted, to 5 or
+    the goal; 5 restart, to 1; 6 a bench craft only Hatred's items reach, to the goal. The Hatred forces the tier 1 Cold Resistance."""
+    data = real_game_data()
+    belt = load_target(EXAMPLES / "r13-life-resist-belt.yaml", data).base_id
+    assert essence_notes(data, belt, (HATRED,)) == {COLD_T1: "from the Deafening essence"}
+    steps = (
+        _step(1, "The bought item's own mods", 2, 4),
+        _step(2, "Regal Orb", 3, 4),
+        _step(3, HATRED, 3, 4, 6),
+        _step(4, "Exalted Orb", 5, None),
+        _step(5, "restart", 1),
+        _step(6, "Bench craft (15-17)% increased Damage", None),
+    )
+    scopes = essence_scopes(data, belt, steps, lambda action: action.label == "restart")
+    assert scopes[1] == {}  # the bought item, also after a restart: no essence can come before it
+    assert scopes[2] == {}  # before any essence step
+    assert scopes[3] == {COLD_T1: False}  # the essence's own items hold its mod
+    assert scopes[4] == {COLD_T1: True}  # reached from the Hatred and from the Regal with no essence: either way
+    assert scopes[6] == {COLD_T1: False}  # only the Hatred's items come here
+    assert scopes[5] == {COLD_T1: True}  # the restart's own line; nothing runs through it to step 1
+    assert scopes[0] == {COLD_T1: True}  # the finished item: steps 4 (either way) and 6 (after the Hatred) finish it
+
+    # a route whose every way passes the essence: the Hatred on the bought item, then the Exalted Orb, then the goal
+    only_after = essence_scopes(data, belt, (_step(1, HATRED, 1, 2), _step(2, "Exalted Orb", 2, None)), lambda action: False)
+    assert only_after == {0: {COLD_T1: False}, 1: {COLD_T1: False}, 2: {COLD_T1: False}}
+
+
+def test_the_line_of_the_mod_says_its_tier_its_essence_or_both_as_the_step_has_it():
+    """The leaf "+(46-48)% to Cold Resistance" of R13's belt, drawn at the three kinds of step of the test above."""
+    data = real_game_data()
+    belt = load_target(EXAMPLES / "r13-life-resist-belt.yaml", data).base_id
+    tiers = page_tiers(data, belt)
+    forced = essence_notes(data, belt, (HATRED,))
+
+    def note(forced, either=frozenset()):
+        return _leaf_slot(data, belt, tiers, frozenset({COLD_T1}), None, 86, None, forced, either)[1:]
+
+    text = "+(46-48)% to Cold Resistance"
+    assert note({}) == (text, "T1")  # a step no essence step can come before: the bought item's check, after a restart (OR-47's last sentence)
+    assert note(forced) == (text, "from the Deafening essence")  # every way to the step passes the essence
+    assert note(forced, frozenset({COLD_T1})) == (text, "T1 or from the Deafening essence")  # both ways: the player sees one mod
+
+    target = load_target(EXAMPLES / "r13-life-resist-belt.yaml", data)
+    members = lambda card: {slot.text: slot.note for group in card.groups for slot in group.members}  # noqa: E731
+    assert members(card_of_target(data, target, forced=forced))[text] == "from the Deafening essence"  # no route's steps: the essence
+    assert members(card_of_target(data, target, forced=forced, either={COLD_T1}))[text] == "T1 or from the Deafening essence"
+
+
+def test_a_reader_draws_the_leaf_as_the_step_it_is_drawn_within_has_it_and_says_the_essence_outside_any_step():
+    """`_StateReader.within`: the same leaf, three steps, and the card of no step (the target, the finished item)."""
+    reader = stub_reader(("Fast1", "35% increased Speed", 1, False), ("Fast2", "30% increased Speed", 2, False))
+    reader._leaves = {}
+    reader._forced = {"Fast1": "from the Deafening essence"}
+    reader.ab = SimpleNamespace(
+        _drawn_contribution=lambda other: (),
+        base_id="Base",
+        item_level=None,
+        goal=SimpleNamespace(leaves=(SimpleNamespace(mod_ids=frozenset({"Fast1"}), min_tier=None, tier_ok=None, min_roll=None),)),
+    )
+    reader.data.mods["Fast1"].required_level = 1
+    note = lambda: reader.leaf(0)[2]  # noqa: E731
+    assert reader.within({}, note) == "T1"  # before any essence step
+    assert reader.within({"Fast1": False}, note) == "from the Deafening essence"  # only after one
+    assert reader.within({"Fast1": True}, note) == "T1 or from the Deafening essence"  # after one or not
+    assert note() == "from the Deafening essence"  # outside a step: as before
+    assert reader._scope is None  # `within` leaves the reader as it found it
