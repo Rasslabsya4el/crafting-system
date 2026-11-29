@@ -109,6 +109,9 @@ def player_top(view, rows) -> PlayerTop:
     if math.isfinite(mean):
         whole = mean + shift
         split = f": {money(shift)} for the item you buy plus {money(mean)} of crafting" if shift > 0 else ""
+        if shift > 0 and plan.start_price.taken_for and "wider item" in plan.start_price.taken_for and view.first is None:
+            # the start's price is a wider item's: the sentence says so where the cost is read first (#1716 readers on R05 and R12)
+            split = f": {money(shift)} for the item you buy, the price of a wider item ({view.exact_words()}, step 1), plus {money(mean)} of crafting"
         share = whole / divine
         said = f"{share:,.0f}" if share >= 100 else f"{share:.2g}"  # "650 Divine", never "6.5e+02" (readers on R20)
         short.append(f"Average cost {money(whole)} ({said} Divine){split}.")

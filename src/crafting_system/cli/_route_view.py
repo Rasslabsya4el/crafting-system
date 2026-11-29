@@ -2709,24 +2709,28 @@ class _View:
         """"Ring, any base" when the buy step's first line names no base type ("Rare, any ring base"), else None."""
         return any_base_words(self.buy)
 
-    def wider_advice(self) -> str:
-        """One line a player acts on when the start is priced as a wider item: what to buy, and what the exact item costs (#483, #937)."""
+    def exact_words(self) -> str:
+        """What the exact start item had on the market when its price is a wider item's (#483, #937): its listings and their price."""
         entry = self.plan.prices.prices.get(self.plan.start_price.name or "")
         p = None if entry is None else entry.provenance
         if p is None or p.exact_listings is None:
-            exact = "the exact item's own listings were not read"
-        elif p.exact_listings == 0 or p.exact_price is None:
-            exact = f"the exact item had {'no' if p.exact_listings == 0 else p.exact_listings} listing{'' if p.exact_listings == 1 else 's'} on {p.date}"
-        else:
-            listings = f"{p.exact_listings} listing{'' if p.exact_listings == 1 else 's'}"
-            exact = f"the exact item had {listings} on {p.date}, at {money(p.exact_price)}{'' if p.exact_listings == 1 else ' on average'}"
+            return "the exact item's own listings were not read"
+        if p.exact_listings == 0 or p.exact_price is None:
+            return f"the exact item had {'no' if p.exact_listings == 0 else p.exact_listings} listing{'' if p.exact_listings == 1 else 's'} on {p.date}"
+        listings = f"{p.exact_listings} listing{'' if p.exact_listings == 1 else 's'}"
+        return f"the exact item had {listings} on {p.date}, at {money(p.exact_price)}{'' if p.exact_listings == 1 else ' on average'}"
+
+    def wider_advice(self) -> str:
+        """One line a player acts on when the start is priced as a wider item: what to buy, and what the exact item costs (#483, #937)."""
+        exact = self.exact_words()
         planned = self.plan_name(self.plan.start_price.name) or "the item of the target file"
+        priced = money(self.plan.start_price.chaos)
         if self.buy is not None and self.buy.priced_url:  # the link finds the plan's item; the priced search is the second link (#1716)
             return (
-                f"what to do: buy the cheapest item the first trade link shows, the item the plan is worked out on ({planned}); the price is"
-                f" of a wider item, the listings of the second link, and {exact}"
+                f"what to do: buy the cheapest item the first trade link shows, the item the plan is worked out on ({planned}); {exact}, while"
+                f" the {priced} of this plan is the price of a wider item, the listings of the second link"
             )
-        return f"what to do: buy the item the plan is worked out on ({planned}); the price is of a wider item, and {exact}"
+        return f"what to do: buy the item the plan is worked out on ({planned}); {exact}, while the {priced} of this plan is the price of a wider item"
 
     def step_row(self, step: Step) -> StepRow:
         ask()  # the report's memory net (#1381)
