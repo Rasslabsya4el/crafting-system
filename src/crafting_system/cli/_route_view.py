@@ -74,7 +74,7 @@ from crafting_system.items import Item, Rarity, Side
 from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
 from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
-from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats
+from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats, recorded_trade_stats
 from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
@@ -3745,13 +3745,17 @@ def _any_base(card: ItemCard, base: tuple[str, str]) -> ItemCard:
 
 
 def _trade_stats(cache_dir: Path | None) -> TradeStats | None:
-    """The trade site's stat list from the cache the prices code keeps, None when it is not there or unreadable."""
-    if cache_dir is None:
-        return None
+    """The trade site's stat list from the cache the prices code keeps, else (none there, or a damaged one) the list that ships with the
+    package (#1716: a page built where no price was fetched still filters the start item's mods); None when neither can be read."""
+    if cache_dir is not None:
+        try:
+            document = json.loads((cache_dir / "trade" / "stats.json").read_text(encoding="utf-8"))
+            return parse_trade_stats(document.get("stats"))
+        except (OSError, ValueError, AttributeError):
+            pass  # no list in the cache, or a damaged one: the shipped list
     try:
-        document = json.loads((cache_dir / "trade" / "stats.json").read_text(encoding="utf-8"))
-        return parse_trade_stats(document.get("stats"))
-    except (OSError, ValueError, AttributeError):
+        return recorded_trade_stats()
+    except (OSError, ValueError, KeyError):
         return None
 
 

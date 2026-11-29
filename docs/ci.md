@@ -33,7 +33,7 @@ workflow by hand: `gh workflow run ci.yml --ref main`.
   `data verify` then checks the cache against the pin on every job. Nothing else is cached: test results are never
   reused between runs.
 - **The trade site's stat list** that the route page tests compare against is a recorded file in the repo,
-  `tests/fixtures/trade/recorded/stats_full.json.gz`, so no test needs a network.
+  `src/crafting_system/prices/trade_stats_recorded.json.gz` (the route page reads it too when the cache holds no list, #1716), so no test needs a network.
 - **Sharding.** `pytest --shard SLOT/TOTAL` runs one slot of the suite (`tests/conftest.py`, `tests/shard_support.py`).
   A slot is whole *groups* of tests: a module, or a module and one value of a module-scoped parametrized fixture
   (the three real routes of `test_cli_routes_real.py` are three groups). A group is never split, so a route is

@@ -7,12 +7,18 @@ several groups, so the group decides the id: `explicit.stat_1671376347` and
 
 repoe-fork texts carry roll ranges (`+(6-11)% to Lightning Resistance`), the trade site shows
 `#` (`+#% to Lightning Resistance`). `normalize_text` turns both into one key. This module only
-reads; the download of the stats list is `trade_http`'s job, refreshed per patch.
+reads; the download of the stats list is `trade_http`'s job, refreshed per patch. A copy of the list as the site gave it on
+2026-10-31 ships with the package (`RECORDED_STATS`, the shape of the trade cache file): the route page builds its trade link from
+it when the cache holds no list, so a link filters the start item's mods on every machine (#1716).
 """
 
+import gzip
+import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 from ..data import Mod
@@ -72,6 +78,15 @@ class TradeStats:
             if entry.group == group and entry.normalized == wanted and entry.id not in found:
                 found.append(entry.id)
         return tuple(found)
+
+
+RECORDED_STATS = Path(__file__).with_name("trade_stats_recorded.json.gz")  # `GET /api/trade/data/stats`, 2026-10-31 12:39 UTC, gzipped
+
+
+@cache
+def recorded_trade_stats() -> TradeStats:
+    """The stat list that ships with the package (`RECORDED_STATS`): the trade site's own, recorded on 2026-10-31."""
+    return parse_trade_stats(json.loads(gzip.decompress(RECORDED_STATS.read_bytes()))["stats"])
 
 
 def _bad(what: str) -> TradeSpecError:

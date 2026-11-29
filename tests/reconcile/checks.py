@@ -210,7 +210,7 @@ def reconcile(
 ) -> dict[str, list[Disagreement]]:
     """Every slot of the target with the disagreements found there (empty list: the places agree).
 
-    `stat_texts` is the trade site's stat list as {stat id: text}; by default the recorded one (`stats_full.json.gz`).
+    `stat_texts` is the trade site's stat list as {stat id: text}; by default the recorded one (`trade_stats_recorded.json.gz` of `prices`).
     """
     texts = _recorded_stat_texts() if stat_texts is None else stat_texts
     out: dict[str, list[Disagreement]] = {name: [] for name in slots(target, spec)}

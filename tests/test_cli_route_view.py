@@ -8,6 +8,7 @@ the view. The rows are written to be read by the owner, so the golden files are 
 """
 
 import dataclasses
+import gzip
 import json
 import math
 import re
@@ -38,6 +39,7 @@ from targets_support import EXAMPLES
 
 from crafting_system.actions import HarvestReforge
 from crafting_system.budget import Budget
+from crafting_system.prices.trade_stats import RECORDED_STATS
 from crafting_system.cli import _route_flow, evaluate_route, main, make_plan, parse_route
 from crafting_system.planner._limits import STRANDS
 from crafting_system.cli._reach import policy_states
@@ -358,14 +360,18 @@ def test_the_command_writes_the_page_next_to_the_json(tmp_path, capsys):
     assert "buy_spec" not in json.loads(out.read_text(encoding="utf-8"))  # the page is a view; the JSON policy is the same with or without it
 
 
-def test_the_buy_step_of_a_bought_target_always_has_the_trade_link_and_without_the_stat_list_the_mod_is_named(tmp_path):
+def test_the_buy_step_of_a_bought_target_always_has_the_trade_link_and_without_the_stat_list_in_the_cache_the_shipped_one_filters(tmp_path):
+    """#1716: a cache with no stat list (a machine that never fetched a price) still gives a link that filters the start's mods, from the
+    list that ships with the package; nothing is left to check by eye."""
     run_command(tmp_path / "a")  # no stats.json in this cache
 
     page = (tmp_path / "a" / "out" / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
 
     assert ">Buy<" in page and "Rare Paua Amulet" in page and "item level 84 or more" in page
     assert "fractured: +#% to Lightning Resistance<" in page  # bought at any tier (#522): no minimum
-    assert "The link does not filter +#% to Lightning Resistance" in page and TRADE_LINK in page  # what to check by eye (#1709 rule 11)
+    assert "The link does not filter" not in page and TRADE_LINK in page
+    assert "fractured.stat_1671376347" in unquote(page)  # the shipped list's id of the fractured Lightning Resistance
+    assert "The link asks for all of the above; buy the cheapest listing." in page
 
 
 def test_the_buy_spec_flag_is_gone_because_the_spec_is_computed_from_the_target(tmp_path):
@@ -1019,17 +1025,38 @@ def test_write_route_page_without_a_stat_list_in_the_cache_writes_the_page(tmp_p
     path = write_route_page(tmp_path / "deep" / "x.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path / "none")
 
     assert path.read_text(encoding="utf-8").startswith("<!doctype html>")
-    assert "The link does not filter +#% to Lightning Resistance" in path.read_text(encoding="utf-8")
+    assert "The link does not filter" not in path.read_text(encoding="utf-8")  # the shipped list filters it (#1716)
 
 
-def test_a_damaged_stat_list_in_the_cache_is_ignored(tmp_path, r12_plan):
+def test_a_stat_list_in_the_cache_wins_over_the_shipped_one(tmp_path, r12_plan):
+    """#1716: the cache's list is the one a fetch keeps fresh, so the page reads it first; the shipped list only stands in for none."""
+    document = json.loads(gzip.decompress(RECORDED_STATS.read_bytes()))
+    for group in document["stats"]["result"]:
+        for entry in group["entries"]:
+            if entry["id"] == "fractured.stat_1671376347":
+                entry["id"] = "fractured.stat_1"  # a list that differs from the shipped one in this id only
+    (tmp_path / "trade").mkdir()
+    (tmp_path / "trade" / "stats.json").write_text(json.dumps(document), encoding="utf-8")
+
+    path = write_route_page(tmp_path / "x.route.html", build_report(r12_plan, DATA), DATA, buy_spec=SPEC, cache_dir=tmp_path)
+    link = unquote(path.read_text(encoding="utf-8"))
+
+    assert '"id":"fractured.stat_1"' in link and "fractured.stat_1671376347" not in link
+
+
+def test_a_damaged_stat_list_in_the_cache_gives_way_to_the_shipped_one(tmp_path, r12_plan, monkeypatch):
     (tmp_path / "trade").mkdir()
     (tmp_path / "trade" / "stats.json").write_text("{not json", encoding="utf-8")
     report = build_report(r12_plan, DATA)
 
     path = write_route_page(tmp_path / "x.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path)
+    assert "The link does not filter" not in path.read_text(encoding="utf-8")  # #1716
 
-    assert "The link does not filter" in path.read_text(encoding="utf-8")
+    from crafting_system.cli import _route_view
+
+    monkeypatch.setattr(_route_view, "recorded_trade_stats", lambda: (_ for _ in ()).throw(OSError("gone")))  # neither list: the page says so
+    path = write_route_page(tmp_path / "y.route.html", report, DATA, buy_spec=SPEC, cache_dir=tmp_path)
+    assert "The link does not filter +#% to Lightning Resistance" in path.read_text(encoding="utf-8")
 
 
 # --- the numbers ----------------------------------------------------------------------------------------------

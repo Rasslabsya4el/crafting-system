@@ -31,7 +31,7 @@ TARGETS_DIR = REPO_ROOT / "examples" / "targets"
 BUY_DIR = REPO_ROOT / "tests" / "reconcile" / "derived_specs"
 KEYS_FILE = REPO_ROOT / "tests" / "reconcile" / "expected_keys.txt"
 PRICES_DIR = REPO_ROOT / "tests" / "fixtures" / "prices"
-STATS_FILE = REPO_ROOT / "tests" / "fixtures" / "trade" / "recorded" / "stats_full.json.gz"  # the trade site's stat list, 2026-10-31
+STATS_FILE = REPO_ROOT / "src" / "crafting_system" / "prices" / "trade_stats_recorded.json.gz"  # the trade site's stat list, 2026-10-31
 
 
 class FileFormatError(Exception):
