@@ -64,7 +64,7 @@ class PlanSettings:
       stage. A request that names its own `time_limit_seconds` has one stage: its limit is the whole craft's.
     * `found`: told each plan the run holds while it goes on, so a caller shows it meanwhile (#1712, #1759): in a run that may plan on to a
       second limit, every plan the search holds that is usable and the first or cheaper than the one told before (start item included,
-      `plan_cost`), as soon as the rounds hold it, in either stage, and the first limit's plan when the run plans on. The plan returned is
+      `plan_cost`), as soon as the rounds hold it, in either stage, and the first limit's plan when the run plans on, if it is cheaper still. The plan returned is
       the answer; each one told is the plan in hand then, without its risk and the Lock's foresight, which only the answer is given. A run
       of one stage tells nothing: its answer comes at its limit.
     """
@@ -196,12 +196,12 @@ class _Telling:
     def __init__(self, found: Callable[[Plan], None] | None, uses: float | None) -> None:
         self.found, self.uses, self.cost = found, uses, None  # `cost`: the cost of the plan told last, None before the first
 
-    def tell(self, plan: Plan, *, same_too: bool = False) -> None:
+    def tell(self, plan: Plan) -> None:
         if self.found is None:
             return
         try:
             cost = plan_cost(plan)
-            if self.cost is not None and not (cost < self.cost * (1 - 1e-9) or (same_too and cost <= self.cost * (1 + 1e-9))):
+            if self.cost is not None and not cost < self.cost * (1 - 1e-9):
                 return
             check_usable(plan, self.uses)  # a plan the answer would refuse as unusable (#1628) is not shown either
             self.found(plan)
@@ -226,8 +226,10 @@ class _Telling:
         self.tell(held)
 
     def answer(self, plan: Plan) -> None:
-        """A stage's answer: told unless it is dearer than the plan told before it."""
-        self.tell(plan, same_too=True)
+        """A stage's answer: told when it is the first or cheaper than the plan told before it. The same plan already told as the rounds
+        held it is not told twice (R17: 97,990.08 told at 1,031 s and again at 1,043 s): what was shown says the search goes on, which it
+        does, into the second stage."""
+        self.tell(plan)
 
 
 def plan_target(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings = PlanSettings()) -> Plan:
@@ -276,7 +278,7 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
             raise refused
         return first
     if first is not None:
-        tell.answer(first)  # the first limit's answer, its risk and Lock included, replaces a plan in hand of the same cost told before it
+        tell.answer(first)  # the first limit's answer, when no plan as cheap was told while the rounds ran (a search of one round tells none)
     limits = (
         f"the plan was not proved within the first time limit of {_duration(budget.seconds)}, and the search had not finished every group of "
         f"methods, so it started over with the time left to the second limit of {_duration(second.seconds)}"

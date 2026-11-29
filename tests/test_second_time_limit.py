@@ -137,11 +137,10 @@ def test_a_plan_not_proved_plans_on_and_the_second_limit_counts_from_the_start(t
     # the second stage has the second limit less the 600 s the first took: 13,800 s; the aim, the memory net and the gap are the machine's
     assert [budget.seconds for budget in seen] == [FIRST, SECOND - FIRST]
     assert seen[1] == dataclasses.replace(MACHINE, seconds=13_800.0)
-    # told meanwhile (#1759): round 1's plan as the first stage held it (203.33), the first limit's answer of the same cost when the run
-    # planned on, then the second stage's cheaper 183.00 while that stage ran; none reads as proved
-    assert shown.costs() == [203.33, 203.33, 183.0] and shown.when == [(1, 0), (1, 1), (2, 1)]
+    # told meanwhile (#1759): round 1's plan as the first stage held it (203.33), then the second stage's cheaper 183.00 while that stage
+    # ran; the first limit's answer, the same 203.33, is not told twice; none reads as proved
+    assert shown.costs() == [203.33, 183.0] and shown.when == [(1, 0), (2, 1)]
     assert {proof_words(told).case for told in shown} == {PROOF_BEST_FOUND}
-    assert shown[1].search.stopped != entry.HELD  # the first limit's own answer, its record as the answer has it
     # the second stage's plan is cheaper (183.00) and proved: it is the answer, and the answer says it came from the second limit
     assert plan_cost(plan) == pytest.approx(183.0) and proof_words(plan).case == PROOF_PROVED
     assert plan_stage(plan) == 2
@@ -194,7 +193,7 @@ def test_a_plan_dearer_than_the_one_shown_is_not_shown(tmp_path, data, rounds, s
     seen = stages(first=15, second=8)  # the second stage's only plan, round 1's 615.00, is dearer than the 203.33 shown
     shown = Shown(seen)
     plan = run(tmp_path, data, settings(shown=shown))
-    assert shown.costs() == [203.33, 203.33] and shown.when == [(1, 0), (1, 1)]  # nothing told in the second stage
+    assert shown.costs() == [203.33] and shown.when == [(1, 0)]  # nothing told in the second stage, nor the same plan twice
     assert plan_stage(plan) == 1 and plan_cost(plan) == pytest.approx(203.0 + 1 / 3)
 
 
@@ -203,7 +202,7 @@ def test_a_cheaper_plan_of_the_second_stage_replaces_the_first_limits(tmp_path, 
     shown = Shown(seen)
     run(tmp_path, data, settings(shown=shown))
     # the second stage's round 1 plan is cheaper than the 615.00 shown: told as its round ended, before the stage did; so is round 2's
-    assert shown.costs() == [615.0, 615.0, 203.33, 183.0] and shown.when == [(1, 0), (1, 1), (2, 1), (2, 1)]
+    assert shown.costs() == [615.0, 203.33, 183.0] and shown.when == [(1, 0), (2, 1), (2, 1)]
 
 
 @pytest.mark.parametrize("first,second", [(NO_NET, None), (15, NO_NET), (15, 8), (3, NO_NET), (8, NO_NET)])
@@ -215,6 +214,15 @@ def test_telling_the_plans_changes_neither_the_answer_nor_its_records(tmp_path, 
     assert plan_cost(told) == plan_cost(quiet) and told.limits == quiet.limits and proof_words(told) == proof_words(quiet)
     untimed = lambda plan: [dataclasses.replace(record, seconds=0.0) for record in plan.search.widening]  # noqa: E731 (a round's seconds are the real clock's)
     assert untimed(told) == untimed(quiet) and told.policy == quiet.policy
+
+
+def test_a_first_limit_answer_with_no_plan_told_before_is_told(tmp_path, data, rounds, stages, monkeypatch):
+    # a search that tells nothing while it runs (one search, no rounds): the first limit's answer is told when the run plans on
+    monkeypatch.setattr(_rounds, "told", lambda plan: None)
+    seen = stages(first=15, second=8)
+    shown = Shown(seen)
+    run(tmp_path, data, settings(shown=shown))
+    assert shown.costs() == [203.33] and shown.when == [(1, 1)]
 
 
 def test_an_unusable_plan_is_not_shown(tmp_path, data, rounds, stages):
