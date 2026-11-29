@@ -2970,23 +2970,46 @@ class _View:
 
     def lower_as_junk(self, states) -> list[int]:
         """The wanted leaves a junk slot of `states` may be a lower tier of: a slot the plan holds by a family type ("~n", no contribution to
-        any leaf) whose families include a leaf's own (`_kinds.families_of_type`). The plan counts such a mod as one it does not need (R20)."""
+        any leaf, not crafted, not veiled) on the side of the leaf's own mod, whose families (`_type_families`, the influenced pools too)
+        include that mod's family, where the family has a tier the leaf does not take (`_lower_tiers`). The plan counts such a mod as one it
+        does not need (R20, audit 102 trace)."""
         types = {(slot.side, slot.kind) for state in states for slot in state.slots
                  if slot.kind and slot.kind.startswith("~") and not slot.crafted and not self._veiled(slot.kind)
                  and all(status is Status.ABSENT for status in slot.contribution)}  # fmt: skip
         if not types:
             return []
-        cache = self.__dict__.setdefault("_type_families", {})
-        families: set[str] = set()
-        for key in types:
-            if key not in cache:
-                try:
-                    cache[key] = set(self.ab._kinds.families_of_type(*key))
-                except (ValueError, KeyError):
-                    cache[key] = set()
-            families |= cache[key]
-        return [i for i, leaf in enumerate(self.ab.goal.leaves)
-                if any(families & set(self.data.mods[mod_id].families) for mod_id in leaf.mod_ids if mod_id in self.data.mods)]  # fmt: skip
+        cache = self.__dict__.setdefault("_junk_type_families", {})  # not "_type_families": that is a method of this class (checker)
+        found = []
+        for i, leaf in enumerate(self.ab.goal.leaves):
+            for mod_id in leaf.mod_ids:
+                mod = self.data.mods.get(mod_id)
+                if mod is None or mod.generation_type not in ("prefix", "suffix") or not self._lower_tiers(i, mod):
+                    continue
+                for side, kind in types:
+                    if side.value != mod.generation_type:  # a mod of the other side is another mod, not a lower tier (checker: R20's Socketed Gems)
+                        continue
+                    if (side, kind) not in cache:
+                        cache[(side, kind)] = set(self._type_families(side, kind))
+                    if cache[(side, kind)] & set(mod.families):
+                        found.append(i)
+                        break
+                if found and found[-1] == i:
+                    break
+        return found
+
+    def _lower_tiers(self, index: int, mod) -> bool:
+        """Whether the family of `mod`, a mod of leaf `index`, has a mod on its side that rolls on this base and that the leaf does not take."""
+        cache = self.__dict__.setdefault("_lower_tier_cache", {})
+        if (index, mod.id) in cache:
+            return cache[(index, mod.id)]
+        leaf = self.ab.goal.leaves[index]
+        tiers = self.reader.tiers
+        cache[(index, mod.id)] = found = any(
+            other.id not in leaf.mod_ids and other.id in tiers and other.generation_type == mod.generation_type
+            and set(other.families) & set(mod.families)
+            for other in self.data.mods.values()
+        )  # fmt: skip
+        return found
 
     def lower_tier_lines(self) -> list[str]:
         """The legend's line where the plan counts a lower tier of a wanted mod as unwanted on some step (`lower_as_junk`), else none."""

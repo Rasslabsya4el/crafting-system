@@ -52,19 +52,23 @@ def test_a_junk_slot_of_a_wanted_family_type_is_said_a_lower_tier_counted_unwant
     from crafting_system.cli._route_view import LOWER_AS_UNWANTED, LOWER_AS_UNWANTED_LEGEND
     from crafting_system.items import Side
 
-    mine = SimpleNamespace(families=("MineSupported",))
-    kinds = SimpleNamespace(families_of_type=lambda side, kind: ["MineSupported"] if kind == "~24" else ["Other"])
-    view = SimpleNamespace(
-        ab=SimpleNamespace(_kinds=kinds, goal=SimpleNamespace(leaves=(SimpleNamespace(mod_ids=frozenset({"MineT1"})),))),
-        data=SimpleNamespace(mods={"MineT1": mine}), _veiled=lambda kind: False,
-    )  # fmt: skip
+    mine = SimpleNamespace(id="MineT1", families=("MineSupported",), generation_type="suffix")
+    families = {"~24": ["MineSupported"], "~20": ["MineSupported"]}  # ~20: the same family name on the other side's type (R20's Socketed Gems)
 
-    def state(kind, contribution):
-        return SimpleNamespace(slots=(SimpleNamespace(side=Side.SUFFIX, kind=kind, crafted=False, contribution=(contribution,)),))
+    def view(lower=True):
+        return SimpleNamespace(
+            ab=SimpleNamespace(goal=SimpleNamespace(leaves=(SimpleNamespace(mod_ids=frozenset({"MineT1"})),))),
+            data=SimpleNamespace(mods={"MineT1": mine}), _veiled=lambda kind: False,
+            _type_families=lambda side, kind: families.get(kind, ["Other"]), _lower_tiers=lambda index, mod: lower,
+        )  # fmt: skip
 
-    assert _View.lower_as_junk(view, [state("~24", Status.ABSENT)]) == [0]  # a T3 Mine: the plan's junk of Mine's family type
-    assert _View.lower_as_junk(view, [state("~24", Status.PASSING)]) == []  # the T1 itself
-    assert _View.lower_as_junk(view, [state("~11", Status.ABSENT)]) == []  # junk of another family
+    def state(kind, contribution, side=Side.SUFFIX):
+        return SimpleNamespace(slots=(SimpleNamespace(side=side, kind=kind, crafted=False, contribution=(contribution,)),))
+
+    assert _View.lower_as_junk(view(), [state("~24", Status.ABSENT)]) == [0]  # a T3 Mine: the plan's junk of Mine's family type
+    assert _View.lower_as_junk(view(), [state("~24", Status.PASSING)]) == []  # the T1 itself
+    assert _View.lower_as_junk(view(), [state("~11", Status.ABSENT)]) == []  # junk of another family
+    assert _View.lower_as_junk(view(), [state("~20", Status.ABSENT, Side.PREFIX)]) == []  # a prefix of the family's name: another mod
+    assert _View.lower_as_junk(view(lower=False), [state("~24", Status.ABSENT)]) == []  # the leaf takes every tier its family has
     assert "counts as an unwanted mod" in LOWER_AS_UNWANTED and "{names}" in LOWER_AS_UNWANTED_LEGEND
-    assert LOWER_NEVER in HOW_TO_READ and "never" in HOW_TO_READ.replace(LOWER_NEVER, LOWER_SEE_BELOW)  # the legend no longer says "never" of a lower tier
-    assert "lower tier of a wanted mod are never" not in HOW_TO_READ.replace(LOWER_NEVER, LOWER_SEE_BELOW)
+    assert LOWER_NEVER in HOW_TO_READ and "lower tier of a wanted mod are never" not in HOW_TO_READ.replace(LOWER_NEVER, LOWER_SEE_BELOW)

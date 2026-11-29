@@ -1369,3 +1369,12 @@ def test_a_step_no_essence_can_come_before_names_the_tier_of_a_mod_an_essence_of
     assert "from the Test essence" in essence and not re.search(r"Cold Resistance · T\d", essence)  # every way passes the essence
     notes = {slot.note for slot in (*section.goal.target.prefixes, *section.goal.target.suffixes) if "Cold Resistance" in slot.text}
     assert len(notes) == 1 and re.fullmatch(r"T\d+ or from the Test essence", notes.pop())  # the item is finished both ways
+
+
+def test_the_lower_tier_lookup_leaves_the_views_own_methods_callable(r12_plan):
+    # checker of read13: a cache named "_type_families" on the instance shadowed the method of that name, and a later page step crashed
+    view = _View(route_input(r12_plan), DATA, None, "", True)
+    view.lower_tier_lines()
+    for step in view.flow.steps:
+        view.lower_as_junk(step.states)
+    assert callable(view._type_families)
