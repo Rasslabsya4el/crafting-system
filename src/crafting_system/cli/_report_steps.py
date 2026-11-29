@@ -51,8 +51,8 @@ def _finish_steps(view: _View) -> tuple[ReportStep, ...]:
 
 def _title(view: _View, number: int) -> str:
     """The title of the step with the flow number `number` (from 1), as the page's row is titled."""
-    action = view.flow.steps[number - 1].action
-    return NO_ACTION if action is None else view.title(action)
+    step = view.flow.steps[number - 1]
+    return NO_ACTION if step.action is None else view.title(step.action, step)
 
 
 def _step(view: _View, step) -> ReportStep:
@@ -64,7 +64,7 @@ def _step(view: _View, step) -> ReportStep:
     if step.action is None:
         return ReportStep(number, "No action", items, item, reason=step.reason or "", acts=False, reached=step.reached)
     return ReportStep(
-        number, _ascii(view.title(step.action)), items, item,
+        number, _ascii(view.title(step.action, step)), items, item,
         cost_parts=plan.offer_of(step.action).parts, cost_marks=plan.offer_of(step.action).marks, cost=step.cost,
         uses=step.uses, step_cost=step.step_cost, never=step.never_finishes, reached=step.reached,
         outcomes=tuple(StepOutcome(edge.chance, _outcome(view, step, edge)) for edge in step.edges),

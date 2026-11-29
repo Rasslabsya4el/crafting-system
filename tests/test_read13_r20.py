@@ -6,11 +6,10 @@
   whose items may hold one says how such an item reads its lines (`LOWER_TIER_RULE`).
 """
 
-from pathlib import Path
 from types import SimpleNamespace
 
 from crafting_system.actions import DRAW_LABEL
-from crafting_system.cli._route_view import LOWER_TIER_RULE, _View
+from crafting_system.cli._route_view import LOWER_TIER_RULE, _View, lower_tier_head
 
 
 def step(label, *edges):
@@ -22,15 +21,24 @@ def edge(kind, to):
 
 
 def test_a_first_draw_that_goes_one_way_has_nothing_to_check():
-    one = edge("step", 2)
-    assert _View.draw_one_way(step(DRAW_LABEL, one, edge("step", 2))) is one  # every item to step 3, whatever it holds
-    assert _View.draw_one_way(step(DRAW_LABEL, one, edge("step", 4))) is None  # two places: the player reads which
+    one = edge("forward", 2)
+    assert _View.draw_one_way(step(DRAW_LABEL, one, edge("forward", 2))) is one  # every item to step 3, whatever it holds
+    assert _View.draw_one_way(step(DRAW_LABEL, one, edge("forward", 4))) is None  # two places: the player reads which
     assert _View.draw_one_way(step(DRAW_LABEL, one, edge("failure", 0))) is None  # a listing that is lost: something to check
     assert _View.draw_one_way(step(DRAW_LABEL, edge("goal", None))) is None  # a listing that is already the target
     assert _View.draw_one_way(step("Exalted Orb", one)) is None  # any other step
 
 
-def test_a_list_whose_items_may_hold_a_lower_tier_says_how_they_read_it():
-    golden = (Path(__file__).parent / "golden" / "real_r10.html").read_text(encoding="utf-8")
-    assert LOWER_TIER_RULE.strip().replace('"', "&quot;") in golden  # R10's essence list: its items may hold a lower Life
-    assert '"of some roll"' in LOWER_TIER_RULE and '"unwanted"' in LOWER_TIER_RULE
+def test_a_list_says_how_an_item_with_a_lower_tier_reads_it_where_a_line_asks_what_it_does_not_fit():
+    head = "After each use look at the item."
+    r20 = ["no Mine Damage mod of any roll and two free prefixes", "exactly one unwanted suffix", None]  # step 11's kinds of line
+    assert lower_tier_head(head, r20, True) == head + LOWER_TIER_RULE
+    assert lower_tier_head(head, r20, False) == head  # no item there holds a lower tier
+    assert lower_tier_head(head, ["it has +(100-114) to maximum Life · T1", None], True) == head  # R05's list: no line it does not fit
+    assert '"of some roll"' in LOWER_TIER_RULE and '"unwanted"' in LOWER_TIER_RULE and "anything else" in LOWER_TIER_RULE
+
+
+def test_the_draw_step_words_when_nothing_is_checked():
+    from crafting_system.cli._route_view import MADE_NO_CHECK_TITLE, NO_CHECK_TITLE
+
+    assert MADE_NO_CHECK_TITLE.startswith("Nothing to check") and NO_CHECK_TITLE.startswith("Nothing to check")

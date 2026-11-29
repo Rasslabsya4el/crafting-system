@@ -551,9 +551,17 @@ STAGED_MATCH = (  # the head of a long list said group by group (#1664): the wan
 # said after a list's head where the step's items may hold a lower tier of a wanted mod (R20's second readers: a T2/T3 of Mine, Burning or
 # Area Damage was named by no line of steps 6 and 11, neither "unwanted" nor "no ... mod of any roll", and one reader stopped there)
 LOWER_TIER_RULE = (
-    " An item that holds a lower tier of a wanted mod has that mod \"of some roll\" and no \"unwanted\" mod in its place: it too takes the "
-    "first line that fits it."
+    " An item that holds a lower tier of a wanted mod (or one under the roll asked) has that mod \"of some roll\" and no \"unwanted\" mod "
+    "in its place, so the lines that ask for either do not fit it: it takes the first other line that fits (often \"anything else\"), and "
+    "the step there is the plan's way on for that item."
 )
+def lower_tier_head(head: str, words: list[str], below: bool) -> str:
+    """A list's head with `LOWER_TIER_RULE` when its items may hold a lower tier of a wanted mod (`below`) and a line asks for an "unwanted" mod
+    or for "no … mod of any roll", the two kinds of line such an item does not fit (checker of read13); the head as it is otherwise."""
+    asks = any(text and ("unwanted" in text or "of any roll" in text) for text in words)
+    return head + LOWER_TIER_RULE if below and asks else head
+
+
 SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
     "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
     "The figure after a line is the share of the items that come here."
@@ -3223,8 +3231,8 @@ class _View:
         if outcomes:
             staged = any(outcome.stage is not None for outcome in outcomes)
             head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
-            if not staged and any(Status.BELOW in state.status for edge in step.edges for state in edge.states):
-                head += LOWER_TIER_RULE
+            if not staged:
+                head = lower_tier_head(head, [outcome.words for outcome in outcomes], any(Status.BELOW in state.status for edge in step.edges for state in edge.states))
             lines = [Line(head)]
             rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
             rare_share, rare_count, stage = 0.0, 0, None
@@ -3268,7 +3276,8 @@ class _View:
         if action is not None and action.label == DRAW_LABEL and self.draw_one_way(step) is not None:  # nothing is used: no uses to count (R20)
             made = self.plan.start_price.made is not None
             old = {key: field for key, field in old.items() if key not in ("Cost per use", "Uses on average", "Step cost")}
-            cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1")
+            again = " (and again by each restart)" if any(other.action is not None and other.action.label == RESTART for other in self.flow.steps) else ""
+            cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1{again}")
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
