@@ -197,8 +197,9 @@ def test_a_listing_gap_is_a_limit_of_the_plan_in_the_text_the_json_and_the_page(
     assert limit_text(limit) in text
     (entry,) = [each for each in document["limits"] if each["kind"] == LISTING]
     assert entry["labels"] == list(limit.labels) and entry["guarantee"] == limit.guarantee and entry["why"] == limit.reason()
-    assert escape(planner_limit_line(plan, limit).text) in page  # in a player's words (#893, `cli._limit_words`)
-    assert "Methods the planner cannot work out on this item" in page  # the page's title of the group (#893)
+    # what the planner cannot work out is always in the player's list, in a player's words (#893, #1709; the group's title left with the
+    # closed search block, tunseen)
+    assert all(escape(label) in page for label in limit.labels) and "Not tried (not offered yet" in page
 
 
 def test_a_plan_whose_listing_meets_no_gap_has_no_such_limit():

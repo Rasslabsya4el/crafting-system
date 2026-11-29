@@ -300,9 +300,10 @@ def test_the_text_report_the_json_and_the_page_show_the_same_records(plan):
     for limit in plan.limits:
         assert limit_text(limit) in text  # the text report names every label
     for limit in page_limits(plan.limits, plan.target):  # the page's limits: fossil sets by game names, socket methods apart (#1514)
-        assert escape(planner_limit_line(plan, limit).text) in page  # the page says the same record in its words of the proof (#1161) and a player's (#893)
-        assert all(escape(player_words(label)) in page for label in limit.labels)  # the page holds every label too
-    assert "What this answer leaves out" in text and "What this answer leaves out" in page
+        if limit.kind in ("kinds-opt-in", "kinds-not-built", "strands") and "only the sockets" not in limit.why:  # each method not tried, by name
+            assert all(escape(player_words(label)) in page for label in limit.labels)
+    # the page says them once, in its list of what the plan does not cover; the record in full is the text's and the JSON's (tunseen)
+    assert "What this answer leaves out" in text and "What this answer leaves out" not in page and "What this plan does not cover" in page
 
 
 def test_the_goal_card_of_the_page_has_the_section_grouped_by_kind(plan):
@@ -451,7 +452,6 @@ def test_the_text_and_the_json_name_every_withheld_kind_and_the_page_holds_the_r
     opt_in = max(split, key=lambda limit: len(limit.labels))
     assert len(opt_in.labels) > SHOWN_LABELS
     first = ", ".join(opt_in.labels[:SHOWN_LABELS])
-    assert escape(f"{first} and {len(opt_in.labels) - SHOWN_LABELS} more") in page  # the page names the first three ...
-    rest = escape(", ".join(opt_in.labels[SHOWN_LABELS:]))
-    assert f"<details><summary>the other {len(opt_in.labels) - SHOWN_LABELS}</summary>{rest}</details>" in page  # ... and holds the others, closed
-    assert "<details open" not in page and all(escape(label) in page for label in opt_in.labels)
+    # the player's list names the socket methods by what they are, once ("socket crafts (the target asks for no sockets)"), and no stray
+    # "the other N" label (tunseen): the methods one by one are the text's and the JSON's
+    assert "socket crafts (the target asks for no sockets)" in page and "<summary>the other " not in page

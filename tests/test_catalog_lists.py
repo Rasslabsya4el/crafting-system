@@ -119,7 +119,10 @@ def test_a_new_kind_on_by_default_with_no_price_changes_no_recorded_page_of_the_
 
     assert "New Orb" in after["page"] and "New Orb" not in today["page"]
     assert after["fixture page recorded"] == today["fixture page recorded"]
-    assert after["page recorded"] != today["page recorded"]  # a page that records the prices it lacks (a real route's) says the new one
+    # the player's page says the actions with no price only in its list of what the plan does not cover, which a recorded page writes
+    # without the names of kinds (the closed block of the search left the page: 22 of 22 readers of unseen pages stopped on it)
+    assert after["page recorded"] == today["page recorded"]
+    assert "New Orb" in after["text"] and after["text recorded"] != today["text recorded"]  # the text report records the prices it lacks
 
 
 # --- what is still recorded ---------------------------------------------------------------------------------------------------------
@@ -131,30 +134,19 @@ def lines_of(page: str, kind: str) -> list[str]:
     return page.split(head, 1)[1].split('</div></div><div class="k">', 1)[0].split("</div><div>") if head in page else []
 
 
-def test_a_recorded_line_keeps_what_is_left_out_why_and_the_guarantee(today, plan):
-    recorded = today["page recorded"]
-
+def test_the_page_holds_no_group_of_a_catalog_list_and_its_list_names_none(today):
+    # the groups of the limits left the player's page with the search log; what the plan does not cover is one list, said without kinds
     for kind in CATALOG_LISTS:
-        limits = of_kind(page_limits(plan.limits, plan.target), kind)  # the page's limits, in a player's words (#893, #1514)
-        assert lines_of(recorded, kind) == list(dict.fromkeys(escape(player_words(limit_text(replace(limit, labels=(LIST,))))) for limit in limits))
-    assert lines_of(recorded, NOT_BUILT) and lines_of(recorded, OPT_IN)
-    assert lines_of(recorded, UNPRICED) == lines_of(today["page"], UNPRICED)
-    rest = NOT_COVERED_LIST.sub(lambda found: found.group(1) + not_covered_without(found.group(2)) + found.group(3), today["page"])  # the player's list, written without its kinds (#1709)
-    for kind in CATALOG_LISTS:
-        for line in lines_of(today["page"], kind):
-            rest = rest.replace(f"<div>{line}</div>", "", 1)
-    for kind in CATALOG_LISTS:
-        for line in lines_of(recorded, kind):
-            recorded = recorded.replace(f"<div>{line}</div>", "", 1)
-    assert recorded == rest  # nothing else of the page is touched
+        assert lines_of(today["page"], kind) == []
+    assert NOT_COVERED_LIST.search(today["page"]) and LIST in today["page recorded"]
 
 
 def test_the_fixture_worlds_page_records_actions_with_no_price_by_the_kinds_of_line(today, plan):
-    recorded = lines_of(today["fixture page recorded"], UNPRICED)
+    covered = NOT_COVERED_LIST.search(today["fixture page recorded"]).group(2)
     guarantee = "The plan is the cheapest among the actions that have a price. A price for these could make it cheaper."
 
-    assert len(of_kind(plan.limits, UNPRICED)) > len(recorded)
-    assert recorded == [f"These actions have no price: {LIST}. {guarantee}", f"Not offered: {LIST} (no price for {LIST}). {guarantee}"]
+    assert of_kind(plan.limits, UNPRICED)
+    assert f"<div>Not offered: {LIST} (no price for {LIST}). {guarantee}</div>" in covered  # in the player's one list, without its names
 
 
 def test_a_step_a_price_or_a_cost_that_moves_still_fails_the_recorded_page(today):
@@ -167,8 +159,8 @@ def test_a_step_a_price_or_a_cost_that_moves_still_fails_the_recorded_page(today
 
 def test_a_line_that_is_not_written_as_a_limit_is_refused_not_passed_over(today):
     head = f'<div class="k">{escape(TITLES[NOT_BUILT])}</div><div class="v ml"><div>'
-    with pytest.raises(AssertionError, match="is not written as `limit_text` writes one"):
-        page_without(today["page"].replace(head, head + "no head and no guarantee</div><div>"))
+    with pytest.raises(AssertionError, match="is not written as `limit_text` writes one"):  # a group as the text-report markup writes one
+        page_without(f"{head}no head and no guarantee</div></div>")
 
 
 def test_a_recorded_page_has_one_element_to_a_line_and_the_pages_own_bytes_between(today):
