@@ -704,6 +704,13 @@ def _player_source(words: str) -> str:
     return words
 
 
+def _or_names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+ALIKE_WORDS = "the page cannot tell these items apart by what they show, and the plan sends them on different ways: expect any of"  # #1661
+
+
 def _rare_uses(uses: float, reached: float, times: float, per: str) -> str:
     """The uses of a step that only some runs reach, the mean over every run first, then the share of runs that come and how often they come
     (#1597: "comes ≈215 times in a run that reaches it (reached in ≈0.026% of runs)" read as the craft's count beside a sure step)."""
@@ -1391,10 +1398,121 @@ class _View:
             else:
                 whole = math.fsum(went.values())
                 found.append((words, [(places[to][0], went[to] / whole) for to in sorted(went, key=lambda to: -went[to])], columns, share))
+        state_to, weight = {}, {}
+        for edge in step.edges:
+            if edge.kind != "goal" and edge.to is not None:
+                shares = edge.shares or (edge.chance / len(edge.states),) * len(edge.states)
+                for state, part in zip(edge.states, shares, strict=True):
+                    state_to[state] = edge.to
+                    weight[state] = weight.get(state, 0.0) + part
+        found, items, said = self._part_alike(found, items, said, state_to, weight)
         cache[step.number] = found
         self.__dict__.setdefault("_decision_items", {})[step.number] = items
         self.__dict__.setdefault("_decision_said", {})[step.number] = said
         return found
+
+    def _junk_types(self, state) -> set[tuple[str, str]]:
+        """The family types ("~n") of the unwanted mods `state` holds, by side: what the plan tells junk apart by (the weights of its
+        family in the pool, `abstraction._kinds`), which the card draws as "any mod"."""
+        return {
+            (slot.side.value, slot.kind.split("%")[0].split("@")[0])
+            for slot in state.slots
+            if not slot.crafted and slot.kind and not slot.kind.startswith(("$", "^", "=")) and not self._veiled(slot.kind)
+            and all(status is Status.ABSENT for status in slot.contribution)
+        }
+
+    def _part_alike(self, found, items, said, state_to, weight):
+        """Rows whose items a player was said to see alike and the plan sends on differently (#1661): where the unwanted mods part them
+        (the plan tells junk apart by the weights of its family, or by a family it names, which the card draws as "any mod"), the row
+        becomes a short list read from the top, each new row naming the mods it takes: "... and an unwanted suffix that is +# to Accuracy
+        Rating: go to step 7", the row's own words last for the rest. A row no such mods part stays one, and its place says the page
+        cannot tell its items apart."""
+        out_f, out_i, out_s = [], [], []
+        parted = self.__dict__.setdefault("_alike_parted", [0, 0])  # [rows left alike, rows parted], for the ticket's count
+        for row, states, words_said in zip(found, items, said, strict=True):
+            words, went, columns, share = row
+            parts = self._split_by_mods(states, state_to) if len(went) > 1 else None
+            if len(went) > 1:
+                parted[0 if parts is None else 1] += 1
+            if parts is None:
+                out_f.append(row), out_i.append(states), out_s.append(words_said)
+                continue
+            edges = {edge.to: edge for edge, _ in went}
+            whole = math.fsum(weight.get(state, 0.0) for state in states) or 1.0
+            for named, to, taken in parts:
+                mass = math.fsum(weight.get(state, 0.0) for state in taken)
+                out_f.append((words, [(edges[to], 1.0)], columns, share * mass / whole))
+                out_i.append(taken)
+                out_s.append((f"{words_said} and {named}" if words_said else named) if named else words_said)
+        return out_f, out_i, out_s
+
+    def _split_by_mods(self, states, state_to, most: int = 6):
+        """The rows that part `states` by the unwanted mods they hold, read from the top: [(words, place, items)], the last with words ""
+        for the rest; None when no such list of at most `most` named rows sends every item to one place."""
+        left = [state for state in states if state in state_to]
+        if len({state_to[state] for state in left}) < 2:
+            return None
+        held = {state: self._junk_types(state) for state in left}
+        places = sorted({state_to[state] for state in left})
+        if len(places) == 2:  # first, one set of mods of one side that every item of one place holds and no other item does
+            best = None
+            for to in places:
+                mine = [state for state in left if state_to[state] == to]
+                rest = [state for state in left if state_to[state] != to]
+                theirs = set().union(*(held[state] for state in rest))
+                for side in ("prefix", "suffix"):
+                    kinds = {kind for each, kind in set().union(*(held[state] for state in mine)) - theirs if each == side}
+                    if kinds and all(any((side, kind) in held[state] for kind in kinds) for state in mine):
+                        names = self._type_names(Side(side), kinds)
+                        if names and (best is None or len(names) < len(best[0])):
+                            best = (names, side, to, mine, rest)
+            if best is not None:
+                names, side, to, mine, rest = best
+                return [(f"an unwanted {side} that is {_or_names(names)}", to, mine), ("", state_to[rest[0]], rest)]
+        picks = []
+        while len({state_to[state] for state in left}) > 1:
+            best = None
+            for side, kind in sorted(set().union(*(held[state] for state in left))):
+                takers = [state for state in left if (side, kind) in held[state]]
+                places = {state_to[state] for state in takers}
+                if len(places) == 1 and len(takers) < len(left) and (best is None or len(takers) > len(best[2])):
+                    best = (side, kind, takers)
+            if best is None or len(picks) >= most:
+                return None
+            side, kind, takers = best
+            picks.append((side, kind, state_to[takers[0]], takers))
+            left = [state for state in left if state not in takers]
+        rows = []
+        for side, kind, to, takers in picks:  # consecutive picks of one side and one place read as one row: "... that is A or B"
+            if rows and rows[-1][0] == side and rows[-1][2] == to:
+                rows[-1][1].add(kind)
+                rows[-1][3].extend(takers)
+            else:
+                rows.append([side, {kind}, to, list(takers)])
+        found = []
+        for side, kinds, to, takers in rows:
+            names = self._type_names(Side(side), kinds)
+            if not names:
+                return None
+            found.append((f"an unwanted {side} that is {_or_names(names)}", to, takers))
+        found.append(("", state_to[left[0]], left))
+        return found
+
+    def _type_names(self, side: Side, kinds) -> list[str]:
+        """The mods of the family types `kinds` on `side`, each by its short name ("Accuracy Rating"), as a player reads them on the item."""
+        domain = self.data.base_items[self.ab.base_id].domain
+        found: list[str] = []
+        for kind in sorted(kinds):
+            try:  # a family type ("~n") by its families; a family the plan tells apart by name by its own
+                families = self.ab._kinds.families_of_type(side, kind) if kind.startswith("~") else sorted(kind_families(kind))
+            except (AttributeError, KeyError, ValueError):
+                return []
+            for family in families:
+                mod = next((mod for mod in self.data.mods.values() if family in mod.families and mod.generation_type == side.value and mod.domain == domain), None)
+                if mod is None:
+                    return []
+                found.append(re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod)))  # the game's text, rolls as "#"
+        return list(dict.fromkeys(found))
 
     def decision_said(self, step: Step) -> list[str]:
         """Per row of `decisions(step)`, its conditions in a player's words (`player_words`), in the list's order; "" for "anything else"."""
@@ -1577,7 +1695,7 @@ class _View:
         if len(went) == 1:
             return f"{lead}{self._place(step, went[0][0])} ({chance_text(share)})"
         parts = ", ".join(f"{self._place(step, edge)} on {chance_text(part)}" for edge, part in went)
-        return f"{lead}items that look alike go on differently ({chance_text(share)}): {parts}"
+        return f"{lead}{ALIKE_WORDS} ({chance_text(share)}): {parts}"
 
     def decision_field(self, step: Step) -> Field | None:
         """The rows of `decisions` as a field: at most `SHOWN_ROWS`, the rarer rest in a list below them; None without rows."""
@@ -1595,7 +1713,7 @@ class _View:
                 lines.append(self.link(text, edge.to + 1) if edge.to != step.number else Line(text))
             else:  # items a player sees alike that the plan sends on differently
                 parts = ", ".join(f"{self._place(step, edge)} on {chance_text(share)}" for edge, share in went)
-                lines.append(Line(f"{lead}items that look alike go on differently ({chance_text(share)}): {parts}"))
+                lines.append(Line(f"{lead}{ALIKE_WORDS} ({chance_text(share)}): {parts}"))
             said = lines[-1]  # a folded row says its place once: "go to step 4", not "go to step 4 → step 4" (readers of unseen pages)
             texts.append(said.text + (f" {said.anchor}" if said.anchor and not re.search(rf"{re.escape(said.anchor.removeprefix('→ '))}(?!\d)", said.text) else ""))
         if len(lines) > SHOWN_ROWS:  # the first rows, the rarer middle folded, and the last row ("any other item", often the common case) shown
@@ -2464,7 +2582,7 @@ class _View:
                 if len(went) == 1:
                     place, to = self.place_words(step, went[0][0].to)
                 else:  # items a player sees alike that the plan sends on differently: the plan's question, said as it is
-                    place = "items that look alike go on differently: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
+                    place = f"{ALIKE_WORDS}: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
                     to = None
                 found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states)))
             return tuple(found)
