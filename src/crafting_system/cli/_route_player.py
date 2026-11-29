@@ -153,7 +153,7 @@ def _beyond(use, units: float) -> str:
     if use.depth is not None and units > use.depth:
         return f"more than the market was seen to hold ({use.supply or units_text(use.depth) + ' units'})"
     if use.depth is None and use.marks:
-        return "how many the market holds is not recorded"
+        return "the market's count is not recorded"
     return ""
 
 
@@ -174,11 +174,11 @@ def resting_line(view, uses, counted, whole: float) -> str:
         if cost < 0.05 * whole:  # a small part says nothing of the total
             continue
         carried += cost
-        name = view.plan_name(use.name) or use.name
-        why = player_text("; ".join(mark.reason for mark in use.marks)) if use.marks else "a market price"
+        name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]  # the short name: the shopping list says what it is
+        why = player_text("; ".join(dict.fromkeys(mark.reason.split("; ")[0] for mark in use.marks))) if use.marks else "a market price"
         parts.append((cost, f"{units_text(units)} {name} at {view.money(use.chaos)} each ({why})"))
         if past:
-            beyond.append(f"{units_text(units)} {name}: {past}")
+            beyond.append(f"{units_text(units)} {name} ({past})")
     if not parts or carried < STAND_IN_SHARE * whole:
         return ""
     parts.sort(key=lambda part: -part[0])
@@ -189,7 +189,7 @@ def resting_line(view, uses, counted, whole: float) -> str:
         f"{_names([text for _, text in parts])}."
     )
     if beyond:
-        line += f" Whether you can buy that many is not known ({'; '.join(beyond)})."
+        line += f" No market reading says you can buy that many: {_names(beyond)}."
     return line + " If they cost more, or cannot be had, the plan costs more."
 
 
