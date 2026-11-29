@@ -169,20 +169,20 @@ def resting_line(view, uses, counted, whole: float) -> str:
     parts, carried, beyond = [], 0.0, []
     for use in uses:
         units = use.uses if use.uses is not None else counted.get(use.name)
-        if use.name == start or not units or not math.isfinite(units) or units <= 0:
+        if not units or not math.isfinite(units) or units <= 0 or (use.name == start and not use.marks):
             continue
-        past = _beyond(use, units)
+        past = "" if use.name == start else _beyond(use, units)  # the start item is bought one at a time, its listings said at step 1
         if not use.marks and not past:
             continue
         cost = use.chaos * units
         if cost < 0.05 * whole:  # a small part says nothing of the total
             continue
         carried += cost
-        name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]  # the short name: the shopping list says what it is
+        name = view.start_words() if use.name == start else (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]  # the short name: the shopping list says what it is
         why = player_text("; ".join(dict.fromkeys(mark.reason.split("; ")[0] for mark in use.marks))) if use.marks else "a market price"
         parts.append((cost, f"{units_text(units)} {name} at {view.money(use.chaos)} each ({why})"))
         if past:
-            beyond.append(f"{units_text(units)} {name} ({past})")
+            beyond.append(f"about {units_text(units)} {name} in all ({past})")
     if not parts or carried < STAND_IN_SHARE * whole:
         return ""
     parts.sort(key=lambda part: -part[0])
@@ -193,7 +193,8 @@ def resting_line(view, uses, counted, whole: float) -> str:
         f"{_names([text for _, text in parts])}."
     )
     if beyond:
-        line += f" No market reading says you can buy that many: {_names(beyond)}."
+        # a count used up one at a time over the craft, never a buy at once ("you can buy that many" read as nonsense, readers of w0256)
+        line += f" Nothing shows the market holds that many over the whole craft: {_names(beyond)}."
     return line + " If they cost more, or cannot be had, the plan costs more."
 
 
@@ -312,7 +313,7 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
 
 
 _PLAYER_WORDS = (  # the planner's words in a price or rule note, as a player reads them (readers on R10, #1709)
-    ("a fixed price the planner sets: no price list holds them", "a price the owner set on 2026-10-31 (the cheapest red beasts on the market cost about 1 c): no price list holds them"),
+    ("a fixed price the planner sets: no price list holds them", "a set price, as the cheapest red beasts on the market cost about 1 c: no price list holds them"),
     ("a fixed price the planner sets", "a guess"),
     ("the planner's own default", "a guess"),
     ("the planner copies", "it is taken to work like"),

@@ -17,7 +17,9 @@ STAND_IN = PriceMark("stand-in", "a stand-in price with no market behind it")
 
 
 def view(start: str = "Pig-Faced Bascinet"):
-    return SimpleNamespace(plan=SimpleNamespace(start_price=SimpleNamespace(name=start)), money=_View.money, plan_name=lambda name: name)
+    return SimpleNamespace(
+        plan=SimpleNamespace(start_price=SimpleNamespace(name=start)), money=_View.money, plan_name=lambda name: name, start_words=lambda: f"{start}, normal",
+    )
 
 
 def test_a_stand_in_that_carries_most_of_the_cost_is_said_with_its_share_and_its_count():
@@ -26,7 +28,7 @@ def test_a_stand_in_that_carries_most_of_the_cost_is_said_with_its_share_and_its
     line = resting_line(view(), (essence, exalted), {}, 55_231.0)
     assert line.startswith("Most of the cost rests on prices no market reading backs: ≈ 53,600 c of ≈ 55,200 c (97%) is 67,042 Shrieking Essence of Spite at 0.8 c each")
     assert "(priced from the vendor recipe: one third of Deafening Essence of Spite)" in line  # the first reason, not the planner's depth
-    assert "No market reading says you can buy that many: 67,042 Shrieking Essence of Spite (the market's count is not recorded)" in line
+    assert "Nothing shows the market holds that many over the whole craft: about 67,042 Shrieking Essence of Spite in all (the market's count is not recorded)" in line
     assert "Exalted" not in line  # a market price the reading holds is no part of it
 
 
@@ -34,11 +36,18 @@ def test_a_count_past_the_market_seen_is_said_and_small_parts_are_not():
     beasts = PriceUse("rare beast of any kind", 1.0, "a fixed price", None, 1_617.0, (STAND_IN,), paid_as="Chaos Orb")
     leech = PriceUse("Farric Wolf Alpha", 2.0, "poe.ninja daily rows", 399.0, 401.0, ())  # past the 399 seen, 802 c of 3,000: said
     line = resting_line(view(), (beasts, leech), {}, 3_000.0)
-    assert "1,617 rare beast of any kind (no market count exists for them)" in line
-    assert "401 Farric Wolf Alpha (more than the market was seen to hold (399 units))" in line
+    assert "about 1,617 rare beast of any kind in all (no market count exists for them)" in line
+    assert "about 401 Farric Wolf Alpha in all (more than the market was seen to hold (399 units))" in line
     assert resting_line(view(), (beasts,), {}, 1_617.0 / STAND_IN_SHARE * 1.01) == ""  # under the share: no line
-    assert resting_line(view("rare beast of any kind"), (beasts,), {}, 1_700.0) == ""  # the start item is said in its own step
+    # a start item on a stand-in price is part of it (readers of w0256: a 20 c hand price, 75% of the cost, was not in "In short"), by the
+    # name step 1 buys it by, and with no count past a market: it is bought one at a time
+    start = PriceUse("Pig-Faced Bascinet", 20.0, "a price set by hand", None, 1.0, (STAND_IN,))
+    line = resting_line(view(), (start,), {}, 26.6)
+    assert line.startswith("Most of the cost rests on prices no market reading backs: 20 c of 26.6 c (75%) is 1 Pig-Faced Bascinet, normal at 20 c each")
+    assert "Nothing shows" not in line
+    unmarked = PriceUse("Pig-Faced Bascinet", 20.0, "poe.ninja daily rows", 50.0, 1.0, ())
+    assert resting_line(view(), (unmarked,), {}, 26.6) == ""  # a start price a market reading backs is said in its own step
 
 
 def test_the_beasts_stand_in_names_its_source_and_date():
-    assert player_text("a fixed price the planner sets: no price list holds them").startswith("a price the owner set on 2026-10-31")
+    assert player_text("a fixed price the planner sets: no price list holds them").startswith("a set price, as the cheapest red beasts")
