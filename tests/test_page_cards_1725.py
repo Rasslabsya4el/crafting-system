@@ -184,16 +184,17 @@ def test_a_reroll_under_a_side_lock_says_the_lock_goes_and_is_crafted_again(monk
     lock = SimpleNamespace(text="Suffixes Cannot Be Changed")
     offers = tuple(_offer(label, kind) for label, kind in (
         ("Harvest Reforge Life", "harvest-reforge"), ("Chaos Orb", "chaos-orb"), ("Veiled Chaos Orb", "veiled-chaos-orb"),
-        ("Orb of Scouring", "scouring-orb"), ("Exalted Orb", "exalted-orb"),
+        ("Orb of Scouring", "scouring-orb"), ("Harvest Reforge Fire more likely", "harvest-reforge-likelihood"),
+        ("Harvest Reforge Influence", "harvest-reforge-influence"), ("Eldritch Chaos Orb", "eldritch-chaos-orb"), ("Exalted Orb", "exalted-orb"),
     ))  # fmt: skip
     view = _note_view(monkeypatch, {"Lock": lock}, offers=offers)
     locked = SimpleNamespace(states=(SimpleNamespace(slots=(SimpleNamespace(kind="Lock", crafted=True),)),))
     bare = SimpleNamespace(states=(SimpleNamespace(slots=()),))
-    for offer in offers[:4]:
+    for offer in offers[:-1]:
         said = _View.lock_reroll_note(view, offer, locked)
         assert said and said.startswith("Suffixes Cannot Be Changed is itself a mod of the other side") and "crafted again" in said  # R04 step 13, R24 step 8
         assert _View.lock_reroll_note(view, offer, bare) is None  # no lock on the items: nothing to say
-    assert _View.lock_reroll_note(view, offers[4], locked) is None  # not a reroll
+    assert _View.lock_reroll_note(view, offers[-1], locked) is None  # not a reroll
 
 
 def test_a_bench_metamod_says_why_not_the_matron(monkeypatch):
@@ -201,15 +202,16 @@ def test_a_bench_metamod_says_why_not_the_matron(monkeypatch):
 
     from crafting_system.cli._route_view import _View
 
-    mods = {"Atk": SimpleNamespace(text="Cannot roll Attack Modifiers"), "Three": SimpleNamespace(text="Can have up to 3 Crafted Modifiers"),
-            "Gems": SimpleNamespace(text="+2 to Level of Socketed Support Gems")}  # fmt: skip
+    mods = {"Atk": SimpleNamespace(families=("NoAttack",)), "Three": SimpleNamespace(families=("ThreeCrafted",)),
+            "Gems": SimpleNamespace(families=("SupportGems",))}  # fmt: skip
     matron = _offer("Beastcraft Wild Bristle Matron (add a metamod)", "wild-bristle-matron", 238.0)
+    matron.offer.action.reads = lambda data: SimpleNamespace(families=frozenset({"NoAttack", "ThreeCrafted"}))  # the Matron's own metamods
     cheap = _offer("Bench craft Cannot roll Attack Modifiers", "bench-craft", 177.0, ("Atk",))
     dear = _offer("Bench craft Can have up to 3 Crafted Modifiers", "bench-craft", 353.0, ("Three",))
     gems = _offer("Bench craft +2 to Level of Socketed Support Gems", "bench-craft", 10.0, ("Gems",))
     view = _note_view(monkeypatch, mods, offers=(matron, cheap, dear, gems))
     assert "it costs more than this craft" in _View.bench_not_matron_note(view, cheap, None)  # R04 step 10, R14 step 6
-    assert "another metamod has room too" in _View.bench_not_matron_note(view, dear, None)  # R04 step 8, R14 step 8
+    assert "may add another metamod" in _View.bench_not_matron_note(view, dear, None)  # R04 step 8, R14 step 8
     assert _View.bench_not_matron_note(view, gems, None) is None  # no metamod
     assert _View.bench_not_matron_note(_note_view(monkeypatch, mods, offers=(cheap,)), cheap, None) is None  # no Matron offered
 

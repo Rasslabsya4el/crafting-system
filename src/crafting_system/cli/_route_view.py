@@ -1942,7 +1942,7 @@ class _View:
         made = [line for kind in added_crafts(self, step, unasked=False) if (line := again(self, step, kind))]  # by the step that took it off (#1632)
         return said + (f"; {made[0]}" if made else "")
 
-    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "scouring-orb", "harvest-reforge"})  # the rerolls a side lock is read under (#1743)
+    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "eldritch-chaos-orb", "scouring-orb", "harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})  # the rerolls a side lock is read under (#1743)
 
     def _kind(self, action: Action) -> str:
         """The catalog kind of a step's action ("chaos-orb", "bench-craft", "unveil"), "" where the plan offers none by its label."""
@@ -1976,6 +1976,10 @@ class _View:
             "table and Craft of Exile's emulator agree)"
         )
 
+    def lock_rule_steps(self) -> list[int]:
+        """The rows whose reroll is used under a side lock (`lock_reroll_note`): the "Rules taken on trust" list names them (#1743)."""
+        return [step.number + 1 for step in self.flow.steps if step.action is not None and self.lock_reroll_note(step.action, step)]
+
     def _unveiled_leaves(self) -> list[int]:
         return [
             i for i, leaf in enumerate(self.ab.goal.leaves)
@@ -1995,8 +1999,8 @@ class _View:
         names = " and ".join(self.leaf_text(i) for i in held)
         if self._kind(action) == "unveil":
             return (
-                f"{names} exists only as an unveiled mod: no orb, essence or beast adds it, only this Unveil does; a Movement Speed an Exalted "
-                "or a Veiled Chaos Orb rolls is the ordinary one, which takes the same place and blocks it (the game data)"
+                f"{names} exists only as an unveiled mod: no orb, essence or beast adds it, only this Unveil does; the ordinary mod of the same "
+                "family that an Exalted or a Veiled Chaos Orb rolls takes the same place and blocks it (the game data)"
             )
         unveils = [other.number + 1 for other in self.flow.steps if other.action is not None and self._kind(other.action) == "unveil"]
         where = f" (step {unveils[0]})" if unveils else ""
@@ -2008,16 +2012,17 @@ class _View:
             return None
         bench = self.plan.offer_of(action)
         adds = bench.offer.action.adds(self.data, self.plan.target.start_item)
-        texts = [self.data.mods[mod_id].text or "" for mod_id in (adds.named or ()) if mod_id in self.data.mods]
-        if not texts or not all(re.search(r"Cannot|Can have up to", text) for text in texts):  # a metamod the Matron could add
-            return None
         matron = next((offer for offer in self.plan.offers if getattr(offer.offer, "kind", "") == "wild-bristle-matron"), None)
         if matron is None:
+            return None
+        metamods = set(matron.offer.action.reads(self.data).families or ())  # the families the Matron adds from, by its own declaration
+        named = [self.data.mods[mod_id] for mod_id in (adds.named or ()) if mod_id in self.data.mods]
+        if not named or not all(set(mod.families) & metamods for mod in named):
             return None
         if matron.cost >= bench.cost:
             why = f"it costs more than this craft ({money(bench.cost)})"
         else:
-            why = "on the items of this step another metamod has room too, so it could add the wrong one"
+            why = "on the items of this step it may add another metamod that has room"
         return (
             f"not the Wild Bristle Matron ({money(matron.cost)}): it adds one metamod at random among those the item has room for, each "
             f"equally often, and {why}; the plan pays the bench for the sure craft"

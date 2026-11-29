@@ -304,6 +304,13 @@ def trust_lines(view) -> list[str]:
         rows = sorted(set(by_claim.get(item.claim, [])))
         head = f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: " if rows else ""
         lines.append(head + player_text(approximate_page_line(item)))
+    rows = getattr(view, "lock_rule_steps", lambda: [])()
+    if rows:  # a rule the plan rests on, checked against the game, not approximate (#1743)
+        lines.append(
+            f"Step{'s' if len(rows) > 1 else ''} {_names(map(str, rows))}: a side lock (Suffixes Cannot Be Changed, Prefixes Cannot Be Changed) is a "
+            "mod of the other side, so a reroll keeps the locked side and takes the lock off; the plan crafts it again before each use "
+            "(the wiki's metamod table and Craft of Exile's emulator)"
+        )
     return list(dict.fromkeys(lines))
 
 
