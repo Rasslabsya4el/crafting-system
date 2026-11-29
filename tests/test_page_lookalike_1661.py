@@ -23,6 +23,7 @@ class Slot:
 class State:
     slots: tuple
     tag: int = 0  # two states of the same slots are two items
+    status: tuple = (Status.ABSENT,)
 
 
 def state(*kinds, tag=0):
@@ -35,6 +36,9 @@ class Fake:
 
     def _veiled(self, kind):
         return False
+
+    def leaf_text(self, index):
+        return "+(100-114) to maximum Life · T1"
 
     def _type_names(self, side, kinds):
         return sorted({"~3": "+# to Accuracy Rating", "~4": "#% increased Light Radius", "~5": "#% increased Rarity of Items found", "IncreasedAccuracy": "+# to Accuracy Rating"}[kind] for kind in kinds)
@@ -49,4 +53,17 @@ def test_items_parted_by_an_unwanted_mod_are_said_by_that_mod():
 def test_items_no_unwanted_mod_parts_stay_one_row():
     a, b = state(("suffix", "~4")), state(("suffix", "~4"), tag=1)
     assert Fake()._split_by_mods([a, b], {a: 7, b: 6}) is None
-    assert ALIKE_WORDS.startswith("the page cannot tell these items apart")
+    assert ALIKE_WORDS.startswith("nothing on the item tells these apart")
+
+
+def test_items_parted_by_an_unwanted_mod_beside_a_wanted_one_are_said_by_both():
+    life = (Status.PASSING,)
+    a = State((Slot(Side.PREFIX, "~4"),), 0, life)  # Life and the type ~4: step 7
+    b = State((Slot(Side.PREFIX, "~4"),), 1)  # ~4 without Life: step 6
+    c = State((Slot(Side.PREFIX, "~5"),), 2, life)  # Life without ~4: step 6
+    rows = Fake()._split_by_mods([a, b, c], {a: 7, b: 6, c: 6})
+    assert rows == [
+        ("an unwanted prefix that is #% increased Rarity of Items found", 6, [c]),  # one mod alone first
+        ("+(100-114) to maximum Life · T1 and an unwanted prefix that is #% increased Light Radius", 7, [a]),  # then with a wanted mod
+        ("", 6, [b]),
+    ]

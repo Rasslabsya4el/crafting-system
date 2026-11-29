@@ -704,6 +704,17 @@ def _player_source(words: str) -> str:
     return words
 
 
+def _joined_said(said: str, named: str) -> str:
+    """A row's words with the mods that part it: "... and an unwanted prefix that is A or B"; where the row already counts one unwanted
+    mod of that side, "..., the unwanted prefix being A or B" (a reader read "an unwanted prefix ... and an unwanted prefix that is" as two)."""
+    if not said:
+        return named
+    found = re.search(r"an unwanted (prefix|suffix) that is (.*)$", named)
+    if found and named.startswith("an unwanted ") and re.search(rf"\ban unwanted {found.group(1)}\b", said):
+        return f"{said}, the unwanted {found.group(1)} being {found.group(2)}"
+    return f"{said} and {named}"
+
+
 def _or_names(names: list[str]) -> str:
     """"A, B or C"; "one of: A; B" when one is a hybrid, whose own lines are joined by " / "."""
     if len(names) == 1:
@@ -713,7 +724,7 @@ def _or_names(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} or {names[-1]}"
 
 
-ALIKE_WORDS = "the page cannot tell these items apart by what they show, and the plan sends them on different ways: expect any of"  # #1661
+ALIKE_WORDS = "nothing on the item tells these apart, and the plan sends them on different ways"  # #1661: said, not hidden
 
 
 def _rare_uses(uses: float, reached: float, times: float, per: str) -> str:
@@ -1448,7 +1459,7 @@ class _View:
                 mass = math.fsum(weight.get(state, 0.0) for state in taken)
                 out_f.append((words, [(edges[to], 1.0)], columns, share * mass / whole))
                 out_i.append(taken)
-                out_s.append((f"{words_said} and {named}" if words_said else named) if named else words_said)
+                out_s.append(_joined_said(words_said, named) if named else words_said)
         return out_f, out_i, out_s
 
     def _split_by_mods(self, states, state_to, most: int = 6):
@@ -1474,32 +1485,38 @@ class _View:
             if best is not None:
                 names, side, to, mine, rest = best
                 return [(f"an unwanted {side} that is {_or_names(names)}", to, mine), ("", state_to[rest[0]], rest)]
-        picks = []
+        wanted = {state: {i for i, status in enumerate(state.status) if status is Status.PASSING} for state in left}
+        picks = []  # (the wanted mod held with it or None, side, family type, place, items)
         while len({state_to[state] for state in left}) > 1:
             best = None
-            for side, kind in sorted(set().union(*(held[state] for state in left))):
-                takers = [state for state in left if (side, kind) in held[state]]
-                places = {state_to[state] for state in takers}
-                if len(places) == 1 and len(takers) < len(left) and (best is None or len(takers) > len(best[2])):
-                    best = (side, kind, takers)
+            features = sorted(set().union(*(held[state] for state in left)))
+            for leaf in (None, *sorted(set().union(*(wanted[state] for state in left)))):  # one mod alone first, then with a wanted mod held
+                for side, kind in features:
+                    takers = [state for state in left if (side, kind) in held[state] and (leaf is None or leaf in wanted[state])]
+                    places = {state_to[state] for state in takers}
+                    if takers and len(places) == 1 and len(takers) < len(left) and (best is None or len(takers) > len(best[3])):
+                        best = (leaf, side, kind, takers)
+                if best is not None:
+                    break
             if best is None or len(picks) >= most:
                 return None
-            side, kind, takers = best
-            picks.append((side, kind, state_to[takers[0]], takers))
+            leaf, side, kind, takers = best
+            picks.append((leaf, side, kind, state_to[takers[0]], takers))
             left = [state for state in left if state not in takers]
         rows = []
-        for side, kind, to, takers in picks:  # consecutive picks of one side and one place read as one row: "... that is A or B"
-            if rows and rows[-1][0] == side and rows[-1][2] == to:
-                rows[-1][1].add(kind)
-                rows[-1][3].extend(takers)
+        for leaf, side, kind, to, takers in picks:  # consecutive picks of one side and one place read as one row: "... that is A or B"
+            if rows and rows[-1][0] == leaf and rows[-1][1] == side and rows[-1][3] == to:
+                rows[-1][2].add(kind)
+                rows[-1][4].extend(takers)
             else:
-                rows.append([side, {kind}, to, list(takers)])
+                rows.append([leaf, side, {kind}, to, list(takers)])
         found = []
-        for side, kinds, to, takers in rows:
+        for leaf, side, kinds, to, takers in rows:
             names = self._type_names(Side(side), kinds)
             if not names:
                 return None
-            found.append((f"an unwanted {side} that is {_or_names(names)}", to, takers))
+            junk = f"an unwanted {side} that is {_or_names(names)}"
+            found.append((junk if leaf is None else f"{self.leaf_text(leaf)} and {junk}", to, takers))
         found.append(("", state_to[left[0]], left))
         return found
 
