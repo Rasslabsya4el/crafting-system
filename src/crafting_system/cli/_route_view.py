@@ -689,6 +689,8 @@ FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_r
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
 
+from crafting_system.actions.beasts import RARE_BEAST  # noqa: E402  (the goods of a recipe's rare beasts, #1597)
+
 COMMAND_LINE_SOURCE = "given on the command line"  # `planner._plan.resolve_start_price`: a start price the run was handed, no price file row
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SOURCE_PLAYER_WORDS = (  # a price record's source words that a player would read as a market reading, said as what they are (#1046, #1706)
@@ -1850,6 +1852,8 @@ class _View:
 
     def plan_name(self, price_name: str | None) -> str | None:
         """A price name as the page shows it: the base by its game name, never its id (#553, #481); words tell it from a base of its name."""
+        if price_name == RARE_BEAST:  # what a player holds or buys, not the planner's goods (#1655): any rare beast of his Menagerie
+            return f"{RARE_BEAST} (any rare beast you hold in the Menagerie)"
         return None if price_name is None else plain_base_names(self.data, price_name)
 
     def start_over(self, step: Step) -> tuple[str, float] | None:

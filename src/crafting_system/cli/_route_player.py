@@ -112,14 +112,10 @@ def player_top(view, rows) -> PlayerTop:
         short.append(f"9 runs in 10 cost {money(risk.p90.value + shift)} or less.")
     uses = view.price_uses()
     counted = _counts(view)
-    for use in uses:  # rule 3: a cost that rests on a stand-in price
-        units = use.uses if use.uses is not None else counted.get(use.name)
-        if use.marks and units and use.name != plan.start_price.name and math.isfinite(mean) and use.chaos * units >= STAND_IN_SHARE * (mean + shift):
-            reason = "; ".join(mark.reason for mark in use.marks)
-            short.append(
-                f"The cost rests on a guessed price: {money(use.chaos * units)} of it is about {units_text(units)} {use.name} at "
-                f"{money(use.chaos)} each ({reason}), not a market price read. If they cost more, the plan costs more."
-            )
+    if math.isfinite(mean):  # rule 3: a cost that rests on prices no market reading backs, or on more than a market holds
+        line = resting_line(view, uses, counted, mean + shift)
+        if line:
+            short.append(line)
     if view.inp.label == view.planner_label:
         short.append(how_sure(plan))
         if view.inp.guide is not None:  # the plan's cost against the guide's, as the proof sentence says it (OR-59); the steps in the facts card
@@ -148,6 +144,53 @@ def player_top(view, rows) -> PlayerTop:
         facts.append(("Implicit", tuple(implicit)))
     facts.append(("How to read a card", (HOW_TO_READ, *getattr(view, "tagged_mods", lambda: [])())))
     return PlayerTop(tuple(short), tuple(facts), tuple(not_covered(view)))
+
+
+def _beyond(use, units: float) -> str:
+    """What the page knows of whether `units` of `use` can be bought: "" when the market reading holds them."""
+    if use.paid_as is not None:
+        return "no market count exists for them"
+    if use.depth is not None and units > use.depth:
+        return f"more than the market was seen to hold ({use.supply or units_text(use.depth) + ' units'})"
+    if use.depth is None and use.marks:
+        return "how many the market holds is not recorded"
+    return ""
+
+
+def resting_line(view, uses, counted, whole: float) -> str:
+    """One plain line of "In short" (rule 3, #1695, #1680, #1655, #1682): when prices no market reading backs (a stand-in, a recipe's
+    share of another price, a thin or wider reading: a marked price), or a count past what the market was seen to hold, carry at least
+    `STAND_IN_SHARE` of the mean cost, the share and the count of each, and that the total moves with them. "" otherwise."""
+    start = view.plan.start_price.name
+    parts, carried, beyond = [], 0.0, []
+    for use in uses:
+        units = use.uses if use.uses is not None else counted.get(use.name)
+        if use.name == start or not units or not math.isfinite(units) or units <= 0:
+            continue
+        past = _beyond(use, units)
+        if not use.marks and not past:
+            continue
+        cost = use.chaos * units
+        if cost < 0.05 * whole:  # a small part says nothing of the total
+            continue
+        carried += cost
+        name = view.plan_name(use.name) or use.name
+        why = player_text("; ".join(mark.reason for mark in use.marks)) if use.marks else "a market price"
+        parts.append((cost, f"{units_text(units)} {name} at {view.money(use.chaos)} each ({why})"))
+        if past:
+            beyond.append(f"{units_text(units)} {name}: {past}")
+    if not parts or carried < STAND_IN_SHARE * whole:
+        return ""
+    parts.sort(key=lambda part: -part[0])
+    share = carried / whole
+    lead = "Most of the cost" if share >= 0.5 else "Part of the cost"
+    line = (
+        f"{lead} rests on prices no market reading backs: {view.money(carried)} of {view.money(whole)} ({share:.0%}) is "
+        f"{_names([text for _, text in parts])}."
+    )
+    if beyond:
+        line += f" Whether you can buy that many is not known ({'; '.join(beyond)})."
+    return line + " If they cost more, or cannot be had, the plan costs more."
 
 
 USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)
@@ -263,7 +306,7 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
 
 
 _PLAYER_WORDS = (  # the planner's words in a price or rule note, as a player reads them (readers on R10, #1709)
-    ("a fixed price the planner sets: no price list holds them", "a guess: no price list holds them"),
+    ("a fixed price the planner sets: no price list holds them", "a price the owner set on 2026-10-31 (the cheapest red beasts on the market cost about 1 c): no price list holds them"),
     ("a fixed price the planner sets", "a guess"),
     ("the planner's own default", "a guess"),
     ("the planner copies", "it is taken to work like"),
