@@ -2961,17 +2961,30 @@ class _View:
         essence = next((essence for essence in self.data.essences.values() if essence.name == label), None)
         if essence is not None:
             mod_id = forced_mod_id(self.data, essence, self.ab.base_id)
-            rare = [state for state in step.states if state.flags.rarity is Rarity.RARE]
+            # the words follow the rarity of the items the step is used on (#1773, #1762 point 6): a normal item is made rare, a rare one
+            # rerolled; a step used on both (R04 step 2: the bought Normal quiver, then the rare items it sends back) says both, in that order
+            rare = [state for state in step.states if state.flags.rarity is Rarity.RARE] if essence.level >= 5 else []
+            normal = any(state.flags.rarity is not Rarity.RARE for state in step.states)
             kept = " except the fractured mod" if rare and all(state.fractured for state in rare) else ""
-            said = f"Rerolls every mod{kept}" if essence.level >= 5 and rare else "Makes the item rare with new random mods"
+            gives = ""
             if mod_id is not None and mod_id in self.data.mods:
                 mod = self.data.mods[mod_id]
                 asked = any(mod_id in leaf for leaf in self._leaf_mod_ids())
                 side = mod.generation_type
-                said += f" and always gives {mod_text(mod)}" + ("" if asked else f" (the essence's own {side}; the target does not ask it, it only takes a {side})")
-            lines.append(said + ".")
-            if rare and essence.level >= 5:
+                gives = f"{mod_text(mod)}" + ("" if asked else f" (the essence's own {side}; the target does not ask it, it only takes a {side})")
+            if rare and normal:
+                lines.append(f"On a normal item it makes the item rare with new random mods; on a rare item it rerolls every mod{kept}." + (f" Either way it always gives {gives}." if gives else ""))
+                lines.append("On a rare item no Scouring is needed; it stays rare.")
+            elif rare:
+                lines.append(f"Rerolls every mod{kept}" + (f" and always gives {gives}" if gives else "") + ".")
                 lines.append("No Scouring needed; the item stays rare.")
+            else:
+                lines.append("Makes the item rare with new random mods" + (f" and always gives {gives}" if gives else "") + ".")
+            if essence.is_corruption_only:  # readers took a corrupted essence for one that corrupts, or that a Normal item refuses (#1773)
+                lines.append(
+                    "A corrupted essence (Hysteria, Insanity, Horror, Delirium) is used like any other essence: on a normal or a rare item, "
+                    "and it does not corrupt the item (the game's own text of the essence)."
+                )
         elif label.split(" on the bought ")[0] in _DOES:
             lines.append(_DOES[label.split(" on the bought ")[0]])
         elif label.startswith("Bench craft ") or self.title(action, step).startswith("Benchcraft: "):
