@@ -18,6 +18,7 @@ from test_start_listing_paid import searched_at, with_scouring
 from crafting_system.cli import make_plan
 from crafting_system.cli._route_card import ANY_OR_EMPTY, EMPTY, Slot, card_of_target
 from crafting_system.cli._route_view import build_section, page_title, route_input
+from crafting_system.items import Side
 from crafting_system.targets import KOfN, Requirement, StartKind, Target, start_price_key
 
 BELT = "Metadata/Items/Belts/Belt3"
@@ -45,17 +46,20 @@ def slots(card) -> list[str]:
 def test_a_group_of_two_of_three_suffixes_fills_two_suffix_slots_and_the_side_keeps_its_capacity():
     card = card_of_target(DATA, belt_target(leaf(LOCK), KOfN(2, (leaf(FIRE), leaf(COLD), leaf(LIGHTNING)))))
 
-    one_of = "one of Fire Resistance / Cold Resistance / Lightning Resistance"
+    # each slot names the members in the one mod format, with the tier they share (#1787: the short names beside the members again read as
+    # five or six suffix lines on R13's belt of three)
+    one_of = "one of +(6-11)% to Fire Resistance / +(6-11)% to Cold Resistance / +(6-11)% to Lightning Resistance"
     assert slots(card) == ["Prefixes Cannot Be Changed", one_of, one_of]  # three suffixes, never the lock, two open ones and three members
-    assert card.suffixes[1] == Slot(one_of, "wanted", stands_for="group")
-    assert [len(group.members) for group in card.groups] == [3]  # the members are still said once, under their heading (OR-15)
+    assert card.suffixes[1] == Slot(one_of, "wanted", note="T1 or T8", stands_for="group")  # the members' tiers on the fixture's ladders, each said once
+    (group,) = card.groups  # kept for the title's words, said in its two slots only: the group knows them (OR-15, said once)
+    assert len(group.members) == 3 and group.slot == card.suffixes[1] and group.side is Side.SUFFIX
     assert card.prefixes == (ANY_OR_EMPTY,) * 3
 
 
 def test_a_group_never_draws_more_slots_than_its_side_has_left():
     card = card_of_target(DATA, belt_target(leaf(LOCK), leaf(FIRE), KOfN(2, (leaf(COLD), leaf(LIGHTNING)))))
 
-    assert len(card.suffixes) == 3 and slots(card)[2] == "one of Cold Resistance / Lightning Resistance"
+    assert len(card.suffixes) == 3 and slots(card)[2] == "one of +(6-11)% to Cold Resistance / +(6-11)% to Lightning Resistance"
 
 
 # --- #1614: the multimod two crafted mods need, and the title ---------------------------------------------
@@ -171,3 +175,47 @@ def test_the_title_names_a_hybrid_mod_by_each_of_its_lines():
     hybrid = Slot("(25-30)% increased Movement Speed / (13-16)% chance to gain Onslaught for 4 seconds on Kill", "wanted", note="T1")
 
     assert _titled(hybrid) == "Movement Speed / gain Onslaught for 4 seconds on Kill T1"
+
+
+# --- #1787, #1657: a group of one side is said in that side's slots, on a step's card too ---------------------------------------
+
+
+def test_a_step_card_says_the_held_group_members_in_its_any_mod_slots_not_under_the_card():
+    from crafting_system.cli._route_card import ANY_MOD, ItemCard, with_group_slots
+
+    target = card_of_target(DATA, belt_target(leaf(LOCK), KOfN(2, (leaf(FIRE), leaf(COLD), leaf(LIGHTNING)))))
+    (group,) = target.groups
+    fire = group.members[0]
+    # the item holds the lock, one resistance every item holds (named) and another only some hold: "any mod" where it holds it (#1657)
+    card = ItemCard("Leather Belt", ("Rare",), (), (), (ANY_OR_EMPTY,) * 3, (Slot("Prefixes Cannot Be Changed", "crafted"), Slot(fire.text, "wanted", (), fire.note), ANY_MOD))
+    said = with_group_slots(card, group, 2)
+
+    assert [slot.text for slot in said.suffixes] == ["Prefixes Cannot Be Changed", fire.text, group.slot.text]
+    assert said.prefixes == card.prefixes and said.groups == ()  # no heading, no member lines under it
+    # two members held, none named: both "any mod" slots say the group; a held member already named in full is not said again
+    both = replace_suffixes(card, (Slot("Prefixes Cannot Be Changed", "crafted"), ANY_MOD, ANY_OR_EMPTY))
+    assert [slot.text for slot in with_group_slots(both, group, 2).suffixes] == ["Prefixes Cannot Be Changed", group.slot.text, group.slot.text]
+    assert with_group_slots(said, group, 2) == said
+    # no slot left that could hold them: None, the caller draws the group under the card as before
+    assert with_group_slots(replace_suffixes(card, (Slot("Prefixes Cannot Be Changed", "crafted"), Slot(fire.text, "wanted"), EMPTY)), group, 2) is None
+
+
+def test_a_group_of_both_sides_keeps_its_heading_and_its_slot_less_members():
+    target = card_of_target(DATA, belt_target(KOfN(1, (leaf(FIRE), leaf(DAMAGE)))))
+    (group,) = target.groups
+    assert group.slot is None and group.side is None and len(group.members) == 2
+
+
+def test_a_group_slot_says_the_ways_of_its_members_once():
+    from crafting_system.cli._route_card import group_slot
+
+    members = (Slot("+(46-48)% to Fire Resistance", "wanted", ("suffix",), "T1"), Slot("+(46-48)% to Cold Resistance", "wanted", ("suffix",), "T1 or from the Deafening essence"))
+    assert group_slot(members) == Slot("one of +(46-48)% to Fire Resistance / +(46-48)% to Cold Resistance", "wanted", (), "T1 or from the Deafening essence", "group")
+    rolled = (Slot("(10-12)% increased Attributes", "wanted", ("prefix",), "T1, roll 12 or more"), Slot("+(51-58) to Strength", "wanted", ("prefix",), "T1"))
+    assert group_slot(rolled).note == "T1, roll 12 or more; T1"  # a roll's "or more" is no way of its own: each note is kept whole
+
+
+def replace_suffixes(card, suffixes):
+    from dataclasses import replace
+
+    return replace(card, suffixes=suffixes)

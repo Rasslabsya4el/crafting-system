@@ -1,0 +1,45 @@
+"""The run's two time limits said as a player reads them on the route page (#1787, OR-46's reader is a player).
+
+The planner records which time limit the plan came from (`planner._entry._staged`, #1712) in its own words: "the plan was not proved within
+the first time limit of 10 minutes, and the search had not finished every group of methods, so it started over ...". Readers of R13's page
+(and of nine other reference pages on one code, 2026-11-29) called it planner's words. `stage_words` says how long it searched, the plan it
+held at its first limit and what searching on gave, with the record's own figures; the text report and the JSON keep the record.
+"""
+
+from crafting_system.cli._limit_words import page_limits, stage_words
+from crafting_system.planner import FIRST_STAGE, SECOND_STAGE
+from crafting_system.planner._limits import TIME_STAGES, Limit
+
+LIMITS = (
+    "the plan was not proved within the first time limit of 10 minutes, and the search had not finished every group of methods, so it started "
+    "over with the time left to the second limit of 240 minutes"
+)
+GUARANTEE = "Each run's own proof is said with the plan; the plan shown is the cheaper of the two runs, and nothing was left out between them."
+
+
+def record(what: str, tail: str) -> Limit:
+    return Limit(TIME_STAGES, what, f"{LIMITS}{tail}", GUARANTEE)
+
+
+def test_a_plan_of_the_second_limit_says_the_search_time_and_both_costs():
+    said = stage_words(record(SECOND_STAGE, "; it made this plan at 1,419.72 Chaos, against 1,468.19 Chaos at the first limit; 236 minutes in all"))
+
+    assert said.what == "How long it searched"
+    assert said.why == "it searched for 236 minutes in all; after its first 10 minutes it held a plan of 1,468.19 Chaos, searched on, and found this one at 1,419.72 Chaos"
+    assert "time limit" not in said.why and "group of methods" not in said.why and "proved" not in said.why
+
+
+def test_a_plan_kept_from_the_first_limit_says_searching_on_found_none_cheaper():
+    said = stage_words(record(FIRST_STAGE, "; its best plan cost 120.00 Chaos, no less than the 108.63 Chaos of this plan, so this plan is kept; 213 minutes in all"))
+
+    assert said.why == "it searched for 213 minutes in all; it found this plan in its first 10 minutes, and searching on found none cheaper (120.00 Chaos at best)"
+
+
+def test_the_other_shapes_of_the_record_and_other_limits():
+    none_first = stage_words(record(SECOND_STAGE, ", since the first run stopped with no plan; 206 minutes in all"))
+    assert none_first.why == "it searched for 206 minutes in all; it had no plan after its first 10 minutes, and found this one after"
+    kept = stage_words(record(FIRST_STAGE, "; that run ended with no plan it could answer with, so the plan of the first limit is kept"))
+    assert kept.what == FIRST_STAGE  # no time in all is recorded: the record is kept as written
+    other = Limit("budget", "Stopped by a time or memory limit", "the run has a limit", "Each stage kept what it says.")
+    assert stage_words(other) is other
+    assert page_limits((record(SECOND_STAGE, ", since the first run stopped with no plan; 206 minutes in all"),), None)[0].what == "How long it searched"

@@ -93,7 +93,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import one_of_members, short_mod, with_implicits, with_quality, with_shown
+from ._route_card import one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -118,6 +118,14 @@ NOT_NEAR_BEST = (
     "This route reaches the target, but the search was stopped before it found one close to the cheapest: its first plan was found by heading "
     "for the target, not by cost. Treat it as a fallback, not a recommendation; a crafter's own route may cost far less (the reason is under "
     "\"What this answer leaves out\")."
+)
+# the same fact of a walked plan that costs less than the guide's route (#1787's readers on R08 and R09, `read13/tally.md`): "a fallback, not a
+# recommendation" beside "this plan is cheaper than the guide's" were two notes a player could not follow both of; a route a crafter writes
+# down is the guide's, and this one costs less than it, so the page says what is not known, how close it is to the cheapest, and no more
+NOT_NEAR_BEST_UNDER_GUIDE = (
+    "This route reaches the target and costs less than the guide's route. Its first plan was found by heading for the target, not by cost, "
+    "and the search was stopped before it could show how close this route is to the cheapest: a cheaper one may still exist (the reason is "
+    "under \"What this answer leaves out\")."
 )
 
 
@@ -1957,7 +1965,8 @@ class _View:
     def card(self, states: list) -> ItemCard:
         """The card of the item `states` stand for (`card_of_states`), with each k-of-n group of the target that every one of them meets and
         that no slot of the card names: under the card, as on the goal card (#1657; R06's finished belt read "any mod" where it holds one of
-        Life, Armour or a resistance). A group whose members sit on both sides has no slot of its own to say it in."""
+        Life, Armour or a resistance). A group whose members sit on one side is said in that side's slots instead, as the target card says it
+        (`with_group_slots`, #1787); a group whose members sit on both sides has no slot of its own to say it in."""
         card = card_of_states(self.ab, states, self.reader)
         groups = sorted(self._groups(), key=lambda group: group[1][0])  # in the target's order, as `card_of_target` lists them (checker)
         if not groups or not states:
@@ -1977,6 +1986,12 @@ class _View:
             if not all(sum(state.status[i] is Status.PASSING for i in members) >= k for state in states):
                 continue
             texts = {slot.text for slot in group.members}
+            if group.slot is not None:  # a group of one side: said in that side's slots, as on the target card (#1657, #1787)
+                said = with_group_slots(card, group, k)
+                if said is not None:
+                    card = said
+                    continue
+                group = replace(group, slot=None, side=None)  # no slots left to say it in: under the card, as before
             if named & texts or any(text.startswith(("one of ", "one of: ")) and set(one_of_members(text)) <= texts for text in named):
                 continue
             shown.append(group)
@@ -3056,7 +3071,8 @@ class _View:
         if card is None:
             return target
         def wanted(each: ItemCard) -> int:
-            return sum(slot.tone in ("wanted", "crafted") for slot in (*each.prefixes, *each.suffixes)) + sum(len(group.members) > 0 for group in each.groups)
+            # a group said in its side's slots counts by those slots (#1787)
+            return sum(slot.tone in ("wanted", "crafted") for slot in (*each.prefixes, *each.suffixes)) + sum(len(group.members) > 0 and group.slot is None for group in each.groups)
         return target if wanted(card) < wanted(target) else card
 
     def does_lines(self, step: Step) -> list[str]:
@@ -3498,6 +3514,15 @@ class _View:
         planner's own words said as a player reads them (`_limit_words`, #893, #1514)."""
         return said_line(limit, limit_line) if self.proof is None else planner_limit_line(self.plan, limit)
 
+    def not_near_best(self) -> str:
+        """The note of a walked plan (`walked`): `NOT_NEAR_BEST`, or `NOT_NEAR_BEST_UNDER_GUIDE` when the plan costs less than the guide's route
+        the page compares it with (its cost as the proof sentence counts it: the start item and the mean, `proof_words`)."""
+        guide, plan = self.inp.guide, self.plan
+        cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
+        if guide is not None and math.isfinite(guide) and math.isfinite(cost) and cost < guide:
+            return NOT_NEAR_BEST_UNDER_GUIDE
+        return NOT_NEAR_BEST
+
     def walked(self) -> bool:
         """Whether the planner's own plan is one its search walked to and was stopped on (a `REACHED` limit, #1142); a given route never is."""
         return self.inp.label == PLANNER_LABEL and any(limit.kind == REACHED for limit in self.plan.limits)
@@ -3558,7 +3583,7 @@ class _View:
             self.proof_field(),
             self.start_field(),
             _plain("Mean", mean),
-            _plain("Not shown near the best", NOT_NEAR_BEST, tone="warn") if self.walked() else None,
+            _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
             _plain("9 runs in 10", p90),
             _plain("Success chance", chance_text(success)) if success < 1 - 1e-9 else None,
             *rule,
