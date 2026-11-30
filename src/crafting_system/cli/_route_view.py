@@ -68,6 +68,7 @@ import numpy as np
 from crafting_system.rules import get_rule
 from crafting_system.items.tiers import below_on_ladder
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
+from crafting_system.actions.catalyst import expected_catalysts, gain_law, mean_gain
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
@@ -2334,7 +2335,7 @@ class _View:
         never joined with one it does not, and is marked "(target)"; when every tier is the target's, none is marked and the line ends with that.
         A mod of a base with no tiers (a base jewel) has no tier: `(5-7)% increased maximum Life: 3.3% · none 97%` (#963).
         """
-        every = all(share.wanted for share in line.tiers)
+        every = all(share.wanted and share.rolled is None for share in line.tiers)
 
         def percent(chance: float) -> str:
             return "0%" if chance == 0.0 else chance_text(chance)
@@ -2342,16 +2343,18 @@ class _View:
         if not line.tiered:
             return f"{line.text}: {percent(math.fsum(share.chance for share in line.tiers))} · none {percent(line.none)}"
 
-        runs: list[list] = []  # [first tier, last tier, chance, wanted]
+        runs: list[list] = []  # [first tier, last tier, chance, wanted, the chance at the roll asked]
         for share in line.tiers:
             last = runs[-1] if runs else None
-            if last and last[1] + 1 == share.tier and last[3] == share.wanted and math.isclose(last[2], share.chance, rel_tol=1e-9, abs_tol=1e-15):
+            if last and last[1] + 1 == share.tier and last[3] == share.wanted and last[4] is None and share.rolled is None and math.isclose(last[2], share.chance, rel_tol=1e-9, abs_tol=1e-15):
                 last[1] = share.tier
             else:
-                runs.append([share.tier, share.tier, share.chance, share.wanted])
+                runs.append([share.tier, share.tier, share.chance, share.wanted, share.rolled])
         parts = []
-        for first, final, chance, wanted in runs:
+        for first, final, chance, wanted, rolled in runs:
             mark = " (target)" if wanted and not every else ""
+            if rolled is not None:  # a tier the target takes only at a high enough roll (R06's Attributes T1, #1696): the use that also rolls it
+                mark = f" (target only at the roll asked: {percent(rolled)} a use)"
             if final == first:
                 parts.append(f"T{first} {percent(chance)}{mark}")
             else:
@@ -3852,6 +3855,8 @@ class _View:
                 seen = [f"{slot.text} · {slot.note}" for slot in card.implicits if "% quality" in slot.note]
                 goal = f"{goal}: {seen[0]}" if len(seen) == 1 else goal
             chance = None if step.chance is None else Field("Chance per use", (Line(f"{step.goal}: {chance_text(float(step.chance))}"),))
+            if step.kind == QUALITY and chance is None and (gain := catalyst_gain_words(self.ab.item_level, float(step.uses), asked.quality.min_percent)):
+                chance = Field("Per use", (Line(gain),))  # how much one catalyst adds here, and so why the count (#1696 point 2)
             last = at + 1 == len(self.finishing)
             onward = None if last else Field(NEXT, (self.link(f"then {finish_title(self.finishing[at + 1])}", number + 1),))
             fields = _fields(
@@ -4120,6 +4125,33 @@ OPEN_NOTE = (
     "the target asks for none, so the plan does not pay for one"
 )
 FINISH_NOTE = "once every mod is made: no step of the mods changes this, so it comes last and changes no step before it"
+
+
+def catalyst_gain_words(item_level: int | None, uses: float, percent: int) -> str | None:
+    """What one catalyst adds on this item and why the count is what it is (#1696 point 2: readers of R06 met "about 13.3" against the
+    guide's 20). The gain law is the claim `catalyst.gain_formula_and_rounding` (`actions.catalyst.gain_law`); None without an item level."""
+    if item_level is None:
+        return None
+    law = gain_law(item_level)
+    mean = float(mean_gain(item_level))
+    if len(law) == 1:
+        points = law[0][0]
+        gain = f"One catalyst adds {points} point{'s' if points != 1 else ''} of quality on an item of level {item_level}"
+    else:
+        (low, _), (high, chance) = law
+        gain = (
+            f"One catalyst adds {low} or {high} points of quality on an item of level {item_level} ({high} points on "
+            f"{chance_text(float(chance)).lstrip('≈')} of uses, {mean:.2f} on average)"
+        )
+    if not math.isclose(float(expected_catalysts(item_level, percent)), uses, rel_tol=1e-9):
+        return f"{gain}."  # the item starts with some quality: the count is from there, not from 0
+    count_words = f"so {percent}% takes {count(uses).removeprefix('≈ ')} catalysts on average"
+    if mean == 1.0:
+        return f"{gain}, {count_words}."
+    return (
+        f"{gain}, {count_words}, not {percent}: a count of {percent} is one point a catalyst, the gain on an item of level 95 or more "
+        "(the gain depends on the item level since patch 3.25)."
+    )
 
 
 def finish_title(step) -> str:
