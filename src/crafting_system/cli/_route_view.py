@@ -2245,14 +2245,14 @@ class _View:
                     lines.append(Line(base))  # its place, filled below
                 merged.setdefault(base, []).append((what[len(base) + 2 :], edge))
             else:
-                lines.append(self.link(f"{what} ({chance_text(edge.chance)})", edge.to + 1))
+                lines.append(self.link(f"{what} ({chance_text(edge.chance)} of uses)", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
         for base, tails in merged.items():
             at = next(i for i, line in enumerate(lines) if line.text == base and line.href is None)
             if len(tails) == 1:
                 tail, edge = tails[0]
-                lines[at] = self.link(f"{base}, {tail} ({chance_text(edge.chance)})", edge.to + 1)
+                lines[at] = self.link(f"{base}, {tail} ({chance_text(edge.chance)} of uses)", edge.to + 1)
             else:
-                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({chance_text(edge.chance)})" for tail, edge in tails)
+                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({chance_text(edge.chance)} of uses)" for tail, edge in tails)
                 places = {edge.to for _, edge in tails}
                 lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
