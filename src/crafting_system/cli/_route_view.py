@@ -783,6 +783,7 @@ ONE_PLACE = 0.95  # a pick whose items go on to one place this often is said to 
 # makes no difference (R24: the plan's picks among them are 0.04% apart at most, its real choices 100% or more)
 PICK_TIE = 1e-3
 PICK_HEAD = "the window shows up to three mods and one is taken, free; the plan takes, in this order:"
+PICK_ORDER_HEAD = "the window shows up to three mods and one is taken, free; take, in this order:"
 FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_rare_uses`)
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
@@ -3444,13 +3445,16 @@ class _View:
         goes: dict[str, dict[str, float]] = {}  # each mod taken -> where the items it makes go on to, in words, with the share of its uses
         role: dict[str, tuple[str, str]] = {}  # each mod taken -> ("wanted" | "blocks" | "junk", the short name of the mod it blocks)
         ties: list[frozenset[str] | None] = []  # per offer, the mods whose picks cost the same to the end as the plan's (`_tie_group`)
-        blockers: dict[str, tuple[str, tuple[str, ...]]] = {}  # a mod of a tie that blocks a wanted one -> (that mod, the mods of its kind)
+        about: dict[str, tuple[str, str, tuple[str, ...]]] = {}  # each mod shown -> (its role, the wanted mod it blocks, the mods of its kind)
+        opens: list[dict[str, int | None]] = []  # per offer, the open prefixes and suffixes of the item holding it
         for state, weight in zip(step.states, weights, strict=True):
             for made in self.picks.get(state, ()):
                 shown = tuple(self._mod(entry.mod_id) for entry in made.offered.offer)
                 taken = self._taken(made)
                 offers.append((weight * made.chance, shown, taken))
-                ties.append(self._tie_group(made, blockers))
+                ties.append(self._tie_group(made, about))
+                held = self._traits(made.offered)
+                opens.append({side: held.get(("open", side)) for side in ("prefix", "suffix")})
                 found = self._pick_role(made)
                 if role.get(taken, ("junk", ""))[0] == "junk":  # a mod that blocks, or meets, a wanted mod on any offer is said so
                     role[taken] = found
@@ -3464,7 +3468,7 @@ class _View:
         if not whole:
             return []
         if all(group is not None for group in ties):
-            return [PICK_HEAD, *self._tied_pick_lines(offers, ties, blockers, mostly, whole)]  # type: ignore[arg-type]
+            return [PICK_ORDER_HEAD, *self._tied_pick_lines(offers, ties, about, mostly, whole, opens)]  # type: ignore[arg-type]
         lines, left = [], list(offers)
         while left:  # a wanted mod taken whenever it is shown, the most taken first
             taken = {offer[2] for offer in left}
@@ -3503,50 +3507,71 @@ class _View:
         self,
         offers: list[tuple[float, tuple[str, ...], str]],
         ties: list[frozenset[str]],
-        blockers: dict[str, tuple[str, tuple[str, ...]]],
+        about: dict[str, tuple[str, str, tuple[str, ...]]],
         mostly: dict[str, str],
         whole: float,
+        opens: list[dict[str, int | None]] | None = None,
     ) -> list[str]:
-        """The pick lines read off the plan's values (R24 step 9): a mod that is the one best pick on every offer showing it is taken whenever
-        it is shown; on an offer whose best picks tie (`PICK_TIE`) any of them is taken, which one makes no difference to the cost, the mods
-        of a tie that block a wanted one named, each with every mod of its kind; a mod that is the one best on some offers and not on others
-        gets a line of its own with what tells those offers apart, or `ALIKE_WORDS`."""
+        """The pick lines of an unveil read off the plan's values (R24 step 9), in the order a player checks the window: each line a mod to
+        take whenever it is shown (once the lines above it are passed), one that on every such offer is the plan's pick or costs the same as
+        the plan's to within `PICK_TIE`. The mods the plan takes most come first. Each mod is said with every mod of its kind of the offer. A
+        mod no such line can hold (the plan takes it on some offers, and on others one that costs less) gets a line with what tells them
+        apart (the item's open slots), or `ALIKE_WORDS`. When every offer past the first line is a tie, a last line says that which of them is
+        taken makes no difference to the cost: the order is the one the step's list is made for, not a rule of its own.
+
+        No line gives a cause for where its item goes (R24: "it blocks the Movement Speed asked, so it goes on to step 6" was not why), and
+        a pick the plan passes over is said only where the plan's values tie it, on an offer of a line above (R24's Movement Speed with Avoid
+        being Chilled on the item with a free prefix would read "no Movement Speed mod" as false and go to the Orb of Annulment, where the plan
+        locks it: checker of the R24 pick)."""
         lines: list[str] = []
-        left = list(zip(offers, ties, strict=True))
+        rooms = list(opens) if opens is not None else [{} for _ in offers]
+        left = list(zip(offers, ties, rooms, strict=True))
+
+        def said(mod: str) -> str:
+            return " or ".join(_View._kind_names([mod], about))
+
+        first = None
         while left:
-            alone = {offer[2] for offer, group in left if group == {offer[2]}}
-            always = [mod for mod in alone if all(group == {mod} for offer, group in left if mod in offer[1])]
+            shown = {mod for offer, _, _ in left for mod in offer[1]}
+            always = [mod for mod in shown if all(mod in group or offer[2] == mod for offer, group, _ in left if mod in offer[1])]
             if not always:
                 break
-            mod = max(always, key=lambda name: (math.fsum(offer[0] for offer, _ in left if offer[2] == name), name))
-            share = math.fsum(offer[0] for offer, _ in left if offer[2] == mod)
-            lines.append(f"{'else ' if lines else ''}{mod}, whenever it is shown: taken on {chance_text(share / whole)} of unveils; it goes on to {mostly.get(mod, 'another step')}")
-            left = [(offer, group) for offer, group in left if offer[2] != mod]
-        tied = [(offer, group) for offer, group in left if len(group) > 1]
-        members: dict[str, float] = {}  # each mod of a tie -> the share of unveils on which it is in one
-        for offer, group in tied:
-            for mod in group:
-                members[mod] = members.get(mod, 0.0) + offer[0]
-        sole: dict[str, float] = {}
-        for offer, group in left:
-            if len(group) == 1:
-                sole[offer[2]] = sole.get(offer[2], 0.0) + offer[0]
-        for mod in sorted(sole, key=lambda name: (-sole[name], name)):  # the one best pick on some offers only
-            apart = all(not set(offer[1]) & (set(members) - {mod}) for offer, group in left if len(group) == 1 and offer[2] == mod)
-            when = "only when the window shows none of the mods below" if apart and members else f"over the others on some offers ({ALIKE_WORDS})"
-            lines.append(f"{'else ' if lines else ''}{mod}: taken {when}, on {chance_text(sole[mod] / whole)} of unveils; it goes on to {mostly.get(mod, 'another step')}")
-        if tied:
-            share = chance_text(math.fsum(offer[0] for offer, _ in tied) / whole)
-            named = [mod for mod in sorted(members, key=lambda name: (-members[name], name)) if mod in blockers]
-            also = ""
-            if named:
-                kinds = list(dict.fromkeys(name for mod in named for name in blockers[mod][1]))
-                asked = list(dict.fromkeys(blockers[mod][0] for mod in named))
-                block = "blocks" if len(kinds) == 1 else "each block"
-                also = f", and that includes {' and '.join(kinds)}, which {block} the {' and the '.join(asked)} asked (one family): the later steps replace {'it' if len(kinds) == 1 else 'them'}"
+            rank = {"wanted": 2, "junk": 1, "blocks": 0}  # among picks that cost the same, one that blocks a wanted mod last
+            mod = max(always, key=lambda name: (
+                rank.get(about.get(name, ("junk",))[0], 1),
+                math.fsum(offer[0] for offer, _, _ in left if offer[2] == name),
+                math.fsum(offer[0] for offer, _, _ in left if name in offer[1]),
+                name,
+            ))
+            mine = [offer for offer, _, _ in left if mod in offer[1]]
+            share = math.fsum(offer[0] for offer in mine)
+            place = mostly.get(mod) if all(offer[2] == mod for offer in mine) else None
+            onward = f"it goes on to {place}" if place and place != "several steps" else f'where the item goes then is under "{DECIDE}"'
+            lines.append(f"{'else ' if lines else ''}{said(mod)}, whenever it is shown: taken on {chance_text(share / whole)} of unveils; {onward}")
+            first = first or mod
+            left = [entry for entry in left if mod not in entry[0][1]]
+        taken: dict[str, float] = {}
+        for offer, _, _ in left:
+            taken[offer[2]] = taken.get(offer[2], 0.0) + offer[0]
+        for mod in sorted(taken, key=lambda name: (-taken[name], name)):  # taken on some of the offers that show it: what tells them apart
+            mine_rooms = [room for offer, _, room in left if offer[2] == mod]
+            other = [room for offer, _, room in left if mod in offer[1] and offer[2] != mod]
+            when = f"over the others on some offers ({ALIKE_WORDS})"
+            for side in ("prefix", "suffix"):
+                found = {room.get(side) for room in mine_rooms}
+                if len(found) == 1 and None not in found and all(room.get(side) not in found for room in other):
+                    (count_,) = found
+                    plural = "" if count_ == 1 else "es"
+                    when = f"on an item with no open {side} (the veiled mod is in the last one)" if count_ == 0 else f"on an item with {count_} open {side}{plural}"
+                    break
+            place = mostly.get(mod)
+            onward = f"it goes on to {place}" if place and place != "several steps" else f'where the item goes then is under "{DECIDE}"'
+            lines.append(f"{'else ' if lines else ''}{said(mod)}: taken {when}, on {chance_text(taken[mod] / whole)} of unveils; {onward}")
+        rest = [group for offer, group in zip(offers, ties, strict=True) if first is None or first not in offer[1]]
+        if first is not None and rest and all(len(group) > 1 for group in rest) and len(lines) > 1:
             lines.append(
-                f"{'else ' if lines else ''}any of the mods shown: which one is taken makes no difference to the cost (the plan's costs for them differ by less than"
-                f" {PICK_TIE:.1%}){also}; taken on {share} of unveils; where the item goes then is under \"{DECIDE}\""
+                f"on an offer without {said(first)}, which of the mods is taken makes no difference to the cost (the plan's costs for them differ by less than"
+                f' {PICK_TIE:.1%}): the order above is the one the list is made for, under "{DECIDE}"'
             )
         return lines
 
@@ -3575,7 +3600,7 @@ class _View:
         matched = [i for i, entry in enumerate(offered.offer) if entry.mod_id in self.data.mods and families & set(self.data.mods[entry.mod_id].families)]
         return matched[0] if len(matched) == 1 else None
 
-    def _pick_values(self, made) -> tuple[dict[int, float], int] | None:
+    def _pick_values(self, made) -> tuple[dict[int, float], dict[int, list], int] | None:
         """The plan's cost to the end of each pick it keeps on an offer (the mod's position from 0 -> the mean of the outcomes' values, a goal
         0), by its own solution, and the position of the pick it takes. A pick the saved plan did not keep has no value. None when the plan
         keeps no values or the pick taken cannot be placed."""
@@ -3584,6 +3609,7 @@ class _View:
         if values is None or taken is None:
             return None
         found: dict[int, float] = {}
+        landed: dict[int, list] = {}  # each kept pick -> the items it makes
         for action in self._picks_kept():
             try:
                 outcomes = self.ab.kernel(made.offered, action)
@@ -3593,8 +3619,14 @@ class _View:
             if position is None or not all(self.ab.is_goal(state) or state in values for state in outcomes):
                 continue
             value = math.fsum(float(p) * (0.0 if self.ab.is_goal(state) else values[state]) for state, p in outcomes.items())
-            found[position] = min(value, found.get(position, value))
-        return (found, taken) if taken in found else None
+            if value <= found.get(position, value):
+                found[position], landed[position] = value, [state for state, p in outcomes.items() if p > 0]
+        return (found, landed, taken) if taken in found else None
+
+    @staticmethod
+    def _kind_names(mods: list[str], about: dict[str, tuple[str, str, tuple[str, ...]]]) -> list[str]:
+        """The mods a player may see for each of `mods`: every mod of its kind of the offer (`Abstraction.offered_kind_ids`)."""
+        return list(dict.fromkeys(name for mod in mods for name in about.get(mod, ("", "", (mod,)))[2]))
 
     def _offer_role(self, offered: CompressedState, position: int) -> tuple[str, str]:
         """What the `position`-th mod (from 0) of an offer is to the target, read off what it gives the leaves: "wanted" when it meets one,
@@ -3607,30 +3639,35 @@ class _View:
                 return ("blocks", self.leaf_name(i))
         return ("junk", "")
 
-    def _tie_group(self, made, blockers: dict[str, tuple[str, tuple[str, ...]]]) -> frozenset[str] | None:
+    def _tie_group(self, made, about: dict[str, tuple[str, str, tuple[str, ...]]]) -> frozenset[str] | None:
         """The mods of an offer whose picks cost, by the plan's values, within `PICK_TIE` of the least, the plan's own pick among them; a pick
-        the plan did not keep joins when its mod is to the target what one of them is (wanted, blocking or junk). Records each that blocks a
-        wanted mod in `blockers` with the mods of its kind. None when the plan keeps no values or its pick is not among the least."""
+        the plan did not keep joins when its mod is of the side of one of them and is to the target what that one is (wanted, blocking or
+        junk). Records in `about` what each mod shown is to the target, with the mods of its kind. None when the plan keeps no values or its
+        pick is not among the least."""
         found = self._pick_values(made)
         if found is None:
             return None
-        values, taken = found
+        values, _landed, taken = found
         least = min(values.values())
         best = {i for i, value in values.items() if value <= least + PICK_TIE * abs(least) + 1e-9}
         if taken not in best:
             return None
-        roles = {i: self._offer_role(made.offered, i) for i in range(len(made.offered.offer))}
+        entries = made.offered.offer
+        roles = {i: self._offer_role(made.offered, i) for i in range(len(entries))}
+        names = {i: self._mod(entries[i].mod_id) for i in range(len(entries))}
+        for i in roles:
+            about.setdefault(names[i], (roles[i][0], roles[i][1], tuple(self._mod(mod_id) for mod_id in self.ab.offered_kind_ids(made.offered, i))))
+        side = {self._side_of(entries[i].mod_id) for i in best}
         kept = {roles[i][0] for i in best}
-        group = best | {i for i in roles if i not in values and roles[i][0] in kept}
+        group = best | {i for i in roles if i not in values and roles[i][0] in kept and self._side_of(entries[i].mod_id) in side}
         if len(group) == 1:
             return frozenset({self._taken(made)})
-        names = {i: self._mod(made.offered.offer[i].mod_id) for i in group}
-        kinds = getattr(self.ab, "offered_kind_ids", None)
-        for i in group:
-            if roles[i][0] == "blocks":
-                ids = kinds(made.offered, i) if kinds is not None else (made.offered.offer[i].mod_id,)
-                blockers.setdefault(names[i], (roles[i][1], tuple(self._mod(mod_id) for mod_id in ids)))
-        return frozenset(names.values())
+        return frozenset(names[i] for i in group)
+
+    def _side_of(self, mod_id: str) -> str:
+        """A mod's side ("prefix", "suffix"), "" for a mod the data does not hold."""
+        mod = self.data.mods.get(mod_id)
+        return "" if mod is None else mod.generation_type
 
     def _onward(self, edge: Edge) -> str:
         """Where a branch of a step goes on to, in words: the target, this step again, or step N by its title."""

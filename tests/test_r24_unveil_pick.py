@@ -30,39 +30,54 @@ def offer(share, shown, taken):
     return (share, tuple(shown), taken)
 
 
-def test_the_r24_offers_read_as_take_onslaught_whenever_shown_else_any_of_them():
-    # the plan's own shares (handoff-r24-unveil.md table 1): Onslaught shown 32.6%, the rest 67.4% where every pick costs the same
+ABOUT = {
+    CHILL: ("blocks", "Movement Speed", (CHILL, NOT_HIT)),
+    LIFE: ("junk", "", (LIFE,)),
+    FOCUS: ("junk", "", (FOCUS,)),
+    BOTH: ("junk", "", (BOTH,)),
+    ONSLAUGHT: ("wanted", "", (ONSLAUGHT,)),
+}
+
+
+def test_the_r24_offers_read_as_onslaught_then_life_then_focus_whenever_shown_and_the_rest_cost_alike():
+    # the plan's own picks and ties (handoff-r24-unveil.md table 1): Onslaught alone; on every other offer the picks cost the same, the
+    # plan taking Life, else Evasion while Focused on the item with a free prefix and the Chill Movement Speed on the one without
     offers = [
         offer(0.326, (LIFE, FOCUS, ONSLAUGHT), ONSLAUGHT),
-        offer(0.652, (LIFE, FOCUS, CHILL), LIFE),
-        offer(0.022, (LIFE, FOCUS, BOTH), LIFE),
+        offer(0.430, (LIFE, FOCUS, CHILL), LIFE),
+        offer(0.200, (LIFE, BOTH, CHILL), LIFE),
+        offer(0.022, (FOCUS, BOTH, CHILL), FOCUS),
+        offer(0.022, (FOCUS, BOTH, CHILL), CHILL),
     ]
-    ties = [frozenset({ONSLAUGHT}), frozenset({LIFE, FOCUS, CHILL}), frozenset({LIFE, FOCUS, BOTH})]
-    blockers = {CHILL: ("Movement Speed", (CHILL, NOT_HIT))}
-    mostly = {ONSLAUGHT: "the target", LIFE: "step 5 (Beastcraft)"}
-    lines = _View._tied_pick_lines(None, offers, ties, blockers, mostly, 1.0)
-    assert lines[0] == f"{ONSLAUGHT}, whenever it is shown: taken on ≈33% of unveils; it goes on to the target"
-    assert lines[1] == (
-        f"else any of the mods shown: which one is taken makes no difference to the cost (the plan's costs for them differ by less than {PICK_TIE:.1%}),"
-        f" and that includes {CHILL} and {NOT_HIT}, which each block the Movement Speed asked (one family): the later steps replace them;"
-        f' taken on ≈67% of unveils; where the item goes then is under "{DECIDE}"'
-    )
-    assert len(lines) == 2  # no third line: the mod taken on ties is no rule of its own, and no cause is given for where it goes
-    assert not any("on some offers" in line or "so it goes on to" in line for line in lines)
+    ties = [frozenset({ONSLAUGHT}), frozenset({LIFE, FOCUS, CHILL}), frozenset({LIFE, BOTH, CHILL}), frozenset({FOCUS, BOTH, CHILL}), frozenset({FOCUS, BOTH, CHILL})]
+    mostly = {ONSLAUGHT: "the target", LIFE: "step 5 (Beastcraft)", FOCUS: "step 5 (Beastcraft)", CHILL: "step 6 (Orb of Annulment)"}
+    lines = _View._tied_pick_lines(None, offers, ties, ABOUT, mostly, 1.0)
+    assert lines == [
+        f"{ONSLAUGHT}, whenever it is shown: taken on ≈33% of unveils; it goes on to the target",
+        f"else {LIFE}, whenever it is shown: taken on {chance_text(0.63)} of unveils; it goes on to step 5 (Beastcraft)",
+        # the plan took the Chill one on half of these: no destination of its own, and the blocking mod is the one not taken (it costs the same)
+        f'else {FOCUS}, whenever it is shown: taken on {chance_text(0.044)} of unveils; where the item goes then is under "{DECIDE}"',
+        f"on an offer without {ONSLAUGHT}, which of the mods is taken makes no difference to the cost (the plan's costs for them differ by less than"
+        f' {PICK_TIE:.1%}): the order above is the one the list is made for, under "{DECIDE}"',
+    ]
+    assert not any("on some offers" in line or "blocks" in line for line in lines)  # no tie-break as a rule, no cause for where it goes
 
 
-def test_a_mod_best_on_some_offers_only_says_what_tells_them_apart_or_that_the_page_cannot():
-    # the Chill mod is the one best beside the Evasion / ES / Life mod alone, and one of a tie beside Life and Focus
-    apart = [offer(0.5, (LIFE, FOCUS, CHILL), LIFE), offer(0.3, (CHILL, BOTH), CHILL), offer(0.2, (BOTH, ONSLAUGHT), ONSLAUGHT)]
-    ties = [frozenset({LIFE, FOCUS, CHILL}), frozenset({CHILL}), frozenset({ONSLAUGHT})]
-    lines = _View._tied_pick_lines(None, apart, ties, {}, {CHILL: "step 6", ONSLAUGHT: "the target"}, 1.0)
-    assert lines[0].startswith(f"{ONSLAUGHT}, whenever it is shown")
-    assert lines[1] == f"else {CHILL}: taken only when the window shows none of the mods below, on {chance_text(0.3)} of unveils; it goes on to step 6"
-    # the same mod passed over on an offer that shows it with a mod of the tie: no condition the page can name
-    mixed = [offer(0.5, (LIFE, FOCUS, CHILL), LIFE), offer(0.3, (CHILL, LIFE, BOTH), CHILL)]
-    lines = _View._tied_pick_lines(None, mixed, [frozenset({LIFE, FOCUS, CHILL}), frozenset({CHILL})], {}, {}, 1.0)
-    assert lines[0].startswith(f"{CHILL}: taken over the others on some offers ({ALIKE_WORDS})")
-    assert lines[1].startswith("else any of the mods shown")
+def test_a_mod_the_plan_takes_on_some_offers_only_says_what_tells_them_apart_or_that_the_page_cannot():
+    apart = [offer(0.6, (LIFE, FOCUS), LIFE), offer(0.4, (LIFE, FOCUS), FOCUS)]
+    single = [frozenset({LIFE}), frozenset({FOCUS})]
+    rooms = [{"prefix": 1, "suffix": 0}, {"prefix": 0, "suffix": 0}]
+    lines = _View._tied_pick_lines(None, apart, single, ABOUT, {}, 1.0, rooms)
+    assert lines[0] == f'{LIFE}: taken on an item with 1 open prefix, on {chance_text(0.6)} of unveils; where the item goes then is under "{DECIDE}"'
+    assert lines[1] == f'else {FOCUS}: taken on an item with no open prefix (the veiled mod is in the last one), on {chance_text(0.4)} of unveils; where the item goes then is under "{DECIDE}"'
+    alike = _View._tied_pick_lines(None, apart, single, ABOUT, {}, 1.0, [rooms[0], rooms[0]])
+    assert alike[0].startswith(f"{LIFE}: taken over the others on some offers ({ALIKE_WORDS})")
+    assert len(alike) == 2  # no line saying the picks cost alike: they do not
+
+
+def test_a_mod_of_a_kind_is_said_with_every_mod_of_it():
+    lines = _View._tied_pick_lines(None, [offer(1.0, (CHILL, LIFE), CHILL)], [frozenset({CHILL})], ABOUT, {CHILL: "step 6"}, 1.0)
+    assert lines == [f"{CHILL} or {NOT_HIT}, whenever it is shown: taken on 100% of unveils; it goes on to step 6"]
 
 
 class Fake:
@@ -70,19 +85,22 @@ class Fake:
 
     _tie_group = _View._tie_group
 
-    def __init__(self, values, taken, roles):
-        self.values, self.taken, self.roles = values, taken, roles
+    def __init__(self, values, taken, roles, sides=("prefix", "prefix", "prefix")):
+        self.values, self.taken, self.roles, self.sides = values, taken, roles, sides
         self.names = (LIFE, FOCUS, CHILL)
-        self.ab = SimpleNamespace(offered_kind_ids=lambda state, i: ("chill", "not-hit") if i == 2 else ("id",))
+        self.ab = SimpleNamespace(offered_kind_ids=lambda state, i: ("chill", "not-hit") if i == 2 else (("life", "focus")[i],))
 
     def _pick_values(self, made):
-        return None if self.values is None else (self.values, self.taken)
+        return None if self.values is None else (self.values, {i: [] for i in self.values}, self.taken)
 
     def _offer_role(self, offered, position):
         return self.roles[position]
 
     def _mod(self, mod_id):
         return {"life": LIFE, "focus": FOCUS, "chill": CHILL, "not-hit": NOT_HIT}[mod_id]
+
+    def _side_of(self, mod_id):
+        return self.sides[("life", "focus", "chill").index(mod_id)]
 
     def _taken(self, made):
         return self.names[self.taken]
@@ -92,12 +110,14 @@ MADE = SimpleNamespace(offered=SimpleNamespace(offer=(SimpleNamespace(mod_id="li
 JUNK, BLOCKS = ("junk", ""), ("blocks", "Movement Speed")
 
 
-def test_picks_within_the_tie_are_one_group_and_a_pick_not_kept_joins_by_its_role():
-    blockers = {}
-    # R24's main item: Pick 1 and Pick 3 cost 922.7 c, Pick 2 is not in the saved plan; its mod is junk like the Life one
-    group = Fake({0: 922.7, 2: 922.7 * (1 + PICK_TIE / 2)}, 0, (JUNK, JUNK, BLOCKS))._tie_group(MADE, blockers)
+def test_picks_within_the_tie_are_one_group_and_a_pick_not_kept_joins_by_its_role_and_side():
+    about = {}
+    # R24's item with no free prefix: Pick 1 and Pick 3 cost 1,604.7 c, Pick 2 is not in the saved plan; its mod is junk like the Life one
+    group = Fake({0: 1604.7, 2: 1604.7 * (1 + PICK_TIE / 2)}, 0, (JUNK, JUNK, BLOCKS))._tie_group(MADE, about)
     assert group == {LIFE, FOCUS, CHILL}
-    assert blockers == {CHILL: ("Movement Speed", (CHILL, NOT_HIT))}  # named with every mod of its kind
+    assert about[CHILL] == ("blocks", "Movement Speed", (CHILL, NOT_HIT))  # named with every mod of its kind
+    # a pick not kept of the other side joins no tie of prefixes (checker: it takes another free slot)
+    assert Fake({0: 1604.7, 2: 1604.7}, 0, (JUNK, JUNK, BLOCKS), ("prefix", "suffix", "prefix"))._tie_group(MADE, {}) == {LIFE, CHILL}
     # a pick dearer than the tie is no member; a mod not kept whose role is in no member stays out
     assert Fake({0: 922.7, 2: 922.7 * (1 + 3 * PICK_TIE)}, 0, (JUNK, BLOCKS, BLOCKS))._tie_group(MADE, {}) == {LIFE}
     # the Onslaught offer: the goal (0) against 922.7: the one best
