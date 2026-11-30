@@ -779,6 +779,10 @@ def _words(columns: list[_Column]) -> str:
 
 ALIKE_PICKS = 0.01  # the most two picks' shares of a place may differ for the picks to be a free choice (#1644)
 ONE_PLACE = 0.95  # a pick whose items go on to one place this often is said to go there (#1644)
+# picks of one offer whose costs to the end, by the plan's own values, are within this share of the least are one choice: which is taken
+# makes no difference (R24: the plan's picks among them are 0.04% apart at most, its real choices 100% or more)
+PICK_TIE = 1e-3
+PICK_HEAD = "the window shows up to three mods and one is taken, free; the plan takes, in this order:"
 FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_rare_uses`)
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
@@ -3439,11 +3443,14 @@ class _View:
         offers: list[tuple[float, tuple[str, ...], str]] = []  # (share of the step's unveils, the mods shown, the one taken)
         goes: dict[str, dict[str, float]] = {}  # each mod taken -> where the items it makes go on to, in words, with the share of its uses
         role: dict[str, tuple[str, str]] = {}  # each mod taken -> ("wanted" | "blocks" | "junk", the short name of the mod it blocks)
+        ties: list[frozenset[str] | None] = []  # per offer, the mods whose picks cost the same to the end as the plan's (`_tie_group`)
+        blockers: dict[str, tuple[str, tuple[str, ...]]] = {}  # a mod of a tie that blocks a wanted one -> (that mod, the mods of its kind)
         for state, weight in zip(step.states, weights, strict=True):
             for made in self.picks.get(state, ()):
                 shown = tuple(self._mod(entry.mod_id) for entry in made.offered.offer)
                 taken = self._taken(made)
                 offers.append((weight * made.chance, shown, taken))
+                ties.append(self._tie_group(made, blockers))
                 found = self._pick_role(made)
                 if role.get(taken, ("junk", ""))[0] == "junk":  # a mod that blocks, or meets, a wanted mod on any offer is said so
                     role[taken] = found
@@ -3456,6 +3463,8 @@ class _View:
         whole = math.fsum(share for share, _, _ in offers)
         if not whole:
             return []
+        if all(group is not None for group in ties):
+            return [PICK_HEAD, *self._tied_pick_lines(offers, ties, blockers, mostly, whole)]  # type: ignore[arg-type]
         lines, left = [], list(offers)
         while left:  # a wanted mod taken whenever it is shown, the most taken first
             taken = {offer[2] for offer in left}
@@ -3488,7 +3497,140 @@ class _View:
                 lines.append(f"{'else ' if lines else ''}any of {'; '.join(free)}: none is a mod the target asks and none blocks one, {said}; taken on {share} of unveils; where the item goes then is under \"{DECIDE}\"")
             else:
                 lines.append(f"{'else ' if lines else ''}{free[0]}: a mod the target does not ask; taken on {share} of unveils; it goes on to {mostly.get(free[0], 'another step')}")
-        return ["the window shows up to three mods and one is taken, free; the plan takes, in this order:", *lines]
+        return [PICK_HEAD, *lines]
+
+    def _tied_pick_lines(
+        self,
+        offers: list[tuple[float, tuple[str, ...], str]],
+        ties: list[frozenset[str]],
+        blockers: dict[str, tuple[str, tuple[str, ...]]],
+        mostly: dict[str, str],
+        whole: float,
+    ) -> list[str]:
+        """The pick lines read off the plan's values (R24 step 9): a mod that is the one best pick on every offer showing it is taken whenever
+        it is shown; on an offer whose best picks tie (`PICK_TIE`) any of them is taken, which one makes no difference to the cost, the mods
+        of a tie that block a wanted one named, each with every mod of its kind; a mod that is the one best on some offers and not on others
+        gets a line of its own with what tells those offers apart, or `ALIKE_WORDS`."""
+        lines: list[str] = []
+        left = list(zip(offers, ties, strict=True))
+        while left:
+            alone = {offer[2] for offer, group in left if group == {offer[2]}}
+            always = [mod for mod in alone if all(group == {mod} for offer, group in left if mod in offer[1])]
+            if not always:
+                break
+            mod = max(always, key=lambda name: (math.fsum(offer[0] for offer, _ in left if offer[2] == name), name))
+            share = math.fsum(offer[0] for offer, _ in left if offer[2] == mod)
+            lines.append(f"{'else ' if lines else ''}{mod}, whenever it is shown: taken on {chance_text(share / whole)} of unveils; it goes on to {mostly.get(mod, 'another step')}")
+            left = [(offer, group) for offer, group in left if offer[2] != mod]
+        tied = [(offer, group) for offer, group in left if len(group) > 1]
+        members: dict[str, float] = {}  # each mod of a tie -> the share of unveils on which it is in one
+        for offer, group in tied:
+            for mod in group:
+                members[mod] = members.get(mod, 0.0) + offer[0]
+        sole: dict[str, float] = {}
+        for offer, group in left:
+            if len(group) == 1:
+                sole[offer[2]] = sole.get(offer[2], 0.0) + offer[0]
+        for mod in sorted(sole, key=lambda name: (-sole[name], name)):  # the one best pick on some offers only
+            apart = all(not set(offer[1]) & (set(members) - {mod}) for offer, group in left if len(group) == 1 and offer[2] == mod)
+            when = "only when the window shows none of the mods below" if apart and members else f"over the others on some offers ({ALIKE_WORDS})"
+            lines.append(f"{'else ' if lines else ''}{mod}: taken {when}, on {chance_text(sole[mod] / whole)} of unveils; it goes on to {mostly.get(mod, 'another step')}")
+        if tied:
+            share = chance_text(math.fsum(offer[0] for offer, _ in tied) / whole)
+            named = [mod for mod in sorted(members, key=lambda name: (-members[name], name)) if mod in blockers]
+            also = ""
+            if named:
+                kinds = list(dict.fromkeys(name for mod in named for name in blockers[mod][1]))
+                asked = list(dict.fromkeys(blockers[mod][0] for mod in named))
+                block = "blocks" if len(kinds) == 1 else "each block"
+                also = f", and that includes {' and '.join(kinds)}, which {block} the {' and the '.join(asked)} asked (one family): the later steps replace {'it' if len(kinds) == 1 else 'them'}"
+            lines.append(
+                f"{'else ' if lines else ''}any of the mods shown: which one is taken makes no difference to the cost (the plan's costs for them differ by less than"
+                f" {PICK_TIE:.1%}){also}; taken on {share} of unveils; where the item goes then is under \"{DECIDE}\""
+            )
+        return lines
+
+    def _picks_kept(self) -> list[Action]:
+        """The plan's offers that take a mod of the unveil offer: they read the offer and draw nothing (the choice half of an unveil, ADR-0026)."""
+        cache = self.__dict__.get("_kept_picks")
+        if cache is None:
+            cache = []
+            for priced in getattr(self.plan, "offers", ()):
+                action = priced.offer.action
+                try:
+                    if action.reads(self.data).offer and not action.adds(self.data).draws:
+                        cache.append(action)
+                except (AttributeError, TypeError):
+                    continue
+            self.__dict__["_kept_picks"] = cache
+        return cache
+
+    def _pick_position(self, offered: CompressedState, outcomes) -> int | None:
+        """Which mod of the offer (from 0) a pick takes, read off its outcomes: the one slot they add is of that mod's family."""
+        landing = [state for state, weight in outcomes if weight > 0]
+        if not landing or any(state.offer for state in landing):
+            return None
+        added = Counter(landing[0].slots) - Counter(offered.slots)
+        families = {slot.kind.lstrip("^").split("@")[0] for slot in added}
+        matched = [i for i, entry in enumerate(offered.offer) if entry.mod_id in self.data.mods and families & set(self.data.mods[entry.mod_id].families)]
+        return matched[0] if len(matched) == 1 else None
+
+    def _pick_values(self, made) -> tuple[dict[int, float], int] | None:
+        """The plan's cost to the end of each pick it keeps on an offer (the mod's position from 0 -> the mean of the outcomes' values, a goal
+        0), by its own solution, and the position of the pick it takes. A pick the saved plan did not keep has no value. None when the plan
+        keeps no values or the pick taken cannot be placed."""
+        values = getattr(getattr(self.plan, "solution", None), "values", None)
+        taken = self._pick_position(made.offered, made.pick.outcomes)
+        if values is None or taken is None:
+            return None
+        found: dict[int, float] = {}
+        for action in self._picks_kept():
+            try:
+                outcomes = self.ab.kernel(made.offered, action)
+            except (ValueError, NotApplicableError, OutOfScopeError):
+                continue
+            position = self._pick_position(made.offered, outcomes.items())
+            if position is None or not all(self.ab.is_goal(state) or state in values for state in outcomes):
+                continue
+            value = math.fsum(float(p) * (0.0 if self.ab.is_goal(state) else values[state]) for state, p in outcomes.items())
+            found[position] = min(value, found.get(position, value))
+        return (found, taken) if taken in found else None
+
+    def _offer_role(self, offered: CompressedState, position: int) -> tuple[str, str]:
+        """What the `position`-th mod (from 0) of an offer is to the target, read off what it gives the leaves: "wanted" when it meets one,
+        "blocks" with the short name of the wanted mod of its family that the item lacks, else "junk" (as `_pick_role` reads a pick made)."""
+        entry = offered.offer[position]
+        if any(status is Status.PASSING for status in entry.contribution):
+            return ("wanted", "")
+        for i in self._blocked_leaves(entry.mod_id):
+            if offered.status[i] is not Status.PASSING:
+                return ("blocks", self.leaf_name(i))
+        return ("junk", "")
+
+    def _tie_group(self, made, blockers: dict[str, tuple[str, tuple[str, ...]]]) -> frozenset[str] | None:
+        """The mods of an offer whose picks cost, by the plan's values, within `PICK_TIE` of the least, the plan's own pick among them; a pick
+        the plan did not keep joins when its mod is to the target what one of them is (wanted, blocking or junk). Records each that blocks a
+        wanted mod in `blockers` with the mods of its kind. None when the plan keeps no values or its pick is not among the least."""
+        found = self._pick_values(made)
+        if found is None:
+            return None
+        values, taken = found
+        least = min(values.values())
+        best = {i for i, value in values.items() if value <= least + PICK_TIE * abs(least) + 1e-9}
+        if taken not in best:
+            return None
+        roles = {i: self._offer_role(made.offered, i) for i in range(len(made.offered.offer))}
+        kept = {roles[i][0] for i in best}
+        group = best | {i for i in roles if i not in values and roles[i][0] in kept}
+        if len(group) == 1:
+            return frozenset({self._taken(made)})
+        names = {i: self._mod(made.offered.offer[i].mod_id) for i in group}
+        kinds = getattr(self.ab, "offered_kind_ids", None)
+        for i in group:
+            if roles[i][0] == "blocks":
+                ids = kinds(made.offered, i) if kinds is not None else (made.offered.offer[i].mod_id,)
+                blockers.setdefault(names[i], (roles[i][1], tuple(self._mod(mod_id) for mod_id in ids)))
+        return frozenset(names.values())
 
     def _onward(self, edge: Edge) -> str:
         """Where a branch of a step goes on to, in words: the target, this step again, or step N by its title."""
