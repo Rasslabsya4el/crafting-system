@@ -1,6 +1,6 @@
-# Thirteen modules, each depending only on those listed before it
+# Fourteen modules, each depending only on those listed before it
 
-The code splits into thirteen modules (eleven, then twelve, until the amendments below); each may depend only on modules listed before it:
+The code splits into fourteen modules (eleven, then twelve, then thirteen, until the amendments below); each may depend only on modules listed before it:
 
 1. `data`: fetch, pin and normalize repoe-fork; knows nothing of crafting.
 2. `rules`: the registry of admitted mechanics with provenance (ADR-0004).
@@ -44,3 +44,15 @@ It comes after `cli` because it serves the command's own outputs (the figures, t
 page code of its own: a job calls `planner.plan_target`, and the page is `cli.route_page`. It reads both only through their public names
 (`tests/test_layering.py`), and nothing before it imports it. Its dependencies (Starlette, uvicorn) are the optional extra `web` of
 `pyproject.toml`, so the planner installs without them.
+
+## Amendment: the craft board is a module of its own, `board`, between `cli` and `web` ([#1818](https://github.com/Rasslabsya4el/crafting-system/issues/1818), OR-46, OR-53)
+
+13. `board`: a finished plan drawn as the owner's craft board (a card is one item, one craft on it, its outcomes with their chances; the
+    capped form of at most 45 cards), with the board's invariants as code (`board.check`). `web` is the fourteenth.
+
+The board was built by a scratch pipeline outside the repo until #1818. It presents a plan, so it is not the planner's (which presents
+nothing); it is 400 KB of rules of its own, so it is not `cli`'s, which parses arguments and prints. It draws the items the route page
+draws, from the page's own rows and flow solve, which are `cli`'s (`_route_card`, `_route_chain`, `_route_flow`, `_route_proof`), so it
+comes after `cli` and reads them only through the public names `cli` gives for it (`tests/test_layering.py`, as for `web`). Its input is a
+`Plan` as `planner.plan_target` returns it, or as a saved plan gives it back (`cli.load_plan`); its command is `python -m
+crafting_system.board PLAN_FILE`.
