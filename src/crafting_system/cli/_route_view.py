@@ -66,6 +66,7 @@ from pathlib import Path
 import numpy as np
 
 from crafting_system.rules import get_rule
+from crafting_system.items.tiers import below_on_ladder
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
@@ -94,7 +95,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
+from ._route_card import _below_text, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -139,6 +140,10 @@ SURE_NEXT = "Next step, by the item it is used on"  # the field of a sure action
 GAPS = "never finishes: the route has gaps"
 MADE_DRAW_TITLE = "Check the mods the Awakener's Orb gave"  # the same step when row 1 made the item by its recipe (#1523)
 DRAW_TITLE = "Check the mods the bought item came with"  # the step of the draw of a bought listing (`DRAW_LABEL` is the planner's name for it, #1442)
+# the same steps when every item goes on the same way, whatever it came with: nothing to check (R20 step 2 named no action to both readers of
+# the second whole read, read13/tally2.md; one stopped there)
+MADE_NO_CHECK_TITLE = "Nothing to check on the item the Awakener's Orb made"
+NO_CHECK_TITLE = "Nothing to check on the bought item"
 DECIDE = "Where the item goes"  # the field of a step's decision list (#1526)
 AGAIN = "not yet, this step again"  # an outcome that leaves the item in the same step: the player uses the action again (#889)
 NEXT = "Next step"  # the field of a restart, in place of "On failure": buying the item again is the step, not a failure of it (#892)
@@ -544,6 +549,43 @@ STAGED_MATCH = (  # the head of a long list said group by group (#1664): the wan
     "then go down that group's lines and take the first line that fits (the order matters). "
     "The figure after a group is its share of uses; after a line, the share of uses that end on it."
 )
+# said after a list's head where the step's items may hold a lower tier of a wanted mod (R20's second readers: a T2/T3 of Mine, Burning or
+# Area Damage was named by no line of steps 6 and 11, neither "unwanted" nor "no ... mod of any roll", and one reader stopped there)
+LOWER_TIER_RULE = (  # {names}: the wanted mods whose lower tiers (or rolls under the asked one) the plan holds as such on this step
+    " An item that holds {names} has that mod \"of some roll\" and no \"unwanted\" mod "
+    "in its place, so the lines that ask for either do not fit it: it takes the first other line that fits (often \"anything else\"), and "
+    "the step there is the plan's way on for that item."
+)
+# said where the plan counts a lower tier of a wanted mod as one of the unwanted mods: a leaf that takes only the tiers it names (R20's T1 Mine,
+# Burning and Area Damage) leaves the other tiers of its family to the family type the plan holds junk by (read13/trace/r20_lower.out: steps 3
+# to 11 hold them so and send them by the "unwanted" lines; none is locked at step 6). The legend's "a lower tier ... never one of them" is then
+# untrue on that page (audit 102)
+LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts as an unwanted mod: the lines that count unwanted mods count it."
+LOWER_AS_UNWANTED_LEGEND = (
+    "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
+    "lists count such a mod with the other mods it does not need. A lower tier of any other wanted mod is not one of them."
+)
+
+
+def below_words(tiers: list[str], rolls: list[str]) -> str:
+    """What `LOWER_TIER_RULE` speaks of: "a lower tier of Life or Armour (or one under the roll asked)" for the leaves whose lower tiers the
+    plan holds as such, and "an Attributes mod under the roll asked" for those whose lower tiers it counts unwanted (`LOWER_AS_UNWANTED`) and
+    whose "below" is the roll only (audit 103: R06 said both of its Attributes)."""
+    parts = [f"a lower tier of {_and(tiers, 'or')} (or one under the roll asked)"] if tiers else []
+    if rolls:
+        named = _and(rolls, "or")
+        parts.append(f"{'an' if named[:1].lower() in 'aeiou' else 'a'} {named} mod under the roll asked")
+    return " or ".join(parts)
+
+
+def lower_tier_head(head: str, words: list[str], below: list[str]) -> str:
+    """A list's head with `LOWER_TIER_RULE` naming `below`, the wanted mods a lower tier of which the step's items may hold as such (a "below"
+    status), when a line asks for an "unwanted" mod or for "no … mod of any roll", the two kinds of line such an item does not fit; the head
+    as it is otherwise. Naming them keeps one page from saying of one mod both this and `LOWER_AS_UNWANTED` (audit 103: R04, R06)."""
+    asks = any(text and ("unwanted" in text or "of any roll" in text) for text in words)
+    return head + LOWER_TIER_RULE.format(names=below) if below and asks else head
+
+
 SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
     "This craft always does the same. Where the item goes depends on what it held: go down this list and take the first line that fits. "
     "The figure after a line is the share of the items that come here."
@@ -2059,6 +2101,16 @@ class _View:
         return f"then {self.next_title(edge)}"
 
     @staticmethod
+    def draw_one_way(step: Step):
+        """The one edge of the first draw's step when every item goes on to the same step whatever it came with, none lost: the step then
+        has nothing to check (R20 step 2); None otherwise, and for any other step."""
+        if step.action is None or step.action.label != DRAW_LABEL or not step.edges:
+            return None
+        if any(edge.kind in ("failure", "goal", "again") or edge.to is None for edge in step.edges) or len({edge.to for edge in step.edges}) != 1:
+            return None
+        return step.edges[0]
+
+    @staticmethod
     def sure(action: Action) -> bool:
         """Whether one use of the action always gives the same item (a bench craft, Remove Crafted Mods): it never misses, and where its
         items go on to differs only by the item it was used on, not by chance (#984)."""
@@ -2348,7 +2400,10 @@ class _View:
             name = self.start_name()
             return f"Restart: buy {name} again" if name else "Restart: buy the start item again"
         if action.label == DRAW_LABEL:  # the first draw of a bought item (ADR-0064): the player reads what the listing came with, he uses nothing
-            return MADE_DRAW_TITLE if self.plan.start_price.made is not None else DRAW_TITLE
+            made = self.plan.start_price.made is not None
+            if step is not None and self.draw_one_way(step) is not None:
+                return MADE_NO_CHECK_TITLE if made else NO_CHECK_TITLE
+            return MADE_DRAW_TITLE if made else DRAW_TITLE
         offer = self.plan.offer_of(action).offer
         action = offer.action
         adds = action.adds(self.data, self.plan.target.start_item)
@@ -2926,6 +2981,76 @@ class _View:
             found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
         return tuple(found)
 
+    def lower_as_junk(self, states) -> list[int]:
+        """The wanted leaves a junk slot of `states` may be a lower tier of: a slot the plan holds by a family type ("~n", no contribution to
+        any leaf, not crafted, not veiled) on the side of the leaf's own mod, whose families (`_type_families`, the influenced pools too)
+        include that mod's family, where the family has a tier the leaf does not take (`_lower_tiers`). The plan counts such a mod as one it
+        does not need (R20, audit 102 trace)."""
+        types = {(slot.side, slot.kind) for state in states for slot in state.slots
+                 if slot.kind and not slot.crafted and not self._veiled(slot.kind)
+                 and all(status is Status.ABSENT for status in slot.contribution)}  # fmt: skip
+        # "~n": a family type; "$id": a mod told apart (R06's lower Hunter Attributes); else a family told apart by name (R24's Mana, lower_all.out)
+        if not types:
+            return []
+        cache = self.__dict__.setdefault("_junk_type_families", {})  # not "_type_families": that is a method of this class (checker)
+        found = []
+        for i, leaf in enumerate(self.ab.goal.leaves):
+            for mod_id in leaf.mod_ids:
+                mod = self.data.mods.get(mod_id)
+                if mod is None or mod.generation_type not in ("prefix", "suffix") or mod.domain == "crafted" or mod.is_essence_only:
+                    continue  # a bench craft or an essence's own mod: the rolled mods of its family are no lower tier of it (R04's crafted resists)
+                if not self._lower_tiers(i, mod):
+                    continue
+                for side, kind in types:
+                    if side.value != mod.generation_type:  # a mod of the other side is another mod, not a lower tier (checker: R20's Socketed Gems)
+                        continue
+                    if (side, kind) not in cache:
+                        held = self.data.mods.get(kind[1:]) if kind[0] == "$" else None
+                        if held is not None:
+                            cache[(side, kind)] = set(held.families)
+                        elif kind[0] == "~":
+                            cache[(side, kind)] = set(self._type_families(side, kind))
+                        else:
+                            cache[(side, kind)] = set(kind_families(kind))
+                    if cache[(side, kind)] & set(mod.families):
+                        found.append(i)
+                        break
+                if found and found[-1] == i:
+                    break
+        return found
+
+    def _lower_tiers(self, index: int, mod) -> bool:
+        """Whether the family of `mod`, a mod of leaf `index`, has a mod on its side that rolls on this base and that the leaf does not take."""
+        cache = self.__dict__.setdefault("_lower_tier_cache", {})
+        if (index, mod.id) in cache:
+            return cache[(index, mod.id)]
+        leaf = self.ab.goal.leaves[index]
+        tiers = self.reader.tiers
+        level = self.ab.item_level
+        ladder = _below_text(mod_text(mod))  # R06's Armour shares its family with Energy Shield, R20's Burning with Chill (lower_all.out)
+        cache[(index, mod.id)] = found = any(  # a lower tier: one the item rolls at its level, below the leaf's mod (R06's Armour T1 needs level 86)
+            other.id not in leaf.mod_ids and below_on_ladder(tiers, mod.id, other.id)
+            and other.generation_type == mod.generation_type and set(other.families) & set(mod.families)
+            and (level is None or other.required_level <= level)
+            and _below_text(mod_text(other)) == ladder  # the same line with other figures: a tier of its ladder, not another mod of the family
+            for other in self.data.mods.values()
+        )  # fmt: skip
+        return found
+
+    def page_lower_junk(self) -> list[int]:
+        """The leaves whose lower tiers some step of the page counts as unwanted (`lower_as_junk` over every step)."""
+        if "_page_lower_junk" not in self.__dict__:
+            self.__dict__["_page_lower_junk"] = sorted({i for step in self.flow.steps for i in self.lower_as_junk(step.states)})
+        return self.__dict__["_page_lower_junk"]
+
+    def lower_tier_lines(self) -> list[str]:
+        """The legend's line where the plan counts a lower tier of a wanted mod as unwanted on some step (`lower_as_junk`), else none."""
+        if "_lower_lines" not in self.__dict__:
+            leaves = self.page_lower_junk()
+            names = _and([self.leaf_name(i) for i in leaves], "or") if leaves else ""
+            self.__dict__["_lower_lines"] = [LOWER_AS_UNWANTED_LEGEND.format(names=names)] if leaves else []
+        return self.__dict__["_lower_lines"]
+
     def tagged_mods(self) -> list[str]:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
         on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
@@ -3199,7 +3324,16 @@ class _View:
         after: Field | None = None
         if outcomes:
             staged = any(outcome.stage is not None for outcome in outcomes)
-            lines = [Line(STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH)]
+            head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
+            if not staged:
+                below = sorted({i for edge in step.edges for state in edge.states for i, status in enumerate(state.status) if status is Status.BELOW})
+                junk = set(self.page_lower_junk())  # a leaf the page says its lower tiers are unwanted of: its "below" is a roll only
+                said = below_words([self.leaf_name(i) for i in below if i not in junk], [self.leaf_name(i) for i in below if i in junk])
+                head = lower_tier_head(head, [outcome.words for outcome in outcomes], said)
+            junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
+            if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
+                head += LOWER_AS_UNWANTED.format(names=_and([self.leaf_name(i) for i in junk_lower], "or"))
+            lines = [Line(head)]
             rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
             rare_share, rare_count, stage = 0.0, 0, None
             for at, outcome in enumerate(outcomes, 1):
@@ -3239,6 +3373,11 @@ class _View:
             elif step.edges and all(edge.kind == "goal" for edge in step.edges):
                 after = _plain(THEN, f"go to step {self.finish_row}" if self.finish_row is not None else "done: the item is finished")
         cost = []
+        if action is not None and action.label == DRAW_LABEL and self.draw_one_way(step) is not None:  # nothing is used: no uses to count (R20)
+            made = self.plan.start_price.made is not None
+            old = {key: field for key, field in old.items() if key not in ("Cost per use", "Uses on average", "Step cost")}
+            again = " (and again by each restart)" if any(other.action is not None and other.action.label == RESTART for other in self.flow.steps) else ""
+            cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1{again}")
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))

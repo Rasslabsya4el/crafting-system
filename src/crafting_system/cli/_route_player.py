@@ -38,6 +38,8 @@ def _field_of(fields, label: str):
 
 THEN = "Then"
 
+LOWER_NEVER = "a veiled mod and a lower tier of a wanted mod are never one of them"
+LOWER_SEE_BELOW = "and a veiled mod are never one of them (a lower tier of a wanted mod: the next line)"
 HOW_TO_READ = (
     'Green lines are the mods the target asks for. "any mod" is any other mod (the chances count every one); "empty" is a free slot; '
     '"any mod or empty" can be either. A card may stand for several items that play the same way. "Unwanted" mods in a step\'s list are the '
@@ -146,7 +148,9 @@ def player_top(view, rows) -> PlayerTop:
         implicit = [f"not asked: the item keeps the implicit of its own base ({article} {base}'s is {own}; another base has its own)"]
     if implicit:
         facts.append(("Implicit", tuple(implicit)))
-    facts.append(("How to read a card", (HOW_TO_READ, *getattr(view, "tagged_mods", lambda: [])())))
+    lower = getattr(view, "lower_tier_lines", lambda: [])()  # where the plan counts a lower tier as unwanted, the legend says so (R20, audit 102)
+    legend = HOW_TO_READ.replace(LOWER_NEVER, LOWER_SEE_BELOW) if lower else HOW_TO_READ
+    facts.append(("How to read a card", (legend, *lower, *getattr(view, "tagged_mods", lambda: [])())))
     return PlayerTop(tuple(short), tuple(facts), tuple(not_covered(view)))
 
 
