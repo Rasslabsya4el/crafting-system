@@ -19,6 +19,7 @@ from crafting_system.data import DataError, GameData, load_game_data
 from crafting_system.prices import TradeError
 from crafting_system.prices.price_file import (
     OVERRIDE_SOURCE,
+    PriceFile,
     PriceFileNotFound,
     default_overrides_path,
     default_price_file_path,
@@ -42,14 +43,17 @@ from crafting_system.prices.trade_market import DEFAULT_MIN_LISTINGS, planned_pr
 from crafting_system.prices.trade_pricing import (
     DEFAULT_K,
     DEFAULT_MAX_REQUESTS,
+    ExactListings,
     NotEnoughListings,
+    TradeMarket,
+    assess_wider,
     entry_for,
     price_buy_spec,
     refuse_name_collision,
     store_market,
     store_trade_price,
 )
-from crafting_system.prices.trade_query import DEFAULT_INDEXED, INDEXED_OPTIONS
+from crafting_system.prices.trade_query import DEFAULT_INDEXED, INDEXED_OPTIONS, BuySpec
 from crafting_system.targets import StartKind, TargetError, buy_spec_of, load_target
 
 COMMAND = "python -m crafting_system.cli trade"
@@ -171,10 +175,16 @@ def _trade(
             min_listings,
         )
     except NotEnoughListings as error:
-        if error.market is not None:  # thin or none: kept as a state; the last deep reading of the name stays in the file
-            store_market(price_path, error.market)
-            print(f"{spec.name}: no market ({error.market.state}); recorded as {error.market.state}; {_priced_as(price_path, spec.name)}")
-        raise
+        if error.market is None:
+            raise
+        exact = error.market  # thin or none: kept as a state; the last deep reading of the name stays in the file
+        store_market(price_path, exact)
+        print(f"{spec.name}: no market ({exact.state}); recorded as {exact.state}; {_priced_as(price_path, spec.name)}")
+        if planned_price(load_price_file(price_path), spec.name) is not None:  # OR-8 prices a thin market from what it has
+            raise
+        _price_wider(spec, exact, error, price_path, price_file, game, client, config, instant, k, indexed, min_listings)
+        print(f"{budget.used} requests used")
+        return 0
     # the search above is built from the spec, so the price is of the exact item; the same comparison the plan makes says so (a stand-in is never passed off as the item)
     store_trade_price(price_path, price, entry_for(price, wider_words(other_item(spec, price.query))))
     print(
@@ -187,3 +197,41 @@ def _trade(
         print(f"  dropped {count} {reason}")
     print(f"{budget.used} requests used")
     return 0
+
+
+def _price_wider(
+    spec: BuySpec,
+    exact: TradeMarket,
+    error: NotEnoughListings,
+    price_path: Path,
+    price_file: PriceFile,
+    game: GameData,
+    client: TradeClient,
+    config: Config,
+    instant: datetime,
+    k: int,
+    indexed: str | None,
+    min_listings: int,
+) -> None:
+    """The exact item has no market the plan can price: search the wider items in order (`assess_wider`, #1808) and store the first one's
+    price under the exact item's key, marked as a wider item's with the exact item's own listings; with none, raise `error` with what was tried."""
+    found = assess_wider(spec, list(game.mods.values()), price_file, client, config.cache_dir, instant, k, indexed, min_listings)
+    for market in found.tried:
+        words = wider_words(other_item(spec, market.query)) or "the same item"
+        said = f"{market.listings} listings" if market.price is None else f"a market, {market.price.listings} listings"
+        print(f"  wider search ({words}): {said}")
+    price = found.price
+    if price is None:
+        tried = "; ".join(wider_words(other_item(spec, market.query)) or "the same item" for market in found.tried)
+        raise NotEnoughListings(
+            f"{error}. No wider item has a market either ({tried or 'no wider search fits this item'}). Give the price you would pay for "
+            "such an item with --start-price when you plan, or write it as a hand price in your price overrides",
+            exact,
+        )
+    taken_for = wider_words(other_item(spec, price.query))
+    store_trade_price(price_path, price, entry_for(price, taken_for, ExactListings(exact.listings, exact.thin_chaos)), of_the_item=False)
+    print(
+        f"{spec.name}: {price.chaos:g} Chaos, the price of a wider item ({taken_for}): the mean of the {price.used} cheapest instant-buyout "
+        f"listings ({price.listings} on the site), league {price.league}; the exact item has {exact.listings} listings. The plan marks "
+        "the price as a wider item's"
+    )

@@ -58,7 +58,7 @@ MIN_LISTINGS = MIN_USABLE  # kept under its old name
 FETCH_COUNT = MAX_FETCH_IDS  # the site's maximum for one fetch call
 QUERY_TTL = timedelta(hours=24)
 STATS_TTL = timedelta(days=7)
-DEFAULT_MAX_REQUESTS = 4
+DEFAULT_MAX_REQUESTS = 8  # the stats list, the exact search and its fetch, and up to three wider searches when the exact item has no market (#1808)
 
 # Trade currency id -> the name the price file uses. A plain table: a currency not listed here is
 # dropped as "unknown currency".
@@ -386,6 +386,76 @@ def price_buy_spec(
     return market.price
 
 
+# --- a wider item, when the exact one has no market (#1808) ---------------------------------------
+
+ANY_RARITY = "nonunique"  # the trade site's word for an item of any rarity but unique
+
+
+def wider_specs(spec: BuySpec) -> tuple[BuySpec, ...]:
+    """The items a search widens to, in order, when the exact item of `spec` has no market (#1808, OR-44's option (b), OR-7).
+
+    Each step keeps the ones before it and the name of `spec`, so its price is stored under the exact item's key, marked as a wider
+    item's (`entry_for` with `query_compare.other_item`'s words and the exact item's own listings):
+
+    1. any rarity but unique, for a Normal or Magic item that is not corrupted: a player scours it to the start's rarity, and the plan
+       pays those orbs (`planner._plan.opening_orbs`, OR-43, #1537);
+    2. the item level from its lower end upwards, for an item bought at a fixed level or a closed window;
+    3. any base of the item's category, for an item whose base gives none of the bought mods.
+
+    The rarity, the influences, the corruption and every mod and its minimum stay: a lower tier or another influence is another item,
+    never a wider one.
+    """
+    steps: list[BuySpec] = []
+    current = spec
+    if spec.rarity in ("normal", "magic") and not spec.corrupted and not any(mod.fractured for mod in spec.mods):
+        current = replace(current, rarity=ANY_RARITY)
+        steps.append(current)
+    if spec.item_level_min is not None and spec.item_level_max is not None:
+        current = replace(current, item_level_max=None)
+        steps.append(current)
+    if spec.base_type is not None and spec.category is not None and not any(mod.own for mod in spec.mods):
+        current = replace(current, base_type=None)
+        steps.append(current)
+    return tuple(steps)
+
+
+@dataclass(frozen=True)
+class WiderMarket:
+    """What `assess_wider` found: every wider search it made, in order (`tried`); the last is the first quoted one, if any (`price`)."""
+
+    tried: tuple[TradeMarket, ...]
+
+    @property
+    def price(self) -> TradePrice | None:
+        return self.tried[-1].price if self.tried else None
+
+
+def assess_wider(
+    spec: BuySpec,
+    game_mods: Iterable[Mod],
+    price_file: PriceFile,
+    client: TradeClient,
+    cache_dir: Path,
+    now: datetime,
+    k: int = DEFAULT_K,
+    indexed: str | None = DEFAULT_INDEXED,
+    min_listings: int = DEFAULT_MIN_LISTINGS,
+) -> WiderMarket:
+    """Search the wider items of `spec` (`wider_specs`) in order and stop at the first that has a market under the same rule.
+
+    A thin or empty wider search goes on to the next step; none of them is recorded (the price file keeps the exact item's record).
+    Raises the client's `TradeError`s, such as the request budget running out.
+    """
+    mods = tuple(game_mods)
+    tried: list[TradeMarket] = []
+    for wider in wider_specs(spec):
+        market = assess_buy_spec(wider, mods, price_file, client, cache_dir, now, k, False, indexed, min_listings)
+        tried.append(market)
+        if market.price is not None:
+            break
+    return WiderMarket(tuple(tried))
+
+
 # --- the price file ------------------------------------------------------------------------------
 
 
@@ -485,16 +555,17 @@ def _day(stamp: object) -> date | None:
         return None
 
 
-def store_trade_price(path: Path, price: TradePrice, entry: PriceEntry) -> None:
+def store_trade_price(path: Path, price: TradePrice, entry: PriceEntry, *, of_the_item: bool = True) -> None:
     """Add `entry` under the price's name to the price file at `path`, as the name's last deep reading too; nothing else changes.
 
+    A price of a wider item (`of_the_item` False, #1808) is never the name's deep reading: OR-8's old price is the exact item's own.
     A name that is already another source's price is refused (`ValueError`) and the file is untouched.
     """
     current = load_price_file(path)
     refuse_name_collision(price.name, current.prices.get(price.name))
     markets = {name: record for name, record in current.markets.items() if name != price.name}
     deep = dict(current.deep)
-    if is_deep(price.listings, price.usable):  # a quote made under a lowered rail is a price, not a deep reading
+    if of_the_item and is_deep(price.listings, price.usable):  # a quote made under a lowered rail is a price, not a deep reading
         deep[price.name] = deep_reading_of(price)
     write_price_file(path, replace(current, prices={**current.prices, price.name: entry}, markets=markets, deep=deep))
 
