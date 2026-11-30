@@ -232,6 +232,7 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+
 @dataclass(frozen=True)
 class Look:
     """One kind of item a result holds (#1725, the craft board's merge rule): items whose cost to finish and whose next result shares agree
@@ -561,6 +562,9 @@ LOWER_TIER_RULE = (  # {names}: the wanted mods whose lower tiers (or rolls unde
 # to 11 hold them so and send them by the "unwanted" lines; none is locked at step 6). The legend's "a lower tier ... never one of them" is then
 # untrue on that page (audit 102)
 LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts as an unwanted mod: the lines that count unwanted mods count it."
+# said in a row that says "no X T1" of items some of which hold a lower tier of X the plan counts unwanted (#1805: R20 step 4 read "no Mine Damage
+# mod of any roll ... and exactly one unwanted suffix", and a reader holding a T2 Mine sent the item to the lock, which the plan never does)
+LOWER_IN_ROW = " (a lower tier of {names} counts as an unwanted {side})"
 SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
     "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
@@ -1931,23 +1935,30 @@ class _View:
                     leaf_side = self.reader.leaf(index)[0]
                 except ValueError:
                     continue
+                short = self.short_words(index)
+                if short is None and self._lower_held(index, states):
+                    continue  # the row's items may hold a lower tier the plan counts unwanted: "no lower tier of X" is untrue (#1805)
                 if leaf_side.value in sides and not self._absent_said(index, states):
-                    short = self.short_words(index)
                     parts.append(f"no {short}" if short is not None else f"no lower tier of {self.leaf_name(index)}")
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
-            if index in named or not states or not self._absent_said(index, states):
+            if index in named or not states:
+                continue
+            absent = self._absent_said(index, states)
+            if not absent and not self._lower_held(index, states):
                 continue
             try:
                 leaf_side, _, note = self.reader.leaf(index)
             except ValueError:
                 continue
             if leaf_side.value in sides and not note.startswith("crafted"):  # a bench-made mod is never rolled there  # "two other prefixes" was read as "two prefixes but not Life T1" (readers on R05): no Life of any roll is said
-                parts.append(f"no {self.leaf_name(index)} mod of any roll")
+                # an item of the row may hold a lower tier the plan counts unwanted: only the asked tier is said absent (#1805)
+                parts.append(f"no {self.leaf_name(index)} mod of any roll" if absent else f"no {self.tier_named(index)}")
         for column in columns:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
         parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
+        parts = self._lower_in_row(parts, states)
         return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
     def _absent_said(self, index: int, states: list) -> bool:
@@ -1962,7 +1973,51 @@ class _View:
         # a mod of the leaf's family that gives it nothing (R24: a plain Movement Speed where the target asks the Onslaught hybrid) is a
         # "Movement Speed mod" all the same: the row cannot say there is none (readers of #1725, step 6 of R24)
         families = {family for mod_id in self.ab.goal.leaves[index].mod_ids if mod_id in self.data.mods for family in self.data.mods[mod_id].families}
-        return not any(families & self._slot_families(slot) for state in states for slot in state.slots if not slot.crafted)
+        if any(families & self._slot_families(slot) for state in states for slot in state.slots if not slot.crafted):
+            return False
+        # a junk slot held by a family type ("~n") of the leaf's family is a mod of that family of some roll: a lower tier the plan counts
+        # unwanted (R20's T2/T3 Mine Damage as "~24"), so "no Mine Damage mod of any roll" is untrue of such an item (#1805)
+        return index not in self._row_lower(states)
+
+    def _row_lower(self, states: list) -> set[int]:
+        """`lower_as_junk(states)` for a row's items, kept for the row being said (each row's words ask it per leaf)."""
+        memo = self.__dict__.get("_row_lower_memo")
+        if memo is None or memo[0] is not states:
+            memo = (states, set(self.lower_as_junk(states)))
+            self.__dict__["_row_lower_memo"] = memo
+        return memo[1]
+
+    def _lower_held(self, index: int, states: list) -> bool:
+        """Whether a row's items all lack leaf `index` at its asked tier, and some may hold a lower tier of it the plan counts unwanted
+        (`lower_as_junk`): the row says "no X T1" of them (`tier_named`), never "no X mod of any roll" (#1805). Not for a group's member or a
+        mod an essence of the route forces, which `_absent_said` leaves unsaid too."""
+        if not states or self.leaf_group(index) is not None:
+            return False
+        if set(self.ab.goal.leaves[index].mod_ids) & set(self.forced) or self._leaf_family_forced(index):
+            return False
+        return all(state.status[index] is Status.ABSENT for state in states) and index in self._row_lower(states)
+
+    def tier_named(self, index: int) -> str:
+        """A wanted mod by its short name and its asked tier, "Mine Damage T1", where the leaf's note is a tier; else its whole text."""
+        text = self.leaf_text(index)
+        note = text.rsplit(" · ", 1)[1] if " · " in text else ""
+        return f"{self.leaf_name(index)} {note}" if re.match(r"T\d", note) else text
+
+    def _lower_in_row(self, parts: list[str], states: list) -> list[str]:
+        """A row's parts with `LOWER_IN_ROW` after its count of unwanted mods of a side, where it says "no X T1" of a leaf of that side whose
+        lower tier its items may hold (`_lower_held`): the count counts that lower tier (#1805)."""
+        lowered: dict[str, list[str]] = {}
+        for index in sorted(self._row_lower(states)) if states else ():
+            if f"no {self.tier_named(index)}" not in parts or not self._lower_held(index, states):
+                continue
+            mod = next((self.data.mods[m] for m in self.ab.goal.leaves[index].mod_ids if m in self.data.mods), None)
+            if mod is not None and mod.generation_type in ("prefix", "suffix"):
+                lowered.setdefault(mod.generation_type, []).append(self.leaf_name(index))
+        for side, names in lowered.items():
+            at = next((i for i, part in enumerate(parts) if f"unwanted {side}" in part), None)
+            if at is not None:
+                parts = [*parts[:at], parts[at] + LOWER_IN_ROW.format(names=_and(list(dict.fromkeys(names)), "or"), side=side), *parts[at + 1 :]]
+        return parts
 
     def _slot_families(self, slot) -> frozenset[str]:
         """The mod families a slot of a state holds, where its kind names them (none for a family type or a junk slot); kept per kind."""
@@ -1990,6 +2045,8 @@ class _View:
             short = self.leaf_name(index)
             if column.sign == "without" and states and self._absent_said(index, states):
                 return f"no {short} mod of any roll"
+            if kind == "leaf" and column.sign == "without" and self._lower_held(index, states):
+                return f"no {self.tier_named(index)}"  # its items may hold a lower tier counted unwanted (#1805)
             if kind == "below":
                 rolled_short = self.short_words(index)
                 if rolled_short is not None:  # the asked tier rolled short, named as such: "Attributes under roll 12" fit any Attributes mod (R06)
