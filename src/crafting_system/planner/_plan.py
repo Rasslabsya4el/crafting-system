@@ -538,7 +538,7 @@ def no_start_price_words(prices: PriceFile, name: str, price_source: str = DEFAU
     """Why a bought start item has no price, and the one step that works (#1808): what the trade search of it found, when the price file
     keeps one, else that it was never searched. A wider item's price (`prices.trade_pricing.wider_specs`) would be in the file under the same
     key, so its absence is said too."""
-    head = f"no price for the start item {name!r}"
+    head = f"no price for the start item {name!r}. A bought start item must have a price"
     record = prices.markets.get(name)
     if record is not None and record.league == prices.league:
         found = (
@@ -546,7 +546,7 @@ def no_start_price_words(prices: PriceFile, name: str, price_source: str = DEFAU
             if record.listings == 0
             else f"{record.listings} listing{'' if record.listings == 1 else 's'} of it, {record.usable} with a price it could read"
         )
-        ninja = " and this run reads no trade record (`price_source` ninja)" if price_source == "ninja" and record.state == "thin" else ""
+        ninja = " and this run reads poe.ninja prices only, not the trade site's records" if price_source == "ninja" and record.state == "thin" else ""
         return (
             f"{head}: the trade search of {record.date.isoformat()} (league {record.league}) found {found}{ninja}, and the price file holds no "
             "price of a wider item for it: the `trade` command stores one when a wider search has a market, so none had one when it ran "

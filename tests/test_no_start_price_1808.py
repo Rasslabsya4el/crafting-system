@@ -138,7 +138,7 @@ def test_when_no_wider_item_has_a_market_either_the_command_and_the_plan_say_wha
     with pytest.raises(PlanError) as refused:
         plan(prices_path)
     words = str(refused.value)
-    assert words.startswith(f"no price for the start item {START!r}: the trade search of 2026-10-30 (league Allflame) found no listing of it")
+    assert words.startswith(f"no price for the start item {START!r}. A bought start item must have a price: the trade search of 2026-10-30 (league Allflame) found no listing of it")
     assert "no price of a wider item" in words and "--start-price" in words
 
     given = plan(prices_path, start_price=1.0)  # the step it names works
@@ -150,7 +150,7 @@ def test_a_start_item_never_searched_is_refused_with_the_trade_command_as_its_fi
         plan(prices_path)
 
     words = str(refused.value)
-    assert words.startswith(f"no price for the start item {START!r}: the price file has no price for it and no trade search of it")
+    assert words.startswith(f"no price for the start item {START!r}. A bought start item must have a price: the price file has no price for it and no trade search of it")
     assert "Run the `trade` command on this target" in words and "--start-price" in words
 
 
