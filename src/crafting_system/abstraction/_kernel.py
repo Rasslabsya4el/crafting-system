@@ -1281,6 +1281,16 @@ class Abstraction:
             self._implicit_mods[key] = found
         return found
 
+    def offered_kind_ids(self, state: CompressedState, position: int) -> tuple[str, ...]:
+        """The mod ids the `position`-th mod (from 0) of a state's offer stands for: the unveiled mods of its families and side that give
+        the leaves the same and can spawn on this base, sorted (one kind of the offer, `_offered_id`). A page names them all, since the
+        player sees any one of them in the window (R24: the Movement Speed mod with Avoid being Chilled stands for the one with Movement
+        Speed if not Hit Recently too)."""
+        entry = state.offer[position]
+        influences = state.flags.influences
+        canonical = self._offered_id(self.data.mods[entry.mod_id], entry.contribution, influences)
+        return self._offer_groups.get((influences, canonical, entry.contribution), (entry.mod_id,))
+
     def _offer_of(self, offer: tuple[str, ...], influences: frozenset[Influence]) -> tuple[OfferedMod, ...]:
         """The mods of an unveil offer as the state keeps them: each by the canonical id of its kind and what it gives each leaf.
 
