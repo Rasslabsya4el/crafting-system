@@ -57,7 +57,7 @@ def test_the_r24_offers_read_as_onslaught_then_life_then_focus_whenever_shown_an
         f"else {LIFE}, whenever it is shown: taken on {chance_text(0.63)} of unveils; it goes on to step 5 (Beastcraft)",
         # the plan took the Chill one on half of these: no destination of its own, and the blocking mod is the one not taken (it costs the same)
         f'else {FOCUS}, whenever it is shown: taken on {chance_text(0.044)} of unveils; where the item goes then is under "{DECIDE}"',
-        f"on an offer without {ONSLAUGHT}, which of the mods is taken makes no difference to the cost (the plan's costs for them differ by less than"
+        f"on an offer without {ONSLAUGHT}, which of the mods is taken makes no difference to the cost (the plan's costs of the picks it weighed differ by less than"
         f' {PICK_TIE:.1%}): the order above is the one the list is made for, under "{DECIDE}"',
     ]
     assert not any("on some offers" in line or "blocks" in line for line in lines)  # no tie-break as a rule, no cause for where it goes

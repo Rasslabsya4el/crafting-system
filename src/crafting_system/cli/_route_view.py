@@ -783,6 +783,7 @@ ONE_PLACE = 0.95  # a pick whose items go on to one place this often is said to 
 # makes no difference (R24: the plan's picks among them are 0.04% apart at most, its real choices 100% or more)
 PICK_TIE = 1e-3
 PICK_HEAD = "the window shows up to three mods and one is taken, free; the plan takes, in this order:"
+UNVEIL_DOES = "Unveils the veiled mod at the crafting bench: the window shows up to three mods for its place, and the one you take replaces the veiled mod; nothing is used"
 PICK_ORDER_HEAD = "the window shows up to three mods and one is taken, free; take, in this order:"
 FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_rare_uses`)
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
@@ -3220,6 +3221,8 @@ class _View:
         action = step.action
         if action is None or action.label in (RESTART, DRAW_LABEL):
             return []
+        if any(state in self.picks for state in step.states):  # an unveil joined with its pick (#1625): readers of R24 found no words for it
+            return [UNVEIL_DOES]
         priced = self.plan.offer_of(action)
         label = priced.label
         lines: list[str] = []
@@ -3488,7 +3491,7 @@ class _View:
                 continue
             alone = all(not set(shown) & set(free) for _, shown, taken in left if taken == mod)  # taken only when none of the free ones is shown
             when = "only when the window shows none of the mods below" if alone or not free else "over the mods below on some offers"
-            why = f"; it blocks the {role[mod][1]} asked (one family), so" if role[mod][0] == "blocks" else ";"
+            why = ";"  # no cause for where the item goes: a mod's blocking is no reason the plan's way is its way (R24 step 9)
             lines.append(f"{'else ' if lines else ''}{mod}: taken {when}, on {chance_text(shares[mod] / whole)} of unveils{why} it goes on to {mostly.get(mod, 'another step')}")
         if free:  # mods the target does not ask and that block none it asks (#1644)
             share = chance_text(math.fsum(shares[mod] for mod in free) / whole)
@@ -3570,7 +3573,7 @@ class _View:
         rest = [group for offer, group in zip(offers, ties, strict=True) if first is None or first not in offer[1]]
         if first is not None and rest and all(len(group) > 1 for group in rest) and len(lines) > 1:
             lines.append(
-                f"on an offer without {said(first)}, which of the mods is taken makes no difference to the cost (the plan's costs for them differ by less than"
+                f"on an offer without {said(first)}, which of the mods is taken makes no difference to the cost (the plan's costs of the picks it weighed differ by less than"
                 f' {PICK_TIE:.1%}): the order above is the one the list is made for, under "{DECIDE}"'
             )
         return lines
