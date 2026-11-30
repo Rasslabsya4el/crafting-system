@@ -2975,9 +2975,9 @@ class _View:
         include that mod's family, where the family has a tier the leaf does not take (`_lower_tiers`). The plan counts such a mod as one it
         does not need (R20, audit 102 trace)."""
         types = {(slot.side, slot.kind) for state in states for slot in state.slots
-                 if slot.kind and slot.kind[0] in "~$" and not slot.crafted and not self._veiled(slot.kind)
+                 if slot.kind and not slot.crafted and not self._veiled(slot.kind)
                  and all(status is Status.ABSENT for status in slot.contribution)}  # fmt: skip
-        # "~n": a family type; "$id": a mod told apart (R06's lower Hunter Attributes, read13/trace/lower_all.out)
+        # "~n": a family type; "$id": a mod told apart (R06's lower Hunter Attributes); else a family told apart by name (R24's Mana, lower_all.out)
         if not types:
             return []
         cache = self.__dict__.setdefault("_junk_type_families", {})  # not "_type_families": that is a method of this class (checker)
@@ -2994,7 +2994,12 @@ class _View:
                         continue
                     if (side, kind) not in cache:
                         held = self.data.mods.get(kind[1:]) if kind[0] == "$" else None
-                        cache[(side, kind)] = set(held.families) if held is not None else set(self._type_families(side, kind)) if kind[0] == "~" else set()
+                        if held is not None:
+                            cache[(side, kind)] = set(held.families)
+                        elif kind[0] == "~":
+                            cache[(side, kind)] = set(self._type_families(side, kind))
+                        else:
+                            cache[(side, kind)] = set(kind_families(kind))
                     if cache[(side, kind)] & set(mod.families):
                         found.append(i)
                         break
