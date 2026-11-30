@@ -551,7 +551,7 @@ STAGED_MATCH = (  # the head of a long list said group by group (#1664): the wan
 # said after a list's head where the step's items may hold a lower tier of a wanted mod (R20's second readers: a T2/T3 of Mine, Burning or
 # Area Damage was named by no line of steps 6 and 11, neither "unwanted" nor "no ... mod of any roll", and one reader stopped there)
 LOWER_TIER_RULE = (  # {names}: the wanted mods whose lower tiers (or rolls under the asked one) the plan holds as such on this step
-    " An item that holds a lower tier of {names} (or one under the roll asked) has that mod \"of some roll\" and no \"unwanted\" mod "
+    " An item that holds {names} has that mod \"of some roll\" and no \"unwanted\" mod "
     "in its place, so the lines that ask for either do not fit it: it takes the first other line that fits (often \"anything else\"), and "
     "the step there is the plan's way on for that item."
 )
@@ -566,12 +566,23 @@ LOWER_AS_UNWANTED_LEGEND = (
 )
 
 
+def below_words(tiers: list[str], rolls: list[str]) -> str:
+    """What `LOWER_TIER_RULE` speaks of: "a lower tier of Life or Armour (or one under the roll asked)" for the leaves whose lower tiers the
+    plan holds as such, and "an Attributes mod under the roll asked" for those whose lower tiers it counts unwanted (`LOWER_AS_UNWANTED`) and
+    whose "below" is the roll only (audit 103: R06 said both of its Attributes)."""
+    parts = [f"a lower tier of {_and(tiers, 'or')} (or one under the roll asked)"] if tiers else []
+    if rolls:
+        named = _and(rolls, "or")
+        parts.append(f"{'an' if named[:1].lower() in 'aeiou' else 'a'} {named} mod under the roll asked")
+    return " or ".join(parts)
+
+
 def lower_tier_head(head: str, words: list[str], below: list[str]) -> str:
     """A list's head with `LOWER_TIER_RULE` naming `below`, the wanted mods a lower tier of which the step's items may hold as such (a "below"
     status), when a line asks for an "unwanted" mod or for "no … mod of any roll", the two kinds of line such an item does not fit; the head
     as it is otherwise. Naming them keeps one page from saying of one mod both this and `LOWER_AS_UNWANTED` (audit 103: R04, R06)."""
     asks = any(text and ("unwanted" in text or "of any roll" in text) for text in words)
-    return head + LOWER_TIER_RULE.format(names=_and(below, "or")) if below and asks else head
+    return head + LOWER_TIER_RULE.format(names=below) if below and asks else head
 
 
 SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
@@ -3025,10 +3036,16 @@ class _View:
         )  # fmt: skip
         return found
 
+    def page_lower_junk(self) -> list[int]:
+        """The leaves whose lower tiers some step of the page counts as unwanted (`lower_as_junk` over every step)."""
+        if "_page_lower_junk" not in self.__dict__:
+            self.__dict__["_page_lower_junk"] = sorted({i for step in self.flow.steps for i in self.lower_as_junk(step.states)})
+        return self.__dict__["_page_lower_junk"]
+
     def lower_tier_lines(self) -> list[str]:
         """The legend's line where the plan counts a lower tier of a wanted mod as unwanted on some step (`lower_as_junk`), else none."""
         if "_lower_lines" not in self.__dict__:
-            leaves = sorted({i for step in self.flow.steps for i in self.lower_as_junk(step.states)})
+            leaves = self.page_lower_junk()
             names = _and([self.leaf_name(i) for i in leaves], "or") if leaves else ""
             self.__dict__["_lower_lines"] = [LOWER_AS_UNWANTED_LEGEND.format(names=names)] if leaves else []
         return self.__dict__["_lower_lines"]
@@ -3309,7 +3326,9 @@ class _View:
             head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
             if not staged:
                 below = sorted({i for edge in step.edges for state in edge.states for i, status in enumerate(state.status) if status is Status.BELOW})
-                head = lower_tier_head(head, [outcome.words for outcome in outcomes], [self.leaf_name(i) for i in below])
+                junk = set(self.page_lower_junk())  # a leaf the page says its lower tiers are unwanted of: its "below" is a roll only
+                said = below_words([self.leaf_name(i) for i in below if i not in junk], [self.leaf_name(i) for i in below if i in junk])
+                head = lower_tier_head(head, [outcome.words for outcome in outcomes], said)
             junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
             if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
                 head += LOWER_AS_UNWANTED.format(names=_and([self.leaf_name(i) for i in junk_lower], "or"))

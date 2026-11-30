@@ -9,7 +9,7 @@
 from types import SimpleNamespace
 
 from crafting_system.actions import DRAW_LABEL
-from crafting_system.cli._route_view import LOWER_TIER_RULE, _View, lower_tier_head
+from crafting_system.cli._route_view import LOWER_TIER_RULE, _View, below_words, lower_tier_head
 
 
 def step(label, *edges):
@@ -32,10 +32,13 @@ def test_a_first_draw_that_goes_one_way_has_nothing_to_check():
 def test_a_list_says_how_an_item_with_a_lower_tier_reads_it_where_a_line_asks_what_it_does_not_fit():
     head = "After each use look at the item."
     r20 = ["no Mine Damage mod of any roll and two free prefixes", "exactly one unwanted suffix", None]  # step 11's kinds of line
-    assert lower_tier_head(head, r20, ["Life"]) == head + LOWER_TIER_RULE.format(names="Life")  # it names the mods it speaks of (audit 103)
-    assert lower_tier_head(head, r20, ["Life", "Armour"]).endswith(LOWER_TIER_RULE.format(names="Life or Armour"))
-    assert lower_tier_head(head, r20, []) == head  # no item there holds a lower tier
-    assert lower_tier_head(head, ["it has +(100-114) to maximum Life · T1", None], ["Life"]) == head  # R05's list: no line it does not fit
+    life = below_words(["Life"], [])
+    assert life == "a lower tier of Life (or one under the roll asked)"
+    assert lower_tier_head(head, r20, life) == head + LOWER_TIER_RULE.format(names=life)  # it names the mods it speaks of (audit 103)
+    # R06: Attributes' lower tiers are unwanted there, its "below" is the roll only: said as such, never "a lower tier of Attributes" too
+    assert below_words(["Life", "Armour"], ["Attributes"]) == "a lower tier of Life or Armour (or one under the roll asked) or an Attributes mod under the roll asked"
+    assert lower_tier_head(head, r20, "") == head  # no item there holds a lower tier
+    assert lower_tier_head(head, ["it has +(100-114) to maximum Life · T1", None], life) == head  # R05's list: no line it does not fit
     assert '"of some roll"' in LOWER_TIER_RULE and '"unwanted"' in LOWER_TIER_RULE and "anything else" in LOWER_TIER_RULE
 
 
