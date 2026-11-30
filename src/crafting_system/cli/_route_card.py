@@ -1000,11 +1000,42 @@ class _StateReader:
             self._below[index] = spanned if spanned is not None and leaf.min_roll is None else _below_text(self.leaf(index)[1])
         return self._below[index]
 
+    def short_roll(self, index: int) -> tuple[str, str] | None:
+        """For a leaf that asks one mod at a roll floor and judges no tier (R06's (10-12)% increased Attributes at roll 12), what its BELOW
+        is: that very tier rolled under the floor, as its text and the note "T1, rolled 10 or 11" (one value "rolled 11", more "rolled 6 to
+        8"). None for any other leaf: there a BELOW may be a lower tier (`below_note`). The other tiers of the ladder are no BELOW of such a
+        leaf: the plan holds them as unwanted mods (handoff-r06-divine.md)."""
+        leaf: Wanted = self.ab.goal.leaves[index]
+        if leaf.tier_ok is not None or not leaf.min_roll or len(leaf.mod_ids) != 1 or getattr(leaf, "not_crafted", False):
+            return None
+        mod = self.data.mods.get(next(iter(leaf.mod_ids)))
+        if mod is None or len(mod.stats) != len(leaf.min_roll):
+            return None
+        parts = []
+        for stat, roll in zip(mod.stats, leaf.min_roll, strict=True):
+            if roll is None:
+                continue
+            low, high = int(min(stat.min, stat.max)), int(roll) - 1
+            if high < low:
+                return None
+            parts.append(str(low) if low == high else f"{low} or {high}" if high == low + 1 else f"{low} to {high}")
+        if not parts:
+            return None
+        _, text, note = self.leaf(index)
+        tier = note.split(", roll")[0] if note and not note.startswith("roll") else ""
+        rolled = "rolled " + " or ".join(parts)  # BELOW: any one asked stat short (checker)
+        return text, f"{tier}, {rolled}" if tier else rolled
+
     def wanted(self, indexes: Sequence[int], status: Status) -> Slot:
         """The row of a mod that gives the leaves `indexes` this `status` (PASSING or BELOW)."""
         texts, notes = [], []
         for index in indexes:
             _, text, tier_note = self.leaf(index)
+            short = self.short_roll(index) if status is not Status.PASSING else None
+            if short is not None:  # the asked tier rolled short, by its own text: "below roll 12" was read as any Attributes mod (R06)
+                texts.append(short[0])
+                notes.append(short[1])
+                continue
             texts.append(text if status is Status.PASSING else self.below(index))
             leaf = self.ab.goal.leaves[index]
             notes.append(tier_note if status is Status.PASSING else below_note(leaf.tier_ok is not None, leaf.min_roll))

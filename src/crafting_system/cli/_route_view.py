@@ -561,13 +561,14 @@ LOWER_TIER_RULE = (  # {names}: the wanted mods whose lower tiers (or rolls unde
 # to 11 hold them so and send them by the "unwanted" lines; none is locked at step 6). The legend's "a lower tier ... never one of them" is then
 # untrue on that page (audit 102)
 LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts as an unwanted mod: the lines that count unwanted mods count it."
+SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
     "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
     "lists count such a mod with the other mods it does not need. A lower tier of any other wanted mod is not one of them."
 )
 
 
-def below_words(tiers: list[str], rolls: list[str]) -> str:
+def below_words(tiers: list[str], rolls: list[str], shorts: list[str] = ()) -> str:
     """What `LOWER_TIER_RULE` speaks of: "a lower tier of Life or Armour (or one under the roll asked)" for the leaves whose lower tiers the
     plan holds as such, and "an Attributes mod under the roll asked" for those whose lower tiers it counts unwanted (`LOWER_AS_UNWANTED`) and
     whose "below" is the roll only (audit 103: R06 said both of its Attributes)."""
@@ -575,6 +576,7 @@ def below_words(tiers: list[str], rolls: list[str]) -> str:
     if rolls:
         named = _and(rolls, "or")
         parts.append(f"{'an' if named[:1].lower() in 'aeiou' else 'a'} {named} mod under the roll asked")
+    parts += list(shorts)  # the asked tier rolled short, said by its text (R06: "(10-12)% increased Attributes · T1, rolled 10 or 11")
     return " or ".join(parts)
 
 
@@ -1427,7 +1429,8 @@ class _View:
                 for i in self._blocked_leaves(slot.kind):
                     if state.status[i] is not Status.PASSING:
                         family = self.reader.family(slot)
-                        traits[("blocks", i, "" if family is ANY_MOD else family.text)] = 1
+                        tier = self._other_tier(i, slot.kind) if family is ANY_MOD else None
+                        traits[("blocks", i, tier or ("" if family is ANY_MOD else family.text))] = 1
         if self.reader.tracked:  # else the state keeps no mod the target does not need
             traits[("junk", "prefix")], traits[("junk", "suffix")] = junk[Side.PREFIX], junk[Side.SUFFIX]
             if any(veiled.values()) or self.plan_veils:  # a veiled mod the unveil turns into a pick (R24: the Unveil or a new Matron, H63)
@@ -1843,6 +1846,8 @@ class _View:
         tier = text.rpartition(" · ")[2] if " · " in text else ""
         if tier.startswith("crafted"):
             return f"crafted {short}"
+        if self.short_words(index) is not None:  # "with Attributes" read as any roll beside "Attributes rolled 10 or 11" (a reader of R06)
+            return f"{short} {tier}"
         return f"{short} {tier}" if re.fullmatch(r"T\d+(?: or better| or T\d+| to T\d+)?", tier) else short  # "T1 or T2": a hybrid's span (w0172)
 
     def _stage_words(self, said: list[tuple[tuple, int]]) -> str:
@@ -1910,8 +1915,11 @@ class _View:
             if leaf_side.value in sides:
                 below.append(index)
         if below and all(any(state.status[i] is Status.BELOW for i in below) for state in states):
-            names = list(dict.fromkeys(self.leaf_name(i) for i in below))
-            parts.append("a lower tier of " + (names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"))
+            # a leaf whose BELOW is its own tier rolled short is said so, never "a lower tier" (R06's (10-12)% Attributes rolled 10 or 11)
+            names = list(dict.fromkeys(self.leaf_name(i) for i in below if self.short_words(i) is None))
+            said = ["a lower tier of " + (names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}")] if names else []
+            said += list(dict.fromkeys(short for i in below if (short := self.short_words(i)) is not None))
+            parts.append(" or ".join(said))
         else:  # a count of unwanted mods on a side where other items of the step hold a lower tier there: the row says its items hold none
             others = self.__dict__.get("_words_step_states", ())  # (#1741: R08, R09 step 4 read a lower tier as "an unwanted prefix")
             for index in range(len(self.plan.leaf_labels)):
@@ -1924,7 +1932,8 @@ class _View:
                 except ValueError:
                     continue
                 if leaf_side.value in sides and not self._absent_said(index, states):
-                    parts.append(f"no lower tier of {self.leaf_name(index)}")
+                    short = self.short_words(index)
+                    parts.append(f"no {short}" if short is not None else f"no lower tier of {self.leaf_name(index)}")
         for index in range(len(self.plan.leaf_labels)):  # a count of other mods on a side: a wanted mod of that side none of the items has, said
             if index in named or not states or not self._absent_said(index, states):
                 continue
@@ -1982,6 +1991,9 @@ class _View:
             if column.sign == "without" and states and self._absent_said(index, states):
                 return f"no {short} mod of any roll"
             if kind == "below":
+                rolled_short = self.short_words(index)
+                if rolled_short is not None:  # the asked tier rolled short, named as such: "Attributes under roll 12" fit any Attributes mod (R06)
+                    return rolled_short if column.sign == "with" else f"no {rolled_short}"
                 rolls = [roll for roll in (self.ab.goal.leaves[index].min_roll or ()) if roll is not None]
                 if rolls:  # a leaf that asks a roll: below it is "under roll 12", not a lower tier (readers on R06)
                     return f"{short} under roll {rolls[0]}" if column.sign == "with" else f"no {short} under roll {rolls[0]}"
@@ -2984,7 +2996,7 @@ class _View:
         for to, edges in others.items():
             place, link = self.place_words(step, to)
             states = list(dict.fromkeys(state for edge in edges for state in edge.states))
-            found.append(Outcome("", math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
+            found.append(Outcome(self._short_held(states), math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
         return tuple(found)
 
     def lower_as_junk(self, states) -> list[int]:
@@ -3025,6 +3037,58 @@ class _View:
                     break
         return found
 
+    def short_words(self, index: int) -> str | None:
+        """The words of leaf `index`'s BELOW where it is the asked tier rolled short (`_StateReader.short_roll`): "(10-12)% increased
+        Attributes · T1, rolled 10 or 11"; None for any other leaf."""
+        short = self.reader.short_roll(index)
+        return None if short is None else f"{short[0]} · {short[1]}"
+
+    def _short_held(self, states) -> str:
+        """The words of a row that would be "anything else" when every one of its items holds one asked tier rolled short (R06 step 5: the
+        Divine Orb's "anything else: use it again" read as "Divine any belt for ever"); "" otherwise. Said only where the list has no other
+        row: a list's own catch-all stays "anything else", which its head names (readers of R06 step 6)."""
+        if not states:
+            return ""
+        for i in range(len(self.ab.goal.leaves)):
+            short = self.short_words(i)
+            if short is not None and all(state.status[i] is Status.BELOW for state in states):
+                return short
+        return ""
+
+    def _other_tiers(self, index: int) -> list[tuple[str, str]]:
+        """The other tiers of leaf `index`'s ladder that roll on this base at its level and that the leaf does not take, as (mod id, "(6-9)%
+        increased Attributes · T2"), when the leaf asks one mod; best tier first."""
+        cache = self.__dict__.setdefault("_other_tier_cache", {})
+        if index not in cache:
+            leaf = self.ab.goal.leaves[index]
+            found: list[tuple[str, str]] = []
+            if len(leaf.mod_ids) == 1 and (mod := self.data.mods.get(next(iter(leaf.mod_ids)))) is not None:
+                tiers, level, ladder = self.reader.tiers, self.ab.item_level, _below_text(mod_text(mod))
+                others = [
+                    other for other in self.data.mods.values()
+                    if other.id not in leaf.mod_ids and other.id in tiers and mod.id in tiers and other.generation_type == mod.generation_type
+                    and set(other.families) & set(mod.families) and (level is None or other.required_level <= level)
+                    and _below_text(mod_text(other)) == ladder and other.domain == mod.domain
+                ]  # fmt: skip
+                found = [(other.id, f"{mod_text(other)} · T{tiers[other.id]}") for other in sorted(others, key=lambda other: (tiers[other.id], other.id))]
+            cache[index] = found
+        return cache[index]
+
+    def _other_tier(self, index: int, kind: str) -> str | None:
+        """The words of a slot held as a mod told apart (`$<id>`) that is another tier of leaf `index`'s ladder (`_other_tiers`): "(6-9)%
+        increased Attributes · T2"; None for any other slot."""
+        if not kind.startswith("$"):
+            return None
+        return next((words for mod_id, words in self._other_tiers(index) if mod_id == kind[1:]), None)
+
+    def lower_named(self, index: int) -> str:
+        """A leaf named where its lower tiers are counted unwanted: with them, when the leaf asks one mod and they are few ("Attributes
+        ((6-9)% increased Attributes · T2)"), else by its short name."""
+        tiers = self._other_tiers(index) if self.short_words(index) is not None else []
+        if tiers and len(tiers) <= 2:  # only where the leaf's BELOW is a short roll: R20's long lower ladders stay its names (checker)
+            return f"{self.leaf_name(index)} ({' or '.join(words for _, words in tiers)})"
+        return self.leaf_name(index)
+
     def _lower_tiers(self, index: int, mod) -> bool:
         """Whether the family of `mod`, a mod of leaf `index`, has a mod on its side that rolls on this base and that the leaf does not take."""
         cache = self.__dict__.setdefault("_lower_tier_cache", {})
@@ -3053,8 +3117,12 @@ class _View:
         """The legend's line where the plan counts a lower tier of a wanted mod as unwanted on some step (`lower_as_junk`), else none."""
         if "_lower_lines" not in self.__dict__:
             leaves = self.page_lower_junk()
-            names = _and([self.leaf_name(i) for i in leaves], "or") if leaves else ""
-            self.__dict__["_lower_lines"] = [LOWER_AS_UNWANTED_LEGEND.format(names=names)] if leaves else []
+            names = _and([self.lower_named(i) for i in leaves], "or") if leaves else ""
+            lines = [LOWER_AS_UNWANTED_LEGEND.format(names=names)] if leaves else []
+            shorts = [short for i in leaves if (short := self.short_words(i)) is not None]
+            if lines and shorts:  # the asked tier rolled short is kept, not counted unwanted (R06: the Divine Orb raises its roll)
+                lines[0] += " " + SHORT_NOT_UNWANTED.format(names=_and(shorts, "and"))
+            self.__dict__["_lower_lines"] = lines
         return self.__dict__["_lower_lines"]
 
     def tagged_mods(self) -> list[str]:
@@ -3336,11 +3404,13 @@ class _View:
             if not staged:
                 below = sorted({i for edge in step.edges for state in edge.states for i, status in enumerate(state.status) if status is Status.BELOW})
                 junk = set(self.page_lower_junk())  # a leaf the page says its lower tiers are unwanted of: its "below" is a roll only
-                said = below_words([self.leaf_name(i) for i in below if i not in junk], [self.leaf_name(i) for i in below if i in junk])
+                shorts = [short for i in below if (short := self.short_words(i)) is not None]
+                rolls = [self.leaf_name(i) for i in below if i in junk and self.short_words(i) is None]
+                said = below_words([self.leaf_name(i) for i in below if i not in junk and self.short_words(i) is None], rolls, shorts)
                 head = lower_tier_head(head, [outcome.words for outcome in outcomes], said)
             junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
             if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
-                head += LOWER_AS_UNWANTED.format(names=_and([self.leaf_name(i) for i in junk_lower], "or"))
+                head += LOWER_AS_UNWANTED.format(names=_and([self.lower_named(i) for i in junk_lower], "or"))
             lines = [Line(head)]
             rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
             rare_share, rare_count, stage = 0.0, 0, None

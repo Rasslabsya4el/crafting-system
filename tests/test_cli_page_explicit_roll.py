@@ -32,7 +32,12 @@ def test_a_line_naming_the_mod_says_its_roll_and_an_item_under_it_reads_below_th
     _, _, note = reader.leaf(0)
     assert note.endswith(f"roll {TOP} or more")
     below = reader.wanted([0], Status.BELOW)
-    assert below.note == f"below roll {TOP}"  # one mod: only its roll can be short
+    # one mod: only its roll can be short, so the line names the mod's own tier and the values under the roll (R06's Divine line)
+    low = int(DATA.mods[COLD].stats[0].min)
+    values = str(low) if low == TOP - 1 else f"{low} or {TOP - 1}" if low == TOP - 2 else f"{low} to {TOP - 1}"
+    tier = note.split(", roll")[0]
+    assert below.note == (f"{tier}, rolled {values}" if tier and not tier.startswith("roll") else f"rolled {values}")
+    assert below.text == reader.leaf(0)[1]
 
 
 def test_a_mod_asked_at_two_rolls_says_both_and_a_leaf_that_judges_a_tier_says_either():
