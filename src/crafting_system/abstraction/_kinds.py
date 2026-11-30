@@ -302,6 +302,16 @@ class Kinds:
         self._type_kinds()
         return self._numbers.side_of(base)
 
+    def is_type_of_side(self, kind: str, side: Side) -> bool:
+        """Whether `kind` is a family type ("~n", with or without tags or place) of `side`.
+
+        Not so for the kind `of` gives a mod on a side where its family has no weight in the pool (an essence's mod, such as the Essence of
+        Delirium's +2 to Level of Socketed Aura Gems, a suffix of a family the helmet pool lists only in prefixes): the type of the side the
+        family has. A slot keeps its own side beside that kind; a fractured mod keeps no side and reads it from the type (`side_of`), so such a
+        mod is fractured by its own id (`Abstraction._fractured_id`, #1723).
+        """
+        return base_kind(kind).startswith(TYPE_PREFIX) and self.side_of(kind) is side
+
     def shared_families(self, kind: str) -> set[str]:
         """The families a family-type kind ("~n", tags ignored) stands for, or none when it stands for just one."""
         found = self._members_of(self.side_of(kind), base_kind(kind))
