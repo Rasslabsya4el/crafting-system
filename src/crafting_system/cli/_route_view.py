@@ -94,7 +94,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
+from ._route_card import _below_text, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -3010,10 +3010,12 @@ class _View:
         leaf = self.ab.goal.leaves[index]
         tiers = self.reader.tiers
         level = self.ab.item_level
+        ladder = _below_text(mod_text(mod))  # R06's Armour shares its family with Energy Shield, R20's Burning with Chill (lower_all.out)
         cache[(index, mod.id)] = found = any(  # a lower tier: one the item rolls at its level, below the leaf's mod (R06's Armour T1 needs level 86)
             other.id not in leaf.mod_ids and other.id in tiers and mod.id in tiers and tiers[other.id] > tiers[mod.id]
             and other.generation_type == mod.generation_type and set(other.families) & set(mod.families)
             and (level is None or other.required_level <= level)
+            and _below_text(mod_text(other)) == ladder  # the same line with other figures: a tier of its ladder, not another mod of the family
             for other in self.data.mods.values()
         )  # fmt: skip
         return found
