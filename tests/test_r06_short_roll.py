@@ -41,6 +41,12 @@ def test_a_leaf_that_judges_a_tier_or_asks_several_mods_has_no_short_roll():
     assert _StateReader.short_roll(reader((12,), (stat(10, 12),), ids=("Asked", "Other")), 0) is None
     assert _StateReader.short_roll(reader(None, (stat(10, 12),)), 0) is None
     assert _StateReader.short_roll(reader((10,), (stat(10, 12),)), 0) is None  # a floor at the tier's minimum: nothing is short
+    crafted = reader((12,), (stat(10, 12),))
+    crafted.ab.goal.leaves[0].not_crafted = True  # a crafted copy of the mod is a BELOW too: no short roll to name (checker)
+    assert _StateReader.short_roll(crafted, 0) is None
+    two = reader((12, 30), (stat(10, 12), stat(20, 30)))
+    two.data.mods["Asked"] = SimpleNamespace(stats=(stat(10, 12), stat(20, 30)))
+    assert _StateReader.short_roll(two, 0)[1] == "T1, rolled 10 or 11 or 20 to 29"  # any one stat short (checker)
 
 
 class View:

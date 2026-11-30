@@ -1846,6 +1846,8 @@ class _View:
         tier = text.rpartition(" · ")[2] if " · " in text else ""
         if tier.startswith("crafted"):
             return f"crafted {short}"
+        if self.short_words(index) is not None:  # "with Attributes" read as any roll beside "Attributes rolled 10 or 11" (a reader of R06)
+            return f"{short} {tier}"
         return f"{short} {tier}" if re.fullmatch(r"T\d+(?: or better| or T\d+| to T\d+)?", tier) else short  # "T1 or T2": a hybrid's span (w0172)
 
     def _stage_words(self, said: list[tuple[tuple, int]]) -> str:
@@ -2983,7 +2985,6 @@ class _View:
                     place = f"{ALIKE_WORDS}: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
                     to = None
                 stage = stages[at] if at is not None else None
-                said = said or (self._short_held(states) if stage is None else "")
                 found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states), stage=stage))
             return tuple(found)
         others: dict[int, list[Edge]] = {}
@@ -3044,7 +3045,8 @@ class _View:
 
     def _short_held(self, states) -> str:
         """The words of a row that would be "anything else" when every one of its items holds one asked tier rolled short (R06 step 5: the
-        Divine Orb's "anything else: use it again" read as "Divine any belt for ever"); "" otherwise."""
+        Divine Orb's "anything else: use it again" read as "Divine any belt for ever"); "" otherwise. Said only where the list has no other
+        row: a list's own catch-all stays "anything else", which its head names (readers of R06 step 6)."""
         if not states:
             return ""
         for i in range(len(self.ab.goal.leaves)):
@@ -3082,8 +3084,8 @@ class _View:
     def lower_named(self, index: int) -> str:
         """A leaf named where its lower tiers are counted unwanted: with them, when the leaf asks one mod and they are few ("Attributes
         ((6-9)% increased Attributes · T2)"), else by its short name."""
-        tiers = self._other_tiers(index)
-        if tiers and len(tiers) <= 2:
+        tiers = self._other_tiers(index) if self.short_words(index) is not None else []
+        if tiers and len(tiers) <= 2:  # only where the leaf's BELOW is a short roll: R20's long lower ladders stay its names (checker)
             return f"{self.leaf_name(index)} ({' or '.join(words for _, words in tiers)})"
         return self.leaf_name(index)
 

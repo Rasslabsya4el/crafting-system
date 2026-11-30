@@ -1006,7 +1006,7 @@ class _StateReader:
         8"). None for any other leaf: there a BELOW may be a lower tier (`below_note`). The other tiers of the ladder are no BELOW of such a
         leaf: the plan holds them as unwanted mods (handoff-r06-divine.md)."""
         leaf: Wanted = self.ab.goal.leaves[index]
-        if leaf.tier_ok is not None or not leaf.min_roll or len(leaf.mod_ids) != 1:
+        if leaf.tier_ok is not None or not leaf.min_roll or len(leaf.mod_ids) != 1 or getattr(leaf, "not_crafted", False):
             return None
         mod = self.data.mods.get(next(iter(leaf.mod_ids)))
         if mod is None or len(mod.stats) != len(leaf.min_roll):
@@ -1023,7 +1023,7 @@ class _StateReader:
             return None
         _, text, note = self.leaf(index)
         tier = note.split(", roll")[0] if note and not note.startswith("roll") else ""
-        rolled = "rolled " + " and ".join(parts)
+        rolled = "rolled " + " or ".join(parts)  # BELOW: any one asked stat short (checker)
         return text, f"{tier}, {rolled}" if tier else rolled
 
     def wanted(self, indexes: Sequence[int], status: Status) -> Slot:
