@@ -185,3 +185,12 @@ def test_the_risk_pair_with_no_room_for_a_worker_runs_here_and_gives_the_same_pa
     _memory(monkeypatch, held=9_000.0, own=2_000.0)
     with parallel.memory_net(10_000.0):
         assert _evaluate._both((_pair, (3,), {}), (_pair, (5,), {})) == (6, 10)
+
+
+def test_the_risk_jobs_with_no_room_for_a_worker_run_here_and_give_the_same_list(monkeypatch):
+    from crafting_system.risk import _regen
+
+    monkeypatch.setenv(parallel.WORKERS_ENV, "3")
+    _memory(monkeypatch, held=9_000.0, own=2_000.0)
+    with parallel.memory_net(10_000.0):
+        assert _regen.run_jobs([(_pair, (n,), {}) for n in (1, 2, 3)]) == [2, 4, 6]
