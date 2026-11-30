@@ -66,6 +66,7 @@ from pathlib import Path
 import numpy as np
 
 from crafting_system.rules import get_rule
+from crafting_system.items.tiers import below_on_ladder
 from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
@@ -3028,7 +3029,7 @@ class _View:
         level = self.ab.item_level
         ladder = _below_text(mod_text(mod))  # R06's Armour shares its family with Energy Shield, R20's Burning with Chill (lower_all.out)
         cache[(index, mod.id)] = found = any(  # a lower tier: one the item rolls at its level, below the leaf's mod (R06's Armour T1 needs level 86)
-            other.id not in leaf.mod_ids and other.id in tiers and mod.id in tiers and tiers[other.id] > tiers[mod.id]
+            other.id not in leaf.mod_ids and below_on_ladder(tiers, mod.id, other.id)
             and other.generation_type == mod.generation_type and set(other.families) & set(mod.families)
             and (level is None or other.required_level <= level)
             and _below_text(mod_text(other)) == ladder  # the same line with other figures: a tier of its ladder, not another mod of the family

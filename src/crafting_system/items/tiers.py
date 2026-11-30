@@ -143,3 +143,9 @@ def accepted_by_tier(
     if min_tier == ANY_TIER:
         return frozenset(mod_id for mod_id in mod_ids if mod_id in natural)
     return frozenset(mod_id for mod_id in mod_ids if mod_id in natural and natural[mod_id] <= min_tier)
+
+
+def below_on_ladder(tiers: Mapping[str, int], mod_id: str, other_id: str) -> bool:
+    """Whether `other_id` is a lower tier than `mod_id` in the tier table `tiers` (a greater tier number), both in it: the route page's
+    question of a wanted mod's lower tiers (read13), asked here so the one tier rule stays in this file."""
+    return mod_id in tiers and other_id in tiers and tiers[other_id] > tiers[mod_id]
