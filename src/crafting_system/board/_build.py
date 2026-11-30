@@ -1229,7 +1229,7 @@ def build_board(plan, data, craft: str, source: str = "", generated: bool = Fals
             "id": iid[b], "n": number[b], "kind": kind, "base": data.base_items[ab.base_id].name, "rarity": r["rarity"], "item_level": ab.item_level,
             "influences": r.get("influences", []), "implicits": r.get("implicits", []), "prefixes": r["prefix"], "suffixes": r["suffix"],
             "offer": r["offer"], "imprints": r["imprints"], "imprint_of": r.get("imprint_of", []), "unopened": r.get("unopened", False),
-            "visits_per_craft": float(item_visits[b]), "to_finish_chaos": float(vals[b]), "rank": 0, "loop_items": 0,
+            "visits_per_craft": float(item_visits[b]), "to_finish_chaos": float(vals[b]), "rank": 0,
             "states": len(members.get(b, [])),
             "variants": sorted({tuple(sum(1 for x in srows[int(sig_of[i])][sd] if x["text"] != "empty") for sd in ("prefix", "suffix")) for i in members.get(b, [])}),
             "hidden_spread": float(spread[b]) if b != BUY else 0.0,
@@ -1666,8 +1666,6 @@ def build_board(plan, data, craft: str, source: str = "", generated: bool = Fals
             "fold_line_needs": fold_line_needs,
             # for the owner (agent 19): how many item cards would hold 99% of the plan's item visits (the likeliest items first)
             "cards_for_999": int(np.searchsorted(np.cumsum(np.sort(np.delete(item_visits, BUY))[::-1]), 0.999 * float(np.delete(item_visits, BUY).sum())) + 1),
-            "main_path": None,
-            "reroll_loop": False, "loop_cards": 0,
             "merge": dict(merge_report, hidden_pairs=[dict(p_, cards=[iid.get(c_) for c_ in p_["cards"]]) for p_ in merge_report.pop("hidden_pairs_blocks", [])]),
             "cards_for_99": int(np.searchsorted(np.cumsum(np.sort(np.delete(item_visits, BUY))[::-1]), 0.99 * float(np.delete(item_visits, BUY).sum())) + 1),
             # B: what the purchase is (check I33): the rarity bought, whether its free slots are unknown (the trade search names only

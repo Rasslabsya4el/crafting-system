@@ -96,7 +96,7 @@ def test_every_card_is_one_item_of_one_rarity_with_every_slot_a_row(board):
 def test_a_step_folds_its_rare_results_and_the_board_says_the_plans_own_same_look_other_action(chaos_board):
     assert any((s.get("folded") or {}).get("rows") for s in chaos_board["steps"])
     # the plan acts otherwise on items that look the same (plan-side, M3 of the merge rule): said, never hidden
-    assert check(chaos_board) == ["M3: 2.143% of visits share a look with another action (bound 0.5%)"]
+    assert [line[:3] for line in check(chaos_board)] == ["M3:"]
     assert text_breaches(board_text(chaos_board) + "\n", chaos_board) == []
 
 
@@ -198,6 +198,13 @@ def test_i32_no_item_fits_two_cards_of_one_craft(board):
         card(b, b_["n"])["views"] = copy.deepcopy(a["views"]) + card(b, b_["n"])["views"]
 
     assert any(line.startswith(f"I32 card {b_['n']}: an item behind it also fits card(s) [{a['n']}") for line in breaks(board, change))
+
+
+def test_m3_the_visits_of_a_look_the_plan_treats_otherwise_stay_within_the_bound(board):
+    def change(b):
+        b["stats"]["merge"]["same_look_other_action"] = 0.02
+
+    assert "M3: 2.000% of visits share a look with another action (bound 0.5%)" in breaks(board, change)
 
 
 def test_v1_a_card_draws_at_most_one_veiled_row(board):

@@ -251,7 +251,7 @@ def check(board: dict) -> list[str]:
         if len(ws) != len(set(ws)):
             bad.append(f"I22 step {s['n']}: two folded rows read the same")
     # I21 the card limit (dispatcher 2026-11-25): no board over 45 cards
-    if len(board["items"]) > 45 and not (board.get("stats") or {}).get("main_path"):  # a main-path board (R17) draws what MAIN_PATH needs
+    if len(board["items"]) > 45:
         bad.append(f"I21 {len(board['items'])} cards (limit 45)")
     # I23 (agent 9, Y1) every row that gives the item's progress up (a rebuy, a row into a reroll card drawn before its
     # step's) says why: no free slot for a wanted mod, a wanted family taken below tier, or the plan's cost comparison
@@ -341,12 +341,6 @@ def merge_breaches(board: dict) -> list[str]:
         if lk in seen:
             bad.append(f"M2 cards {seen[lk]} and {it['n']}: the same look and the same action")
         seen.setdefault(lk, it["n"])
-    # M5 LOOP: a card that stands for several items (stats.reroll_loop) is a full reroll's card, drawn as one item, its own rows "again"
-    for it in board["items"]:
-        if (it.get("loop_items") or 0) > 1:
-            st = st_on.get(it["id"])
-            if not st or st["action"]["kind"] not in REROLL or len(it.get("views") or []) != 1:
-                bad.append(f"M5 card {it['n']}: a loop card that is not one item under a full reroll")
     share = mg.get("same_look_other_action")
     if share is None:
         bad.append("M3: same-look-other-action share not reported")
@@ -364,7 +358,7 @@ def kjfi_breaches(board: dict) -> list[str]:
     import re as _re
     bad = []
     items = {it["id"]: it for it in board["items"]}
-    capped = (board.get("stats") or {}).get("fold_line_needs") or (board.get("stats") or {}).get("main_path")  # a main-path board folds by design
+    capped = (board.get("stats") or {}).get("fold_line_needs")
     marks = {}
     for s in board["steps"]:
         f = s.get("folded") or {}
@@ -376,7 +370,7 @@ def kjfi_breaches(board: dict) -> list[str]:
                 k = (r.get("words"), n)
                 marks.setdefault(k, set()).add(mk)
         for o in s["outcomes"]:
-            if o["to"] in items and "не как в строках выше" in (o.get("words") or "") and not (items[o["to"]].get("loop_items") or 0) > 1:  # a loop card's again row stands for many items
+            if o["to"] in items and "не как в строках выше" in (o.get("words") or ""):  # a loop card's again row stands for many items
                 bad.append(f"I step {s['n']}: a row to card {items[o['to']]['n']} says the catch-all")
     # V1 (coordinator 2026-11-30): no card draws more than one veiled row (an item holds at most one veiled placeholder)
     for it in board["items"]:
@@ -414,7 +408,7 @@ def kjfi_breaches(board: dict) -> list[str]:
             if o["to"] in items and o["to"] != s["on"] and o["class"] in ("next", "back"):
                 _gain = any(c.get("op") in ("add", "upgrade", "upgrade_roll", "fracture") and (c.get("row") or {}).get("wanted") for c in o.get("change") or []) \
                     and not any(c.get("op") in ("remove", "downgrade", "reroll", "rebuy") for c in o.get("change") or [])
-                if (o["class"] == "back") != (((h0 > 0 and hq(items[o["to"]]) < h0) or em(items[o["to"]], fz) < e0) and not _gain) and not (items[o["to"]].get("loop_items") or 0) > 1:
+                if (o["class"] == "back") != (((h0 > 0 and hq(items[o["to"]]) < h0) or em(items[o["to"]], fz) < e0) and not _gain):
                     bad.append(f"Q step {s['n']}: row to card {items[o['to']]['n']} is {o['class']}")
             if "довести дороже, чем начать заново" in (o.get("words") or ""):
                 bad.append(f"Q step {s['n']}: a row says 'довести дороже'")

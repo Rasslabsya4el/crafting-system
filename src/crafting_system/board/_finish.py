@@ -1169,14 +1169,6 @@ def finish(board: dict) -> dict:
                 if o["class"] == "back" and any(c.get("op") in ("add", "upgrade", "upgrade_roll", "fracture") and (c.get("row") or {}).get("wanted") for c in ch_) \
                         and not any(c.get("op") in ("remove", "downgrade", "reroll", "rebuy") for c in ch_):
                     o["class"] = "next"
-                # a loop card (one full reroll standing for many items) draws the item as it enters, not this landing: a row loses
-                # something only by what it removes itself; what the reroll there will erase is said in its words
-                if o["class"] == "back" and (items[o["to"]].get("loop_items") or 0) > 1 and not any(
-                        c.get("op") in ("remove", "downgrade", "rebuy") or (c.get("op") == "reroll") for c in o.get("change") or []):
-                    o["class"] = "next"
-                    o["restart"] = False
-                    if o.get("words") and "перекат сотрёт" not in o["words"]:
-                        o["words"] += " — " + W.V["op"]["loop_erases"].replace("{n}", str(items[o["to"]]["n"]))
                 o["restart"] = o["class"] == "back"
                 # two marks (dispatcher 2026-11-28): ↩ when every wanted mod the card held is gone, ↶ when some stay (one mod lost)
                 full_reroll = s["action"].get("kind") in REROLL_K and not [r for r in s.get("keeps") or [] if r.get("source") != "fractured"]

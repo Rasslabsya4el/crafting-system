@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     plan = load_plan(args.plan, data).plan
     board = build_board(plan, data, name, source=str(args.plan), generated=args.generated)
     bad = write_board(board, name, out, args.fonts, args.images)
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:  # a console that cannot show a character (Windows cp1252) gets an escape, not a crash
+        reconfigure(errors="backslashreplace")
     print(f"{name}: {len(board['items'])} cards, {len(board['steps'])} steps, total {board['summary']['mean']:,.2f} c; written to {out}")
     print(f"{len(bad)} breaches of the board's invariants" + "".join(f"\n  {line}" for line in bad[:40]))
     return 1 if bad else 0
