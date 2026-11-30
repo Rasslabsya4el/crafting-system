@@ -61,6 +61,7 @@ def make_base(offset: int) -> dict:
 
 def test_the_pools_wait_asks_its_nets_limit_unpaced(monkeypatch):
     asked = []
+    monkeypatch.setattr(parallel, "fork_room", lambda workers: workers)  # the fork's own question (#1813) left out: the memory passes the net after it
     monkeypatch.setattr(parallel, "held_mb", lambda under=None, paced=True: asked.append((under, paced)) or 12_500.0)
     with parallel.memory_net(10_000.0):
         with WorkerPool(make_base, (0,), workers=2) as pool:

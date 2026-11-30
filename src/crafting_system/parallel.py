@@ -14,7 +14,10 @@ pieces makes a `WorkerPool(factory, args)` and `map`s a module-level function ov
 
 A run with a memory net (`memory_net(mb)`, ticket #626, OR-12) reads, while it waits on the workers, the memory of this process and its
 workers together (`held_mb`): the workers are processes of their own, and a net that read this process alone let four of them take a
-runner's 16 GB while the caller held 0.7 GB. Past the limit the workers are killed and `MemoryNetReached` says so.
+runner's 16 GB while the caller held 0.7 GB. Past the limit the workers are killed and `MemoryNetReached` says so. A reading comes too late
+for what a fork takes at once, though: a forked worker copies the pages of this process as it reads its objects, about 1.6 GB a second, so
+before the workers are forked the net is asked for one copy of this process per worker, and a pool forks only the workers it has room for
+(`fork_room`, #1813).
 
 Where `fork` exists (Linux, macOS) the workers are forked, so `args` are inherited and not pickled; elsewhere (Windows)
 they are spawned and `args` are pickled once per worker, which is why the game data's read-only mappings get a pickler
@@ -146,6 +149,39 @@ def held_mb(under: float | None = None, paced: bool = True) -> float | None:
         _dear[0], _dear[1], _dear[2] = now + READ_SHARE * max(_now() - now, 0.0), held, group
         return held
     return _proportional_sum()
+
+
+def fork_room(workers: int) -> int:
+    """How many of `workers` forked workers the memory net leaves room for (#1813): at most `workers`, at least 1; with no net, or no reading,
+    `workers`. Raises `MemoryNetReached` when it leaves room for none.
+
+    A forked worker shares this process's pages until either side writes one, and reading a Python object writes its count: a worker that
+    walks this process's objects copies their pages as it goes, at about 1.6 GB a second (`.claude/scratch/t1813`: six workers forked from
+    a 1.1 GB process held 6 GB of copies 0.5 s later). So each worker may come to hold a copy of all this process holds, and a pool of them
+    passes a net within the half second between two readings of the wait (`WATCH_SECONDS`), far before the reading can stop it: R14's search
+    forked six workers from a 5.3 GB process under a 12,288 MB net, and its run's 16 GB were taken within 4 s (#1813). The fork is therefore
+    asked first, as the search's arrays are asked before they grow (#839): the memory this process and its live workers hold now
+    (`held_mb`, read in full) plus one copy of this process's resident size per worker must stay under the net. What a worker makes beyond
+    the copy grows at the pace of its work, which the wait's readings follow as before.
+
+    The nets are the ones the wait reads (`memory_net`, and the run's own where the clock is watched); the count changes the speed, never a
+    result (the module's note). Not asked where the workers are spawned (Windows): a spawned worker holds no copy of this process."""
+    clock = _watched_clock()
+    limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
+    if not limits:
+        return workers
+    limit = min(limits)
+    own = budget.process_mb()
+    held = held_mb()
+    if own is None or held is None or own <= 0.0:
+        return workers
+    fits = min(workers, int((limit - held) // own))
+    if fits < 1:
+        raise MemoryNetReached(
+            f"this process and its workers held {held:,.0f} MB, the limit is {limit:,.0f} MB, and a forked worker may copy this process's "
+            f"{own:,.0f} MB: no worker was forked"
+        )
+    return fits
 
 
 def forget_reading() -> None:
@@ -410,6 +446,7 @@ class WorkerPool:
             if method != "fork":
                 copyreg.pickle(MappingProxyType, _pickle_mapping_proxy)
             else:  # the workers are forked at the first submit, after this: their parent's objects are frozen by then (#1345)
+                self.workers = fork_room(self.workers)  # (raises `MemoryNetReached` when the net leaves room for none, before anything is forked)
                 self._freeze()
             self._executor = ProcessPoolExecutor(
                 max_workers=self.workers,
