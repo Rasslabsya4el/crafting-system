@@ -22,7 +22,7 @@ import json
 import os
 import statistics
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -440,17 +440,21 @@ def assess_wider(
     k: int = DEFAULT_K,
     indexed: str | None = DEFAULT_INDEXED,
     min_listings: int = DEFAULT_MIN_LISTINGS,
+    told: Callable[[TradeMarket], None] | None = None,
 ) -> WiderMarket:
     """Search the wider items of `spec` (`wider_specs`) in order and stop at the first that has a market under the same rule.
 
     A thin or empty wider search goes on to the next step; none of them is recorded (the price file keeps the exact item's record).
-    Raises the client's `TradeError`s, such as the request budget running out.
+    `told` hears each search as it ends, so a caller can say what was searched even when a later one fails. Raises the client's
+    `TradeError`s, such as the request budget running out.
     """
     mods = tuple(game_mods)
     tried: list[TradeMarket] = []
     for wider in wider_specs(spec):
         market = assess_buy_spec(wider, mods, price_file, client, cache_dir, now, k, False, indexed, min_listings)
         tried.append(market)
+        if told is not None:
+            told(market)
         if market.price is not None:
             break
     return WiderMarket(tuple(tried))

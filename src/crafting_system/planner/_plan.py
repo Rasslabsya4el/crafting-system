@@ -541,11 +541,16 @@ def no_start_price_words(prices: PriceFile, name: str, price_source: str = DEFAU
     head = f"no price for the start item {name!r}"
     record = prices.markets.get(name)
     if record is not None and record.league == prices.league:
-        found = "no listing" if record.listings == 0 else f"only {record.listings} listing{'' if record.listings == 1 else 's'}"
+        found = (
+            "no listing of it"
+            if record.listings == 0
+            else f"{record.listings} listing{'' if record.listings == 1 else 's'} of it, {record.usable} with a price it could read"
+        )
         ninja = " and this run reads no trade record (`price_source` ninja)" if price_source == "ninja" and record.state == "thin" else ""
         return (
-            f"{head}: the trade search of {record.date.isoformat()} (league {record.league}) found {found} of it{ninja}, and the price file holds no "
-            f"price of a wider item for it (the `trade` command prices one when a wider search has a market), so no price can be read. {GIVE_IT}"
+            f"{head}: the trade search of {record.date.isoformat()} (league {record.league}) found {found}{ninja}, and the price file holds no "
+            "price of a wider item for it: the `trade` command stores one when a wider search has a market, so none had one when it ran "
+            f"(or that run stopped first, and said so). {GIVE_IT}"
         )
     return (
         f"{head}: the price file has no price for it and no trade search of it. Run the `trade` command on this target (a few requests "

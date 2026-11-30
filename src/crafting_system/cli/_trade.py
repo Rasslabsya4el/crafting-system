@@ -215,11 +215,18 @@ def _price_wider(
 ) -> None:
     """The exact item has no market the plan can price: search the wider items in order (`assess_wider`, #1808) and store the first one's
     price under the exact item's key, marked as a wider item's with the exact item's own listings; with none, raise `error` with what was tried."""
-    found = assess_wider(spec, list(game.mods.values()), price_file, client, config.cache_dir, instant, k, indexed, min_listings)
-    for market in found.tried:
+    def told(market: TradeMarket) -> None:
         words = wider_words(other_item(spec, market.query)) or "the same item"
         said = f"{market.listings} listings" if market.price is None else f"a market, {market.price.listings} listings"
         print(f"  wider search ({words}): {said}")
+
+    try:
+        found = assess_wider(spec, list(game.mods.values()), price_file, client, config.cache_dir, instant, k, indexed, min_listings, told)
+    except TradeError as stopped:
+        raise TradeError(
+            f"{stopped}. The exact item has {exact.listings} listings, and the search of the wider items stopped before it found a market "
+            "(the lines above say how far it went); run `trade` again with a larger --max-requests, or give the price with --start-price"
+        ) from stopped
     price = found.price
     if price is None:
         tried = "; ".join(wider_words(other_item(spec, market.query)) or "the same item" for market in found.tried)

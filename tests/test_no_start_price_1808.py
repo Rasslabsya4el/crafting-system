@@ -57,10 +57,10 @@ def prices_path(tmp_path):
     return path
 
 
-def trade(tmp_path, site) -> int:
+def trade(tmp_path, site, *argv: str) -> int:
     environment = {"CRAFTING_DATA_DIR": str(tmp_path / "data"), "CRAFTING_CACHE_DIR": str(tmp_path / "cache")}
     return trade_main(
-        [str(R12)], data=DATA, transport=site, sleep=lambda seconds: None, monotonic=lambda: 0.0, now=NOW, env=environment
+        [str(R12), *argv], data=DATA, transport=site, sleep=lambda seconds: None, monotonic=lambda: 0.0, now=NOW, env=environment
     )
 
 
@@ -159,5 +159,15 @@ def test_a_thin_record_with_nothing_priced_counts_its_listings_in_the_refusal(pr
     record = MarketRecord("thin", "Allflame", date(2026, 11, 30), 2, 0, "hash", {"query": {}})
     write_price_file(prices_path, dataclasses.replace(file, markets={START: record}))
 
-    with pytest.raises(PlanError, match=r"found only 2 listings of it"):
+    with pytest.raises(PlanError, match=r"found 2 listings of it, 0 with a price it could read, and"):
         plan(prices_path)
+
+
+def test_a_budget_that_runs_out_among_the_wider_searches_says_how_far_it_went_and_the_step(tmp_path, prices_path, capsys):
+    assert trade(tmp_path, ExactHasNone(), "--max-requests", "3") == 1  # the stats list, the exact search, the wider search: no fetch left
+
+    said = capsys.readouterr()
+    assert "no market (none)" in said.out
+    assert "request budget" in said.err and "The exact item has 0 listings" in said.err
+    assert "--max-requests" in said.err and "--start-price" in said.err
+    assert START in load_price_file(prices_path).markets  # the exact item's record is kept
