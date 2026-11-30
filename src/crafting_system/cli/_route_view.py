@@ -3585,11 +3585,8 @@ class _View:
             cache = []
             for priced in getattr(self.plan, "offers", ()):
                 action = priced.offer.action
-                try:
-                    if action.reads(self.data).offer and not action.adds(self.data).draws:
-                        cache.append(action)
-                except (AttributeError, TypeError):
-                    continue
+                if action.reads(self.data).offer and not action.adds(self.data).draws:
+                    cache.append(action)
             self.__dict__["_kept_picks"] = cache
         return cache
 
