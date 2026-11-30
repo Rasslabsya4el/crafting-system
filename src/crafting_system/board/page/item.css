@@ -1,0 +1,78 @@
+/* The one item card, after the official trade site's result box (craftview-ref/REFERENCE.md, read from the live site through the
+   owner's browser): Fontin SmallCaps for everything; content 14.3px in 18px rows; header 19px / 22px (two lines 54px, one line 34px);
+   background rgba(0,0,0,.95); grey #7f7f7f, values white, augmented and mods #8888ff, fractured #a29162, crafted #b4b4ff, corrupted
+   #d20000; affix tags at the left (prefix #ec7676, suffix #7aaff1). Header band, emblems and separators are drawn in CSS: no images. */
+.ib{display:inline-block;box-sizing:border-box;background:rgba(0,0,0,.95);text-align:center;font-family:"Fontin SmallCaps",Georgia,serif;
+  font-size:13px;color:#7f7f7f;white-space:nowrap;position:relative}
+.ib-goal{box-shadow:0 0 0 2px #c9a227} .ib-done{box-shadow:0 0 0 2px #3fa34d}
+.ib-head{position:relative;font-size:19px;line-height:22px;padding:0 45px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
+.ib-double{height:54px} .ib-single{height:34px}
+.ib-head-rare{color:#ffff77} .ib-head-magic{color:#8888ff} .ib-head-normal{color:#c8c8c8} .ib-head-unique{color:#af6025}
+/* the band, drawn after the reference screenshots at pixel level (the site's images are not ours): a bright gold line at the very top
+   and bottom, darker rims inside them, a warm textured brown middle (on a two-line band a thin gold line between the lines and a darker
+   lower half), darker inner ends, and a brighter gold cap at each end holding the emblem. Image files dropped into
+   craftview-assets/popup/ replace all of this at build time (tools/build.py). */
+.ib-head{background-color:#2a221b}
+.ib-head-rare.ib-double,.ib-head-unique.ib-double{background-image:
+  linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,0) 46px,rgba(0,0,0,0) calc(100% - 46px),rgba(0,0,0,.55)),
+  repeating-linear-gradient(90deg,rgba(255,220,160,.035) 0 1px,rgba(0,0,0,0) 1px 3px,rgba(0,0,0,.05) 3px 4px),
+  linear-gradient(#553400 0,#6f4a02 1px,#a8802f 2px,#422b0d 3px,#2a241e 4px,#2c251e 7px,#3a2a1b 10px,#45301a 14px,#432f19 24px,#4b3418 26px,#6e5124 27px,#3f311a 28px,#251e1c 29px,#241e1c 46px,#1c1916 49px,#2e2820 50px,#2a1d17 51px,#8f7111 52px,#6d510e 54px)}
+.ib-single{background-image:
+  linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,0) 40px,rgba(0,0,0,0) calc(100% - 40px),rgba(0,0,0,.55)),
+  repeating-linear-gradient(90deg,rgba(255,220,160,.035) 0 1px,rgba(0,0,0,0) 1px 3px,rgba(0,0,0,.05) 3px 4px),
+  linear-gradient(#553400 0,#6f4a02 1px,#a8802f 2px,#422b0d 3px,#2a241e 4px,#3a2a1b 7px,#45301a 11px,#432f19 17px,#33271c 22px,#261f1c 27px,#1c1916 29px,#2a1d17 31px,#8f7111 32px,#6d510e 34px)}
+.ib-head-unique{color:#af6025}
+.ib-head-magic.ib-single{filter:hue-rotate(195deg) saturate(.8)} .ib-head-magic.ib-single .ib-hl{filter:hue-rotate(-195deg)}
+.ib-head-normal.ib-single{filter:grayscale(1)} 
+.ib-head-normal .ib-hl{color:#c8c8c8}
+/* end caps: a brighter gold block at each end, the emblem sits in it */
+.ib-head::before,.ib-head::after{content:"";position:absolute;top:3px;bottom:3px;width:24px}
+.ib-head::before{left:0;background:linear-gradient(90deg,#a07a26,#6a4c14 35%,rgba(60,42,14,.6) 75%,rgba(0,0,0,0))}
+.ib-head::after{right:0;background:linear-gradient(270deg,#a07a26,#6a4c14 35%,rgba(60,42,14,.6) 75%,rgba(0,0,0,0))}
+.ib-head.ib-img::before,.ib-head.ib-img::after{display:none}
+.ib-hl{white-space:nowrap}
+/* emblems: a round metal boss at each end of the band, its centre tinted by kind */
+.ib-emb{position:absolute;top:50%;width:21px;height:21px;margin-top:-10.5px;border-radius:50%;box-sizing:border-box;z-index:1;
+  background:radial-gradient(circle,#1e1e1e 0 38%,#cfcfcf 44%,#6e6e6e 58%,#2a2a2a 66%,#9a9a9a 72%,#3a3a3a 80%);box-shadow:0 0 0 1px #2a1d0d}
+.ib-single .ib-emb{width:18px;height:18px;margin-top:-9px}
+.ib-emb-l{left:3px} .ib-emb-r{right:3px}
+.ib-emb::after{content:"";position:absolute;inset:6px;border-radius:50%;opacity:.85}
+.ib-emb-fractured::after{background:radial-gradient(#e8e8e8,#7b7b7b)}
+.ib-emb-searing::after{background:radial-gradient(#ffb08a,#a5301c)} .ib-emb-tangled::after{background:radial-gradient(#9fe8e0,#1f7f86)}
+.ib-emb-shaper::after{background:radial-gradient(#d6e4ff,#3f5fb7)} .ib-emb-elder::after{background:radial-gradient(#e2c8ff,#5b2c8c)}
+.ib-emb-crusader::after{background:radial-gradient(#fff3c0,#b8922a)} .ib-emb-redeemer::after{background:radial-gradient(#d8f4ff,#2f7fa8)}
+.ib-emb-hunter::after{background:radial-gradient(#e0ffd0,#3f7f2f)} .ib-emb-warlord::after{background:radial-gradient(#ffd0b0,#a0361d)}
+.ib-emb-synthesised::after{background:radial-gradient(#f0f0ff,#6a6a90)}
+.ib-content{font-size:14.3px;line-height:18px;padding:5.72px 0 7.15px}
+.ib-sep{height:8px;margin:1px 0;background:linear-gradient(90deg,transparent,#7a6a3f,transparent) center/34% 1px no-repeat}
+.ib-val{color:#fff} .ib-aug{color:#8888ff}
+.ib-mod{position:relative;color:#8888ff;padding:0 52px}
+.ib-implicit{color:#8888ff} .ib-enchant{color:#b4b4ff}
+.ib-fractured{color:#a29162} .ib-crafted{color:#b4b4ff} .ib-veiled{color:#b98fd8}
+.ib-corrupted{color:#d20000}
+.ib-tag{position:absolute;left:10px;top:0;text-align:left}
+.ib-tag-prefix{color:#ec7676} .ib-tag-suffix{color:#7aaff1} .ib-tag.ib-tag-crafted{color:#b4b4ff}
+.ib-group{font-size:12px;color:#7f7f7f}
+/* ours, not the game's */
+.ib-added::before{content:"";position:absolute;left:2px;top:3px;bottom:3px;width:3px;border-radius:2px;background:#3fbf55}
+.ib-junk{color:#4d4d55}
+.ib-junk .ib-tag{opacity:.45}
+.ib-small .ib-content{font-size:12.5px;line-height:16px}
+.ib-small .ib-head{font-size:16px;line-height:19px}
+.ib-small.ib .ib-double{height:46px} .ib-small .ib-single{height:30px}
+
+/* hover on a mod row, as the trade site: only that row; nothing moves, nothing widens (the hover texts overlay the row's ends on black) */
+.ib-d{display:none;background:#000;white-space:nowrap}
+.ib-tag .ib-d{margin-left:10px}
+.ib-r{position:absolute;right:10px;top:0;text-align:right}
+.ib-hv:hover .ib-d{display:inline-block}
+.ib-hv:hover .ib-t{background:rgba(255,255,255,.07)}
+.ib-side-prefix .ib-r{color:#ec7676} .ib-side-suffix .ib-r{color:#7aaff1} .ib-is-crafted .ib-r{color:#b4b4ff} .ib-side-implicit .ib-r,.ib-tag-implicit{color:#8888ff}
+.dragging .ib-hv:hover .ib-d{display:none} .dragging .ib-hv:hover .ib-t{background:none}
+.ib-ge{display:inline-block;width:.369em;height:1.1em;vertical-align:-.21em;fill:currentColor;overflow:visible}
+.ib-measure .ib-d{display:inline-block !important}
+.ib-mod{white-space:nowrap}
+/* our own words inside a card (Cyrillic, which Fontin lacks): one chosen face, a subset of Liberation Serif (SIL OFL) embedded as
+   "CV Cyrillic Serif", in small capitals like Fontin SmallCaps, the site's label grey */
+.ib-junk,.ib-group,.ib-note{font-family:"Fontin SmallCaps","CV Cyrillic Serif",serif;font-variant:small-caps;letter-spacing:.03em;color:#7f7f7f}
+.ib-junk,.ib-group,.ib-note{font-size:inherit}

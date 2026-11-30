@@ -15,6 +15,7 @@ FIXED_DAY = FIXED_NOW.date()
 
 # Every module of the package that reads the clock when its caller gives none, found by `grep -rn "datetime.now" src`.
 CLOCK_READERS = (
+    "crafting_system.board._build",
     "crafting_system.cli._main",
     "crafting_system.cli._benchmark",
     "crafting_system.cli._trade",
