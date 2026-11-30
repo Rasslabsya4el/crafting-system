@@ -232,7 +232,6 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
-
 @dataclass(frozen=True)
 class Look:
     """One kind of item a result holds (#1725, the craft board's merge rule): items whose cost to finish and whose next result shares agree
