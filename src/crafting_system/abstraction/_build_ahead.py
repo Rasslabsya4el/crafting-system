@@ -230,7 +230,8 @@ class KeysAhead:
             return False
         if not self.forked:  # the workers are forked at the first submit (as many as the memory net leaves room for, `parallel.fork_room`)
             self.forked = True
-            self.fork = (time.perf_counter() - mark) / self.pool.workers
+            self.count = self.pool.workers  # the workers forked: fewer than asked where the memory net had room for fewer
+            self.fork = (time.perf_counter() - mark) / self.count
         self.pending.append((start, end, futures))
         self.next = end
         self.sent += len(tasks)

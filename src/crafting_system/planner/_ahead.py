@@ -206,7 +206,9 @@ class Round:
             return False
         if not self.forked and futures:  # the workers are forked at the first submit (as many as the memory net leaves room for, `parallel.fork_room`)
             self.forked = True
-            self.ahead.fork = (time.perf_counter() - mark) / self.pool.workers
+            self.workers = self.pool.workers  # the workers forked: fewer than asked where the memory net had room for fewer
+            self.ahead.processes = 1 + self.workers
+            self.ahead.fork = (time.perf_counter() - mark) / self.workers
         self.pending.append((start, futures))
         self.next = start + len(window)
         return True

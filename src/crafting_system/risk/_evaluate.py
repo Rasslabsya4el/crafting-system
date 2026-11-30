@@ -611,6 +611,8 @@ def _both(low: tuple, high: tuple) -> tuple:
             with parallel.WorkerPool(_held, ({"low": low, "high": high},), workers=2) as pool:
                 found = pool.map(_call, ["low", "high"], chunk=1)
             return found[0], found[1]
+        except parallel.NoRoomToFork:  # no room for a worker's copy of this process (#1813): nothing was forked, the two run here
+            pass
         except parallel.MemoryNetReached:
             raise  # past the run's memory net: the two runs here would take the same memory (#738)
         except Exception:  # a worker failed or was killed: run them here, as a serial run does

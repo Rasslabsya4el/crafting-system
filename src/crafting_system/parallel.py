@@ -63,6 +63,11 @@ class MemoryNetReached(Exception):
     """The memory of this process and its workers passed the run's memory net while it waited on them; the workers were killed."""
 
 
+class NoRoomToFork(MemoryNetReached):
+    """The memory net left no room for one forked worker's copy of this process (`fork_room`, #1813): nothing was forked. Unlike a net met while
+    the workers ran, the work fits in this process alone, which holds no copy: a caller may run it here."""
+
+
 class Stopped(Exception):
     """The caller's own question (`gather`'s `stop`) gave a reason to stop while it waited on the workers; the workers were killed."""
 
@@ -153,7 +158,7 @@ def held_mb(under: float | None = None, paced: bool = True) -> float | None:
 
 def fork_room(workers: int) -> int:
     """How many of `workers` forked workers the memory net leaves room for (#1813): at most `workers`, at least 1; with no net, or no reading,
-    `workers`. Raises `MemoryNetReached` when it leaves room for none.
+    `workers`. Raises `NoRoomToFork` (a `MemoryNetReached`) when it leaves room for none.
 
     A forked worker shares this process's pages until either side writes one, and reading a Python object writes its count: a worker that
     walks this process's objects copies their pages as it goes, at about 1.6 GB a second (`.claude/scratch/t1813`: six workers forked from
@@ -177,7 +182,7 @@ def fork_room(workers: int) -> int:
         return workers
     fits = min(workers, int((limit - held) // own))
     if fits < 1:
-        raise MemoryNetReached(
+        raise NoRoomToFork(
             f"this process and its workers held {held:,.0f} MB, the limit is {limit:,.0f} MB, and a forked worker may copy this process's "
             f"{own:,.0f} MB: no worker was forked"
         )
@@ -531,8 +536,8 @@ class WorkerPool:
 
     def submit(self, function: Callable, pieces: Sequence) -> Future:
         """Start `function(pieces)` (on the whole list) in a worker now and return its future, for `gather`: the caller works on while the
-        workers do (#1340). A pool of two workers or more only."""
-        if self.workers < 2:
+        workers do (#1340). A pool asked for two workers or more only (the memory net may leave room for one, `fork_room`: it is forked)."""
+        if self._executor is None and self.workers < 2:
             raise ValueError("submit needs a pool of two workers or more: with one, the caller runs its own code")
         return self._start().submit(_run_whole, function, pieces)
 

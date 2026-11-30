@@ -149,3 +149,39 @@ def test_through_the_entry_a_net_with_no_room_for_a_copy_forks_no_worker_and_pla
     plan, made, _ = plans["many"]
     assert made and set(made) == {3}
     assert plan.mean_remaining == alone.mean_remaining and plan.solution.policy == alone.solution.policy
+
+
+def test_a_pool_with_room_for_one_worker_takes_every_submit(monkeypatch):
+    # R14's own case (5,300 MB of 12,288): one worker forks, and the search's and the build's windows are submitted to it one after the other
+    _memory(monkeypatch, held=1_000.0, own=1_000.0)
+    with parallel.memory_net(2_500.0):
+        with WorkerPool(make_base, (7,), workers=4) as pool:
+            futures = [pool.submit(add_offset, piece) for piece in (1, 2, 3)]
+            assert pool.gather(futures) == [8, 9, 10] and pool.workers == 1
+
+
+def test_a_search_with_room_for_one_worker_forks_one_and_is_the_search_of_one_process(monkeypatch):
+    _memory(monkeypatch, held=500.0, own=500.0)
+    net = Net(memory_mb=1_200.0)  # room for one copy
+    executors = _Executors(monkeypatch)
+    with parallel.memory_net(net.memory_mb):
+        _, alone = _search(3, net, workers=1)
+        pooled, ahead = _search(3, net, workers=3, ahead_always=True)
+    assert (ahead.states, ahead.lower, ahead.upper, ahead.stopped) == (alone.states, alone.lower, alone.upper, alone.stopped)
+    assert ahead.stats.kernels == alone.stats.kernels
+    assert pooled.ahead.stopped is None and pooled.ahead.pooled >= 1 and set(executors.made) == {1}
+
+
+def _pair(value: int) -> int:
+    return value * 2
+
+
+def test_the_risk_pair_with_no_room_for_a_worker_runs_here_and_gives_the_same_pair(monkeypatch):
+    # a stop at the fork is not a stop of the work: nothing was forked, and one process holds no copy, so the pair is computed here as with
+    # one worker (before, the raise ended the figures with the memory net where `CRAFTING_WORKERS=1` computed them)
+    from crafting_system.risk import _evaluate
+
+    monkeypatch.setenv(parallel.WORKERS_ENV, "2")
+    _memory(monkeypatch, held=9_000.0, own=2_000.0)
+    with parallel.memory_net(10_000.0):
+        assert _evaluate._both((_pair, (3,), {}), (_pair, (5,), {})) == (6, 10)

@@ -90,10 +90,14 @@ def simulate(
     tasks = [(seed if number == 0 else f"{seed}/{number}", min(size, runs - first)) for number, first in enumerate(range(0, runs, size))]
     shared = (data, policy, start, is_goal, float(start_cost), max_steps, reading)
     # the policy is a closure: it is inherited by forked workers, not pickled, so where there is no fork the blocks run here
+    parts = None
     if len(tasks) > 1 and parallel.can_inherit() and (workers is None or workers > 1):
-        with parallel.WorkerPool(_shared, (shared,), workers=workers) as pool:
-            parts = pool.map(_run_block, tasks, chunk=1)
-    else:
+        try:
+            with parallel.WorkerPool(_shared, (shared,), workers=workers) as pool:
+                parts = pool.map(_run_block, tasks, chunk=1)
+        except parallel.NoRoomToFork:  # no room under the memory net for a worker's copy of this process (#1813): the blocks run here
+            parts = None
+    if parts is None:
         parts = [_block(*shared, *task) for task in tasks]
     costs: list[float] = []
     paid_by_successes: list[float] = []
