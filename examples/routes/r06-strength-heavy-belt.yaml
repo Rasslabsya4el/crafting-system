@@ -14,30 +14,85 @@
 #   4. Apply 20 Intrinsic Catalysts; use a Divine Orb until 14% Increased Attributes; use a Blessed Orb until the implicit is 42
 #      Strength; bench-craft an open modifier.
 #
-# What this file holds, and what it cannot hold yet:
-#   * Steps 2 and 3 are the rules below. Step 4 is not written: a rule cannot yet ask for the item's quality or its implicit roll (the
-#     conditions of cli/_route.py speak of the explicit mods only), and the planner refuses a target that asks for quality or an
-#     implicit (#516). Until both are built R06 is not planned and this file is read by no plan; tests/test_cli_r06_route.py reads it
-#     against the target without its implicit and quality, so its rules stay valid.
-#   * "Tier 1 % Increased Attributes" is the Hunter mod the target names, rolled 12 (the 14% shown with 20% quality). A lower tier or a
-#     lower roll of it is `below`: the guide's step 2 rerolls until tier 1 and its step 4 Divines the roll; with step 4 not written, a
-#     `below` Attributes is rerolled with the essence, which can cost more than the guide's Divine Orbs.
+# What this file holds:
+#   * Steps 2, 3 and the Divine Orb of step 4 are the rules below. The rest of step 4 (the 20 Intrinsic Catalysts, the Blessed Orb until
+#     the implicit is 42 Strength, the bench craft) is done after the mods, as the planner's own plan does it: the planner plans the quality
+#     and the implicit as finishes (#159, #1231), and a route reaches them when its mods are the target's; a rule cannot yet ask for the
+#     item's quality or its implicit roll, so those steps are not rules here (#1232).
+#   * "Tier 1 % Increased Attributes" is the Hunter mod the target names, rolled 12 (the 14% shown with 20% quality). Its lower tier,
+#     (6-9)%, is another mod and counts as `absent`; the asked tier rolled 10 or 11 is `below`. Step 2 rerolls "until Tier 1", at any
+#     roll: the essence is used while the Attributes is `absent`, and a `below` one is kept for step 4's Divine Orb (#1830). Until
+#     #1830 the file rerolled a `below` one with the essence too, which bought the roll 12 with three times the essences and no Divine
+#     Orb, and its guide figure was 2,283.24 c in place of 1,192.58 c.
 #   * Step 3: "unwanted modifiers" are annulled while the item has no free prefix, and an Exalted Orb fills a free prefix while none of
-#     Life, Armour and the three resistances is on the item at the target's tier. A belt with the two suffixes and one of those five is
-#     where step 4 begins: no rule matches it, so it is a gap of this route until step 4 can be written. The Exalted Orb is the plain
-#     one, as the guide writes; the item is Hunter-influenced, so it can add a Hunter mod.
+#     Life, Armour and the three resistances is on the item at the target's tier. The Exalted Orb is the plain one, as the guide writes;
+#     the item is Hunter-influenced, so it can add a Hunter mod.
+#   * Step 4's Divine Orb: a belt with the two suffixes and one of those five at the target's tier, its Attributes rolled 10 or 11, is
+#     divined until the roll is 12 (one rule for each of the five, since a rule asks for all of its conditions). A Divine Orb rerolls the
+#     values of the explicit mods and none of their tiers, so the other mods stay as they are.
 
 name: R06, PoE Vault guide
 skip_refused: true
 
 rules:
+  # Step 4: the mods are there and the Attributes is rolled 10 or 11: Divine Orb until it is 12.
+  - when:
+      rarity: rare
+      requirements:
+        - family: PercentageAllAttributes
+          status: below
+        - family: Strength
+          status: passing
+        - family: IncreasedLife
+          status: passing
+    do: Divine Orb
+  - when:
+      rarity: rare
+      requirements:
+        - family: PercentageAllAttributes
+          status: below
+        - family: Strength
+          status: passing
+        - family: IncreasedPhysicalDamageReductionRating
+          status: passing
+    do: Divine Orb
+  - when:
+      rarity: rare
+      requirements:
+        - family: PercentageAllAttributes
+          status: below
+        - family: Strength
+          status: passing
+        - family: FireResistance
+          status: passing
+    do: Divine Orb
+  - when:
+      rarity: rare
+      requirements:
+        - family: PercentageAllAttributes
+          status: below
+        - family: Strength
+          status: passing
+        - family: ColdResistance
+          status: passing
+    do: Divine Orb
+  - when:
+      rarity: rare
+      requirements:
+        - family: PercentageAllAttributes
+          status: below
+        - family: Strength
+          status: passing
+        - family: LightningResistance
+          status: passing
+    do: Divine Orb
   # Step 3: the two suffixes are there, nothing useful yet, a prefix is free: Exalted Orb.
   - when:
       rarity: rare
       open_prefixes: 1
       requirements:
         - family: PercentageAllAttributes
-          status: passing
+          status: [below, passing]
         - family: Strength
           status: passing
         - family: IncreasedLife
@@ -56,7 +111,7 @@ rules:
       rarity: rare
       requirements:
         - family: PercentageAllAttributes
-          status: passing
+          status: [below, passing]
         - family: Strength
           status: passing
         - family: IncreasedLife
@@ -74,11 +129,11 @@ rules:
   - when:
       rarity: normal
     do: Deafening Essence of Rage
-  # Step 2 (and every way back to it): no tier-1 Attributes at the top roll, or no essence Strength: the essence again.
+  # Step 2 (and every way back to it): no tier-1 Attributes (at any roll), or no essence Strength: the essence again.
   - when:
       requirements:
         - family: PercentageAllAttributes
-          status: [absent, below]
+          status: absent
     do: Deafening Essence of Rage
   - when:
       requirements:
