@@ -32,9 +32,10 @@ def test_a_first_draw_that_goes_one_way_has_nothing_to_check():
 def test_a_list_says_how_an_item_with_a_lower_tier_reads_it_where_a_line_asks_what_it_does_not_fit():
     head = "After each use look at the item."
     r20 = ["no Mine Damage mod of any roll and two free prefixes", "exactly one unwanted suffix", None]  # step 11's kinds of line
-    assert lower_tier_head(head, r20, True) == head + LOWER_TIER_RULE
-    assert lower_tier_head(head, r20, False) == head  # no item there holds a lower tier
-    assert lower_tier_head(head, ["it has +(100-114) to maximum Life · T1", None], True) == head  # R05's list: no line it does not fit
+    assert lower_tier_head(head, r20, ["Life"]) == head + LOWER_TIER_RULE.format(names="Life")  # it names the mods it speaks of (audit 103)
+    assert lower_tier_head(head, r20, ["Life", "Armour"]).endswith(LOWER_TIER_RULE.format(names="Life or Armour"))
+    assert lower_tier_head(head, r20, []) == head  # no item there holds a lower tier
+    assert lower_tier_head(head, ["it has +(100-114) to maximum Life · T1", None], ["Life"]) == head  # R05's list: no line it does not fit
     assert '"of some roll"' in LOWER_TIER_RULE and '"unwanted"' in LOWER_TIER_RULE and "anything else" in LOWER_TIER_RULE
 
 

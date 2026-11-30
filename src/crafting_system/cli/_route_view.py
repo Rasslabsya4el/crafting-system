@@ -550,8 +550,8 @@ STAGED_MATCH = (  # the head of a long list said group by group (#1664): the wan
 )
 # said after a list's head where the step's items may hold a lower tier of a wanted mod (R20's second readers: a T2/T3 of Mine, Burning or
 # Area Damage was named by no line of steps 6 and 11, neither "unwanted" nor "no ... mod of any roll", and one reader stopped there)
-LOWER_TIER_RULE = (
-    " An item that holds a lower tier of a wanted mod (or one under the roll asked) has that mod \"of some roll\" and no \"unwanted\" mod "
+LOWER_TIER_RULE = (  # {names}: the wanted mods whose lower tiers (or rolls under the asked one) the plan holds as such on this step
+    " An item that holds a lower tier of {names} (or one under the roll asked) has that mod \"of some roll\" and no \"unwanted\" mod "
     "in its place, so the lines that ask for either do not fit it: it takes the first other line that fits (often \"anything else\"), and "
     "the step there is the plan's way on for that item."
 )
@@ -562,15 +562,16 @@ LOWER_TIER_RULE = (
 LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts as an unwanted mod: the lines that count unwanted mods count it."
 LOWER_AS_UNWANTED_LEGEND = (
     "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
-    "lists count such a mod with the other mods it does not need."
+    "lists count such a mod with the other mods it does not need. A lower tier of any other wanted mod is not one of them."
 )
 
 
-def lower_tier_head(head: str, words: list[str], below: bool) -> str:
-    """A list's head with `LOWER_TIER_RULE` when its items may hold a lower tier of a wanted mod (`below`) and a line asks for an "unwanted" mod
-    or for "no … mod of any roll", the two kinds of line such an item does not fit (checker of read13); the head as it is otherwise."""
+def lower_tier_head(head: str, words: list[str], below: list[str]) -> str:
+    """A list's head with `LOWER_TIER_RULE` naming `below`, the wanted mods a lower tier of which the step's items may hold as such (a "below"
+    status), when a line asks for an "unwanted" mod or for "no … mod of any roll", the two kinds of line such an item does not fit; the head
+    as it is otherwise. Naming them keeps one page from saying of one mod both this and `LOWER_AS_UNWANTED` (audit 103: R04, R06)."""
     asks = any(text and ("unwanted" in text or "of any roll" in text) for text in words)
-    return head + LOWER_TIER_RULE if below and asks else head
+    return head + LOWER_TIER_RULE.format(names=_and(below, "or")) if below and asks else head
 
 
 SURE_MATCH = (  # a sure craft's list: it always does the same; where the item goes depends on what it held (readers on R13)
@@ -2974,8 +2975,9 @@ class _View:
         include that mod's family, where the family has a tier the leaf does not take (`_lower_tiers`). The plan counts such a mod as one it
         does not need (R20, audit 102 trace)."""
         types = {(slot.side, slot.kind) for state in states for slot in state.slots
-                 if slot.kind and slot.kind.startswith("~") and not slot.crafted and not self._veiled(slot.kind)
+                 if slot.kind and slot.kind[0] in "~$" and not slot.crafted and not self._veiled(slot.kind)
                  and all(status is Status.ABSENT for status in slot.contribution)}  # fmt: skip
+        # "~n": a family type; "$id": a mod told apart (R06's lower Hunter Attributes, read13/trace/lower_all.out)
         if not types:
             return []
         cache = self.__dict__.setdefault("_junk_type_families", {})  # not "_type_families": that is a method of this class (checker)
@@ -2991,7 +2993,8 @@ class _View:
                     if side.value != mod.generation_type:  # a mod of the other side is another mod, not a lower tier (checker: R20's Socketed Gems)
                         continue
                     if (side, kind) not in cache:
-                        cache[(side, kind)] = set(self._type_families(side, kind))
+                        held = self.data.mods.get(kind[1:]) if kind[0] == "$" else None
+                        cache[(side, kind)] = set(held.families) if held is not None else set(self._type_families(side, kind)) if kind[0] == "~" else set()
                     if cache[(side, kind)] & set(mod.families):
                         found.append(i)
                         break
@@ -3006,9 +3009,11 @@ class _View:
             return cache[(index, mod.id)]
         leaf = self.ab.goal.leaves[index]
         tiers = self.reader.tiers
-        cache[(index, mod.id)] = found = any(
-            other.id not in leaf.mod_ids and other.id in tiers and other.generation_type == mod.generation_type
-            and set(other.families) & set(mod.families)
+        level = self.ab.item_level
+        cache[(index, mod.id)] = found = any(  # a lower tier: one the item rolls at its level, below the leaf's mod (R06's Armour T1 needs level 86)
+            other.id not in leaf.mod_ids and other.id in tiers and mod.id in tiers and tiers[other.id] > tiers[mod.id]
+            and other.generation_type == mod.generation_type and set(other.families) & set(mod.families)
+            and (level is None or other.required_level <= level)
             for other in self.data.mods.values()
         )  # fmt: skip
         return found
@@ -3296,7 +3301,8 @@ class _View:
             staged = any(outcome.stage is not None for outcome in outcomes)
             head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
             if not staged:
-                head = lower_tier_head(head, [outcome.words for outcome in outcomes], any(Status.BELOW in state.status for edge in step.edges for state in edge.states))
+                below = sorted({i for edge in step.edges for state in edge.states for i, status in enumerate(state.status) if status is Status.BELOW})
+                head = lower_tier_head(head, [outcome.words for outcome in outcomes], [self.leaf_name(i) for i in below])
             junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
             if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
                 head += LOWER_AS_UNWANTED.format(names=_and([self.leaf_name(i) for i in junk_lower], "or"))
