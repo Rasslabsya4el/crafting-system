@@ -2,7 +2,7 @@
 
 Amends ADR-0017 and adds a note to ADR-0018 ([#1833](https://github.com/Rasslabsya4el/crafting-system/issues/1833)).
 
-ADR-0017 kept Path of Exile 2 out of scope. On 2026-12-03 the owner's direction changed that: the PoE2 planner is developed in parallel with PoE1, while the dense work on tests and the reference crafts stays on PoE1. How it is built is the dispatcher chat's call (OR-50), and this ADR is that call, from the design study of the same day (the study "How the PoE1 frame fits a PoE2 planner", section 4, a scratch note of the dispatcher chat).
+ADR-0017 kept Path of Exile 2 out of scope. On 2026-12-03 the owner's direction changed that: the PoE2 planner is developed in parallel with PoE1, while the dense work on tests and the reference crafts stays on PoE1. How it is built is the dispatcher chat's call (OR-50), and this ADR is that call, taken from a design study of the same day that compared the three options below; the study is a working note of the dispatcher chat and is not in the repository, so what this ADR rests on is said here.
 
 ## Decision
 
@@ -20,13 +20,13 @@ ADR-0017 kept Path of Exile 2 out of scope. On 2026-12-03 the owner's direction 
 5. **Nothing under `crafting_system` imports `crafting_system_poe2`.** PoE1 tickets never wait for PoE2, and PoE1's recorded numbers cannot move because of it.
 6. **`tests_poe2/` is outside PoE1's `testpaths`** and runs as a CI job of its own (`ci.yml`, job `poe2`: Ubuntu on a PR push, Ubuntu and Windows in the integration run, OR-57). Its result is part of `CI summary`. PoE1's shards and their time do not change.
 
-`tests_poe2/test_layering_poe2.py` checks 3, 4 and 5, in every spelling of an import (relative, inside a function, `importlib.import_module` with a literal name), and checks its own checker on planted sources.
+`tests_poe2/test_layering_poe2.py` checks 3, 4 and 5 on every import written as `import` or `from ... import` (relative, inside a function) or as an `import_module` / `__import__` call with a literal name, and checks its own checker on planted sources. A name built at run time is not seen by it and is refused in review.
 
 This ADR adds no PoE2 game rule, data or method; the package is a skeleton until the tickets after #1833. It changes nothing in what the beta is (OR-37, OR-55) or in the work on the site (OR-53).
 
 ### Considered options
 
-- **A ruleset switch inside one planner** (a `ruleset` argument through `data`, `rules`, `items`, `actions`, `abstraction`, `targets`, `prices` and `planner`). Rejected: the rule constants are read at import in some 57 files, and the item, target and state types carry PoE1-only fields (influence, Eldritch implicits, Memory Strands, imprints). Making them per ruleset rewrites the files PoE1 tickets edit every day, with conflicts and a risk to PoE1's recorded numbers and speed.
+- **A ruleset switch inside one planner** (a `ruleset` argument through `data`, `rules`, `items`, `actions`, `abstraction`, `targets`, `prices` and `planner`). Rejected: rule constants are read with `get_rule` at import time across the game modules, and the item, target and state types carry PoE1-only fields (influence, Eldritch implicits, Memory Strands, imprints). Making them per ruleset rewrites the files PoE1 tickets edit every day, with conflicts and a risk to PoE1's recorded numbers and speed.
 - **A fork** (a second repo or a long-lived branch). Rejected: every kernel fix and speed-up of PoE1 would be ported by hand, with two process files and two CIs; OR-50's "easy to copy and rework for PoE2" would become "copied once and drifted".
 - **A parallel package with no fence.** Rejected: nothing would stop PoE2 from reaching into PoE1's game modules, which is how a ruleset switch would come back by the side door.
 

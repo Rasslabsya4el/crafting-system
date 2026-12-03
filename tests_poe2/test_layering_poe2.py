@@ -5,8 +5,10 @@
 - Nothing under `crafting_system` imports `crafting_system_poe2`.
 - Inside `crafting_system_poe2`, each module imports only the modules listed before it in `POE2_LAYERS`.
 
-An import counts in any spelling: `import`, `from ... import`, relative, inside a function, or `importlib.import_module` /
-`__import__` with a literal name. The checker itself is tested on planted sources, so a scan that finds nothing is not a blind one.
+An import counts when written as `import`, `from ... import` (relative ones included, inside a function too), or as a call of
+`import_module` / `__import__` (by any alias) whose name is a literal string, positional or `name=`. A name built at run time
+(`"crafting_system." + x`, `sys.modules[...]`) is not seen: such code is refused in review, not here. The checker itself is
+tested on planted sources, so a scan that finds nothing is not a blind one.
 """
 
 import ast
@@ -32,8 +34,13 @@ def imported_names(source: str, own_package: tuple[str, ...]) -> list[tuple[str,
     `from a.b import c` gives `("a", "b", "c")`: `c` may be a module or a name in `a.b`, and the checks below read it either way.
     `own_package` is the package the source sits in (for `pkg/a/b.py` it is `("pkg", "a")`), which relative imports count from.
     """
+    tree = ast.parse(source)
+    importers = {"import_module", "__import__"}
+    for node in ast.walk(tree):  # `from importlib import import_module as im` makes `im` an importer too
+        if isinstance(node, ast.ImportFrom) and node.module == "importlib":
+            importers.update(alias.asname for alias in node.names if alias.name == "import_module" and alias.asname)
     found = []
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             found.extend(tuple(alias.name.split(".")) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
@@ -44,11 +51,14 @@ def imported_names(source: str, own_package: tuple[str, ...]) -> list[tuple[str,
                 if node.module:
                     base += tuple(node.module.split("."))
             found.extend(base + (alias.name,) for alias in node.names)
-        elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+        elif isinstance(node, ast.Call):
             func = node.func
             called = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else None
-            if called in {"import_module", "__import__"} and isinstance(node.args[0].value, str):
-                found.append(tuple(node.args[0].value.split(".")))
+            if called not in importers:
+                continue
+            named = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "name"), None)
+            if isinstance(named, ast.Constant) and isinstance(named.value, str) and not named.value.startswith("."):
+                found.append(tuple(named.value.split(".")))
     return found
 
 
@@ -70,7 +80,10 @@ def poe2_imports(source: str, own_package: tuple[str, ...]) -> list[str]:
 
 
 def poe2_layers_out_of_order(source: str, own_package: tuple[str, ...]) -> list[str]:
-    """The PoE2 modules a file of the PoE2 module `own_package[1]` imports that do not come before it."""
+    """The PoE2 modules a file of the PoE2 module `own_package[1]` imports that do not come before it.
+
+    A module written as one file (`crafting_system_poe2/rules.py`) is given as `(POE2, "rules")` by `layer_of`, like a package's files.
+    """
     own = own_package[1] if len(own_package) > 1 else None
     if own not in POE2_LAYERS:
         return []  # the package's own `__init__.py` sits above the layers and may later name the planner's entry
@@ -88,10 +101,21 @@ def package_of(path: Path, package_dir: Path, name: str) -> tuple[str, ...]:
     return (name, *folders)
 
 
-def scan(package_dir: Path, name: str, check) -> dict[str, list[str]]:
+def layer_of(path: Path, package_dir: Path, name: str) -> tuple[str, ...]:
+    """`package_of`, except that a top-level file other than `__init__.py` is a module of its own: `pkg/rules.py` is `("pkg", "rules")`.
+
+    Only for the layer order: relative imports in `pkg/rules.py` still count from `pkg`, which `package_of` gives.
+    """
+    relative = path.relative_to(package_dir)
+    if len(relative.parts) == 1 and relative.stem != "__init__":
+        return (name, relative.stem)
+    return package_of(path, package_dir, name)
+
+
+def scan(package_dir: Path, name: str, check, where=package_of) -> dict[str, list[str]]:
     problems = {}
     for path in sorted(package_dir.rglob("*.py")):
-        found = check(path.read_text(encoding="utf-8"), package_of(path, package_dir, name))
+        found = check(path.read_text(encoding="utf-8"), where(path, package_dir, name))
         if found:
             problems[path.relative_to(package_dir).as_posix()] = found
     return problems
@@ -130,6 +154,8 @@ def test_poe2_may_import_a_neutral_module_by_its_public_names(source):
         "def late():\n    from crafting_system.abstraction import Abstraction\n",
         "import importlib\nimportlib.import_module('crafting_system.targets')\n",
         "__import__('crafting_system.prices')",
+        "import importlib\nimportlib.import_module(name='crafting_system.items')\n",
+        "from importlib import import_module as load\nload('crafting_system.rules')\n",
     ],
 )
 def test_poe2_importing_a_game_module_or_a_private_file_of_poe1_is_reported(source):
@@ -144,6 +170,7 @@ def test_poe2_importing_a_game_module_or_a_private_file_of_poe1_is_reported(sour
         "from crafting_system_poe2 import planner",
         "def late():\n    import crafting_system_poe2.data\n",
         "from importlib import import_module\nimport_module('crafting_system_poe2.rules')\n",
+        "from importlib import import_module as load\nload(name='crafting_system_poe2')\n",
     ],
 )
 def test_poe1_importing_poe2_is_reported(source):
@@ -175,6 +202,13 @@ def test_poe2_importing_a_later_poe2_module_is_reported(source, own):
     assert poe2_layers_out_of_order(source, (POE2, own)) != []
 
 
+def test_a_poe2_module_written_as_one_file_keeps_the_layer_order(tmp_path):
+    (tmp_path / "rules.py").write_text("from crafting_system_poe2.planner import x\n", encoding="utf-8")
+    (tmp_path / "__init__.py").write_text("from .planner import plan\n", encoding="utf-8")
+
+    assert scan(tmp_path, POE2, poe2_layers_out_of_order, where=layer_of) == {"rules.py": ["crafting_system_poe2.planner.x"]}
+
+
 # --- the real packages --------------------------------------------------------------------------------------------------------
 
 
@@ -187,7 +221,7 @@ def test_nothing_in_poe1_imports_poe2():
 
 
 def test_each_poe2_module_imports_only_those_before_it():
-    assert scan(POE2_DIR, POE2, poe2_layers_out_of_order) == {}
+    assert scan(POE2_DIR, POE2, poe2_layers_out_of_order, where=layer_of) == {}
 
 
 def test_the_scans_cover_both_packages():
