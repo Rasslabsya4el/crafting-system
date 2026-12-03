@@ -244,6 +244,14 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+def _rows_said(rows) -> str:
+    """The end of a failure line tied to the step's list (`_View.failure_rows`): "; line 8 of the list above takes it"; "" for no line."""
+    rows = list(rows)
+    if not rows:
+        return ""
+    return FAILURE_ROW.format(rows=rows[0]) if len(rows) == 1 else FAILURE_ROWS.format(rows=_and([str(row) for row in rows], "and"))
+
+
 @dataclass(frozen=True)
 class Look:
     """One kind of item a result holds (#1725, the craft board's merge rule): items whose cost to finish and whose next result shares agree
@@ -604,6 +612,11 @@ LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts a
 # said in a row that says "no X T1" of items some of which hold a lower tier of X the plan counts unwanted (#1805: R20 step 4 read "no Mine Damage
 # mod of any roll ... and exactly one unwanted suffix", and a reader holding a T2 Mine sent the item to the lock, which the plan never does)
 LOWER_IN_ROW = " (a lower tier of {names} counts as an unwanted {side})"
+# a failure line tied to the line of the step's list that takes its item (#1806, part B of #1805: R20 step 8's "one of these lost ... (≈16%) → step 4" was matched
+# by its share to line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's other result; the list's line 8 takes it)
+FAILURE_ROW = "; line {rows} of the list above takes it"
+FAILURE_ROWS = "; lines {rows} of the list above take it"
+KEPT_IN_ROW = " (such an item still holds {names})"
 SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
     "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
@@ -2285,6 +2298,7 @@ class _View:
         uses that lose the item, then why: R13's Fracturing Orb, 44% of the plan's cost, loses the belt on about half of its uses (#1602)."""
         lines: list[Line] = []
         merged: dict[str, list[tuple[str, Edge]]] = {}  # one loss said once, with each place its items go on to (crafters on R06: four lines alike)
+        rows = self.failure_rows(step, failing)  # per failing edge, the lines of the step's list that take its items, where they are tied (#1806)
         for edge, (what, _) in zip(failing, self.phrases(step, failing)):
             if self.restarts(edge):
                 lines.append(self.link(f"{chance_text(edge.chance)} of uses: {what}", edge.to + 1))
@@ -2295,17 +2309,79 @@ class _View:
                     lines.append(Line(base))  # its place, filled below
                 merged.setdefault(base, []).append((what[len(base) + 2 :], edge))
             else:
-                lines.append(self.link(f"{what} ({self.loss_share(step, edge)})", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
+                lines.append(self.link(f"{what} ({self.loss_share(step, edge)}){_rows_said(rows.get(id(edge), ()))}", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
         for base, tails in merged.items():
             at = next(i for i, line in enumerate(lines) if line.text == base and line.href is None)
+            taken = sorted({row for _, edge in tails for row in rows.get(id(edge), ())})
             if len(tails) == 1:
                 tail, edge = tails[0]
-                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)})", edge.to + 1)
+                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)}){_rows_said(taken)}", edge.to + 1)
             else:
-                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({self.loss_share(step, edge)})" for tail, edge in tails)
+                # each way on with its own list line, in its place: "lines 4, 5 and 6" after three ways read as pairing them in order (crafter on R04)
+                text = f"{base}; the item then goes on: " + "; ".join(
+                    f"{tail} ({self.loss_share(step, edge)}{_rows_said(rows.get(id(edge), ()))})" for tail, edge in tails
+                )
                 places = {edge.to for _, edge in tails}
                 lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
+
+    def failure_rows(self, step: Step, failing: list[Edge]) -> dict[int, tuple[int, ...]]:
+        """Per failing edge (by `id`), the numbers of the lines of the step's list ("After each use") that take the items it lands on, where
+        the step's failure lines are tied to the list (`failure_tied`); empty otherwise. A line's number is its place in `outcomes`: the
+        target first when the step can make it, then the rows of `decisions`."""
+        rows = self.decisions(step)
+        if not rows or not self.failure_tied(step, failing):
+            return {}
+        first = 2 if any(edge.kind == "goal" for edge in step.edges) else 1
+        found = {}
+        for edge in failing:
+            if self.restarts(edge) or not edge.states:
+                continue
+            landing = set(edge.states)
+            found[id(edge)] = tuple(first + r for r, items in enumerate(self.decision_items(step)) if landing.intersection(items))
+        return found
+
+    def failure_tied(self, step: Step, failing: list[Edge]) -> bool:
+        """Whether a step's failure lines name the lines of its list that take their items (#1805): where a failure line's share, as the
+        page prints it, is the share of a line of the list that takes none of its items. A player matches the two blocks by their shares
+        (R20 step 8: "one of these lost ... (≈16%)" read as line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's
+        other result; line 8, "anything else", takes it)."""
+        rows = self.decisions(step)
+        items = self.decision_items(step)
+        if not rows or any(stage is not None for stage in self.decision_stages(step)[1]):
+            return False  # a list said group by group: its items are matched by their group first, the lines are many (R04)
+        for edge in failing:
+            if self.restarts(edge) or not edge.states:
+                continue
+            shown = chance_text(edge.chance).lstrip("≈")  # "≈16%" and "16%" read alike
+            if any(chance_text(row[3]).lstrip("≈") == shown and not set(taken).intersection(edge.states) for row, taken in zip(rows, items, strict=True)):
+                return True
+        return False
+
+    def kept_words(self, step: Step, failing: list[Edge]) -> str:
+        """The words that say what the list's last line ("anything else") takes, on a step whose failure lines are tied to its list
+        (`failure_tied`), where the line takes no failure line's item and every item of it
+        holds a wanted mod a failure line of the step speaks of losing (R20 step 4: the same use's other result, the mod kept; that its items come
+        from the same use is not checked, only that the words hold on every one of them, checker); " (such an
+        item holds Mine Damage T1 or Burning Damage T1)"; "" otherwise (#1806, part B of #1805)."""
+        items = self.decision_items(step)
+        said = self.decision_said(step)
+        if not items or said[-1] or not items[-1] or not self.failure_tied(step, failing):
+            return ""
+        _, stage_of = self.decision_stages(step)
+        if stage_of[-1] is not None:
+            return ""
+        last = items[-1]
+        if any(set(last).intersection(edge.states) for edge in failing if not self.restarts(edge)):
+            return ""  # the line takes a failure line's items: that line names it (`failure_rows`), and its items are no other result
+        lost = sorted({i for edge in failing if not self.restarts(edge) for i in edge.lost})
+        every = [i for i in lost if all(state.status[i] is Status.PASSING for state in last)]
+        some = [i for i in lost if i not in every and any(state.status[i] is Status.PASSING for state in last)]
+        if some:  # "or" with a mod every item holds would say nothing (R20 step 4's essence mod): the line is said by the mods some hold
+            if not all(any(state.status[i] is Status.PASSING for i in some) for state in last):
+                return ""
+            return KEPT_IN_ROW.format(names=_and(list(dict.fromkeys(self.tier_named(i) for i in some)), "or"))
+        return KEPT_IN_ROW.format(names=_and(list(dict.fromkeys(self.tier_named(i) for i in every)), "and")) if every else ""
 
     def loss_share(self, step: Step, edge: Edge) -> str:
         """The share of the uses a loss line says, "≈23% of uses", and, where uses that lose no wanted mod go to the same step too, those
@@ -3195,7 +3271,11 @@ class _View:
         if rows:
             stages, stage_of = self.decision_stages(step)
             items = [[] for _ in found]
-            for (words, went, _, share), said, states, at in zip(rows, self.decision_said(step), self.decision_items(step), stage_of, strict=True):
+            sure = self.sure(action)
+            kept = self.kept_words(step, [edge for edge in step.edges if edge.kind == "failure" and not (sure and self.removes(edge))])
+            for row_at, ((words, went, _, share), said, states, at) in enumerate(zip(rows, self.decision_said(step), self.decision_items(step), stage_of, strict=True)):
+                if kept and row_at == len(rows) - 1:
+                    said = "anything else" + kept  # the list's last line says what its items hold, the same use's other result (#1806)
                 if len(went) == 1:
                     place, to = self.place_words(step, went[0][0].to)
                 else:  # items a player sees alike that the plan sends on differently: the plan's question, said as it is
