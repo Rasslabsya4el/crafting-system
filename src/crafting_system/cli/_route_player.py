@@ -318,7 +318,7 @@ def usual_path(rows) -> str:
         ends = [row.number for row in rows if row.final]
         last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
         # the arrow chain keeps its own sentence before "(The arrows", which the page lint reads (checker): the loop's words come after
-        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round this loop until a result the arrows do not follow takes it out{loop_exits(loop)}.{last}"
+        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop)}.{last}"
     return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 
