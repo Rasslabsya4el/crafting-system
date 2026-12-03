@@ -23,10 +23,12 @@ sent again (the cache: `fetch --trade-cache FILE`).
 The rule (PoE1's OR-8, kept for PoE2): while the search found at least `MARKET_LISTINGS` listings and at least `MARKET_USABLE` of
 those read are usable, the price is the mean of the cheapest `CHEAPEST` usable ones. With fewer, it is the price last read while
 the market had enough, in this league, when an earlier price file (`fetch|build --previous FILE`) holds one: kept with its own
-date and marked old; else the mean of the usable ones there are, marked thin. A listing is usable when it is a normal item of the
-searched item level, priced in Exalted, Divine or Chaos Orbs, which the price file's rates turn into Exalted Orbs. A search with no
-usable listing gives no price (OR-8: no listing falls to OR-7, and bases have no poe.ninja line): the base stays unpriced and the
-planner refuses or takes a stated price, never 0.
+date and marked old (also when none of the listings read is usable: they are still fewer than enough); else the mean of the
+usable ones there are, marked thin. A listing is usable when it is a normal item of the searched item level, priced in Exalted,
+Divine or Chaos Orbs, which the price file's rates turn into Exalted Orbs. A search that found no listing at all, or found some
+with none usable and no earlier price, gives no price (OR-8: no listing falls to OR-7, and bases have no poe.ninja line): the base
+stays unpriced and the planner refuses or takes a stated price, never 0. Nothing keeps the earlier price files yet, so an
+unattended refresh passes no `--previous` (#1898).
 
 An "Exceptional" listing (type line "Exceptional Tasalian Greaves", #1895) counts as the base. The claim and its source: poe2db,
 "Exceptional Item" (https://poe2db.tw/Exceptional_Item, read 2026-12-03): "Exceptional Items have Quality over maximum or an
@@ -87,11 +89,11 @@ def base_price_of(
     usable = sorted(
         exalted for listing in search.listings if (exalted := _usable(listing, search, rates)) is not None
     )
+    market = search.total >= MARKET_LISTINGS and len(usable) >= MARKET_USABLE
+    if not market and search.total > 0 and previous is not None and not previous.thin:
+        return replace(previous, old=True)  # OR-8: the price last read while the market had enough, with its own date
     if not usable:
         return None
-    market = search.total >= MARKET_LISTINGS and len(usable) >= MARKET_USABLE
-    if not market and previous is not None and not previous.thin:
-        return replace(previous, old=True)  # OR-8: the price last read while the market had enough, with its own date
     counted = usable[:CHEAPEST] if market else usable
     return BasePrice(
         name=search.name,
@@ -177,12 +179,15 @@ def _is_count(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def unpriced_searches(price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...]) -> list[str]:
-    """The searches with no usable listing, in words, for the command line to name (an old price needs a usable listing too)."""
+def unpriced_searches(
+    price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...], previous: PriceFile | None = None
+) -> list[str]:
+    """The searches that price nothing (with `previous`'s prices as in `with_trade_bases`), in words, for the command line."""
+    earlier = previous.bases if previous is not None else {}
     return [
         f"{search.name}, item level {search.item_level}: no usable listing of {search.total} found"
         for search in searches
-        if base_price_of(search, price_file, source) is None
+        if base_price_of(search, price_file, source, earlier.get((search.name, search.item_level))) is None
     ]
 
 

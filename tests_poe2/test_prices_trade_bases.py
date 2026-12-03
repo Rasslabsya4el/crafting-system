@@ -233,11 +233,21 @@ def test_a_thin_search_takes_the_last_price_read_while_the_market_had_enough_mar
     assert base_price_of(search([listing(n) for n in range(1, 11)]), RATES, previous=earlier).old is False  # a market: read now
 
 
-def test_a_thin_earlier_price_is_not_taken_and_no_usable_listing_stays_unpriced():
+def test_a_thin_earlier_price_is_not_taken_and_a_search_with_no_listing_stays_unpriced():
     thin = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=2, listed=2, thin=True)
     assert base_price_of(search([listing(30), listing(40)]), RATES, previous=thin).thin is True
     earlier = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=5, listed=40)
-    assert base_price_of(search([listing(1, rarity="magic")]), RATES, previous=earlier) is None
+    assert base_price_of(search([], total=0), RATES, previous=earlier) is None  # no listing at all falls to OR-7
+    assert base_price_of(search([listing(1, rarity="magic")]), RATES) is None
+
+
+def test_listings_with_none_usable_still_take_the_earlier_price_and_are_not_named_unpriced():
+    earlier = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=5, listed=40)
+    none_usable = search([listing(1, rarity="magic")])
+    assert base_price_of(none_usable, RATES, previous=earlier).old is True
+    previous = PriceFile(LEAGUE, EARLIER, 500.0, 50.0, bases={("Tasalian Greaves", 82): earlier})
+    assert unpriced_searches(RATES, TRADE_SOURCE, (none_usable,), previous) == []
+    assert unpriced_searches(RATES, TRADE_SOURCE, (none_usable,)) != []
 
 
 def test_an_old_price_round_trips_and_a_previous_file_of_another_league_is_refused(tmp_path):

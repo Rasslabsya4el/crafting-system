@@ -130,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
             answers = _read_answers(args.raw_dir)
         price_file = build_price_file(answers, league, fetched_at)
         previous = load_price_file(args.previous) if args.previous is not None else None
+        if previous is not None and previous.league != price_file.league:  # refused before any trade search is sent
+            raise ValueError(f"--previous is a price file of {previous.league!r}, not {price_file.league!r}: one league's prices only")
         searches: tuple[TradeSearch, ...] = ()
         source = ""
         if args.trade_bases is not None:
@@ -147,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
                 if keep is not None:
                     keep.parent.mkdir(parents=True, exist_ok=True)
                     keep.write_text(text, encoding="utf-8")
-        dropped = unpriced_searches(price_file, source, searches)
+        dropped = unpriced_searches(price_file, source, searches, previous)
         price_file = with_trade_bases(price_file, source, searches, previous)
     except (SourceError, TradeError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
         print(f"error: {error}", file=sys.stderr)

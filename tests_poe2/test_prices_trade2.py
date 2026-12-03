@@ -25,6 +25,7 @@ from crafting_system_poe2.prices.trade2 import (
     RequestBudget,
     Trade2Client,
     TradeBlocked,
+    TradeError,
     TradeRateLimited,
     TradeWaitTooLong,
     parse_rate_limits,
@@ -199,6 +200,37 @@ def test_a_refusal_or_a_challenge_stops_the_run(answer):
         client(transport).search(LEAGUE, {})
 
 
+def test_a_request_with_no_answer_counts_as_a_hit():
+    clock = Clock()
+    answers = [_ok("3:10:0,3:60:0")]
+
+    def send(request):
+        if not answers:
+            raise TradeError("cut off")
+        return answers.pop(0)
+
+    trade = client(send, clock)
+    trade.search(LEAGUE, {})
+    with pytest.raises(TradeError):
+        trade.search(LEAGUE, {})  # 3 of 5 used: sent with no wait, no answer, so 4 are counted
+    answers.append(_ok("1:10:0,1:60:0"))
+    trade.search(LEAGUE, {})
+    assert clock.slept == [10.0]
+
+
+def test_search_and_fetch_keep_the_windows_of_their_own_policies():
+    clock = Clock()
+    full_search = _ok("4:10:0,4:60:0", {"id": "q", "total": 1, "result": ["a"]})
+    fetch = HttpResponse(200, _headers("1:4:0", "12:4:10", "trade-fetch-request-limit"), b'{"result": []}')
+    transport, sent = recorded([full_search, fetch, fetch])
+    trade = client(transport, clock)
+    trade.search(LEAGUE, {})
+    trade.fetch(["a"], "q")
+    trade.fetch(["a"], "q")  # the search policy is at its margin; the fetch policy is not
+    assert clock.slept == [] and len(sent) == 3
+    assert trade.limiter.wait_for("search") == 10.0
+
+
 def test_the_request_budget_refuses_before_sending():
     transport, sent = recorded([_ok("1:10:0,1:60:0")])
     trade = client(transport, budget=1)
@@ -269,6 +301,17 @@ def test_the_fetch_command_stops_on_a_refusal_with_nothing_written(tmp_path, mon
     out = tmp_path / "prices.json"
     assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE]) == 1
     assert not out.exists() and "refused with HTTP 403" in capsys.readouterr().err
+
+
+def test_a_previous_file_of_another_league_is_refused_before_any_trade_search(tmp_path, monkeypatch, capsys):
+    transport, sent = recorded()
+    monkeypatch.setattr(cli, "_ninja_opener", _NinjaOpener)
+    monkeypatch.setattr(cli, "_trade_client", lambda: client(transport))
+    monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
+    previous = FIXTURES / "prices" / "prices-2026-12-03.json"
+    out = tmp_path / "prices.json"
+    assert cli.main(["fetch", "--out", str(out), "--league", "Forbidden Rites", "--previous", str(previous)]) == 1
+    assert sent == [] and "one league's prices only" in capsys.readouterr().err
 
 
 def test_a_base_argument_must_name_an_item_level(capsys):

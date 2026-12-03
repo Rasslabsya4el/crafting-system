@@ -16,7 +16,8 @@ without a login (no cookie is sent or kept), as the site's own search page reads
 - redirects are not followed.
 
 The transport, the clock and the sleep are arguments; `urllib_transport` is the real transport, so tests read recorded answers.
-One limiter serves one sequential caller.
+One limiter serves one sequential caller, and its state lives in the process only: a rerun right after a 429 or a restriction is
+not held back by it (#1899).
 """
 
 import http.client
