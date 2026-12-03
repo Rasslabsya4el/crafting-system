@@ -39,7 +39,9 @@ item holds no mod, so its pool is empty: an action that makes it magic reads the
 `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod,
 imprint, memory strand or bench craft.
 
-Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data; the
+Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data, or, on
+a sanctified item, against what sanctification makes of them (#1923, `values.py`: each mod not fractured scaled by one factor from
+0.78 to 1.22, so a value may leave its range; `Item.sanctify` makes such an item); the
 quality by the claims `quality.*`: none on a quiver or a belt (`quality.classes_without_quality`), and a catalyst type only on a
 ring, an amulet or a jewel, one of the 13 types (`quality.catalyst_types`). Plain quality on a ring, amulet or jewel is not
 refused (an Exceptional ring may drop with it).
@@ -47,7 +49,7 @@ refused (an Exceptional ring may drop with it).
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Self
@@ -70,6 +72,7 @@ from .errors import (
     ValueRangeError,
 )
 from .tiers import tier_table
+from .values import FACTORS, KEEPS_FRACTURED, SANCTIFY, sanctified_factors, sanctified_range, sanctified_value
 
 MAX_PER_SIDE_BY_RARITY = get_rule("affix_count.max_per_side_by_rarity")
 RARE_JEWEL = get_rule("affix_count.rare_jewel_max_per_side")
@@ -120,10 +123,9 @@ class ExplicitMod:
     """One explicit mod on an item: its id, its marks and, when known, its rolled values. A mod is never both fractured and
     desecrated.
 
-    `values` holds one rolled integer per stat of the mod, in the order of `Mod.stats`, each within that stat's range (checked by
-    `Item.validate`); None (the default) is a mod whose values are not tracked, as every action of the planner makes it today. A
-    value scaled past its range (sanctification's x0.78 to 1.22, `omen.sanctification`) is refused until an action makes one
-    (#1923).
+    `values` holds one rolled integer per stat of the mod, in the order of `Mod.stats`, each within that stat's range, or on a
+    sanctified item within what sanctification makes of that range (checked by `Item.validate`, #1923); None (the default) is a mod
+    whose values are not tracked, as every action of the planner makes it today.
     """
 
     mod_id: str
@@ -339,6 +341,7 @@ class Item:
             raise StateError(f"implicit {unknown[0]} is not an implicit of base {self.base_id}")
         for mod in self.mods:
             self._check_slot(data, base.domain, mod)
+            self._check_values(data, mod)
         self._check_quality(base)
         cap = self.capacity(data)
         for side in Side:
@@ -382,13 +385,68 @@ class Item:
             raise ModSlotError(f"mod {mod.mod_id} is of domain {DESECRATED_DOMAIN} and must be marked desecrated")
         if found.domain not in (base_domain, DESECRATED_DOMAIN):
             raise ModSlotError(f"mod {mod.mod_id} is of domain {found.domain}; a base of domain {base_domain} does not take it")
-        if mod.values is not None:
-            if len(mod.values) != len(found.stats):
-                raise ValueRangeError(f"mod {mod.mod_id} has {len(found.stats)} stat(s), and {len(mod.values)} rolled value(s) were given")
-            for stat, value in zip(found.stats, mod.values, strict=True):
-                low, high = sorted((stat.min, stat.max))
-                if not low <= value <= high:
-                    raise ValueRangeError(f"mod {mod.mod_id}: {stat.id} rolled {value}, outside its range {low}..{high}")
+
+    def _check_values(self, data: GameData, mod: ExplicitMod) -> None:
+        """The rolled values against the stats of the mod: within each range, or, on a sanctified item and a mod not fractured
+        (`divine_orb.sanctify_keeps_fractured`), what one sanctification factor makes of some roll of each stat (`values.py`)."""
+        if mod.values is None:
+            return
+        found = data.mods[mod.mod_id]
+        if len(mod.values) != len(found.stats):
+            raise ValueRangeError(f"mod {mod.mod_id} has {len(found.stats)} stat(s), and {len(mod.values)} rolled value(s) were given")
+        scaled = self.sanctified and not mod.fractured
+        for stat, value in zip(found.stats, mod.values, strict=True):
+            low, high = sorted((stat.min, stat.max))
+            if scaled:
+                least, most = sanctified_range(low, high)
+                if not least <= value <= most:
+                    raise ValueRangeError(
+                        f"mod {mod.mod_id}: {stat.id} holds {value}, outside {least}..{most}, "
+                        f"what sanctifying its range {low}..{high} makes ({SANCTIFY.id})"
+                    )
+            elif not low <= value <= high:
+                kept = f"; a fractured mod keeps its values when sanctified ({KEEPS_FRACTURED.id})" if self.sanctified else ""
+                raise ValueRangeError(f"mod {mod.mod_id}: {stat.id} rolled {value}, outside its range {low}..{high}{kept}")
+        if scaled and not sanctified_factors(found, mod.values):
+            raise ValueRangeError(
+                f"mod {mod.mod_id}: no one sanctification factor from {FACTORS[0]}% to {FACTORS[-1]}% makes {mod.values} "
+                f"of its rolls; a mod's values share one factor (divine_orb.sanctify_factor_per_mod)"
+            )
+
+    def sanctify(self, data: GameData, factors: Mapping[str, int]) -> Self:
+        """The item a Divine Orb with an Omen of Sanctification makes of this one, given the factor drawn for each mod, in percent
+        (78 is x0.78, `divine_orb.sanctify_factor_per_mod`): each value of a mod not fractured is multiplied by its mod's factor and
+        rounded (`values.sanctified_value`), and the item is marked sanctified. A fractured mod keeps its values
+        (`divine_orb.sanctify_keeps_fractured`); a mod whose values are not tracked stays untracked.
+
+        `factors` names every mod with tracked values that is not fractured, and no other. An item sanctified already is refused (its
+        values would be scaled twice); whether the orb may be used on the item otherwise (a rare, not corrupted or mirrored) is the
+        action's rule; the item must be valid before (`validate`), and the
+        result is validated: a sanctified item must be rare (`omen.sanctification`).
+        """
+        self.validate(data)
+        if self.sanctified:
+            raise StateError(f"the item is sanctified already; sanctifying it again would scale its values twice ({SANCTIFY.id})")
+        scaled = {mod.mod_id for mod in self.mods if mod.values is not None and not mod.fractured}
+        if set(factors) != scaled:
+            raise StateError(
+                "sanctify needs a factor for each mod with tracked values that is not fractured "
+                f"({', '.join(sorted(scaled)) or 'none'}), got {', '.join(sorted(factors)) or 'none'}"
+            )
+        wrong = sorted(f"{mod_id}: {factor}" for mod_id, factor in factors.items() if factor not in FACTORS)
+        if wrong:
+            raise StateError(
+                f"a sanctification factor is a whole percent from {FACTORS[0]} to {FACTORS[-1]} ({SANCTIFY.id}), got {wrong[0]}"
+            )
+        mods = tuple(
+            replace(mod, values=tuple(sanctified_value(value, factors[mod.mod_id]) for value in mod.values))
+            if mod.mod_id in scaled
+            else mod
+            for mod in self.mods
+        )
+        item = replace(self, mods=mods, sanctified=True)
+        item.validate(data)
+        return item
 
     def _check_quality(self, base: BaseItem) -> None:
         quality = self.quality
