@@ -2317,7 +2317,10 @@ class _View:
                 tail, edge = tails[0]
                 lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)}){_rows_said(taken)}", edge.to + 1)
             else:
-                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({self.loss_share(step, edge)})" for tail, edge in tails) + _rows_said(taken)
+                # each way on with its own list line, in its place: "lines 4, 5 and 6" after three ways read as pairing them in order (crafter on R04)
+                text = f"{base}; the item then goes on: " + "; ".join(
+                    f"{tail} ({self.loss_share(step, edge)}{_rows_said(rows.get(id(edge), ()))})" for tail, edge in tails
+                )
                 places = {edge.to for _, edge in tails}
                 lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
