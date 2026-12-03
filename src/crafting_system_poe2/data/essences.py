@@ -19,9 +19,10 @@ They are kept as listed, in file order; which one the game gives on a given base
 
 Refused, by name: an essence whose item is not a repoe-fork base, a mod id the repoe-fork export does not have, a mod it has but
 the model does not keep, an unknown tier, and an item-class code whose bases span several item classes. Dropped (the same
-table in other forms, or empty): `classmods` (the inverse of `byessences`), `basemods` (the multi-mod lists of `byessences`
-repeated per class of bases; in 0.5.5.5 each repeats its list unchanged), `bymodgroups`, the entries' `level` and
-`restriction` (null on every essence of 0.5.5.5) and the label numbers.
+table in other forms, or empty): `classmods` (per item-class code, mod id to essence id: a partial index of `byessences`; its
+766 pairs in 0.5.5.5 agree with it, and it lacks 402), `basemods` (per class of bases, mod id to essence id for the multi-mod
+essences; in 0.5.5.5 each essence's mods there equal its `byessences` list for that item class, 351 of 351), `bymodgroups`, the
+entries' `level` and `restriction` (null on every essence of 0.5.5.5) and the label numbers.
 """
 
 from collections.abc import Mapping
@@ -97,6 +98,8 @@ def normalize_essences(
         base_id = item_key.get(item)
         if base_id is None or base_id not in base_items:
             raise RawFormatError(f"{where}: its item {item} ({base_id!r}) is not a repoe-fork base")
+        if base_id in essences or base_id in alloys:
+            raise RawFormatError(f"{where}: its item {base_id!r} is already another essence entry")
         name = base_items[base_id].name
         per_code = by_essence.get(str(essence_id), {})
         if not isinstance(per_code, dict):
