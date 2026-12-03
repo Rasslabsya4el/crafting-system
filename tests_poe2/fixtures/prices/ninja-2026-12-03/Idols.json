@@ -1,0 +1,176 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "carved-majesty",
+   "name": "Carved Majesty"
+  },
+  {
+   "id": "carved-tenacity",
+   "name": "Carved Tenacity"
+  },
+  {
+   "id": "cat-idol",
+   "name": "Cat Idol"
+  },
+  {
+   "id": "idol-of-eeshta",
+   "name": "Idol of Eeshta"
+  },
+  {
+   "id": "primate-idol",
+   "name": "Primate Idol"
+  },
+  {
+   "id": "carved-cunning",
+   "name": "Carved Cunning"
+  },
+  {
+   "id": "idol-of-egrin",
+   "name": "Idol of Egrin"
+  },
+  {
+   "id": "idol-of-maxarius",
+   "name": "Idol of Maxarius"
+  },
+  {
+   "id": "idol-of-ralakesh",
+   "name": "Idol of Ralakesh"
+  },
+  {
+   "id": "fox-idol",
+   "name": "Fox Idol"
+  },
+  {
+   "id": "hawk-idol",
+   "name": "Hawk Idol"
+  },
+  {
+   "id": "idol-of-greust",
+   "name": "Idol of Greust"
+  },
+  {
+   "id": "idol-of-grold",
+   "name": "Idol of Grold"
+  },
+  {
+   "id": "idol-of-sirrius",
+   "name": "Idol of Sirrius"
+  },
+  {
+   "id": "idol-of-thruldana",
+   "name": "Idol of Thruldana"
+  },
+  {
+   "id": "panther-idol",
+   "name": "Panther Idol"
+  },
+  {
+   "id": "rabbit-idol",
+   "name": "Rabbit Idol"
+  },
+  {
+   "id": "snake-idol",
+   "name": "Snake Idol"
+  }
+ ],
+ "lines": [
+  {
+   "id": "carved-majesty",
+   "primaryValue": 299,
+   "volumePrimaryValue": 49.83
+  },
+  {
+   "id": "carved-tenacity",
+   "primaryValue": 4,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "cat-idol",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "idol-of-eeshta",
+   "primaryValue": 4.75,
+   "volumePrimaryValue": 3.17
+  },
+  {
+   "id": "primate-idol",
+   "primaryValue": 0.1591,
+   "volumePrimaryValue": 0.07954
+  },
+  {
+   "id": "carved-cunning",
+   "primaryValue": 25,
+   "volumePrimaryValue": 4.17
+  },
+  {
+   "id": "idol-of-egrin",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "idol-of-maxarius",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "idol-of-ralakesh",
+   "primaryValue": 2.67,
+   "volumePrimaryValue": 1.33
+  },
+  {
+   "id": "fox-idol",
+   "primaryValue": 6,
+   "volumePrimaryValue": 4.0
+  },
+  {
+   "id": "hawk-idol",
+   "primaryValue": 8,
+   "volumePrimaryValue": 1.33
+  },
+  {
+   "id": "idol-of-greust",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "idol-of-grold",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "idol-of-sirrius",
+   "primaryValue": 3,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "idol-of-thruldana",
+   "primaryValue": 1.61,
+   "volumePrimaryValue": 0.2685
+  },
+  {
+   "id": "panther-idol",
+   "primaryValue": 1.67,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "rabbit-idol",
+   "primaryValue": 0.4984,
+   "volumePrimaryValue": 0.3322
+  },
+  {
+   "id": "snake-idol",
+   "primaryValue": 0.01007,
+   "volumePrimaryValue": 0.001678
+  }
+ ]
+}

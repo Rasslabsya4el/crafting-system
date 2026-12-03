@@ -1,1 +1,10 @@
-"""PoE2 prices: the price file in PoE2's unit and its fetchers (ADR-0007). Empty for now."""
+"""PoE2 prices (ADR-0007, #1838): the price file in Exalted Orbs, the craft goods' price names, and the poe.ninja fetcher.
+
+- `price_file`: the dated snapshot of one league, unit Exalted Orb with the Divine and Chaos rates recorded; goods with no price
+  stand in `absent` with their reason, never at zero.
+- `price_names`: the goods a craft uses, by kind, from the data file `craft_goods.json` (a new patch edits the file, not the code).
+- `poe_ninja`: poe.ninja's PoE2 exchange overviews, read through an opener given as an argument, into a price file.
+- `python -m crafting_system_poe2.prices fetch|build`: the command line.
+
+Copied from PoE1's `crafting_system.prices`, never imported (ADR-0066).
+"""
