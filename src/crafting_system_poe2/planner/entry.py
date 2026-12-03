@@ -98,6 +98,7 @@ class Plan:
     label: str = NOT_PROVED
     marked: tuple[tuple[str, str], ...] = ()  # the offered actions whose price is not a market price, with its words (`Offer.marked`)
     not_offered: tuple[Unpriced, ...] = ()  # priced actions left out unless the caller asks (`offers.Offers.not_offered`)
+    crafted_kept: bool = False  # the search's key keeps the crafted mark on a rare (`Keying.crafted`, #1920): its words mark it (#1935)
 
     def mean_range(self) -> tuple[float, float]:
         """The mean cost less and plus its certified error: the base's price is a price, the start's value carries `error_bound`."""
@@ -130,7 +131,7 @@ class Plan:
         marks = dict(self.marked)
         for move, steps in by_move.items():
             first = steps[0]
-            where = _described(first.item) + (f" and {len(steps) - 1} other states" if len(steps) > 1 else "")
+            where = _described(first.item, self.crafted_kept) + (f" and {len(steps) - 1} other states" if len(steps) > 1 else "")
             mark = None if move.restart else marks.get(move.action)
             price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
             found.append(f"{move.words(self.base_name)} ({price}): on {where}.")
@@ -207,6 +208,7 @@ def _plan(
     return Plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
+        crafted_kept=search.key.crafted,
     )  # fmt: skip
 
 
@@ -278,16 +280,19 @@ def _reached(target: Target, search: Search, considered, unpriced) -> str:
     )
 
 
-def _described(item: Item) -> str:
-    """The state of `item` in words: its mods stand for any mod of the same groups that meets the same requirements."""
-    marked = item.rarity is not Rarity.RARE  # a rare's state holds no crafted mark (`abstraction.Keying`, #1896)
+def _described(item: Item, crafted_kept: bool) -> str:
+    """The state of `item` in words: its mods stand for any mod of the same groups that meets the same requirements. On a rare the
+    search's key drops the crafted mark (`abstraction.Keying`, #1896) unless it keeps it (`crafted_kept`, `Keying.crafted`: while
+    a Perfect or Corrupted essence is offered, #1920); a kept mark is printed and the state covers no item crafted otherwise (#1935)."""
+    marked = item.rarity is not Rarity.RARE or crafted_kept
     mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods)
     if not mods:
         return f"a {item.rarity} item with no mod"
     same = "another tier of the same groups that meets the same requirements"
     if item.rarity is Rarity.RARE:  # the search's key on a rare (`abstraction.Keying`, #1896)
         same += (
-            "; crafted or not; a mod the target does not use may also be one of another group of the same side and pool weights"
+            ("" if crafted_kept else "; crafted or not")
+            + "; a mod the target does not use may also be one of another group of the same side and pool weights"
         )
     return f"a {item.rarity} item with {mods} (or {same})"
 

@@ -315,3 +315,24 @@ def test_every_outcome_of_the_search_holds_the_state_object_first_met_for_its_ke
                     seen.add(outcome.state)
                     queue.append(outcome.state)
     assert outcomes > len(seen) > 100
+
+
+def test_with_essence_of_the_abyss_offered_a_rare_states_words_mark_its_crafted_mods(data, snapshot):
+    """#1935: while a Perfect or Corrupted essence is offered the key keeps the crafted mark on a rare (`Keying.crafted`, #1920), so
+    the plan's words of a rare state print '(crafted)' on its crafted mods and drop "crafted or not"; without one they keep them. The
+    small target at item level 1 with the replacing essences offered (428 states, about 2 s): the plan uses Essence of the Abyss, and
+    a lower essence makes rares with a crafted mod."""
+    plan = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True)
+    lines = plan.lines()
+    assert plan.crafted_kept and any(line.startswith("Essence of the Abyss (") for line in lines)
+    assert not any("crafted or not" in line for line in lines)
+    crafted_rares = [step for step in plan.steps if step.item.rarity is Rarity.RARE and any(mod.crafted for mod in step.item.mods)]
+    assert crafted_rares
+    for step in crafted_rares:  # a line names the first state of its move (`Plan.lines`): this one put first
+        first = dataclasses.replace(plan, steps=(step, *(other for other in plan.steps if other is not step)))
+        mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in step.item.mods)
+        words = f"on a rare item with {mods} (or another tier of the same groups that meets the same requirements; a mod"
+        assert any(words in line for line in first.lines()), mods
+    plain = plan_target(SMALL, snapshot, data, base_price=BASE)
+    assert not plain.crafted_kept and not any("(crafted)" in line for line in plain.lines() if "on a rare item" in line)
+    assert any("crafted or not" in line for line in plain.lines() if "on a rare item" in line)
