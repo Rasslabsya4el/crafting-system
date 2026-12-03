@@ -208,7 +208,8 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
         said.append(f"{_names(order(capped))}: past the count of listings seen, which stops there, so the market may not hold that many")
     if unpriced:
         said.append(f"{_names(order(unpriced))}, whose price no market count backs: nothing shows the market holds that many")
-    head = "The average cost is a lower figure" if past else "The average cost may be a lower figure"
+    # the direction first: "may be a lower figure" was read as "may cost less" (crafter on R20, R17)
+    head = "The average cost above is too low, a lower figure" if past else "The average cost above may be too low, a lower figure"
     tail = "the craft costs more than this page says" if past else "the craft may cost more than this page says"
     names = frozenset(name for parts in (past, capped, unpriced) for _, name, _ in parts)
     return f"{head}: over the whole craft the plan buys {'; and '.join(said)}. If so, {tail}, by an amount no price reading shows.", names
