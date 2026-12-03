@@ -1,0 +1,56 @@
+[
+ {
+  "id": "r06-essence-ilvl84",
+  "note": "#1696 point 6: R06's step 2, the Deafening Essence of Rage on the bought Normal Hunter Heavy Belt of item level 84 (the target's level since #1693). The per-mod marginals give the chance a use adds (10-12)% increased Attributes (PercentageAllAttributesInfluence2) and each tier of Life, Armour and the resistances, the page's 'Tier odds' of step 2.",
+  "item_level": 84,
+  "rarity": "normal",
+  "mods": [],
+  "actions": [
+   "Deafening Essence of Rage"
+  ],
+  "repeats": 6000,
+  "base": "Metadata/Items/Belts/Belt4",
+  "influences": [
+   "hunter"
+  ],
+  "route": "R06"
+ },
+ {
+  "id": "r06-essence-ilvl75",
+  "note": "#1696 point 3: the same essence on the guide's item level 75 belt. Its Strength (StrengthEssence7_) has level 82: claim essence.forced_mod_ignores_item_level says it comes on every use.",
+  "item_level": 75,
+  "rarity": "normal",
+  "mods": [],
+  "actions": [
+   "Deafening Essence of Rage"
+  ],
+  "repeats": 2000,
+  "base": "Metadata/Items/Belts/Belt4",
+  "influences": [
+   "hunter"
+  ],
+  "route": "R06"
+ },
+ {
+  "id": "r06-annul",
+  "note": "#1696 point 6: R06's step 6, an Orb of Annulment on a belt of 2 prefixes (Life, Armour) and 3 suffixes (the essence Strength, the Attributes T1, Cold Resistance): each of the 5 mods goes with 20%; the page's 'no Strength' and 'no Attributes' lines are these shares mixed over the step's items.",
+  "item_level": 84,
+  "rarity": "rare",
+  "mods": [
+   "IncreasedLife4",
+   "IncreasedPhysicalDamageReductionRating3",
+   "StrengthEssence7_",
+   "PercentageAllAttributesInfluence2",
+   "ColdResist4"
+  ],
+  "actions": [
+   "Orb of Annulment"
+  ],
+  "repeats": 4000,
+  "base": "Metadata/Items/Belts/Belt4",
+  "influences": [
+   "hunter"
+  ],
+  "route": "R06"
+ }
+]
