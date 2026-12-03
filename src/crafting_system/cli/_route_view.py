@@ -2358,7 +2358,8 @@ class _View:
     def kept_words(self, step: Step, failing: list[Edge]) -> str:
         """The words that say what the list's last line ("anything else") takes, on a step whose failure lines are tied to its list
         (`failure_tied`), where the line takes no failure line's item and every item of it
-        holds a wanted mod a failure line of the step speaks of losing: the same use's other result, the mod kept (R20 step 4); " (such an
+        holds a wanted mod a failure line of the step speaks of losing (R20 step 4: the same use's other result, the mod kept; that its items come
+        from the same use is not checked, only that the words hold on every one of them, checker); " (such an
         item holds Mine Damage T1 or Burning Damage T1)"; "" otherwise (#1806, part B of #1805)."""
         items = self.decision_items(step)
         said = self.decision_said(step)
