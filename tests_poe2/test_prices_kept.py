@@ -66,6 +66,9 @@ def test_kept_prices_are_one_leagues(tmp_path):
     assert kept_path(tmp_path, LEAGUE) == tmp_path / "Runes%20of%20Aldur" / KEPT_FILE
     assert load_kept(tmp_path, LEAGUE).bases == {GREAVES: base(7.4, READ)}
     assert load_kept(tmp_path, "Forbidden Rites") is None
+    for league in ("", ".", ".."):
+        with pytest.raises(ValueError, match="not a league name"):
+            kept_path(tmp_path, league)
 
 
 # --- the fetch command, unattended, on recorded answers ------------------------------------------

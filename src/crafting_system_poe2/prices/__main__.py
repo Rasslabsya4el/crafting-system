@@ -18,7 +18,8 @@ had enough (`kept_prices.py`, #1898): read as --previous when none is given, and
 unattended refresh gives a thin search OR-8's old price with no hand step. There too, the trade client's rate-limit state and its
 lock (`trade2.py`, #1899): a fetch started inside a 429's wait or a restriction waits it out or stops before sending, and a fetch
 started while another runs stops before sending. A trade-site refusal (a login asked, a 429, a wait over two minutes, another
-run) stops the command with nothing written.
+run) stops the command with nothing written. The lock is the state folder's and is held for the whole run, so runs given different
+--state-dir folders are not kept apart.
 
 Both print the priced goods per kind and the craft goods with no price.
 """
@@ -27,6 +28,7 @@ import argparse
 import json
 import sys
 import time
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -45,7 +47,7 @@ from crafting_system.config import load_config
 from .kept_prices import STATE_FOLDER, load_kept, update_kept
 from .price_file import PriceFile, counts_by_kind, load_price_file, write_price_file
 from .price_names import CRAFT_GOODS, KINDS
-from .trade2 import RateLimiter, RequestBudget, Trade2Client, TradeError, run_lock, urllib_transport
+from .trade2 import RateLimiter, RequestBudget, Trade2Client, TradeError, TradeWaitTooLong, run_lock, urllib_transport
 from .trade_bases import (
     START_BASES,
     TradeSearch,
@@ -126,11 +128,27 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--previous", type=Path)
     build.add_argument("--state-dir", type=Path)
     args = parser.parse_args(argv)
-    state_dir: Path | None = args.state_dir
-    if state_dir is None and args.command == "fetch":
-        state_dir = _default_state_dir()
-
     try:
+        state_dir: Path | None = args.state_dir
+        if state_dir is None and args.command == "fetch":
+            state_dir = _default_state_dir()
+        # one run at a time over the state folder: the trade client's limits and the kept prices are read and written under it
+        with run_lock(state_dir / TRADE_LOCK_FILE) if state_dir is not None else nullcontext():
+            return _run(args, parser, state_dir)
+    except (TradeError, OSError, ValueError) as error:  # another run holds the lock, a bad configuration
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser, state_dir: Path | None) -> int:
+    try:
+        trade: Trade2Client | None = None
+        if args.command == "fetch" and args.trade_bases is None:
+            assert state_dir is not None  # fetch always has one
+            trade = _trade_client(state_dir)
+            wait = trade.limiter.wait_for("search")  # a run inside a 429's wait or a restriction stops before anything is fetched
+            if wait > trade.limiter.max_wait:
+                raise TradeWaitTooLong(wait, trade.limiter.max_wait)
         if args.command == "fetch":
             opener = _ninja_opener()
             league = args.league or indexed_league(opener(INDEX_STATE_URL))
@@ -162,16 +180,13 @@ def main(argv: list[str] | None = None) -> int:
         source = ""
         if args.trade_bases is not None:
             source, searches = load_trade_searches(args.trade_bases, price_file.league)
-        elif args.command == "fetch":
+        elif trade is not None:
             cached: tuple[TradeSearch, ...] = ()
             if args.trade_cache is not None and args.trade_cache.exists():
                 cache = json.loads(args.trade_cache.read_text(encoding="utf-8"))
                 if isinstance(cache, dict) and cache.get("league") == price_file.league:  # a cache of another league is simply not used
                     cached = load_trade_searches(args.trade_cache, price_file.league)[1]
-            assert state_dir is not None  # fetch always has one
-            with run_lock(state_dir / TRADE_LOCK_FILE):
-                trade = _trade_client(state_dir)
-                document = search_bases(trade, price_file.league, (*START_BASES, *args.base), cached=cached, now=fetched_at)
+            document = search_bases(trade, price_file.league, (*START_BASES, *args.base), cached=cached, now=fetched_at)
             source, searches = trade_searches_from_document(document, price_file.league, "the trade site's answers")
             text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
             for keep in (args.trade_cache, args.raw_dir / "trade-bases.json" if args.raw_dir is not None else None):

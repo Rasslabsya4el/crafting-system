@@ -26,6 +26,8 @@ KEPT_FILE = "last-good-bases.json"
 
 def kept_path(state_dir: Path, league: str) -> Path:
     """The league's file of last good base prices in `state_dir` (one folder per league, its name URL-quoted)."""
+    if league.strip(" .") == "":  # "", "." or "..": not a folder of its own
+        raise ValueError(f"{league!r} is not a league name")
     return state_dir / quote(league, safe="") / KEPT_FILE
 
 

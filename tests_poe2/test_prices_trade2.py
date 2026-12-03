@@ -443,7 +443,8 @@ def test_a_fetch_rerun_right_after_a_429_sends_nothing(tmp_path, monkeypatch, ca
     assert (tmp_path / "cache-dir" / "poe2-prices" / cli.TRADE_STATE_FILE).is_file()
     refused_at = clock.now
     clock.now += 60
+    monkeypatch.setattr(cli, "_ninja_opener", lambda: pytest.fail("poe.ninja asked while the trade site still restricts"))
     assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE]) == 1
-    left = refused_at + 1800 - clock.now  # poe.ninja's pauses between overviews ran on the same clock
+    left = refused_at + 1800 - clock.now
     assert f"{left:.0f} s of waiting, more than the 120 s allowed" in capsys.readouterr().err
     assert len(sent) == 1 and not out.exists()
