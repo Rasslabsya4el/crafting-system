@@ -30,6 +30,8 @@ def _summary() -> None:
           f"{sum(b.domain == 'item' and b.release_state == 'released' for b in bases)})")
     print(f"item classes: {len(data.item_classes)}; tags: {len(data.tags)}; mod pools: {len(data.mod_pools)}; "
           f"augments: {len(data.augments)}; stat translations: {len(data.stat_translations)}")
+    print(f"essences: {len(data.essences)} by tier {dict(Counter(e.tier for e in data.essences.values()))}; "
+          f"alloys: {len(data.alloys)}")
     weights = data.weights
     print(f"weights: {weights.provenance}; classes {len(weights.classes)}, bases {len(weights.class_of_base)}, "
           f"weights {sum(len(c.weights) for c in weights.classes.values())}; dropped {dict(weights.dropped)}")

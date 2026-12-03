@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import MissingDataError, RawFormatError
+from .essences import normalize_essences
 from .fetch import read_verified_files
 from .model import GameData, WeightProvenance
 from .normalize import (
@@ -58,6 +59,8 @@ def normalize_game_data(raw: Mapping[str, Any], raw_coe: Any, *, version: str, w
     """The parsed repoe-fork files (by pinned name) and Craft of Exile's parsed object into one `GameData`."""
     mods = normalize_mods(raw[MODS_FILE])
     base_items = normalize_base_items(raw[BASE_ITEMS_FILE])
+    known_mod_ids = frozenset(raw[MODS_FILE])
+    essences, alloys = normalize_essences(raw_coe, mods, base_items, known_mod_ids=known_mod_ids)
     return GameData(
         version=version,
         mods=mods,
@@ -68,8 +71,10 @@ def normalize_game_data(raw: Mapping[str, Any], raw_coe: Any, *, version: str, w
         augments=normalize_augments(raw[AUGMENTS_FILE]),
         stat_translations=normalize_stat_translations(raw[STAT_TRANSLATIONS_FILE]),
         weights=normalize_weights(
-            raw_coe, mods, base_items, provenance_of(weights_pin), known_mod_ids=frozenset(raw[MODS_FILE])
+            raw_coe, mods, base_items, provenance_of(weights_pin), known_mod_ids=known_mod_ids
         ),
+        essences=essences,
+        alloys=alloys,
     )
 
 
