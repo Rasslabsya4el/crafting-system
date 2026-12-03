@@ -12,9 +12,16 @@ never loses the price read before it. The state folder is outside the repository
 
 `python -m crafting_system_poe2.prices fetch` reads the league's file as its `--previous` when none is given, and folds its own
 price file into it after writing it; `build` does the same only when given `--state-dir`.
+
+A kept file that cannot be read as the league's price file (bad JSON, a broken row, another league's prices) never stops a refresh
+(#1917): it is set aside, renamed `last-good-bases.json.bad-<time>` with the time of the run that found it (the server's time of
+its snapshot; nothing here reads the clock), with a warning, and the run goes on with no earlier price, so a thin search is the
+thin mean (OR-8) and the market prices of this run start a new kept file. The file set aside stays for a person to read.
 """
 
+import logging
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -22,6 +29,9 @@ from .price_file import PriceFile, load_price_file, write_price_file
 
 STATE_FOLDER = "poe2-prices"  # under the cache directory
 KEPT_FILE = "last-good-bases.json"
+SET_ASIDE_SUFFIX = ".bad-"  # a kept file that could not be read: `last-good-bases.json.bad-20261203T142000Z`
+
+_log = logging.getLogger(__name__)
 
 
 def kept_path(state_dir: Path, league: str) -> Path:
@@ -31,15 +41,38 @@ def kept_path(state_dir: Path, league: str) -> Path:
     return state_dir / quote(league, safe="") / KEPT_FILE
 
 
-def load_kept(state_dir: Path, league: str) -> PriceFile | None:
-    """The league's last good base prices, or None when none were kept yet; a bad file is a `ValueError` naming it."""
+def load_kept(state_dir: Path, league: str, found_at: datetime) -> PriceFile | None:
+    """The league's last good base prices, or None when none were kept yet or the kept file was bad: a file that is not the
+    league's price file is set aside (renamed with `found_at`, the time of the run) with a warning (module docstring)."""
     path = kept_path(state_dir, league)
-    if not path.is_file():
+    if not path.exists():
         return None
-    kept = load_price_file(path)
-    if kept.league != league:
-        raise ValueError(f"{path}: a file of {kept.league!r} kept as {league!r}'s")
+    try:
+        if not path.is_file():
+            raise ValueError(f"{path}: not a file")
+        kept = load_price_file(path)
+        if kept.league != league:
+            raise ValueError(f"{path}: a file of {kept.league!r} kept as {league!r}'s")
+    except (ValueError, RecursionError, OverflowError) as error:  # the last two: a hostile file (deep nesting, a huge number)
+        try:
+            aside = set_aside(path, found_at).name
+        except OSError as rename_error:  # a locked or read-only file: this run still goes on, and its write replaces the file
+            aside = f"nothing (it could not be renamed: {rename_error})"
+        _log.warning("kept base prices %s cannot be read (%s): set aside as %s; this run has no earlier base price", path, error, aside)
+        return None
     return kept
+
+
+def set_aside(path: Path, found_at: datetime) -> Path:
+    """Rename a bad kept file to `<name>.bad-<found_at, UTC>` (`-2`, `-3`, ... after it when that name is taken); the new path."""
+    stamp = found_at.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    aside = path.with_name(f"{path.name}{SET_ASIDE_SUFFIX}{stamp}")
+    number = 1
+    while aside.exists():
+        number += 1
+        aside = path.with_name(f"{path.name}{SET_ASIDE_SUFFIX}{stamp}-{number}")
+    path.rename(aside)
+    return aside
 
 
 def keep_good_bases(kept: PriceFile | None, price_file: PriceFile) -> PriceFile | None:
@@ -62,7 +95,7 @@ def keep_good_bases(kept: PriceFile | None, price_file: PriceFile) -> PriceFile 
 
 def update_kept(state_dir: Path, price_file: PriceFile) -> Path | None:
     """Fold `price_file` into its league's kept file and write it (in one step); the path written, or None when nothing to keep."""
-    folded = keep_good_bases(load_kept(state_dir, price_file.league), price_file)
+    folded = keep_good_bases(load_kept(state_dir, price_file.league, price_file.fetched_at), price_file)
     if folded is None:
         return None
     path = kept_path(state_dir, price_file.league)

@@ -15,7 +15,8 @@ league, whose base prices read while the market had enough stand in for a thin s
 --state-dir DIR (both): the folder of what is kept between runs, outside the repository; fetch uses `<cache dir>/poe2-prices`
 (`CRAFTING_CACHE_DIR`) without it, build keeps nothing without it. There, per league, the last base prices read while the market
 had enough (`kept_prices.py`, #1898): read as --previous when none is given, and updated from the price file written, so an
-unattended refresh gives a thin search OR-8's old price with no hand step. There too, the trade client's rate-limit state and its
+unattended refresh gives a thin search OR-8's old price with no hand step; a kept file that cannot be read is set aside with a
+warning and the run goes on with no earlier price (#1917). There too, the trade client's rate-limit state and its
 lock (`trade2.py`, #1899): a fetch started inside a 429's wait or a restriction waits it out or stops before sending, and a fetch
 started while another runs stops before sending. A trade-site refusal (a login asked, a 429, a wait over two minutes, another
 run) stops the command with nothing written. The lock is the state folder's and is held for the whole run, so runs given different
@@ -173,7 +174,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser, state_dir: P
         if args.previous is not None:
             previous = load_price_file(args.previous)
         else:  # the last good base prices kept by the runs before (#1898)
-            previous = load_kept(state_dir, price_file.league) if state_dir is not None else None
+            previous = load_kept(state_dir, price_file.league, price_file.fetched_at) if state_dir is not None else None
         if previous is not None and previous.league != price_file.league:  # refused before any trade search is sent
             raise ValueError(f"--previous is a price file of {previous.league!r}, not {price_file.league!r}: one league's prices only")
         searches: tuple[TradeSearch, ...] = ()
