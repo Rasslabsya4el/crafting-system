@@ -122,6 +122,9 @@ class ReportStep:
     never: bool = False
     reached: float | None = None
     outcomes: tuple[StepOutcome, ...] = ()
+    # goods paid as another resource at a fixed price (`Action.stand_ins`, #1518): the resource's name -> (the goods, how many), so a cost
+    # line names what a player hands over ("3 rare beast of any kind"), as the price list does, never the resource it is paid as (#1983)
+    stand_ins: tuple[tuple[str, str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -413,7 +416,9 @@ def build_report(plan: Plan, data: GameData) -> Report:
     from ._report_steps import report_steps  # it reads the route page's model, which imports this module
 
     steps, step_of = report_steps(plan, data)
-    uses = price_uses(plan, plan.view_policy, chain=chain_of_plan(plan))  # the visits the page solves on item states, not a dense solve of the view (#1381)
+    # the visits the page solves on item states, not a dense solve of the view (#1381); every good's count, not only those whose market depth
+    # could matter: the report says what the plan buys (#1983)
+    uses = price_uses(plan, plan.view_policy, all_uses=True, chain=chain_of_plan(plan))
     report = Report(
         plan, ids, tuple(states), tuple((share, _leaf_chance(plan, share)) for share in shares),
         approximate_inputs(plan, plan.view_policy, data, uses),
@@ -666,7 +671,11 @@ def _step_lines(step: ReportStep) -> list[str]:
         lines.append(f"  {step.items:,} items take this action{shared}")
         lines.append("  (the chances below are the mixture of theirs)")
     if step.acts:
-        parts = " + ".join(f"{count} {resource}" for resource, count, _, _ in step.cost_parts)
+        goods = {resource: (name, count) for resource, name, count in step.stand_ins}
+        parts = " + ".join(
+            f"{count} {resource}" if resource not in goods else f"{goods[resource][1]} {goods[resource][0]} (paid as {count} {resource})"
+            for resource, count, _, _ in step.cost_parts
+        )
         if step.title == DRAW_LABEL:  # the first draw of a bought item (ADR-0064): the listing's price is paid in step 1 and again by each restart
             lines.append(f"  cost per use: free, the price of the listing is paid in step 1 and by each restart (counted at {step.cost:.1g} Chaos so that every step has a positive cost)")
         elif not step.cost_parts:  # an action that consumes nothing: the solver is given a negligible cost (ADR-0026)

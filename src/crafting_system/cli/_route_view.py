@@ -93,6 +93,7 @@ from crafting_system.prices.price_names import canonical_influences
 from crafting_system.targets import KOfN, Target, plain_base_names
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
+from crafting_system.planner import KINDS_NOT_NAMED, kind_title
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
 from ._interval import IntervalAnswer
@@ -2642,7 +2643,8 @@ class _View:
             if self.plan.start_price.made is not None:
                 return f"Restart: make the start item again with an {self.plan.start_price.made.orb}"
             name = self.start_name()
-            return f"Restart: buy {name} again" if name else "Restart: buy the start item again"
+            said = f"Restart: buy {name} again" if name else "Restart: buy the start item again"
+            return said + self.no_wipe_words()
         if action.label == DRAW_LABEL:  # the first draw of a bought item (ADR-0064): the player reads what the listing came with, he uses nothing
             made = self.plan.start_price.made is not None
             if step is not None and self.draw_one_way(step) is not None:
@@ -2659,6 +2661,15 @@ class _View:
         if move is not None:
             return self.imprint_title(offer.label, move)
         return fossil_name(offer.label)  # a fossil set by its fossils' game names (#1514)
+
+    def no_wipe_words(self) -> str:
+        """Why a restart buys the start item where a player would wipe it (OR-42, #1983): the run's methods leave out the Orb of Scouring,
+        so the plan could not wipe; "" where the run could use it (the restart is then the cheaper of the two, as the planner chose)."""
+        if self.inp.label != PLANNER_LABEL:
+            return ""
+        scouring = kind_title("scouring-orb")  # the kind of `actions.scour`
+        left_out = any(limit.kind == KINDS_NOT_NAMED and scouring in limit.labels for limit in self.plan.limits)
+        return " (this run's methods leave out the Orb of Scouring, which would wipe the item instead)" if left_out else ""
 
     def imprint_title(self, label: str, move) -> str:
         """An imprint step in a player's words (#1655): where an item holds one imprint at most, no slot number ("replacing imprint 1",

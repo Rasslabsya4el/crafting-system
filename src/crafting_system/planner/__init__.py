@@ -34,6 +34,7 @@ from ._foresight import Status as LockStatus
 from ._limits import PROVED as PROVED_UNNEEDED
 from ._limits import DISPLAY as LIMIT_DISPLAY
 from ._limits import NOT_BUILT as KINDS_NOT_BUILT
+from ._limits import NOT_NAMED as KINDS_NOT_NAMED
 from ._limits import ROUNDS, WITHIN_GAP, kind_title
 from ._limits import SOLVE as LIMIT_SOLVE
 from ._limits import UNTRIED as KINDS_NOT_TRIED
@@ -161,7 +162,7 @@ __all__ = [
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
     "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
-    "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "LIMIT_DISPLAY", "LIMIT_SOLVE",
+    "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE",
     "BUDGET_SECONDS",
     "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_hint", "plan_stage",
     "GIVEN_SOURCE",

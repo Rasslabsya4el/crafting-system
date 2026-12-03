@@ -197,20 +197,28 @@ def expected_uses(chain: Chain, labels) -> dict[str, float]:
     return {label: float(per_key[index[("action", label)]]) if ("action", label) in index else 0.0 for label in labels}
 
 
+UNCOUNTED = "how many the plan buys could not be computed"  # a count whose visits were not solved: never "about inf" (#1983)
+
+
+def bought_words(uses: float | None) -> str:
+    """", the plan buys about N" of a price line; "" with no count asked; the words of `UNCOUNTED` where the count is not finite (#1983)."""
+    if uses is None:
+        return ""
+    return f", the plan buys about {units_text(uses)}" if math.isfinite(uses) else f", {UNCOUNTED}"
+
+
 def use_line(use: PriceUse) -> str:
     """One price as a person reads it: "Prismatic Fossil: 5.87 Chaos, poe.ninja exchange, Allflame, 2026-11-07; approximate: price on 3.3 units"."""
     if use.paid_as is not None:  # goods no price list holds (#1597): the fixed price, what they are paid as, no supply known
         line = f"{use.name}: {chaos_text(use.chaos)} Chaos each, {use.source}, {NO_SUPPLY}"
-        if use.uses is not None:
-            line += f", the plan buys about {units_text(use.uses)}"
+        line += bought_words(use.uses)
         return line + "; approximate: " + "; ".join(mark.reason for mark in use.marks)
     line = f"{use.name}: {chaos_text(use.chaos)} Chaos, {use.source}"
     if use.wider is not None:
         line += ", taken for a wider item" + (f" ({use.wider})" if use.wider else "")
     if use.supply is not None or use.depth is not None:
         line += f", {use.supply or units_text(use.depth or 0) + ' units behind it'}"
-        if use.uses is not None:
-            line += f", the plan buys about {units_text(use.uses)}"
+        line += bought_words(use.uses)
     elif use.source not in (UNIT_WORDS,) and not use.source.startswith(RATE_WORDS):
         line += ", no supply recorded"
     if use.marks:

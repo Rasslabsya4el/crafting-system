@@ -410,7 +410,11 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
         units = use.uses if use.uses is not None else counted.get(use.name)
         if not where and not units and any(other.paid_as == use.name for other in uses):  # the currency a stand-in is paid in, bought as that (#1747)
             continue
-        many = "" if units is None else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}"
+        many = (
+            "" if units is None
+            else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}" if math.isfinite(units)
+            else ", how many you use could not be computed"  # the visits were not solved: never "about inf" (#1983)
+        )  # fmt: skip
         at = " (step 1)" if use.name == start else f" (step{'s' if len(where) > 1 else ''} {_names(map(str, where))})" if where else ""
         name = view.start_words() if use.name == start else view.plan_name(use.name) or use.name
         lines.append(f"{name}: {view.money(use.chaos)} each{many}{at}")

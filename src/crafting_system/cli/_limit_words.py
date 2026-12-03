@@ -39,6 +39,7 @@ GROUP_TITLES = {  # the planner's group title -> the page's
 
 _PHRASES = (  # (planner's words, page's words), in this order: the longer phrases before the words they hold
     ("kinds that are offered only when the run's methods setting names them", "left out of a run unless it is set to use them"),
+    ("kinds the run's methods setting names single actions of: only the actions it names are offered", "this run was set to use only the actions of them its settings name"),
     ("kinds the run's methods setting does not name", "this run was set not to use them"),
     ("the run's methods setting", "the run's settings"),
     ("Among the kinds offered", "Among the methods offered"),

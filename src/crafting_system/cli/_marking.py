@@ -214,7 +214,11 @@ def price_inputs(uses: tuple[PriceUse, ...]) -> tuple[ApproximateInput, ...]:
         if not use.marks:
             continue
         reason = "; ".join(mark.reason for mark in use.marks)
-        bought = "" if use.uses is None else f" The plan expects to buy about {number_text(round(use.uses, 1))} of it."
+        bought = (
+            "" if use.uses is None
+            else f" The plan expects to buy about {number_text(round(use.uses, 1))} of it." if math.isfinite(use.uses)
+            else " How many of it the plan buys could not be computed."  # never "about inf" (#1983)
+        )  # fmt: skip
         statement = f"The price of {use.name} is {chaos_text(use.chaos)} Chaos, an approximate input: {reason}.{bought}"
         found.append(ApproximateInput(PRICE_CLAIM + use.name, reason, None, "", statement, use.source))
     return tuple(found)
