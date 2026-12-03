@@ -1906,8 +1906,16 @@ def finished(plan: Plan) -> Plan:
 
 def display_limits(plan: Plan) -> tuple[Limit, ...]:
     """What the text report, the JSON and the page leave out of a state's description (V4) and of its reach chance (C15, V8)."""
-    # the reach chance and the steps of the policy are the presenter's to tell (#466; the page's maths, asked through `_presenter`, #880)
-    return (states_limit(plan.abstraction.keeps_junk), *presenter_limits(plan))
+    # the reach chance and the steps of the policy are the presenter's to tell (#466; the page's maths, asked through `_presenter`, #880).
+    # Its reach walk (`cli/_reach.reach_limit`, planning maths still under `cli`) builds every action of the policy once: a packed policy
+    # lets them go when it ends, since the plan is held for the rest of the run (#1987); the page builds them again when it draws.
+    policy = plan.solution.policy
+    if isinstance(policy, _packed.PackedPolicy):
+        with policy.built_for_now():
+            shown = presenter_limits(plan)
+    else:
+        shown = presenter_limits(plan)
+    return (states_limit(plan.abstraction.keeps_junk), *shown)
 
 
 def states_limit(tracked: bool) -> Limit:
