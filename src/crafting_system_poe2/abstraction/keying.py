@@ -38,7 +38,9 @@ Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists. A Perfe
 - which mod it adds, and whether it is refused, reads the item's groups against the groups of the mods it may give (and the
   desecrated marks and the free sides, which the key holds), so a group set that meets one of those groups is not junk, except on a
   crafted mod while the crafted limit is one: that item is at its limit, every such essence is refused on it whatever its groups,
-  and once a removal takes the crafted mod its groups are gone with it.
+  and once a removal takes the crafted mod its groups are gone with it. Only for a set whose pool weights are zero or shared with no
+  other junk set (`_read_free`): with weights equal to another set's, an Exalted or Chaos Orb would add, on the item holding the
+  other set, a mod of the read set (an explicit slot) and, on the item holding the read set, a mod of the other (junk).
 
 The rest of it is a removal, uniform over the removable slots of one side or of both (`essence.replace_mod_drawn_first`), which the
 key holds as Chaos's removal is held, and the add of a fixed crafted mod, the same on two items of one key. So with those two cuts
@@ -96,8 +98,8 @@ class Keying:
     than the pool and is not of `READS_CRAFTED_AND_ITS_GROUPS` (then the key is `state_of`'s), `floors` the floors the junk weights
     are taken under, `junk` the weights of each clean junk group set (its sorted groups), `crafted` whether the crafted mark is kept
     on a rare (an action of `READS_CRAFTED_AND_ITS_GROUPS` is offered), `read` the junk group sets such an action reads (a slot of
-    one is junk only when `crafted_read_free` and the slot is crafted: the crafted limit is one, so the item is at it and every such
-    action is refused whatever its groups)."""
+    one is junk only when the slot is crafted and the set is in `read_free`: the crafted limit is one, so the item is at it and
+    every such action is refused whatever its groups; `_read_free` says which sets)."""
 
     data: GameData
     meets: Callable[[str], tuple[int, ...]]
@@ -106,7 +108,7 @@ class Keying:
     junk: dict[tuple[str, ...], tuple[tuple[int, int], ...]]
     crafted: bool = False
     read: frozenset[tuple[str, ...]] = frozenset()
-    crafted_read_free: bool = False
+    read_free: frozenset[tuple[str, ...]] = frozenset()
 
     @classmethod
     def of(cls, data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], actions: Iterable[Action]) -> "Keying":
@@ -132,7 +134,8 @@ class Keying:
         )
         junk = {} if reader is not None else _clean_junk(data, start, meets, ordered)
         read = frozenset(groups for groups in junk if not read_groups.isdisjoint(groups))
-        return cls(data, meets, reader, ordered, junk, bool(replacing), read, crafted_limit(start.raised) == 1)
+        free = _read_free(junk, read) if crafted_limit(start.raised) == 1 else frozenset()
+        return cls(data, meets, reader, ordered, junk, bool(replacing), read, free)
 
     def __call__(self, item: Item) -> State:
         state = state_of(item, self.data, self.meets)
@@ -141,13 +144,28 @@ class Keying:
         slots, junk = [], []
         for slot in state.slots:
             weights = None if slot.fractured or slot.desecrated else self.junk.get(slot.groups)
-            if weights is not None and slot.groups in self.read and not (slot.crafted and self.crafted_read_free):
+            if weights is not None and slot.groups in self.read and not (slot.crafted and slot.groups in self.read_free):
                 weights = None
             if weights is None:
                 slots.append(slot if self.crafted else replace(slot, crafted=False))
             else:
                 junk.append(Junk(slot.side, weights, self.crafted and slot.crafted))
         return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
+
+
+def _read_free(
+    junk: dict[tuple[str, ...], tuple[tuple[int, int], ...]], read: frozenset[tuple[str, ...]]
+) -> frozenset[tuple[str, ...]]:
+    """The read group sets a crafted slot of which may be junk at a crafted limit of one: those whose pool weights are zero under
+    every floor (no pool draw tells them apart) or shared with no other junk set (no other set's `Junk` is the same). A read set of
+    nonzero weights equal to another set's stays explicit even crafted: an Exalted or Chaos Orb would add the other set's mods on one
+    item and the read set's (an explicit slot, not crafted) on the other, and the two would not be of one key."""
+    free = set()
+    for groups in read:
+        weights = junk[groups]
+        if all(weight == 0 for pair in weights for weight in pair) or sum(other == weights for other in junk.values()) == 1:
+            free.add(groups)
+    return frozenset(free)
 
 
 def _clean_junk(

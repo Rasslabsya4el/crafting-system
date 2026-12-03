@@ -194,7 +194,7 @@ def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_k
     key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
     one side or both, `essence.replace_mod_drawn_first`) and each rare orb gives them the same distribution over keys, on an item
     with room on both sides, with its prefixes full and with both sides full, with an unrevealed desecrated suffix and with the
-movement speed fractured; a crafted mod makes another key, and two crafted junk prefixes of one weight class are one key."""
+    movement speed fractured; a crafted mod makes another key, and two crafted junk prefixes of one weight class are one key."""
     target = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
     key = search(data, snapshot, target=target).key
     assert key.reader is None and key.crafted
@@ -244,7 +244,7 @@ def test_a_group_a_replacing_essence_reads_is_not_junk(data, snapshot):
     without = search(data, snapshot, target=target, replacing=False).key
     assert ("MovementVelocity",) in without.junk and not without.read
     key = search(data, snapshot, target=target).key
-    assert ("MovementVelocity",) in key.read and key.crafted_read_free
+    assert ("MovementVelocity",) in key.read and ("MovementVelocity",) in key.read_free
     speed, life = (rare(data, "ColdResist3", mod, item_level=82) for mod in ("MovementVelocity5", "IncreasedLife5"))
     assert key(speed).junk == () and [slot.groups for slot in key(speed).slots] == [("MovementVelocity",), ("ColdResistance",)]
     assert len(key(life).junk) == 1
@@ -281,3 +281,12 @@ def test_the_planner_offers_a_perfect_or_corrupted_essence_as_a_replacement_and_
         assert isinstance(action, ReplaceWithEssence) is (tier in ("Perfect", "Corrupted")), (action, tier)
         assert isinstance(action, ApplyEssence) is (tier not in ("Perfect", "Corrupted"))
     assert "Essence of the Abyss" in {action_name(data, action) for action in essences}
+
+
+def test_a_read_group_set_of_weights_another_junk_set_shares_stays_explicit_even_crafted():
+    """`keying._read_free` (checker of #1920): a read set is junk when crafted only if its weights are zero or its own. Were the
+    read set ("A",) of the weights of ("B",), an Exalted Orb on an item holding crafted A would add B's mods (junk) and on one
+    holding crafted B would add A's (an explicit slot): not one key."""
+    shared, own, zero = ((10, 0), (5, 0)), ((7, 0), (5, 0)), ((0, 0), (0, 0))
+    junk = {("A",): shared, ("B",): shared, ("C",): own, ("D",): zero, ("E",): zero}
+    assert keying_module._read_free(junk, frozenset({("A",), ("C",), ("D",)})) == {("C",), ("D",)}
