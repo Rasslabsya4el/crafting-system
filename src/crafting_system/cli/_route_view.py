@@ -4470,7 +4470,9 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
 
 
 IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
-IMPRINT_REPLACING = ", replacing the imprint the item holds"  # an imprint over the one held is the same purchase as the first (#1655 comment 1)
+# an imprint made where the item already has one: the game makes a new imprint, the plan (one imprint held, ADR-0060) only ever restores the
+# newest; never "replacing", which states the planner's cap as a game rule (#2003). The same purchase as the first (#1655 comment 1)
+IMPRINT_REPLACING = " again (a new imprint: the plan only ever restores the newest one)"
 IMPRINT_LAST = " (the one you last made, at step "  # the same where several steps make the one imprint the item holds
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
 
