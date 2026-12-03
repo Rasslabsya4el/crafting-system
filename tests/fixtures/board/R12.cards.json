@@ -1,0 +1,109 @@
+{
+ "cards": [
+  {
+   "n": 1,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "+(12-17)% to Lightning Resistance",
+     "fractured",
+     "any",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     0.968282772,
+     "i1",
+     "ничего нужного не выпало"
+    ],
+    [
+     0.031717228,
+     "goal",
+     "выпало +1 to Level of all Lightning Skill Gems T1"
+    ]
+   ]
+  }
+ ],
+ "goal": [
+  [
+   "prefix",
+   "+1 to Level of all Lightning Skill Gems",
+   null,
+   "T1",
+   null
+  ],
+  [
+   "prefix",
+   "any mod or empty",
+   null,
+   "",
+   null
+  ],
+  [
+   "prefix",
+   "any mod or empty",
+   null,
+   "",
+   null
+  ],
+  [
+   "suffix",
+   "+(12-17)% to Lightning Resistance",
+   "fractured",
+   "any",
+   null
+  ],
+  [
+   "suffix",
+   "any mod or empty",
+   null,
+   "",
+   null
+  ],
+  [
+   "suffix",
+   "any mod or empty",
+   null,
+   "",
+   null
+  ]
+ ],
+ "mean": 40.93098
+}

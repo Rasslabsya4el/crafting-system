@@ -85,9 +85,43 @@ from ._verify import Verification, verify
 from ._report_net import report_net
 from ._page_limits import page_limits as _page_limits
 
+# What the craft board (`crafting_system.board`, #1818) reads of the route page: the page's own item rows of a state, its chain and flow
+# solve, its proof words and the saved plan file. The board draws the same items the page draws, so it reads them here, never again.
+from ._plan_file import PlanFileError, SavedPlan, load_plan, save_plan
+from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, SIDES, card_of_states, card_of_target, essence_notes, mod_text
+from ._route_card import _StateReader as StateReader
+from ._route_card import _capacity as slot_capacity
+from ._route_card import _marks as row_marks
+from ._route_card import _tier_note as tier_note
+from ._route_chain import chain_of_plan
+from ._route_flow import _solved as solved_flow
+from ._route_proof import EXACT, PROVED_WITHIN, proof_of
+
 present_with(_page_limits)  # a finished plan lists what the page cannot show of it; the maths is this package's (issue #882)
 
 __all__ = [
+    "ANY_MOD",
+    "ANY_OR_EMPTY",
+    "EMPTY",
+    "EXACT",
+    "FAMILY_TYPE_TEXT",
+    "PROVED_WITHIN",
+    "PlanFileError",
+    "SIDES",
+    "SavedPlan",
+    "StateReader",
+    "card_of_states",
+    "card_of_target",
+    "chain_of_plan",
+    "essence_notes",
+    "load_plan",
+    "mod_text",
+    "proof_of",
+    "row_marks",
+    "save_plan",
+    "slot_capacity",
+    "solved_flow",
+    "tier_note",
     "RESTART",
     "STRANDS_OFF",
     "BuyStartItem",

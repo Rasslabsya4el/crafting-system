@@ -12,6 +12,7 @@ The document of record for how the owner reads a target, a price, a search and a
 - Sources named "memory note" are files in the main chat's memory. Their substance is copied here, so nothing outside the repository is needed to read a rule.
 - Rules OR-35 to OR-52 are the owner's eighteen decisions of the retro of 2026-11-13, held in the dispatcher chat (his standing chat that starts the ticket chats) and written down in [#900](https://github.com/Rasslabsya4el/crafting-system/issues/900); decision *k* of that ticket is OR-(34 + *k*). #900 holds no quote of him: the wording of the eighteen decisions is the dispatcher chat's, written from the retro, and his own messages of that day were typed on his PC and are not in the repository (the audit of 2026-11-18, [#1278](https://github.com/Rasslabsya4el/crafting-system/issues/1278)). Each has a one-line **Reason** as well, which #900 asked the chat that wrote the rules down to add; no quote of the owner stands behind any of the eighteen, so each is labelled "the dispatcher chat's reading, not the owner's word". They stand in the group they belong to, so the numbers within a group are not in order. "The beta" in them is the website of OR-35 with the methods of OR-37.
 - Rules OR-53 to OR-57 were written down on 2026-11-18 ([#1278](https://github.com/Rasslabsya4el/crafting-system/issues/1278)). OR-53, OR-54 and OR-56 quote the owner's messages in the dispatcher chat word for word, in Russian as he typed them, with the date and a translation; OR-55 and OR-57 rest on a memory note and on the record of a design grill, and say so. In these entries a sentence that is not the owner's stands under "The dispatcher chat's reading, not the owner's word", and where he gave no reason the entry says so and gives none.
+- Rules OR-60 and OR-61 were written down on 2026-12-03 ([#1833](https://github.com/Rasslabsya4el/crafting-system/issues/1833)), from the owner's messages in the dispatcher chat of that day; they quote him in Russian as he typed them, with a translation, and a sentence that is not his stands under "The dispatcher chat's reading, not the owner's word".
 - Rule OR-58 was written down on 2026-11-18 ([#1289](https://github.com/Rasslabsya4el/crafting-system/issues/1289)), from the owner's messages of that day after he read the plans of the reference routes; it quotes them in Russian as he typed them, and the wording of the rule is the dispatcher chat's (the entry says so).
 
 ## The product
@@ -111,6 +112,17 @@ A site user's plan is computed by the site's service on our server, as it was bu
 - **History.** Until 2026-11-18 "a run is a job on our server" was the dispatcher chat's decision, taken in #961 on 2026-11-15 under OR-50 and built without a word of his. His first message says he had wanted the user's run off our server's capacity; no rule, ADR or ticket held that. His second message keeps what was built.
 - **The dispatcher chat's reading, not the owner's word.** «как есть» ("as it is") is the service as landed: every plan is a job on our server. "On the owner's word" joins his «Потом если что добавим» with OR-53. This entry decides nothing about the machine or the system the site's server runs on (OR-53, OR-57).
 - **Open.** The repository is public on GitHub and has no licence file (public since 2026-10-31, so that CI is free), so the planner's code can be downloaded today. Whether that stands beside "I will not hand the software to anyone" is the owner's to decide, and he has not been asked ([#1279](https://github.com/Rasslabsya4el/crafting-system/issues/1279)).
+
+### OR-60. The PoE2 system is developed in parallel; the dense work on tests and reference crafts stays on PoE1
+
+The Path of Exile 2 direction of the system is put into work and developed in parallel with PoE1, while the dense work on tests and reference crafts goes on on PoE1.
+
+- **Example.** [#1833](https://github.com/Rasslabsya4el/crafting-system/issues/1833): the package `crafting_system_poe2` with its own tests and CI job, beside the PoE1 planner, which no PoE1 ticket waits for (ADR-0066).
+- **Counter-example.** Moving the reference crafts, the heavy runs or the dense testing of PoE1 to PoE2, or holding PoE2 back until the PoE1 beta is done. No real case is recorded here.
+- **Reason.** None given by the owner.
+- **Source.** Owner in the dispatcher chat, 2026-12-03: «Мне нужно чтобы параллельно ты ставил в работу и развивал пое2 направление системы... я хочу чтобы параллельно мы разрабатывали пое2 систему но плотно работаем над пое1 в плане тестов и эталонов» ("I need you, in parallel, to put into work and develop the PoE2 direction of the system... I want us to develop the PoE2 system in parallel, but we work densely on PoE1 in terms of tests and reference crafts"). The "..." is in the quote as given to the chat that wrote this entry.
+- **The dispatcher chat's reading, not the owner's word.** How PoE2 is built is the dispatcher chat's call (OR-50): a parallel package that shares only the game-neutral modules (ADR-0066). The beta stays as OR-37 and OR-55 say; this entry does not add PoE2 to it.
+- **Narrows.** The note of OR-50 and ADR-0017's "Out of scope: PoE 2" (amended there).
 
 ## Reading a target
 
@@ -487,6 +499,16 @@ Eater of Worlds and Searing Exarch influence acts on implicits, and the other in
 - **A further fact of his, about patch 3.30.** Patch 3.30 removed the three yellow filler beasts from beast crafts. It is second-hand: the handoff of ticket [#885](https://github.com/Rasslabsya4el/crafting-system/issues/885), written on 2026-11-13 by the chat that did its first PR, says "The owner says 3.30 removed the three yellow filler beasts from beast crafts"; his own message was typed on his PC and is not in the repository, and decision 15 of #900 does not hold the fact. It was written down here on 2026-11-18 ([#1278](https://github.com/Rasslabsya4el/crafting-system/issues/1278)). The project stays on 3.29 (OR-52), where a beast recipe still takes them: each `any_rare_creature` slot of a recipe is paid as 1 Chaos Orb (claim `beastcraft.recipe_beasts` and setting `beastcraft.any_rare_creature_price` in `src/crafting_system/rules/claims/beastcraft.yaml`). So nothing changes today, and the fact is for the move to 3.30, which checks it against the 3.30 data and drops that charge.
 - **Note.** These are sources of kind `owner` (OR-21, OR-22). OR-25 is about his opinion on a method of search, not about what he saw in the game.
 
+### OR-61. PoE2 mod weights: Craft of Exile's estimates are taken as absolute
+
+For Path of Exile 2, the mod weights Craft of Exile gives are taken as the weights, as they stand.
+
+- **Example.** None yet: no PoE2 data or method exists (#1833 adds only the package skeleton).
+- **Counter-example.** Holding a PoE2 method back, or asking the owner, because its weights are not in the game client. No real case is recorded here.
+- **Reason.** None given by the owner.
+- **Source.** Owner in the dispatcher chat, 2026-12-03, told by the chat that the PoE2 game client ships no mod weights and that only Craft of Exile's estimates exist: «Мы берем эти веса за абсолют» ("We take these weights as absolute"). The wording of the chat's message is not recorded here.
+- **The dispatcher chat's reading, not the owner's word.** A PoE2 weight is read from Craft of Exile's data with that source named (OR-22). Since Craft of Exile is the one source of them, OR-21's question of which source wins does not arise for them. Whether the answer also lists those weights as approximate inputs (OR-23, ADR-0028) is not settled by his words.
+
 ## Process
 
 ### OR-26. A defect is traced to its root; no per-case patches
@@ -569,7 +591,7 @@ The owner is not a developer or a mathematician and leaves the architecture, the
 - **Counter-example.** A question to the owner about which search or which language to use. No real case is recorded here.
 - **Reason (the dispatcher chat's reading, not the owner's word).** He decides what the product does and what he pays for it; how it is built is decided by whoever can measure it (OR-25).
 - **Source.** Owner in the dispatcher chat, the retro of 2026-11-13 ([#900](https://github.com/Rasslabsya4el/crafting-system/issues/900), decision 16).
-- **Note.** The ADRs on the language and the modules (ADR-0010, ADR-0016, ADR-0018) stand until the dispatcher chat changes one by an ADR; this rule says whose decision that is. Path of Exile 2 itself stays outside the beta (the map [#1](https://github.com/Rasslabsya4el/crafting-system/issues/1), "Out of scope").
+- **Note.** The ADRs on the language and the modules (ADR-0010, ADR-0016, ADR-0018) stand until the dispatcher chat changes one by an ADR; this rule says whose decision that is. Path of Exile 2 stays outside the beta (the map [#1](https://github.com/Rasslabsya4el/crafting-system/issues/1), "Out of scope"), but since 2026-12-03 it is built in parallel (OR-60), in a package of its own (ADR-0066, the dispatcher chat's call under this rule).
 
 ### OR-51. Every chat and helper runs on Fable 5.2 until the owner says to go back
 

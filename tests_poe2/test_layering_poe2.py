@@ -79,12 +79,15 @@ def poe2_imports(source: str, own_package: tuple[str, ...]) -> list[str]:
     return [".".join(parts) for parts in imported_names(source, own_package) if parts[0] == POE2]
 
 
-def poe2_layers_out_of_order(source: str, own_package: tuple[str, ...]) -> list[str]:
-    """The PoE2 modules a file of the PoE2 module `own_package[1]` imports that do not come before it.
+def poe2_layers_out_of_order(source: str, own_package: tuple[str, ...], own: str | None = None) -> list[str]:
+    """The PoE2 modules a file of the PoE2 module `own` imports that do not come before it.
 
-    A module written as one file (`crafting_system_poe2/rules.py`) is given as `(POE2, "rules")` by `layer_of`, like a package's files.
+    `own_package` is the package the file sits in, which relative imports count from (`package_of`); `own` is the layer the file
+    belongs to, by default `own_package[1]`. They differ for a module written as one file: `crafting_system_poe2/rules.py` sits in
+    the package `(POE2,)`, so `from .planner import x` is `crafting_system_poe2.planner`, and belongs to the layer `rules` (`layer_of`).
     """
-    own = own_package[1] if len(own_package) > 1 else None
+    if own is None:
+        own = own_package[1] if len(own_package) > 1 else None
     if own not in POE2_LAYERS:
         return []  # the package's own `__init__.py` sits above the layers and may later name the planner's entry
     before = set(POE2_LAYERS[: POE2_LAYERS.index(own)])
@@ -101,21 +104,29 @@ def package_of(path: Path, package_dir: Path, name: str) -> tuple[str, ...]:
     return (name, *folders)
 
 
-def layer_of(path: Path, package_dir: Path, name: str) -> tuple[str, ...]:
-    """`package_of`, except that a top-level file other than `__init__.py` is a module of its own: `pkg/rules.py` is `("pkg", "rules")`.
-
-    Only for the layer order: relative imports in `pkg/rules.py` still count from `pkg`, which `package_of` gives.
-    """
+def layer_of(path: Path, package_dir: Path) -> str | None:
+    """The top-level module a file belongs to: `pkg/rules/x.py` and `pkg/rules.py` are both `rules`; `pkg/__init__.py` is None."""
     relative = path.relative_to(package_dir)
-    if len(relative.parts) == 1 and relative.stem != "__init__":
-        return (name, relative.stem)
-    return package_of(path, package_dir, name)
+    if len(relative.parts) > 1:
+        return relative.parts[0]
+    return None if relative.stem == "__init__" else relative.stem
 
 
-def scan(package_dir: Path, name: str, check, where=package_of) -> dict[str, list[str]]:
+def scan(package_dir: Path, name: str, check) -> dict[str, list[str]]:
     problems = {}
     for path in sorted(package_dir.rglob("*.py")):
-        found = check(path.read_text(encoding="utf-8"), where(path, package_dir, name))
+        found = check(path.read_text(encoding="utf-8"), package_of(path, package_dir, name))
+        if found:
+            problems[path.relative_to(package_dir).as_posix()] = found
+    return problems
+
+
+def scan_layers(package_dir: Path) -> dict[str, list[str]]:
+    """`scan` of the PoE2 layer order: relative imports count from the file's package, the layer is the file's top-level module."""
+    problems = {}
+    for path in sorted(package_dir.rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        found = poe2_layers_out_of_order(source, package_of(path, package_dir, POE2), layer_of(path, package_dir))
         if found:
             problems[path.relative_to(package_dir).as_posix()] = found
     return problems
@@ -202,11 +213,27 @@ def test_poe2_importing_a_later_poe2_module_is_reported(source, own):
     assert poe2_layers_out_of_order(source, (POE2, own)) != []
 
 
-def test_a_poe2_module_written_as_one_file_keeps_the_layer_order(tmp_path):
-    (tmp_path / "rules.py").write_text("from crafting_system_poe2.planner import x\n", encoding="utf-8")
+@pytest.mark.parametrize(
+    "source, found",
+    [
+        ("from crafting_system_poe2.planner import x\n", ["crafting_system_poe2.planner.x"]),
+        ("from .planner import x\n", ["crafting_system_poe2.planner.x"]),
+        ("from . import planner\n", ["crafting_system_poe2.planner"]),
+        ("def late():\n    from .targets import t\n", ["crafting_system_poe2.targets.t"]),
+    ],
+)
+def test_a_poe2_module_written_as_one_file_keeps_the_layer_order(tmp_path, source, found):
+    (tmp_path / "rules.py").write_text(source, encoding="utf-8")
     (tmp_path / "__init__.py").write_text("from .planner import plan\n", encoding="utf-8")
 
-    assert scan(tmp_path, POE2, poe2_layers_out_of_order, where=layer_of) == {"rules.py": ["crafting_system_poe2.planner.x"]}
+    assert scan_layers(tmp_path) == {"rules.py": found}
+
+
+@pytest.mark.parametrize("source", ["from .data import d\n", "from . import data\n", "from crafting_system_poe2.data import d\n"])
+def test_a_poe2_module_written_as_one_file_may_import_an_earlier_one(tmp_path, source):
+    (tmp_path / "rules.py").write_text(source, encoding="utf-8")
+
+    assert scan_layers(tmp_path) == {}
 
 
 # --- the real packages --------------------------------------------------------------------------------------------------------
@@ -221,7 +248,7 @@ def test_nothing_in_poe1_imports_poe2():
 
 
 def test_each_poe2_module_imports_only_those_before_it():
-    assert scan(POE2_DIR, POE2, poe2_layers_out_of_order, where=layer_of) == {}
+    assert scan_layers(POE2_DIR) == {}
 
 
 def test_the_scans_cover_both_packages():

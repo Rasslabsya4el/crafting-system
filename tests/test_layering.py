@@ -1,5 +1,5 @@
-"""Layering guard (ADR-0018): each of the thirteen modules may import only modules listed before it, and `cli` and `web` read the planner (and
-`web` reads `cli`) only through their public names (#880, #961)."""
+"""Layering guard (ADR-0018): each of the fourteen modules may import only modules listed before it, and `cli`, `board` and `web` read the
+planner (and `board` and `web` read `cli`) only through their public names (#880, #961, #1818)."""
 
 import ast
 from pathlib import Path
@@ -21,6 +21,7 @@ LAYERS = (
     "targets",
     "planner",
     "cli",
+    "board",
     "web",
 )
 
@@ -272,7 +273,7 @@ def test_every_module_folder_exists_in_the_real_package():
     assert missing == []
 
 
-def test_real_package_has_exactly_the_thirteen_subpackages():
+def test_real_package_has_exactly_the_fourteen_subpackages():
     package_dir = Path(crafting_system.__file__).parent
 
     assert find_unexpected_subpackages(package_dir, LAYERS) == []
@@ -386,3 +387,11 @@ def test_web_imports_the_planner_and_cli_only_through_their_public_names(layer):
     package_dir = Path(crafting_system.__file__).parent
 
     assert find_private_imports(package_dir, "web", layer) == []
+
+
+@pytest.mark.parametrize("layer", ["planner", "cli"])
+def test_the_board_imports_the_planner_and_cli_only_through_their_public_names(layer):
+    """Ticket #1818: the craft board holds no planning code; it reads a finished plan and the route page's rows through the names `cli` gives."""
+    package_dir = Path(crafting_system.__file__).parent
+
+    assert find_private_imports(package_dir, "board", layer) == []

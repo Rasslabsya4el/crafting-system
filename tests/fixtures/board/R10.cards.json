@@ -1,0 +1,444 @@
+{
+ "cards": [
+  {
+   "n": 1,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "30% increased Movement Speed",
+     "fractured",
+     "T2",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     0.949360363,
+     "i2",
+     "кроме Intelligence T2 (его даёт само действие) ничего нужного не выпало"
+    ],
+    [
+     0.038141349,
+     "i3",
+     "выпало maximum Life T1-T2"
+    ],
+    [
+     0.007009455,
+     "i4",
+     "выпало maximum Life T1-T2, рандомный префикс, 2 рандомных суффикса"
+    ],
+    [
+     0.005488833,
+     "i5",
+     "выпало maximum Life T1-T2, 2 рандомных суффикса, без рандомных префиксов"
+    ]
+   ]
+  },
+  {
+   "n": 2,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "30% increased Movement Speed",
+     "fractured",
+     "T2",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "+(43-50) to Intelligence",
+     null,
+     "T2",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     0.949360363,
+     "i2",
+     "кроме Intelligence T2 (его даёт само действие) ничего нужного не выпало"
+    ],
+    [
+     0.038141349,
+     "i3",
+     "выпало maximum Life T1-T2"
+    ],
+    [
+     0.007009455,
+     "i4",
+     "выпало maximum Life T1-T2, рандомный префикс, 2 рандомных суффикса"
+    ],
+    [
+     0.005488833,
+     "i5",
+     "выпало maximum Life T1-T2, 2 рандомных суффикса, без рандомных префиксов"
+    ]
+   ]
+  },
+  {
+   "n": 3,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "30% increased Movement Speed",
+     "fractured",
+     "T2",
+     null
+    ],
+    [
+     "prefix",
+     "+(100-129) to maximum Life",
+     null,
+     "T1-T2",
+     null
+    ],
+    [
+     "prefix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "+(43-50) to Intelligence",
+     null,
+     "T2",
+     null
+    ],
+    [
+     "suffix",
+     "any mod or empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "empty",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     1.0,
+     "goal",
+     "добавило chance to Avoid Elemental Ailments (ремесленный)"
+    ]
+   ]
+  },
+  {
+   "n": 4,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "30% increased Movement Speed",
+     "fractured",
+     "T2",
+     null
+    ],
+    [
+     "prefix",
+     "+(100-129) to maximum Life",
+     null,
+     "T1-T2",
+     null
+    ],
+    [
+     "prefix",
+     "any mod",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "+(43-50) to Intelligence",
+     null,
+     "T2",
+     null
+    ],
+    [
+     "suffix",
+     "any mod",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     0.949360363,
+     "i2",
+     "кроме Intelligence T2 (его даёт само действие) ничего нужного не выпало"
+    ],
+    [
+     0.038141349,
+     "i3",
+     "выпало maximum Life T1-T2"
+    ],
+    [
+     0.007009455,
+     "i4",
+     "выпало maximum Life T1-T2, рандомный префикс, 2 рандомных суффикса"
+    ],
+    [
+     0.005488833,
+     "i5",
+     "выпало maximum Life T1-T2, 2 рандомных суффикса, без рандомных префиксов"
+    ]
+   ]
+  },
+  {
+   "n": 5,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "30% increased Movement Speed",
+     "fractured",
+     "T2",
+     null
+    ],
+    [
+     "prefix",
+     "+(100-129) to maximum Life",
+     null,
+     "T1-T2",
+     null
+    ],
+    [
+     "prefix",
+     "empty",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "+(43-50) to Intelligence",
+     null,
+     "T2",
+     null
+    ],
+    [
+     "suffix",
+     "any mod",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     0.666666667,
+     "i3",
+     "добавило рандомный префикс, сняло рандомный суффикс"
+    ],
+    [
+     0.333333333,
+     "i6",
+     "сняло Intelligence T2, добавило рандомный префикс"
+    ]
+   ]
+  },
+  {
+   "n": 6,
+   "rarity": "Rare",
+   "rows": [
+    [
+     "prefix",
+     "30% increased Movement Speed",
+     "fractured",
+     "T2",
+     null
+    ],
+    [
+     "prefix",
+     "+(100-129) to maximum Life",
+     null,
+     "T1-T2",
+     null
+    ],
+    [
+     "prefix",
+     "any mod",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "any mod",
+     null,
+     "",
+     null
+    ],
+    [
+     "suffix",
+     "empty",
+     null,
+     "",
+     null
+    ]
+   ],
+   "outcomes": [
+    [
+     0.949360363,
+     "i2",
+     "кроме Intelligence T2 (его даёт само действие) ничего нужного не выпало"
+    ],
+    [
+     0.038141349,
+     "i3",
+     "выпало maximum Life T1-T2"
+    ],
+    [
+     0.007009455,
+     "i4",
+     "выпало maximum Life T1-T2, рандомный префикс, 2 рандомных суффикса"
+    ],
+    [
+     0.005488833,
+     "i5",
+     "выпало maximum Life T1-T2, 2 рандомных суффикса, без рандомных префиксов"
+    ]
+   ]
+  }
+ ],
+ "goal": [
+  [
+   "prefix",
+   "30% increased Movement Speed",
+   "fractured",
+   "T2",
+   null
+  ],
+  [
+   "prefix",
+   "+(100-129) to maximum Life",
+   null,
+   "T1-T2",
+   null
+  ],
+  [
+   "prefix",
+   "any mod or empty",
+   null,
+   "",
+   null
+  ],
+  [
+   "suffix",
+   "+(43-50) to Intelligence",
+   null,
+   "T2",
+   null
+  ],
+  [
+   "suffix",
+   "(21-25)% chance to Avoid Elemental Ailments",
+   "crafted",
+   "",
+   null
+  ],
+  [
+   "suffix",
+   "any mod or empty",
+   null,
+   "",
+   null
+  ]
+ ],
+ "mean": 38.795044
+}

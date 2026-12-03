@@ -337,6 +337,8 @@ def run_jobs(jobs: list[tuple], *, deadline: float | None = None) -> list:
                 return pool.map(_call, names, chunk=1, timeout=timeout)
         except TimeoutError as late:
             raise TimedOut(f"a worker was not back {ABANDON_MARGIN:.0f} s after its time net and was stopped: {late}") from late
+        except parallel.NoRoomToFork:  # no room for a worker's copy of this process (#1813): nothing was forked, the jobs run here
+            pass
         except parallel.MemoryNetReached:
             raise  # past the run's memory net: running the jobs here would take the same memory (#738)
         except Exception:  # a worker failed or was killed: run them here
