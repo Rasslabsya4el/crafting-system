@@ -12,10 +12,10 @@ holds the two together only in its closing round of every offer; the growth name
 import dataclasses
 import math
 from fractions import Fraction
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pathlib import Path
 from test_planner_blocking_crafts import C, E, S, _plan, data, target  # noqa: F401  (the belt world and its fixtures)
 
 from crafting_system.abstraction import Status
@@ -979,6 +979,8 @@ def test_an_addition_refused_on_the_bare_item_has_its_chance_read_at_an_item_of_
     assert (RARE, 0) in craft.chance and 0 < craft.chance[(RARE, 0)] < 1
     assert (MAGIC, 0) in craft.chance  # a magic item filled with a suffix takes it too (the Harvest craft works on a magic item)
     assert (Rarity.NORMAL, 0) not in craft.chance  # the Normal item refuses it, and no item of that shape takes it
-    # so it is ranked among the adders of the mod at the rare shape, where before it was never
+    # it fans out, so the grower holds it back for its later group; once that group is read it is ranked among the adders of the mod at
+    # the rare shape, where before it was never
+    assert craft.position in Grower(table, ()).later_ones
     table.held_back = frozenset()
     assert craft.position in table.step_adders({0}, frozenset({RARE}), frozenset())

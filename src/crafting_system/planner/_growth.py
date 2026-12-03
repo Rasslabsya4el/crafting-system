@@ -427,8 +427,10 @@ class OfferTable:
             held = {entry.mod_id for entry in item.mods if not entry.fractured}
             try:
                 results = getattr(action.outcomes(data, item), "results", None)
-            except (NotApplicableError, OutOfScopeError, ValueError):  # refused at this item: the next one is read
-                continue
+            except (NotApplicableError, OutOfScopeError, ValueError):  # refused at this item
+                if holds:
+                    return ""  # refused or out of the model's scope at the shape's own item: nothing read here, as before #1883
+                continue  # a filled item: the next one is read
             if results and any(held - {entry.mod_id for entry in after.mods} for _chance, after in results):
                 return REMOVES_AND_ADDS
             break
