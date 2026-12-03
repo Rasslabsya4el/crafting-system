@@ -1781,12 +1781,20 @@ class Pace:
           second never ended; R17's site plan: rounds whose first model of 10 to 69 offers was not solved after their whole share, and
           whose searches had 0 s). One that does not grow (one model on every offer, or still working out its offers' floors, or a
           floors pass alone, `_rounds.by_floor`) keeps the whole share, as since #1099;
-        * past its net it goes on while nearly done: only at a pace that ends within its room (`reckon`)."""
+        * past its net it goes on while nearly done: only at a pace that ends within its room (`reckon`).
+
+        `room.keep` (#1944) is the part of the net its search keeps whatever the build does, out of the round's room of `1 + late` nets:
+        the build's room is that room less `keep` nets, and its own net the share or that room, the smaller. So where the room lends the
+        search its minimum from the rounds after (`late` of at least `keep`), the build keeps its whole share as before and only its nearly
+        done run past it is shorter by `keep`; where it does not (the last round, `late` 0), the build's net is `1 - keep` of the share. A
+        build cut at its net, or one that finishes nearly done, so leaves its search `keep` of the net (`_envelope_plan.SEARCH_KEEPS`). With
+        `keep` 0 the rule is the one before."""
         if room is None:
             return SHARE if used >= given else None
-        whole = (1.0 + room.late) * given
-        if used >= given:
-            if room.late <= 0 or used >= whole:
+        whole = (1.0 + room.late - room.keep) * given  # the build's room: the round's room less the search's minimum
+        cap = min(given, whole)  # the build's own net
+        if used >= cap:
+            if whole <= cap or used >= whole:
                 return SHARE
             need = self.reckon(used)
             return None if need is not None and need <= whole else SHARE
@@ -1810,6 +1818,7 @@ class Room:
 
     late: float = 0.0
     quarter: float = 0.25
+    keep: float = 0.0  # the part of the net its search keeps, the build's net being the rest (#1944, `_envelope_plan.SEARCH_KEEPS`); 0: none
 
 
 class Tally(Pace):

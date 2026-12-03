@@ -793,7 +793,8 @@ RISK_KEPT = "the figures of the coarser step already worked out are kept, or non
 
 
 def search_net(
-    clock: Clock | None, searches: int = 1, give_way=None, states: int | None = None, held: bool = False, walked: bool = False, blind: int | None = None
+    clock: Clock | None, searches: int = 1, give_way=None, states: int | None = None, held: bool = False, walked: bool = False, blind: int | None = None,
+    floor: float | None = None,
 ) -> Net | None:
     """The envelope search's net from the run's clock: the time left (an equal share of it when `searches` searches are still to run: an
     Awakener's Orb's donors and then the target, #832), and the memory and state nets as they are; None when the run has no net. `states`, when
@@ -815,7 +816,9 @@ def search_net(
     net and room, and keeps a quarter of it for the search unless the pace its model grows at ends within that room
     (`abstraction._pattern.Pace.verdict`). `blind` (#1268): the search begins with no plan in hand and `blind` rounds are left, this one
     included: should its bound's build end before it is complete, its search keeps to its share of the net and gives way with no plan
-    (`Net.blind`, `_envelope_plan.YIELDED`)."""
+    (`Net.blind`, `_envelope_plan.YIELDED`). `floor` (#1944): seconds the share is at least, within the time left (`_rounds.RoundCall.floor`:
+    a round after one that ran over its share keeps part of the share it would have had); the room past it is then at most half of what is
+    left after it, as for any share."""
     if clock is None:
         return None
     given: Budget = clock.budget
@@ -828,7 +831,11 @@ def search_net(
             states = max(int(clock.states_left() or 0) // max(searches, 1), 1)
         pieces = max(int(given.build_per_state * (1.0 + SEARCH_PER_BUILD if held or walked else 1.0) * states), 1)
     seconds = left if left is None else left / max(searches, 1)
+    if seconds is not None and floor is not None and floor > seconds:
+        seconds = min(floor, left)
     late = min(_pattern.LATE, (max(searches, 1) - 1) / 2.0) if held or walked else 0.0
+    if late > 0.0 and seconds is not None and left is not None:
+        late = min(late, max(left - seconds, 0.0) / (2.0 * seconds)) if seconds > 0.0 else 0.0  # the rounds after keep half their time (OR-40)
     # a search with a plan in hand may go on past its share while it still lowers its own plan, by the room a nearly done build has (`Net.beyond`,
     # #1641): counted in states, by that many times its states; on the clock, by that many times its seconds (less what its build took past them)
     beyond = (None if seconds is None else late * seconds, int(late * states) if given.counted else None, given.gap) if late > 0.0 else None
@@ -1285,7 +1292,7 @@ def _make_plan(
         if twins:
             limits += (twins_limit(twins),)  # G17: the dearer twins are left out of the search and the walk
         if envelope:
-            net = search_net(clock, round_call.searches, round_call.give_way, round_call.states, round_call.held, round_call.walked, round_call.blind) if round_call is not None else search_net(clock)
+            net = search_net(clock, round_call.searches, round_call.give_way, round_call.states, round_call.held, round_call.walked, round_call.blind, round_call.floor) if round_call is not None else search_net(clock)
             try:
                 with stage(SEARCH_STAGE, SEARCH_KEPT, stops=False):  # the search stops at its own net (`search_net`) and keeps its plan
                     gap, gap_after = search_gap(clock)
