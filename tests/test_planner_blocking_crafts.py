@@ -1670,16 +1670,14 @@ def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its
     # round 2 (the fillers) begins with that plan in hand. Its bound's build completes, and then the clock is set forward by the round's whole
     # share, as if the build had taken it all. With the search's minimum (`SEARCH_KEEPS` 1/2) the search has half the share, makes the
     # fillers' plan, 3(c + e) + 2S, and the round closes on it. With none (the rule before) the search has 0 s: the round stops with no
-    # plan and the answer keeps round 1's. The clock is real time plus the figure set here; no time a machine takes decides anything.
+    # plan and the answer keeps round 1's. The clock is a hand clock that moves only by the figures set here (a machine's time decides nothing).
     # With `over` (`_rounds.NEXT_KEEPS`, through `RoundCall.floor` and `_plan.search_net`): round 1 (no plan in hand, its share 600 s over
     # the 2 rounds left, 300 s) takes 500 s, 200 s past its share; round 2's share is then not the 100 s left over the rounds left but at
     # least half the share it would have had, and its search half of that.
-    import time as time_module
-
     from crafting_system.budget import Budget
     from crafting_system.planner import _rounds
 
-    real_groups, real_net, real_bound, real_clock = _rounds.round_groups, planner_plan.search_net, _envelope_plan.pattern_lower_bound, time_module.perf_counter
+    real_groups, real_net, real_bound = _rounds.round_groups, planner_plan.search_net, _envelope_plan.pattern_lower_bound
 
     def named_alone(offers, named, added):
         head, *rest = real_groups(offers, named, added)
@@ -1710,7 +1708,7 @@ def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its
         searches.append(net)
         return real_search(problem, net=net, **kwargs)
 
-    monkeypatch.setattr(time_module, "perf_counter", lambda: real_clock() + ahead[0])
+    monkeypatch.setattr(_envelope_plan.time, "perf_counter", lambda: ahead[0])  # the one clock the run reads (`budget.Clock` too)
     monkeypatch.setattr(_rounds, "round_groups", named_alone)
     monkeypatch.setattr(planner_plan, "search_net", net)
     monkeypatch.setattr(_envelope_plan, "pattern_lower_bound", slow)
@@ -1724,12 +1722,12 @@ def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its
     share = built[1].seconds
     if over:  # round 1 ran 200 s past its share of 300 s: round 2 keeps half its would-be 300 s, more than the 100 s left: all of them,
         # with no room past it; its build takes half and its search the other half
-        assert share == pytest.approx(100.0, abs=2.0) and built[1].late == 0.0 and searches[1].seconds == pytest.approx(share / 2, rel=1e-2)
+        assert share == 100.0 and built[1].late == 0.0 and searches[1].seconds == 50.0
         assert second.status == "closed" and plan.mean_remaining == pytest.approx(3 * (C + E) + 2 * S, rel=1e-9)
         return
-    assert share is not None and 200.0 < share < 300.0  # the 600 s less round 1's over the 2 rounds left
+    assert share == 300.0  # the 600 s over the 2 rounds left (round 1 took no time on this clock)
     if keeps:
-        assert searches[1].seconds == pytest.approx(share / 2, rel=1e-3)
+        assert searches[1].seconds == 150.0
         assert second.status == "closed" and plan.mean_remaining == pytest.approx(3 * (C + E) + 2 * S, rel=1e-9)
         assert _fills(plan.solution.policy[plan.start].label)
     else:
