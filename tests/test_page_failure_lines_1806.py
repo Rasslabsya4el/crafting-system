@@ -81,17 +81,17 @@ def test_the_last_line_says_what_its_items_kept_where_it_is_the_same_items_other
     lost = edge("failure", [LOST], lost=(1,), chance=0.006)
     step = SimpleNamespace(edges=(lost,))
     fake = listing([[LOST], [KEPT]], ["exactly one unwanted suffix", ""], [0.21, 0.006])
-    assert _View.kept_words(fake, step, [lost]) == KEPT_IN_ROW.format(names="Mine Damage T1") == " (such an item holds Mine Damage T1)"
+    assert _View.kept_words(fake, step, [lost]) == KEPT_IN_ROW.format(names="Mine Damage T1") == " (such an item still holds Mine Damage T1)"
     assert _View.failure_rows(fake, step, [lost]) == {id(lost): (1,)}
     # the line's items hold Mine T1 or Burning T1, never both: said with "or"
     two = edge("failure", [LOST], lost=(1, 2), chance=0.006)
     fake = listing([[LOST], [item((P, P, A), ESSENCE), item((P, A, P), ESSENCE, OTHER)]], ["exactly one unwanted suffix", ""], [0.21, 0.006])
-    assert _View.kept_words(fake, step, [two]) == " (such an item holds Mine Damage T1 or Burning Damage T1)"
+    assert _View.kept_words(fake, step, [two]) == " (such an item still holds Mine Damage T1 or Burning Damage T1)"
     # a mod every item of the line holds beside one some hold (the essence mod, lost by another failure line) is not said with "or"
     essence = edge("failure", [item((A, A, A), OTHER)], lost=(0,), chance=0.45)
     fake = listing([[LOST], [KEPT, item((P, A, P), ESSENCE)]], ["exactly one unwanted suffix", ""], [0.21, 0.006])
     fake.tier_named = lambda index: ["Essence mod", "Mine Damage T1", "Burning Damage T1"][index]
-    assert _View.kept_words(fake, step, [essence, two]) == " (such an item holds Mine Damage T1 or Burning Damage T1)"
+    assert _View.kept_words(fake, step, [essence, two]) == " (such an item still holds Mine Damage T1 or Burning Damage T1)"
     # an item of the line without any of them: the words would not hold on it
     fake = listing([[LOST], [KEPT, item((P, A, A), ESSENCE)]], ["exactly one unwanted suffix", ""], [0.21, 0.006])
     assert _View.kept_words(fake, step, [lost]) == ""

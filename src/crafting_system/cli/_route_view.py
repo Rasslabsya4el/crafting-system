@@ -616,7 +616,7 @@ LOWER_IN_ROW = " (a lower tier of {names} counts as an unwanted {side})"
 # by its share to line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's other result; the list's line 8 takes it)
 FAILURE_ROW = "; line {rows} of the list above takes it"
 FAILURE_ROWS = "; lines {rows} of the list above take it"
-KEPT_IN_ROW = " (such an item holds {names})"
+KEPT_IN_ROW = " (such an item still holds {names})"
 SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
     "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
