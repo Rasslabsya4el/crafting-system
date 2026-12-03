@@ -1,0 +1,6 @@
+{
+  "note": "The normal bases plans start from: each reference target's base (English name) and item level (targets/reference.py). A test pins that every reference target is here. A new target adds its line.",
+  "bases": [
+    {"name": "Tasalian Greaves", "item_level": 82}
+  ]
+}

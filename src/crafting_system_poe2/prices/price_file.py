@@ -46,7 +46,8 @@ class AbsentGood:
 @dataclass(frozen=True)
 class BasePrice:
     """A normal base of one item level, bought on the trade site: its price, where and when it was read, and how many listings
-    the price is the mean of (`counted`) out of how many the search found (`listed`); `thin` when the market had too few."""
+    the price is the mean of (`counted`) out of how many the search found (`listed`); `thin` when the market had too few; `old`
+    when the latest search had too few and this is the price last read while the market had enough (OR-8), dated by its read."""
 
     name: str
     item_level: int
@@ -56,10 +57,11 @@ class BasePrice:
     counted: int
     listed: int
     thin: bool = False
+    old: bool = False
 
     def words(self, league: str) -> str:
         """Where the price comes from, in words, for a plan."""
-        market = "a thin market, " if self.thin else ""
+        market = "a thin market, " if self.thin else "an old price, the market now too thin, " if self.old else ""
         return (
             f"the mean of the cheapest {self.counted} of {self.listed} instant-buyout listings of a normal {self.name} of item "
             f"level {self.item_level} ({market}{self.source}, {league}, read {self.observed_at.strftime(_TIMESTAMP_FORMAT)})"
@@ -148,6 +150,7 @@ def _base_to_json(base: BasePrice) -> dict[str, Any]:
         "counted": base.counted,
         "listed": base.listed,
         "thin": base.thin,
+        **({"old": True} if base.old else {}),  # written only when set, so a file with no old price reads as before
     }
 
 
@@ -235,7 +238,7 @@ def _base_from_json(raw: object, where: str) -> BasePrice:
     if not isinstance(raw, dict):
         raise ValueError(f"{where} must be an object")
     keys = {"name", "item_level", "exalted", "source", "observed_at", "counted", "listed", "thin"}
-    unknown, missing = sorted(set(raw) - keys), sorted(keys - set(raw))
+    unknown, missing = sorted(set(raw) - keys - {"old"}), sorted(keys - set(raw))
     if unknown or missing:
         raise ValueError(f"{where}: {'unknown' if unknown else 'missing'} key {(unknown or missing)[0]!r}")
     name = raw["name"]
@@ -252,9 +255,12 @@ def _base_from_json(raw: object, where: str) -> BasePrice:
         raise ValueError(f"{where} ({name}): counted {raw['counted']} listings of {raw['listed']} found")
     if not isinstance(raw["thin"], bool):
         raise ValueError(f"{where} ({name}): thin must be true or false")
+    old = raw.get("old", False)
+    if not isinstance(old, bool) or (old and raw["thin"]):
+        raise ValueError(f"{where} ({name}): old must be true or false, and an old price is not thin")
     observed_at = _parse_timestamp(raw["observed_at"], f"{where} ({name})", "observed_at")
     return BasePrice(
-        name, raw["item_level"], float(raw["exalted"]), raw["source"], observed_at, raw["counted"], raw["listed"], raw["thin"]
+        name, raw["item_level"], float(raw["exalted"]), raw["source"], observed_at, raw["counted"], raw["listed"], raw["thin"], old
     )
 
 
