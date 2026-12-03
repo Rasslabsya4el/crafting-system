@@ -1,0 +1,146 @@
+"""`plan_target(target, prices, data)`: the PoE2 planner's one entry, a target and prices in, a `Plan` out (or `PlanRefused`).
+
+It resolves the target on the data (`targets.resolve_target`), lists the priced actions (`offers.py`), searches the states the
+actions reach from a bought normal base with the shared solver (`search.py`, `crafting_system.solver.solve`: the mean cost to the
+goal of every state and the cheapest action in each), and returns the plan from the start. The plan's mean cost is the base's price
+plus the start's value, in Exalted Orbs; every retry on a new base pays the base again.
+
+A plan is labelled "best plan found, not proved" (OR-59): the solve is exact over the actions it was offered, which are not every
+method of the game. `considered` names them, `unpriced` the ones the price file left out.
+
+Refused, with the reason in words (`PlanRefused`): a start base with no price in the price file and none stated (#1876), a
+target the base cannot hold (the `TargetError` of `resolve_target`), and a
+target no sequence of the offered actions reaches from the start (the reason says how many states were searched, which actions
+were offered and which were left out, and the most requirements one reached item met at once).
+"""
+
+import math
+from collections import deque
+from dataclasses import dataclass
+from fractions import Fraction
+
+from crafting_system.solver import solve
+
+from crafting_system_poe2.abstraction import State
+from crafting_system_poe2.data import GameData
+from crafting_system_poe2.items import Item, Rarity
+from crafting_system_poe2.prices.price_file import PriceFile
+from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
+
+from .offers import NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
+from .search import NO_RESET, Move, Search
+
+NOT_PROVED = "best plan found, not proved"
+
+
+class PlanRefused(ValueError):
+    """No plan can be made for the target; the message is the reason."""
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """What the plan does in one state it can reach: the action, its price (with the base's on a restart), the mean cost from
+    here to the goal, and the states it leads to with their exact probabilities."""
+
+    state: State
+    item: Item  # an item of the state: the first the search met
+    move: Move
+    price: float
+    expected: float
+    outcomes: tuple[tuple[State, Fraction], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    """The cheapest plan over the offered actions; see the module docstring. Costs in Exalted Orbs."""
+
+    target: Target
+    goal: Goal
+    base_name: str
+    start: State
+    start_price: float
+    start_fact: str | None  # where the start's price comes from, when the caller stated it (the price file has none)
+    mean_cost: float
+    steps: tuple[Step, ...]  # the start's first, then each state the plan reaches, in the order it reaches them
+    considered: tuple[tuple[str, float], ...]  # the offered actions and their prices
+    unpriced: tuple[Unpriced, ...]
+    states: int  # how many states the search went through
+    error_bound: float  # the solver's certified relative error of the values
+    label: str = NOT_PROVED
+
+    def step(self, state: State) -> Step | None:
+        return next((step for step in self.steps if step.state == state), None)
+
+    def lines(self) -> tuple[str, ...]:
+        """The plan in words: the start, then each action the plan uses with the states it is used in."""
+        found = [f"{self.label}: mean cost {self.mean_cost:.4g} Exalted Orbs."]
+        price = f"{self.start_price:.4g} Exalted Orbs" + (f" ({self.start_fact})" if self.start_fact else "")
+        found.append(f"Buy a normal {self.base_name}, item level {self.target.item_level}: {price}.")
+        by_move: dict[Move, list[Step]] = {}
+        for step in self.steps:
+            by_move.setdefault(step.move, []).append(step)
+        for move, steps in by_move.items():
+            first = steps[0]
+            where = _described(first.item) + (f" and {len(steps) - 1} other states" if len(steps) > 1 else "")
+            found.append(f"{move.words(self.base_name)} ({first.price:.4g} Exalted Orbs a use): on {where}.")
+        found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
+        if self.unpriced:
+            found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
+        return tuple(found)
+
+
+def plan_target(target: Target, prices: PriceFile, data: GameData, *, base_price: StatedPrice | None = None) -> Plan:
+    """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
+    start base's price when the price file has none, with its source (`offers.start_price`)."""
+    try:
+        goal = resolve_target(target, data)
+    except TargetError as error:
+        raise PlanRefused(f"the target cannot be held: {error}") from error
+    base_name = data.base_items[goal.base_id].name
+    offers = offers_for(data, goal.base_id, prices)
+    try:
+        price, fact = start_price(data, goal.base_id, prices, base_price)
+    except NoStartPrice as error:
+        raise PlanRefused(str(error)) from error
+    start_item = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
+    search = Search(data, goal, offers.offered, start_item, price)
+    solution = solve(search, [search.start])
+    value = solution.values[search.start]
+    considered = tuple((action_name(data, offer.action), offer.price) for offer in offers.offered)
+    if not math.isfinite(value):
+        raise PlanRefused(_unreachable(target, base_name, search, considered, offers.unpriced))
+    steps = []
+    seen = {search.start}
+    queue = deque([search.start])
+    while queue:
+        state = queue.popleft()
+        action = solution.policy[state]
+        total = sum(outcome.weight for outcome in action.outcomes)
+        outcomes = tuple((outcome.state, Fraction(outcome.weight, total)) for outcome in action.outcomes)
+        steps.append(Step(state, search.item_of[state], action.label, action.cost, solution.values[state], outcomes))
+        for successor, _ in outcomes:
+            if successor not in seen and not search.is_goal(successor):
+                seen.add(successor)
+                queue.append(successor)
+    return Plan(
+        target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
+        len(solution.values), solution.error_bound,
+    )  # fmt: skip
+
+
+def _unreachable(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
+    wanted = len(search.goal.accepted)
+    best = max(wanted - len(search.goal.check(item, search.data).missing) for item in search.item_of.values())
+    offered = ", ".join(name for name, _ in considered) or "none"
+    left_out = f"; left out for want of a price: {', '.join(item.name for item in unpriced)}" if unpriced else ""
+    return (
+        f"no sequence of the offered actions reaches the target from a normal {base_name} of item level {target.item_level}: "
+        f"the search went through {len(search.item_of)} states, and the most requirements one item met at once was {best} of "
+        f"{wanted}; a failed try restarts on a new base ({NO_RESET.id}). Offered: {offered}{left_out}"
+    )
+
+
+def _described(item: Item) -> str:
+    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in item.mods) or "no mod"
+    return f"a {item.rarity} item with {mods}"
+

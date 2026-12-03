@@ -1,0 +1,335 @@
+"""The PoE2 planner (#1874): `plan_target(target, prices, data, base_price=...)` on reference craft 1, its boots narrowed to what the
+first actions (#1863) reach, checked against hand computations; the refusals; and the state's exactness.
+
+Data: the committed excerpt `fixtures/planner/` (its `make_excerpt.py`: Tasalian Greaves with every mod its tags let roll, so the
+pool here is the full data's pool, and every essence's boots list). Prices: the dated snapshot `fixtures/prices/prices-2026-12-03.json`
+(#1838, poe.ninja, Runes of Aldur), unchanged unless a test says what it adds.
+
+Two prices the snapshot does not have, each an explicit input here with its source:
+- the base. Neither the snapshot nor its second sources (`.claude/scratch/poe2/prices-2026-12-03/`: poe.ninja's overviews, poe2scout)
+  list any base, so there is no figure to cite: `BASE` is 1 Exalted Orb, an assumption of these tests (#1876). The planner never counts
+  the base at 0 (audit 124 on #1874) and pays it again on every retry;
+- Greater Essence of Ruin, absent from the snapshot: `RUIN` is poe2scout's figure of 2026-12-03, 144 Exalted Orbs ("CurrentPrice" 144,
+  quantity 1, league Forbidden Rites, poe2scout's current one; file `second-sources/scout-currency-ess.json` of that folder).
+
+Hand-worked from the excerpt (Craft of Exile 0.5.5.5 weights on these boots, item level 82; floors from `currency_tier.floors`:
+Greater 44, Perfect 70):
+- a plain Orb of Transmutation draws from 113550 (prefixes 44000, suffixes 69550): MovementVelocity6 (35%, the top tier) 1000;
+  ChaosResist1..6 250 each, of which ChaosResist4, 5, 6 (tier 3 or better of six) meet the target; the suffixes of other groups 68050;
+- a Greater Orb of Transmutation draws from 50000: MovementVelocity6 1000, ChaosResist4-6 750, the top resistances
+  (FireResist8, ColdResist8, LightningResist8) 3000;
+- a Greater Orb of Augmentation on a magic item with MovementVelocity6 draws a suffix from 32000 (ChaosResist3..6 250 each,
+  the top resistances 3000); on a magic item with one suffix it draws a prefix from 18000, MovementVelocity6 1000 of it;
+- a Perfect Orb of Augmentation on MovementVelocity6 draws a suffix from 14100 (the top resistances 3000); on one suffix a prefix
+  from 6000, MovementVelocity6 1000 of it;
+- Greater Essence of Ruin gives ChaosResist4 (crafted) on boots, refused on an item holding a chaos resistance; Greater Essence of
+  the Mind gives IncreasedMana7 (a prefix);
+- prices (Exalted Orbs): Orb of Transmutation 0.0056811, Greater Orb of Transmutation 0.500076, Greater Orb of Augmentation 0.100015,
+  Perfect Orb of Augmentation 29.8407, Greater Essence of the Mind 0.0952479.
+
+Each hand computation writes the value of each state the plan acts in as a constant plus a multiple of "start again" (a new base
+and the start's value S), and solves the start's equation for S; the plan's mean cost is BASE + S.
+"""
+
+import dataclasses
+import json
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from crafting_system_poe2.abstraction import state_of
+from crafting_system_poe2.actions import ActionRefused, OrbTier, floor_of, floored
+from crafting_system_poe2.data import normalize as normalize_module
+from crafting_system_poe2.data.load import normalize_game_data
+from crafting_system_poe2.data.pin import PinnedFile, WeightsPin
+from crafting_system_poe2.data.weights import parse_coe
+from crafting_system_poe2.items import ExplicitMod, Item, Rarity, Side, pool
+from crafting_system_poe2.planner import NOT_PROVED, PlanRefused, StatedPrice, offers_for, plan_target
+from crafting_system_poe2.prices.price_file import PriceEntry, PriceFile, load_price_file
+from crafting_system_poe2.targets import MOVEMENT_SPEED_BOOTS, Requirement, Target, resolve_target
+
+HERE = Path(__file__).parent
+FIXTURES = HERE / "fixtures" / "planner"
+PRICES = HERE / "fixtures" / "prices" / "prices-2026-12-03.json"
+WEIGHTS_PIN = WeightsPin("Craft of Exile", "0.5.5.5", "2026-11-26", "https://example.invalid", (PinnedFile("data.json", "0" * 64, 1),))
+BOOTS = "Metadata/Items/Armours/Boots/FourBootsStr6Endgame"  # Tasalian Greaves
+RUIN_NAME = "Greater Essence of Ruin"
+
+BASE = StatedPrice(1.0, "assumed by the tests of #1874: no listing of a normal Tasalian Greaves in the snapshot or its second sources")
+RUIN = Fraction(144)  # poe2scout, 2026-12-03, Forbidden Rites, quantity 1 (see the module docstring)
+TRANSMUTATION = Fraction("0.0056811")
+GREATER_TRANSMUTATION = Fraction("0.500076")
+GREATER_AUGMENTATION = Fraction("0.100015")
+PERFECT_AUGMENTATION = Fraction("29.8407")
+GREATER_MIND = Fraction("0.0952479")
+
+# Reference craft 1 (`targets.MOVEMENT_SPEED_BOOTS`) narrowed for the first proof: movement speed at the top tier and the chaos
+# resistance of Greater Essence of Ruin (tier 3 or better), the resistance requirement dropped.
+MOVEMENT_SPEED_AND_RUIN = dataclasses.replace(
+    MOVEMENT_SPEED_BOOTS, requirements=(Requirement(("MovementVelocity",)), Requirement(("ChaosResistance",), worst_tier=3))
+)
+
+
+@pytest.fixture(scope="module")
+def data():
+    raw = {name: json.loads((FIXTURES / "repoe" / name).read_text(encoding="utf-8")) for name in normalize_module.REPOE_FILES}
+    return normalize_game_data(raw, parse_coe((FIXTURES / "coe" / "data.json").read_bytes()), version="0.5.5.10", weights_pin=WEIGHTS_PIN)
+
+
+@pytest.fixture(scope="module")
+def snapshot() -> PriceFile:
+    return load_price_file(PRICES)
+
+
+def with_prices(prices: PriceFile, added: dict[str, float]) -> PriceFile:
+    """The snapshot with `added` priced, taken out of `absent`."""
+    return dataclasses.replace(
+        prices,
+        prices={**prices.prices, **{name: PriceEntry(price, "test") for name, price in added.items()}},
+        absent={name: good for name, good in prices.absent.items() if name not in added},
+    )
+
+
+@pytest.fixture(scope="module")
+def ruin_priced(snapshot) -> PriceFile:
+    return with_prices(snapshot, {RUIN_NAME: float(RUIN)})
+
+
+def boots(data, rarity, *mod_ids):
+    return Item.build(data, BOOTS, 82, rarity, [ExplicitMod(mod_id) for mod_id in mod_ids])
+
+
+def retry(weight, total):
+    """A state's value as (constant, multiple of a new start): `weight` of `total` goes back to a new base."""
+    return Fraction(0), Fraction(weight, total)
+
+
+def value(cost, *parts):
+    """`cost` plus each (probability, (constant, multiple)) part: a value as (constant, multiple of a new start)."""
+    constant, multiple = Fraction(cost), Fraction(0)
+    for probability, (part_constant, part_multiple) in parts:
+        constant += probability * part_constant
+        multiple += probability * part_multiple
+    return constant, multiple
+
+
+def done(cost):
+    return Fraction(cost), Fraction(0)
+
+
+def mean_cost(start):
+    """The plan's mean cost from the start's (constant, multiple): S = constant + multiple * (BASE + S), mean BASE + S."""
+    constant, multiple = start
+    base = Fraction(BASE.exalted)
+    return base + (constant + multiple * base) / (1 - multiple)
+
+
+def test_the_hand_numbers_are_the_pools_and_prices_of_the_fixtures(data, snapshot):
+    """The literals the hand computations use, read back from the pools and the price file."""
+    plain = pool(data, boots(data, Rarity.MAGIC))
+    weights = plain.weights()
+    assert (plain.total(), plain.total(Side.PREFIX), plain.total(Side.SUFFIX)) == (113550, 44000, 69550)
+    assert weights["MovementVelocity6"] == 1000
+    assert [weights[f"ChaosResist{n}"] for n in range(1, 7)] == [250] * 6
+    assert plain.total(Side.SUFFIX) - 6 * 250 == 68050
+
+    def floored_pool(tier, orb, *mods):
+        return floored(data, pool(data, boots(data, Rarity.MAGIC, *mods)), floor_of(orb, tier))
+
+    greater = floored_pool(OrbTier.GREATER, "orb_of_transmutation")
+    assert greater.total() == 50000 and greater.weights()["MovementVelocity6"] == 1000
+    assert sum(greater.weights()[f"ChaosResist{n}"] for n in (4, 5, 6)) == 750
+    assert sum(greater.weights()[f"{kind}Resist8"] for kind in ("Fire", "Cold", "Lightning")) == 3000
+    on_speed = floored_pool(OrbTier.GREATER, "orb_of_augmentation", "MovementVelocity6")
+    assert on_speed.total() == on_speed.total(Side.SUFFIX) == 32000
+    assert [on_speed.weights()[f"ChaosResist{n}"] for n in (3, 4, 5, 6)] == [250] * 4 and "ChaosResist2" not in on_speed.weights()
+    perfect_on_speed = floored_pool(OrbTier.PERFECT, "orb_of_augmentation", "MovementVelocity6")
+    assert perfect_on_speed.total() == 14100
+    assert sum(perfect_on_speed.weights()[f"{kind}Resist8"] for kind in ("Fire", "Cold", "Lightning")) == 3000
+    for suffix in ("ChaosResist4", "FireResist8", "StunThreshold1", "ColdResist1", "Strength1"):
+        on_suffix = floored_pool(OrbTier.GREATER, "orb_of_augmentation", suffix)
+        assert on_suffix.total() == on_suffix.total(Side.PREFIX) == 18000 and on_suffix.weights()["MovementVelocity6"] == 1000
+        perfect_on_suffix = floored_pool(OrbTier.PERFECT, "orb_of_augmentation", suffix)
+        assert perfect_on_suffix.total() == 6000 and perfect_on_suffix.weights()["MovementVelocity6"] == 1000
+    assert data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceChaos", BOOTS) == ("ChaosResist4",)
+    assert data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceMana", BOOTS) == ("IncreasedMana7",)
+    prices = {name: Fraction(str(entry.exalted)) for name, entry in snapshot.prices.items()}
+    assert prices["Orb of Transmutation"] == TRANSMUTATION and prices["Greater Orb of Transmutation"] == GREATER_TRANSMUTATION
+    assert prices["Greater Orb of Augmentation"] == GREATER_AUGMENTATION and prices["Perfect Orb of Augmentation"] == PERFECT_AUGMENTATION
+    assert prices["Greater Essence of the Mind"] == GREATER_MIND
+    assert RUIN_NAME in snapshot.absent and "Tasalian Greaves" not in snapshot.prices
+
+
+def test_first_proof_movement_speed_and_the_essence_mod(data, ruin_priced):
+    """The board's first proof (#1434, #1874), every base paid. The plan: a plain Orb of Transmutation on each new base.
+    - MovementVelocity6 (1000 of 113550): a Greater Augmentation (cheaper than the essence's 144 and it may land the chaos
+      resistance itself): ChaosResist4-6 (750 of 32000) then Greater Essence of the Mind; ChaosResist3 (250, the essence would be
+      refused) a new base; any other suffix (31000) then Greater Essence of Ruin.
+    - ChaosResist4-6 (750): a Greater Augmentation for MovementVelocity6 (1000 of 18000) then Greater Essence of the Mind, else a new base.
+    - a suffix of another group (68050): a Greater Augmentation for MovementVelocity6 (1000 of 18000) then Greater Essence of Ruin.
+    - anything else (another prefix 43000, ChaosResist1-3 750): a new base."""
+    speed = value(GREATER_AUGMENTATION, (Fraction(750, 32000), done(GREATER_MIND)), (Fraction(31000, 32000), done(RUIN)),
+                  (1, retry(250, 32000)))  # fmt: skip
+    chaos = value(GREATER_AUGMENTATION, (Fraction(1000, 18000), done(GREATER_MIND)), (1, retry(17000, 18000)))
+    other_suffix = value(GREATER_AUGMENTATION, (Fraction(1000, 18000), done(RUIN)), (1, retry(17000, 18000)))
+    start = value(TRANSMUTATION, (Fraction(1000, 113550), speed), (Fraction(750, 113550), chaos),
+                  (Fraction(68050, 113550), other_suffix), (1, retry(43750, 113550)))  # fmt: skip
+
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, base_price=BASE)
+    assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
+    assert plan.label == NOT_PROVED
+    assert plan.start_price == BASE.exalted and BASE.source in plan.start_fact and "#1876" in plan.start_fact
+
+    first = plan.steps[0]
+    assert first.state == plan.start and first.move.action == "Orb of Transmutation" and not first.move.restart
+
+    def step_of(*mods):
+        state = state_of(boots(data, Rarity.MAGIC, *mods), data, lambda mod: tuple(
+            index for index, accepted in enumerate(plan.goal.accepted) if mod in accepted.tiers))  # fmt: skip
+        return plan.step(state)
+
+    assert dict(first.outcomes)[step_of("MovementVelocity6").state] == Fraction(1000, 113550)
+    assert step_of("MovementVelocity6").move.action == "Greater Orb of Augmentation"
+    assert step_of("MovementVelocity6", "StunThreshold1").move.action == RUIN_NAME
+    assert step_of("MovementVelocity6", "ChaosResist5").move.action == "Greater Essence of the Mind"
+    assert step_of("StunThreshold1").move.action == "Greater Orb of Augmentation"
+    assert step_of("IncreasedLife9").move.restart and step_of("ChaosResist2").move.restart
+    restarts = [step for step in plan.steps if step.move.restart]
+    assert all(step.price == BASE.exalted + float(TRANSMUTATION) for step in restarts)  # each retry pays the base again
+
+
+def test_with_the_snapshot_alone_the_essence_is_left_out_and_the_orbs_bring_the_chaos_resistance(data, snapshot):
+    """Unchanged snapshot: Greater Essence of Ruin has no price, so it is not offered and the plan says so. A Greater Transmutation
+    on each base; on MovementVelocity6 (1000 of 50000) a Greater Augmentation for ChaosResist4-6 (750 of 32000), on ChaosResist4-6
+    (750) a Perfect Augmentation for MovementVelocity6 (1000 of 6000); then Greater Essence of the Mind; anything else a new base."""
+    speed = value(GREATER_AUGMENTATION, (Fraction(750, 32000), done(GREATER_MIND)), (1, retry(31250, 32000)))
+    chaos = value(PERFECT_AUGMENTATION, (Fraction(1000, 6000), done(GREATER_MIND)), (1, retry(5000, 6000)))
+    start = value(GREATER_TRANSMUTATION, (Fraction(1000, 50000), speed), (Fraction(750, 50000), chaos), (1, retry(48250, 50000)))
+
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, snapshot, data, base_price=BASE)
+    assert RUIN_NAME in [item.name for item in plan.unpriced] and RUIN_NAME not in [name for name, _ in plan.considered]
+    assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
+    assert {step.move.action for step in plan.steps} == {
+        "Greater Orb of Transmutation", "Greater Orb of Augmentation", "Perfect Orb of Augmentation", "Greater Essence of the Mind",
+    }  # fmt: skip
+
+
+def test_the_whole_reference_target(data, ruin_priced):
+    """`MOVEMENT_SPEED_BOOTS` itself (movement speed, a top resistance, chaos resistance tier 3): a Greater Transmutation; on
+    MovementVelocity6 (1000 of 50000) a Perfect Augmentation for a top resistance (3000 of 14100), on a top resistance (3000) one
+    for MovementVelocity6 (1000 of 6000); then Greater Essence of Ruin; anything else a new base."""
+    speed = value(PERFECT_AUGMENTATION, (Fraction(3000, 14100), done(RUIN)), (1, retry(11100, 14100)))
+    resistance = value(PERFECT_AUGMENTATION, (Fraction(1000, 6000), done(RUIN)), (1, retry(5000, 6000)))
+    start = value(GREATER_TRANSMUTATION, (Fraction(1000, 50000), speed), (Fraction(3000, 50000), resistance), (1, retry(46000, 50000)))
+
+    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data, base_price=BASE)
+    assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
+    assert {step.move.action for step in plan.steps} == {"Greater Orb of Transmutation", "Perfect Orb of Augmentation", RUIN_NAME}
+
+
+def test_the_whole_reference_target_without_a_price_for_its_essence_is_refused(data, snapshot):
+    """Three mods on a magic-made rare: the orbs give two, so the third must be an essence's; the only one giving chaos resistance
+    of tier 3 has no price in the snapshot."""
+    with pytest.raises(PlanRefused, match="the most requirements one item met at once was 2 of 3") as refused:
+        plan_target(MOVEMENT_SPEED_BOOTS, snapshot, data, base_price=BASE)
+    assert "left out for want of a price: " in str(refused.value) and RUIN_NAME in str(refused.value)
+
+
+def test_a_base_with_no_price_and_none_stated_is_refused_not_counted_at_zero(data, ruin_priced):
+    with pytest.raises(PlanRefused, match=r"Tasalian Greaves is not in the price file .* no price was stated .* never counts the base at 0"):
+        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data)
+
+
+def test_a_base_in_the_price_file_is_its_price_and_a_stated_one_is_not_needed(data, ruin_priced):
+    prices = with_prices(ruin_priced, {"Tasalian Greaves": 1.0})
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, prices, data)
+    assert plan.start_price == 1.0 and plan.start_fact is None
+    stated = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, base_price=BASE)
+    assert plan.mean_cost == pytest.approx(stated.mean_cost)
+    assert plan.mean_cost == pytest.approx(plan.start_price + plan.steps[0].expected)
+
+
+def test_a_stated_base_price_names_its_source_and_is_above_zero():
+    with pytest.raises(ValueError, match="above zero"):
+        StatedPrice(0.0, "free")
+    with pytest.raises(ValueError, match="names its source"):
+        StatedPrice(1.0, " ")
+
+
+def test_an_unreachable_target_is_refused_with_the_reason(data, ruin_priced):
+    """Three prefixes on a rare: a magic item holds one prefix and an essence adds one more, so no offered action reaches it."""
+    three_prefixes = Target(
+        BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)), Requirement(("IncreasedLife",)), Requirement(("IncreasedMana",)))
+    )
+    resolve_target(three_prefixes, data)  # the base can hold it: a rare holds three prefixes
+    with pytest.raises(PlanRefused, match="no sequence of the offered actions reaches the target") as refused:
+        plan_target(three_prefixes, ruin_priced, data, base_price=BASE)
+    reason = str(refused.value)
+    assert "from a normal Tasalian Greaves of item level 82" in reason
+    assert "the most requirements one item met at once was 1 of 3" in reason
+    assert "absent_methods.no_reroll_orbs" in reason and "Offered: Orb of Transmutation" in reason
+
+
+def test_a_target_the_base_cannot_hold_is_refused_with_the_reason(data, snapshot):
+    four_suffixes = Target(
+        BOOTS, 82, Rarity.RARE,
+        tuple(Requirement((group,)) for group in ("FireResistance", "ColdResistance", "LightningResistance", "ChaosResistance")),
+    )  # fmt: skip
+    with pytest.raises(PlanRefused, match="the target cannot be held: 4 suffixes asked"):
+        plan_target(four_suffixes, snapshot, data, base_price=BASE)
+
+
+def test_with_no_priced_action_the_target_is_refused_naming_what_was_left_out(data, snapshot):
+    empty = dataclasses.replace(snapshot, prices={}, absent={})
+    with pytest.raises(PlanRefused, match="Offered: none; left out for want of a price: Orb of Transmutation"):
+        plan_target(MOVEMENT_SPEED_AND_RUIN, empty, data, base_price=BASE)
+
+
+def test_offers_are_the_priced_actions_and_the_essences_of_the_base(data, snapshot):
+    offers = offers_for(data, BOOTS, snapshot)
+    names = [offer.action.name for offer in offers.offered]
+    assert names[:6] == [
+        "Orb of Transmutation", "Greater Orb of Transmutation", "Perfect Orb of Transmutation",
+        "Orb of Augmentation", "Greater Orb of Augmentation", "Perfect Orb of Augmentation",
+    ]  # fmt: skip
+    unpriced = {item.name: item.reason for item in offers.unpriced}
+    assert "not listed by poe.ninja" in unpriced[RUIN_NAME]
+    assert "Greater Essence of Flames" not in unpriced and all("Flames" not in name for name in names)  # no mod on boots
+
+
+def test_two_items_of_one_state_have_the_same_outcomes_by_state(data, ruin_priced):
+    """The state's exactness (`abstraction/state.py`): items that differ only in a ladder's tier the goal does not ask (life 1 and
+    life 9), or in tiers that meet the same requirement (chaos resistance 5 and 6), give every offered action the same distribution
+    over states."""
+    goal = resolve_target(MOVEMENT_SPEED_AND_RUIN, data)
+
+    def meets(mod_id):
+        return tuple(index for index, accepted in enumerate(goal.accepted) if mod_id in accepted.tiers)
+
+    def by_state(item):
+        found = {}
+        for offer in offers_for(data, BOOTS, ruin_priced).offered:
+            try:
+                outcomes = offer.action.outcomes(data, item)
+            except ActionRefused:
+                found[offer.action] = None
+                continue
+            grouped = {}
+            for outcome in outcomes:
+                key = state_of(outcome.item, data, meets)
+                grouped[key] = grouped.get(key, 0) + outcome.probability
+            found[offer.action] = grouped
+        return found
+
+    pairs = [
+        (boots(data, Rarity.MAGIC, "IncreasedLife1"), boots(data, Rarity.MAGIC, "IncreasedLife9")),
+        (boots(data, Rarity.MAGIC, "StunThreshold10"), boots(data, Rarity.MAGIC, "StunThreshold11")),
+        (boots(data, Rarity.MAGIC, "MovementVelocity6", "ChaosResist5"), boots(data, Rarity.MAGIC, "MovementVelocity6", "ChaosResist6")),
+    ]
+    for first, second in pairs:
+        assert state_of(first, data, meets) == state_of(second, data, meets)
+        assert by_state(first) == by_state(second)
+    assert state_of(boots(data, Rarity.MAGIC, "MovementVelocity5"), data, meets) != state_of(
+        boots(data, Rarity.MAGIC, "MovementVelocity6"), data, meets
+    )  # tier 2 does not meet the top-tier requirement

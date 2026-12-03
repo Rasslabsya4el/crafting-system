@@ -1,1 +1,13 @@
-"""PoE2 abstraction: the compressed state and the kernel of PoE2's actions (ADR-0009). Empty for now."""
+"""PoE2 abstraction: the state of the search, an item as the target and the actions see it (ADR-0009, reworked for PoE2).
+
+`state_of(item, data, marks)` is the `State` of a concrete item: its rarity, its PoE2 marks, and each explicit mod as a `Slot` (its
+side, its mod groups, its crafted, fractured and desecrated marks, and the requirements it meets, which the caller gives as `marks`).
+Two items of one search with the same state are told apart by no action of #1863 and by no goal check, so the search keeps one of
+them. See `state.py` for why that is exact and what it assumes.
+
+Copied in idea from PoE1's `crafting_system.abstraction`, never imported (ADR-0066). May import only: data, rules, items, actions.
+"""
+
+from .state import Slot, State, state_of
+
+__all__ = ["Slot", "State", "state_of"]

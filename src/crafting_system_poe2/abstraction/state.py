@@ -1,0 +1,67 @@
+"""The state of a PoE2 search: an item with every mod replaced by what the target and the actions can tell of it.
+
+A `Slot` is one explicit mod seen as: its side, its mod groups, its crafted, fractured and desecrated marks, and `meets`, the
+requirements (by index) the mod is good enough for, which the caller computes from its goal. A `State` is the item's rarity, its
+slots (a sorted tuple, so the order mods were added in is not seen), its unrevealed desecrated slots, its quality and its
+corrupted, sanctified and mirrored marks. The item's base, item level, implicits and limit raises are not in it: they are the
+constants of one search (no action of #1863 changes them), and whoever builds the states checks that every item has the start's.
+
+Why two items with one state are one state of the search (exact, not an estimate), for the actions of #1863:
+
+- Transmutation and Augmentation read the rarity, the free slots of each side (the slots per side and the unrevealed ones, against
+  a capacity of the constant base, rarity and raises), and the pool, whose mods are cut only by those free sides and by the mod
+  groups already on the item (`items.pool`); the weights are the constant base's. The mod drawn is the same with the same weight on
+  both items, and the two results again share one state.
+- An essence reads the rarity, the crafted mods against the limit, and whether the item it makes is valid: the essence mod's
+  groups against the item's groups, its side against the free slots. The same on both items, and the results share one state.
+- The goal check reads the base, the rarity and the item level, and matches each mod to the requirements it meets (`meets`), one
+  mod to one requirement; it never reads which mod of a ladder it is beyond that.
+
+So a mod's id, its tier and its values are not in the state: two tiers of one ladder (the same groups) that meet the same
+requirements are one slot. An action that reads more of the item (a removal that picks by weight or by level, an omen that reads
+a mod's tags) needs a finer state, and its ticket says which.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from crafting_system_poe2.data import GameData
+from crafting_system_poe2.items import Item, Quality, Rarity, Side
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class Slot:
+    """One explicit mod as the state holds it; see the module docstring."""
+
+    side: Side
+    groups: tuple[str, ...]  # sorted
+    meets: tuple[int, ...]  # sorted indices of the requirements the mod is good enough for
+    crafted: bool = False
+    fractured: bool = False
+    desecrated: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    """An item of one search as the target and the actions see it; see the module docstring."""
+
+    rarity: Rarity
+    slots: tuple[Slot, ...]  # sorted
+    unrevealed: tuple[Side, ...] = ()
+    quality: Quality = Quality()
+    corrupted: bool = False
+    sanctified: bool = False
+    mirrored: bool = False
+
+
+def state_of(item: Item, data: GameData, meets: Callable[[str], tuple[int, ...]]) -> State:
+    """The state of `item`: `meets(mod_id)` gives the sorted indices of the requirements that mod is good enough for."""
+    slots = []
+    for mod in item.mods:
+        record = data.mods[mod.mod_id]
+        slots.append(
+            Slot(Side(record.generation_type), tuple(sorted(record.groups)), meets(mod.mod_id), mod.crafted, mod.fractured, mod.desecrated)
+        )
+    return State(
+        item.rarity, tuple(sorted(slots)), item.unrevealed, item.quality, item.corrupted, item.sanctified, item.mirrored
+    )
