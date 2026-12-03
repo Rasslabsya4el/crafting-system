@@ -23,6 +23,7 @@ HERE = Path(__file__).parent / "fixtures" / "short_recipe"
 
 # the prototype's totals (start item + steps + finish), rules 1-5, two signs a catch at most, three catches a step
 SAVED = {"R10": 38.795044430456, "R12": 40.93, "R05": 108.62749165091661, "R08": 208.01, "R09": 146.42}
+OVER = {"R10": 0.0, "R12": 0.0, "R05": 0.0, "R08": 0.190, "R09": 0.231}  # the price of simplicity the prototype gave, to 0.1%
 
 
 def test_r10_recorded_kernel_reprices_to_the_cent():
@@ -60,6 +61,7 @@ def test_saved_plan_reprices_to_the_cent(craft):
     plan = load_plan(Path(PLANS) / json.loads(plans.read_text())[craft], load_game_data(), check_code=False).plan
     r = short_recipe(plan, RecipeDraft.from_dict(json.loads(draft_file.read_text())), signs=2)
     assert round(r.mean, 2) == round(SAVED[craft], 2)
+    assert abs(r.over_plan - OVER[craft]) < 0.0005
 
 
 def test_r10_record_is_the_saved_plan_kernel():

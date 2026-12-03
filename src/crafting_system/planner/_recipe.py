@@ -875,10 +875,13 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
 
         world = plan_world(world)
     _check_caps(draft, catches, signs)
+    if len({st.id for st in draft.steps}) != len(draft.steps):
+        raise RecipeRefused("step twice", "the draft names one step id twice")
     w = _walk(world, draft, reach_cap)
     _check_overlap(draft, w)
     before = _solve(w).mean
     draft = _drop_unused(draft, w)
+    w = _walk(world, draft, reach_cap)  # the line keys of the walk count the catches that are left
     cache: dict = {}
 
     def use(s, a):
@@ -900,8 +903,8 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
         draft = _drop_unused(draft, w)
     w = _walk(world, draft, reach_cap)
     solved = _solve(w)
-    if not math.isclose(solved.mean, before, rel_tol=1e-9, abs_tol=1e-9):
-        raise AssertionError(f"rule 10 changed the price: {before!r} -> {solved.mean!r}")
+    if not (math.isfinite(solved.mean) and math.isclose(solved.mean, before, rel_tol=1e-9, abs_tol=1e-9)):
+        raise RecipeRefused("price not kept", f"bringing the draft to rule 10 moved its price ({before!r} -> {solved.mean!r}): a fault of this code")
     _check_caps(draft, catches, signs)
     _check_overlap(draft, w)
     _check_relies(draft, w)

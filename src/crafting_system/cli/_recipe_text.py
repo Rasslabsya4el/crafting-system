@@ -94,22 +94,28 @@ def _start(recipe: ShortRecipe) -> str:
     if s.as_listed:
         parts.append("as listed (the recipe does not look at what else the listing holds)")
     elif s.rarity != "normal" or s.fractured:
-        parts.append("no other mods" if s.other_mods == "none" else s.other_mods)
+        first = recipe.steps[0].guarantee if recipe.steps else None
+        if s.other_mods == "none" and first is not None and first.rerolls_rest:
+            parts.append(f"any other mods (step 1, {recipe.steps[0].action}, rolls them anew)")
+        else:
+            parts.append("no other mods" if s.other_mods == "none" else s.other_mods)
     return f"Buy: {', '.join(parts)}. Price {s.price:,.2f} c."
 
 
 def recipe_text(recipe: ShortRecipe) -> str:
     L: list[str] = []
     n_steps = len(recipe.steps) + len(recipe.finish)
-    L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}, at most {recipe.catches_cap} checks a step, "
-             f"{recipe.signs_cap} thing{'s' if recipe.signs_cap != 1 else ''} to look at a check.")
-    cheaper = (recipe.mean - recipe.plan_mean) / recipe.mean if recipe.mean > 0 else 0.0
-    if cheaper > 0.0005:
-        L.append(f"Price: {recipe.mean:,.2f} c a craft. The full plan costs {recipe.plan_mean:,.2f} c: it is {percent(cheaper)} cheaper, "
-                 "and much longer to follow.")
+    L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}.")
+    if recipe.over_plan > 0.0005:
+        cheaper = (recipe.mean - recipe.plan_mean) / recipe.mean
+        L.append(f"Price: {recipe.mean:,.2f} c a craft, the start item included. The full plan costs {recipe.plan_mean:,.2f} c: this recipe is "
+                 f"{percent(recipe.over_plan)} dearer (the full plan {percent(cheaper)} cheaper), the price of a recipe this short.")
     else:
-        L.append(f"Price: {recipe.mean:,.2f} c a craft, the same as the full plan ({recipe.plan_mean:,.2f} c).")
-    L.append(f"({A_CRAFT}; every number 'a craft' below is a mean over many crafts.)")
+        L.append(f"Price: {recipe.mean:,.2f} c a craft, the start item included: the same as the full plan ({recipe.plan_mean:,.2f} c).")
+    restarts = any(c.to == RECIPE_START_OVER for st in recipe.steps for c in st.catches) or any(
+        st.otherwise is not None and st.otherwise.to == RECIPE_START_OVER for st in recipe.steps)
+    L.append(f"(a craft = one finished item made from the start item{', every start over included' if restarts else ''}; every number "
+             "'a craft' below is a mean over many crafts.)")
     L.append("")
     L.append(f"Prices of {recipe.price_day}:")
     for p in recipe.prices:
@@ -160,12 +166,15 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
         L.append(f"{s.action} always gives {g.mod}{side}" + ("; every other mod is rolled anew, except a fractured mod, which stays." if g.rerolls_rest else "."))
     L.append(f"Used {s.uses:.2f} times a craft ({s.cost:,.2f} c a craft).")
     lines: list[tuple[float, str]] = []
-    if s.done_chance > 0:
+    if s.done_chance > 0:  # always the first line and never folded: the player checks for the finished item before anything else
         where = "done" if s.done_to == "done" else s.done_to
+        held = {g.leaf for g in s.entering if g.kind == "mod" and g.state == "pass"}
+        new = [m.name for i, m in enumerate(recipe.wanted) if i not in held]
+        what = f" (it now has {' and '.join(new)})" if new else ""
         if not s.catches and s.otherwise is None and s.done_chance >= 1 - 1e-9:
             L.append(f"- every use makes the target -> {where}")
         else:
-            lines.append((s.done_chance, f"if the item is the target -> {where}"))
+            L.append(f"- if the item is the target{what} -> {where} ({percent(s.done_chance)} a use)")
     for c in s.catches:
         lines.append((c.chance, f"if {_signs(recipe, c.signs)} -> {_to(c.to, s.number)}"))
     if s.otherwise is not None:

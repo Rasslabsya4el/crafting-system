@@ -262,7 +262,8 @@ def test_rule_5_and_15_the_finish_is_a_step_and_done_leads_to_it():
     assert math.isclose(r.mean, 8.0 + 19.0)
     assert r.finish == ((3, fin),) and r.steps[0].done_to == "step 3" and r.steps[1].done_to == "step 3"
     text = recipe_text(r)
-    assert "if the item is the target -> step 3" in text and "Step 3: Intrinsic Catalyst (the finish)" in text
+    assert "- if the item is the target (it now has +(100-114) to maximum Life (T1) and +(43-50) to Intelligence (T2) and bench craft (21-25)% chance to Avoid Elemental Ailments) -> step 3 (25% a use)" in text
+    assert "Step 3: Intrinsic Catalyst (the finish)" in text
 
 
 def test_rule_6_and_11_the_start_item_is_an_instruction():
@@ -310,7 +311,10 @@ def test_rule_13_percents_rare_lines_folded_and_a_craft_said_once():
     w.acts[("L", "Fix")] = (2.0, [("W", 1)])
     r = short_recipe(w, roll_draft())
     text = recipe_text(r)
-    assert "very rare, under 0.10% a use each: if the item is the target -> done; if has +# to maximum Life (any tier) -> step 2" in text
+    # the finished item is always checked first and never folded (R09's crafter: folded last, it read as "roll the finished item again")
+    lines = [x for x in text.split("Step 1: Roll")[1].splitlines() if x.startswith("- ")]
+    assert lines[0].startswith("- if the item is the target") and lines[0].endswith("-> done (0.05% a use)")
+    assert "- very rare, under 0.10% a use each: if has +# to maximum Life (any tier) -> step 2" in text
     assert "otherwise (no +# to maximum Life) -> step 1 again (100% a use)" in text
     assert text.count("a craft =") == 1
     assert "Very rare steps" not in text  # Fix is used once a craft
@@ -329,7 +333,8 @@ def test_rule_16_the_price_list_has_its_day_and_marks():
 
 def test_price_of_simplicity_said_beside_the_price():
     r = short_recipe(roll_world(plan_mean=6.0), roll_draft())
-    assert "The full plan costs 6.00 c: it is 25% cheaper" in recipe_text(r)
+    assert "The full plan costs 6.00 c: this recipe is 33% dearer (the full plan 25% cheaper)" in recipe_text(r)
+    assert math.isclose(r.over_plan, 8.0 / 6.0 - 1)
     same = short_recipe(roll_world(plan_mean=8.0), roll_draft())
     assert "the same as the full plan" in recipe_text(same)
 
@@ -370,3 +375,24 @@ def test_rule_7_judges_where_an_outcome_ends_up_through_refusals():
     r = short_recipe(stay_world(), draft)
     assert math.isclose(r.mean, 11.5)
     assert r.steps[0].otherwise.to == AGAIN and [s.action for s in r.steps] == ["Exalt", "Scour"]
+
+
+def test_an_unused_catch_before_a_used_one_is_dropped_and_the_rest_kept():
+    # 'Life at its tier -> again' is never taken (an item with Life at its tier is the target, done first): dropped; the catch after
+    # it keeps its meaning (checker of PR 1: the line keys once shifted after the drop)
+    draft = RecipeDraft((DraftStep(0, "Roll", (DraftLine((LIFE_PASS,), AGAIN), DraftLine((LIFE_PRESENT,), 1)), AGAIN),
+                         DraftStep(1, "Fix", (), None)), 0)
+    r = short_recipe(roll_world(), draft)
+    assert math.isclose(r.mean, 8.0) and [c.signs for c in r.steps[0].catches] == [(LIFE_PRESENT,)]
+
+
+def test_a_draft_naming_a_step_twice_is_refused():
+    draft = RecipeDraft((DraftStep(0, "Roll", (DraftLine((LIFE_PRESENT,), 1),), AGAIN), DraftStep(1, "Fix", (), None), DraftStep(1, "Roll")), 0)
+    with pytest.raises(RecipeRefused, match="step twice"):
+        short_recipe(roll_world(), draft)
+
+
+def test_rule_6_a_start_item_the_first_step_rerolls_may_hold_any_mods():
+    frac = StartItem("Sorcerer Boots", "rare", 85, (), ("30% increased Movement Speed (T2)",), "none", 17.0)
+    w = roll_world(start_item=frac, guarantees={"Roll": Guarantee("+(43-50) to Intelligence (T2)", "suffix", True)})
+    assert "fractured 30% increased Movement Speed (T2), any other mods (step 1, Roll, rolls them anew)" in recipe_text(short_recipe(w, roll_draft()))

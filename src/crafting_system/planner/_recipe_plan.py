@@ -16,7 +16,7 @@ from ..items.words import base_words, mod_words_of
 from ..prices.price_marks import price_marks
 from ._offers import RESTART
 from ._plan import Plan, offer_action
-from ._recipe import FinishLine, Guarantee, Look, PriceNote, StartItem, WantedMod
+from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
 
 
 def _generic(line: str) -> str:
@@ -81,10 +81,12 @@ class PlanWorld:
             return got
         try:
             a = offer_action(self.plan.abstraction, o, state, self.plan.start)
-        except (NotApplicableError, OutOfScopeError):
+        except NotApplicableError:
             return None
+        except OutOfScopeError as error:  # the model has no rule here: not a refusal of the game, and never priced as one (OR-13)
+            raise RecipeRefused("not modelled", f"'{action}' meets an item no admitted rule covers ({error}); no price is given") from error
         if a.extra_inputs:
-            raise ValueError(f"'{action}' takes a second item: not a step of a short recipe")
+            raise RecipeRefused("second item", f"'{action}' takes a second item: not a step of a short recipe")
         law = tuple((t, w) for t, w in a.outcomes if w > 0)
         return float(a.cost), self._laws.setdefault((action, law), list(law))  # one list per law, as the graph's
 
@@ -197,8 +199,11 @@ class PlanWorld:
             return WantedMod(f"bench craft {lines[0]}", generic, side)
         if not known:
             return WantedMod(f"{lines[0]} (essence mod)" if lines else generic, generic, side)
-        if len(set(lines)) == 1 or len(known) == 1:
-            return WantedMod(f"{lines[0]} (T{known[0]})" if len(known) == 1 else f"{generic} at T{known[0]} to T{known[-1]}", generic, side)
+        if len(known) == 1:
+            return WantedMod(f"{lines[0]} (T{known[0]})", generic, side)
+        by_tier = sorted((t, line) for (t, _), line in zip(tiers, lines) if t is not None)
+        if len(by_tier) <= 3:  # each accepted roll with its tier (exact tiers, the owner's reading rule)
+            return WantedMod(" or ".join(f"{line} (T{t})" for t, line in by_tier), generic, side)
         return WantedMod(f"{generic} at T{known[0]} to T{known[-1]}", generic, side)
 
     def _start_item(self) -> StartItem:
@@ -213,7 +218,9 @@ class PlanWorld:
             other_mods=others, price=self.start_price, as_listed=bool(f.unopened))
 
     def prices_of(self, actions) -> tuple[PriceNote, ...]:
-        out = {}
+        sp = self.plan.start_price
+        marks = tuple(x for x in (sp.taken_for, sp.mark, None if sp.taken_for or sp.mark else f"from {sp.source}") if x)
+        out = {"start item": PriceNote(f"the start item ({self.start_item.base})", float(sp.chaos), marks)}
         for a in actions:
             for n in self._notes.get(a, ()):
                 out.setdefault(n.name, n)
