@@ -33,10 +33,16 @@ so they are refused. Its tier is not stored: `Item.tiers` reads it from the data
 
 Not enforced here, as they are rules of the actions: a mod's required level against the item level, whether a mod can roll on the
 base's tags (an essence or a reveal may add one the pool never draws), a magic item needing a mod and a rare four, what corruption,
-sanctification and mirroring forbid (`item_mark.*`), the quality's maximum and which classes take a catalyst's quality type (no
-claim yet). The item level range 1..100 is the model's bound, not a claim. A normal item holds no mod, so its pool is empty: an
-action that makes it magic reads the pool of the magic item it makes. `on_side`, `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
-strand or bench craft.
+sanctification and mirroring forbid (`item_mark.*`), and the quality's maximum (`quality_limit`, for the actions that add quality:
+an item may hold more, `quality.kept_when_maximum_drops`). The item level range 1..100 is the model's bound, not a claim. A normal
+item holds no mod, so its pool is empty: an action that makes it magic reads the pool of the magic item it makes. `on_side`,
+`groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod,
+imprint, memory strand or bench craft.
+
+Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data; the
+quality by the claims `quality.*`: none on a quiver or a belt (`quality.classes_without_quality`), and a catalyst type only on a
+ring, an amulet or a jewel, one of the 13 types (`quality.catalyst_types`). Plain quality on a ring, amulet or jewel is not
+refused (an Exceptional ring may drop with it).
 """
 
 from collections import Counter
@@ -61,6 +67,7 @@ from .errors import (
     StateError,
     UnknownBaseError,
     UnknownModError,
+    ValueRangeError,
 )
 from .tiers import tier_table
 
@@ -79,6 +86,11 @@ RAISES_SUFFIX = get_rule("augment.raises_suffix")
 RAISES_CRAFTED = get_rule("augment.raises_crafted")
 RAISE_ON = get_rule("augment.raise_on_magic")
 RAISES = (RAISES_SUFFIX, RAISES_CRAFTED)
+QUALITY_MAX = get_rule("quality.default_max")
+QUALITY_RAISED = get_rule("quality.raised_maximum")
+QUALITY_KEPT = get_rule("quality.kept_when_maximum_drops")
+NO_QUALITY = get_rule("quality.classes_without_quality")
+CATALYST_TYPES = get_rule("quality.catalyst_types")
 ABYSS_MARK = get_rule("essence.abyss_mark_excludes_desecrated")
 RAISED_RARITIES = frozenset(RAISE_ON.value["rarities"])
 
@@ -105,12 +117,26 @@ class Side(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ExplicitMod:
-    """One explicit mod on an item: its id and its marks. A mod is never both fractured and desecrated."""
+    """One explicit mod on an item: its id, its marks and, when known, its rolled values. A mod is never both fractured and
+    desecrated.
+
+    `values` holds one rolled integer per stat of the mod, in the order of `Mod.stats`, each within that stat's range (checked by
+    `Item.validate`); None (the default) is a mod whose values are not tracked, as every action of the planner makes it today. A
+    value scaled past its range (sanctification's x0.78 to 1.22, `omen.sanctification`) is refused until an action makes one
+    (#1923).
+    """
 
     mod_id: str
     fractured: bool = False
     crafted: bool = False
     desecrated: bool = False
+    values: tuple[int, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.values is not None:
+            object.__setattr__(self, "values", tuple(self.values))
+            if not all(isinstance(value, int) and not isinstance(value, bool) for value in self.values):
+                raise StateError(f"mod {self.mod_id}: rolled values must be integers, got {self.values}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +237,20 @@ def desecrated_limit() -> int:
     return DESECRATED_PER_ITEM.value["max"]
 
 
+def quality_limit(data: GameData, item: "Item") -> int:
+    """The most quality a currency may bring `item` to: the default maximum (`quality.default_max`), or its base's own
+    (`quality.raised_maximum`, the Breach Rings), plus the maximum-quality stat of its explicit mods (Essence of the Breach's mod,
+    its rolled value when known, else its range's top). The bonus quality of Exceptional bases and Infusers is not held by the item,
+    so not counted. The item may hold more than this (`quality.kept_when_maximum_drops`): `Item.validate` does not check it.
+    """
+    maximum = QUALITY_RAISED.value["bases"].get(item.base_id, QUALITY_MAX.value["max"])
+    for mod in item.mods:
+        for index, stat in enumerate(data.mods[mod.mod_id].stats):
+            if stat.id == QUALITY_RAISED.value["stat"]:
+                maximum += mod.values[index] if mod.values is not None else max(stat.min, stat.max)
+    return maximum
+
+
 @dataclass(frozen=True, slots=True)
 class Item:
     """A concrete PoE2 item. Construction checks only what needs no game data; see the module docstring.
@@ -254,8 +294,8 @@ class Item:
             raise StateError(f"{len(fractured)} fractured mods ({', '.join(fractured)}); an item has at most one ({ONE_FRACTURE.id})")
         if self.sanctified and self.rarity is not Rarity.RARE:
             raise StateError(f"a {self.rarity} item cannot be sanctified; only a rare is ({SANCTIFICATION.id})")
-        if self.quality.percent < 0:
-            raise StateError(f"quality {self.quality.percent}% is negative")
+        if self.quality.percent < QUALITY_MAX.value["min"]:
+            raise StateError(f"quality {self.quality.percent}% is negative ({QUALITY_MAX.id})")
 
     @classmethod
     def build(cls, data: GameData, base_id: str, item_level: int, rarity: Rarity, mods: Iterable[ExplicitMod] = (), *,
@@ -299,6 +339,7 @@ class Item:
             raise StateError(f"implicit {unknown[0]} is not an implicit of base {self.base_id}")
         for mod in self.mods:
             self._check_slot(data, base.domain, mod)
+        self._check_quality(base)
         cap = self.capacity(data)
         for side in Side:
             taken = self.on_side(data, side)
@@ -341,3 +382,27 @@ class Item:
             raise ModSlotError(f"mod {mod.mod_id} is of domain {DESECRATED_DOMAIN} and must be marked desecrated")
         if found.domain not in (base_domain, DESECRATED_DOMAIN):
             raise ModSlotError(f"mod {mod.mod_id} is of domain {found.domain}; a base of domain {base_domain} does not take it")
+        if mod.values is not None:
+            if len(mod.values) != len(found.stats):
+                raise ValueRangeError(f"mod {mod.mod_id} has {len(found.stats)} stat(s), and {len(mod.values)} rolled value(s) were given")
+            for stat, value in zip(found.stats, mod.values, strict=True):
+                low, high = sorted((stat.min, stat.max))
+                if not low <= value <= high:
+                    raise ValueRangeError(f"mod {mod.mod_id}: {stat.id} rolled {value}, outside its range {low}..{high}")
+
+    def _check_quality(self, base: BaseItem) -> None:
+        quality = self.quality
+        if quality.percent > 0 and base.item_class in NO_QUALITY.value["item_classes"]:
+            raise StateError(f"an item of class {base.item_class} takes no quality, this one has {quality.percent}% ({NO_QUALITY.id})")
+        if quality.catalyst is not None:
+            if base.item_class not in CATALYST_TYPES.value["item_classes"]:
+                raise StateError(
+                    f"an item of class {base.item_class} takes no catalyst quality type, this one has {quality.catalyst!r} "
+                    f"({CATALYST_TYPES.id})"
+                )
+            if quality.catalyst not in CATALYST_TYPES.value["types"]:
+                raise StateError(
+                    f"{quality.catalyst!r} is not a catalyst quality type; the types are {', '.join(CATALYST_TYPES.value['types'])} "
+                    f"({CATALYST_TYPES.id})"
+                )
+

@@ -49,3 +49,7 @@ class StateError(ItemError):
 
 class TierError(ItemError):
     """A mod has no tier on a base: it cannot roll there."""
+
+
+class ValueRangeError(ItemError):
+    """A mod's rolled values do not fit its stats: another count, or a value outside a stat's range."""
