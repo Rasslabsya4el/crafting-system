@@ -35,8 +35,13 @@ one removable mod of that side leaves, else one of all the item's removable mods
 explicit mod that is not fractured, each unrevealed desecrated slot counted as one). One outcome per item made, its probability the
 mod's chance over the number of mods the removal draws from. Refused besides the marks and a wrong tier, rarity or class: an item at
 its crafted-mod limit (`essence.on_item_with_crafted_mod`), an item with nothing removable (no claim says what the game does then),
-and a draw that leaves no mod. The Crystallisation omens (`omen.sinistral_crystallisation`, `omen.dextral_crystallisation`) are not
-modelled: no omen is an action yet.
+and a draw that leaves no mod.
+
+With a Crystallisation omen (`ReplaceWithEssence.omen`, #1934: Sinistral removes a prefix, Dextral a suffix,
+`omen.sinistral_crystallisation`, `omen.dextral_crystallisation`) the removal always takes one removable mod of the omen's side, with
+equal chance, and the mod is drawn only among those whose side has room once it has: the omen's side, or a side with a free slot
+(`omen.crystallisation_with_essence`; Craft of Exile draws any and fails the misfit with nothing spent, the same outcomes at the same
+cost). Refused besides: an item whose omen side holds no removable mod. The two omens together are not an action.
 """
 
 from dataclasses import dataclass, replace
@@ -72,6 +77,11 @@ ON_CRAFTED = get_rule("essence.on_item_with_crafted_mod")
 REPLACING = frozenset(REPLACING_TIERS.value["tiers"])
 REPLACE_ON = Rarity(REPLACING_TIERS.value["applies_to"])
 MOD_FIRST = "mod_first"  # `essence.replace_mod_drawn_first`'s value the action implements; a test checks the claim still says it
+CRYSTALLISATION = {
+    Side(rule.value["effect"]["removes_side"]): rule
+    for rule in (get_rule("omen.sinistral_crystallisation"), get_rule("omen.dextral_crystallisation"))
+}
+WITH_OMEN = get_rule("omen.crystallisation_with_essence")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,11 +92,13 @@ class EssenceDraw:
     refusal: str | None = None
 
 
-def essence_draw(data: GameData, essence_id: str, item: Item, sides: frozenset[Side] | None = None) -> EssenceDraw:
+def essence_draw(
+    data: GameData, essence_id: str, item: Item, sides: frozenset[Side] | None = None, full: str | None = None
+) -> EssenceDraw:
     """Which mod essence `essence_id` (of any tier, or an alloy) gives on `item`: for a Lesser, normal or Greater essence the magic
     item made rare, for a Perfect or Corrupted one the rare before its removal (`essence.replace_mod_drawn_first`: the mod is drawn
     first). `sides` are the sides the mod may go to: by default those with a free slot; a Perfect or Corrupted essence passes the
-    sides its removal can make room on.
+    sides its removal can make room on, and `full`, the words of why the others have none.
 
     See the module docstring for the rules, in their order; each one that leaves no mod is the refusal. Reads no mark, rarity or
     crafted limit: those are the action's.
@@ -136,7 +148,8 @@ def essence_draw(data: GameData, essence_id: str, item: Item, sides: frozenset[S
     fitting = [mod_id for mod_id in candidates if data.mods[mod_id].generation_type in open_sides]
     if not fitting:
         named = sorted({data.mods[mod_id].generation_type for mod_id in candidates})
-        full = "full" if given_sides is None else f"full of mods it cannot remove ({REPLACE_ORDER.id})"
+        if full is None:
+            full = "full" if given_sides is None else f"full of mods it cannot remove ({REPLACE_ORDER.id})"
         return EssenceDraw((), f"{essence.name} adds a {' or '.join(named)}, and the item's {' and '.join(named)} slots are {full}")
     chance = Fraction(1, len(fitting))
     return EssenceDraw(tuple((mod_id, chance) for mod_id in fitting))
@@ -223,13 +236,21 @@ class ApplyEssence:
 @dataclass(frozen=True, slots=True)
 class ReplaceWithEssence:
     """A Perfect or Corrupted essence, by the repoe-fork base id of its item (a key of `GameData.essences`): on a rare item, one
-    mod removed and the essence's mod added as a crafted mod (see the module docstring)."""
+    mod removed and the essence's mod added as a crafted mod (see the module docstring). `omen`, the side a Crystallisation omen
+    used with it removes from (`CRYSTALLISATION`: Sinistral a prefix, Dextral a suffix), or None for no omen."""
 
     essence_id: str
+    omen: Side | None = None
 
     @property
     def name(self) -> str:
-        return self.essence_id.rsplit("/", 1)[-1]
+        essence = self.essence_id.rsplit("/", 1)[-1]
+        return essence if self.omen is None else f"{essence} with {self.omen_name}"
+
+    @property
+    def omen_name(self) -> str | None:
+        """The omen's English name (its claim's `value.item`), or None for no omen."""
+        return None if self.omen is None else CRYSTALLISATION[self.omen].value["item"]
 
     def refusal(self, data: GameData, item: Item) -> str | None:
         found = self._refusal_or_results(data, item)
@@ -268,14 +289,29 @@ class ReplaceWithEssence:
         if not removals:
             return f"the item has no mod {essence.name} can remove: fractured mods stay ({REMOVAL.id}, {FRACTURED.id})"
         by_side = {side: [removed for removed in removals if _side(data, removed) is side] for side in Side}
-        roomy = frozenset(side for side in Side if item.free(data, side) > 0 or by_side[side])
-        draw = _gated(data, essence.name, essence_draw(data, self.essence_id, item, roomy), item)
+        if self.omen is None:
+            roomy = frozenset(side for side in Side if item.free(data, side) > 0 or by_side[side])
+            draw = essence_draw(data, self.essence_id, item, roomy)
+        else:
+            omen = CRYSTALLISATION[self.omen]
+            if not by_side[self.omen]:
+                return (
+                    f"{essence.name} with {self.omen_name} removes a {self.omen}, and the item has no {self.omen} it can remove "
+                    f"({WITH_OMEN.id}, {omen.id})"
+                )
+            roomy = frozenset({self.omen} | {side for side in Side if item.free(data, side) > 0})
+            full = f"full, and {self.omen_name} makes room only among the {self.omen}es ({WITH_OMEN.id}, {omen.id})"
+            draw = essence_draw(data, self.essence_id, item, roomy, full)
+        draw = _gated(data, essence.name, draw, item)
         if draw.refusal is not None:
             return draw.refusal
         parts: dict[Item, Fraction] = {}
         for mod_id, chance in draw.chances:
             side = Side(data.mods[mod_id].generation_type)
-            scope = removals if item.free(data, side) > 0 else by_side[side]
+            if self.omen is not None:
+                scope = by_side[self.omen]
+            else:
+                scope = removals if item.free(data, side) > 0 else by_side[side]
             for removed in scope:
                 left = without(item, removed)
                 try:  # building the result validates the rest
