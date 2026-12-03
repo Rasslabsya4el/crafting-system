@@ -1,0 +1,30 @@
+"""#1655 point 2 and the crafter's R17 read of 2026-12-03: an imprint step names no planner slot number where the item holds one imprint
+("replacing imprint 1", "Restore imprint 1" were the planner's index); a restore says which steps made the imprint. Worked on the real
+imprint actions with a stand-in plan; R17's page is the check (steps 9 to 11).
+
+Rules: OR-15, OR-46.
+"""
+
+from types import SimpleNamespace
+
+from crafting_system.actions.imprint import Imprint, Restore
+from crafting_system.cli._route_view import _View
+
+
+def view(limit=1):
+    actions = [Imprint("magic", limit=limit), Imprint("rare_talisman", limit=limit), Imprint("rare_talisman", limit=limit, replaces=0), Restore(0)]
+    offers = [SimpleNamespace(offer=SimpleNamespace(action=action), label=action.label()) for action in actions]
+    steps = [SimpleNamespace(number=n, action=SimpleNamespace(label=offer.label)) for n, offer in zip((3, 8, 9, 10), offers)]
+    plan = SimpleNamespace(offers=offers, offer_of=lambda action: next(offer for offer in offers if offer.label == action.label))
+    return SimpleNamespace(plan=plan, flow=SimpleNamespace(steps=steps)), actions
+
+
+def test_an_item_of_one_imprint_says_no_slot_number():
+    fake, (_, _, replacing, restore) = view()
+    assert _View.imprint_title(fake, replacing.label(), replacing.imprint_move()) == "Imprint with the Fenumal Plagued Arachnid, replacing the imprint the item holds"
+    assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore the item to its imprint (made at steps 4, 9 and 10)"
+
+
+def test_an_item_of_several_imprints_keeps_their_numbers():
+    fake, (_, _, replacing, restore) = view(limit=2)
+    assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore imprint 1"

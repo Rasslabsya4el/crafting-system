@@ -300,7 +300,12 @@ def usual_path(rows) -> str:
     else:
         if number in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
             parts.append(f"back to {number}")
-    return "Usual path: steps " + " → ".join(parts) + ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+    said = "Usual path: steps " + " → ".join(parts) + "."
+    if parts and parts[-1].startswith("back to "):  # a loop of commonest results never ends by itself: say what leaves it (crafter on R17)
+        ends = [row.number for row in rows if row.final]
+        where = f": the item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}" if ends else ""
+        return said + f" The item goes round this loop until a rarer result of one of its steps leaves it{where}. (The arrows follow the commonest result of each step, so this is not the whole play.)"
+    return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 
 def _steps_of(view, rows) -> dict[str, list[int]]:

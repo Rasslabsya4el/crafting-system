@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 from oracle import page_lint
 
+from dataclasses import replace
+
 from crafting_system.cli._route_player import onward_link, usual_path
 from crafting_system.cli._route_view import DECIDE, THEN, Field, Line, Outcome, StepRow, _resolve_names
 
@@ -62,7 +64,12 @@ def test_a_step_with_no_way_on_shown_ends_the_path_with_no_back_to():
 def test_a_path_that_comes_back_says_back_to_the_step_it_names():
     rows = loop_rows(row(2, then=Line("then Chaos Orb", "#s3", "→ step 3")))
     rows[3] = row(4, Outcome("c", 0.3, "done"), Outcome("", 0.7, "go to step 2", 2))
-    assert usual_path(rows) == "Usual path: steps 2 → 3 again and again → 4 → back to 2" + TAIL
+    # a loop of commonest results says what leaves it, and where the item is finished (crafter on R17: "→ back to 8" never ended)
+    rows[3] = replace(rows[3], final=True)
+    assert usual_path(rows) == (
+        "Usual path: steps 2 → 3 again and again → 4 → back to 2. The item goes round this loop until a rarer result of one of its steps "
+        "leaves it: the item is finished at step 4. (The arrows follow the commonest result of each step, so this is not the whole play.)"
+    )
     rows[2] = row(3, Outcome("a", 1.0, "use it again"))  # a step that only stays: no way on, no "back to 3"
     assert usual_path(rows) == "Usual path: steps 2 → 3 again and again" + TAIL
 
@@ -108,3 +115,10 @@ def test_every_quoted_field_name_and_usual_path_arrow_of_the_reference_pages_res
     assert pages, PAGES
     faults = {path.name: page_lint.check_in_page_references(page_lint.read_page_file(path)) for path in pages}
     assert not any(faults.values()), {name: [str(fault) for fault in found] for name, found in faults.items() if found}
+
+
+def test_a_loop_with_no_step_that_finishes_says_only_that_a_rarer_result_leaves_it():
+    rows = loop_rows(row(2, then=Line("then Chaos Orb", "#s3", "→ step 3")))
+    rows[3] = row(4, Outcome("c", 0.3, "go to step 5", 5), Outcome("", 0.7, "go to step 2", 2))
+    said = usual_path(rows)
+    assert "back to 2. The item goes round this loop until a rarer result of one of its steps leaves it. (The arrows" in said

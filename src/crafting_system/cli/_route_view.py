@@ -2655,7 +2655,23 @@ class _View:
             return f"Benchcraft: {self._mod(next(iter(adds.named)))}"
         if action.reads(self.data).needs_crafted:  # Remove Crafted Mods
             return f"Benchcraft: {offer.label}"
+        move = action.imprint_move()
+        if move is not None:
+            return self.imprint_title(offer.label, move)
         return fossil_name(offer.label)  # a fossil set by its fossils' game names (#1514)
+
+    def imprint_title(self, label: str, move) -> str:
+        """An imprint step in a player's words (#1655): where an item holds one imprint at most, no slot number ("replacing imprint 1",
+        "Restore imprint 1" are the planner's index): the imprint is the one the item holds, said by the steps that make it."""
+        limits = {getattr(priced.offer.action, "limit", None) for priced in self.plan.offers if priced.offer.action.imprint_move() is not None}
+        if limits - {None} != {1}:
+            return label  # several imprints held: the number tells them apart (in the order the item keeps them)
+        made = sorted({step.number + 1 for step in self.flow.steps if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL)
+                       and (other := self.plan.offer_of(step.action).offer.action.imprint_move()) is not None and not other.restore})  # fmt: skip
+        where = f" (made at {'step' if len(made) == 1 else 'steps'} {_steps_list(made)})" if made else ""
+        if move.restore:
+            return f"Restore the item to its imprint{where}"
+        return re.sub(r", replacing imprint \d+$", ", replacing the imprint the item holds", label)
 
     def trade_field(self) -> Field | None:
         if self.buy is None or self.first is not None or self.plan.start_price.made is not None:  # the buy spec describes the bought start item, not a recipe-made one
