@@ -132,7 +132,7 @@ def test_a_usual_search_with_no_plan_answers_with_the_hints_plan(tmp_path, data,
     searches(hint=NO_NET, usual=[PlanError(f"stopped after 540 s, {NO_PLAN}: nothing")])
     plan = run(tmp_path, data, settings(("exalted-orb",)))
     assert plan_cost(plan) == pytest.approx(203.0 + 1 / 3) and plan_hint(plan) is True
-    assert proof_words(plan).case == PROOF_BEST_FOUND
+    assert proof_words(plan).case == PROOF_BEST_FOUND and "ended with no cheaper plan" in proof_words(plan).sentence
     assert hint_records(plan)[0].reason().endswith("and it gave no plan (stopped after 540 s, no plan found yet: nothing); so the plan of the group searched first is the answer")
 
 
@@ -224,3 +224,26 @@ def test_a_hint_past_its_share_with_a_second_limit_moves_the_craft_on_by_its_ove
     seen = searches(hint=NO_NET, usual=[NO_NET], hint_takes=8_000.0)
     run(tmp_path, data, settings(("exalted-orb",), second=SECOND))
     assert [(which, budget.seconds) for which, budget in seen] == [("hint", 7_200.0), ("usual", 7_200.0)]
+
+
+def test_a_tie_keeps_the_usual_searchs_plan(tmp_path, data, rounds, searches):
+    # the hint's group of both methods and the usual search both end at 183.00: the usual plan, proved over every method, is kept
+    searches(hint=NO_NET, usual=[NO_NET])
+    plan = run(tmp_path, data, settings(("exalted-orb", "bench-craft")))
+    assert plan_hint(plan) is False and proof_words(plan).case == PROOF_PROVED
+
+
+def test_the_hints_group_is_searched_without_the_judged_routes_actions(tmp_path, data, rounds, searches, monkeypatch):
+    given = []
+    real = entry.plan_with_starts
+    monkeypatch.setattr(entry, "plan_with_starts", lambda *a, **k: given.append(k["route_actions"]) or real(*a, **k))
+    run(tmp_path, data, settings(("exalted-orb",), route_actions=("Exalted Orb",)))
+    assert given == [None, ("Exalted Orb",)]
+
+
+def test_a_hint_naming_a_method_offered_nothing_of_on_this_item_is_refused(tmp_path, data, rounds, searches):
+    # the Divine Orb is a known kind, but the model offers none on this belt (no roll limit asked): the group would not hold it
+    seen = searches()
+    with pytest.raises(PlanError, match="the method hint names methods the planner offers nothing of on this item: divine-orb"):
+        run(tmp_path, data, settings(("exalted-orb", "divine-orb"), methods=None))
+    assert seen == []

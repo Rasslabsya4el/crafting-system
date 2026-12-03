@@ -10,7 +10,7 @@ saying which gave it and what the other cost (`hint_record`). A hint never narro
 methods of that group (`_proof_words`).
 
 What the hint may name is checked before anything is searched (`check_hint`), each fault by name: a method the catalog does not know for
-this item, a method none of whose offers has a price, and a method the run's own methods setting leaves out (with no setting, a method
+this item, a known method the model offers nothing of on this item (its filters leave it out), a method none of whose offers has a price, and a method the run's own methods setting leaves out (with no setting, a method
 offered only when a setting names it, such as a deferred kind): the hint would otherwise make the answer use a method the run may not.
 """
 
@@ -73,6 +73,9 @@ def check_hint(
     def bears(name: str, label: str, kind: str) -> bool:
         return name == label or name == kind
 
+    empty = [name for name in asked if not any(bears(name, offer.label, offer.kind) for offer in listed.offers)]
+    if empty:  # a known method the model offers nothing of on this item (its filters leave it out): the group would not hold it
+        raise PlanError(f"the method hint names methods the planner offers nothing of on this item: {', '.join(empty)}")
     unpriced = []
     for name in asked:
         if any(bears(name, entry.label, entry.offer.kind) for entry in priced):
@@ -127,7 +130,7 @@ def hint_record(names: Sequence[str], kept: bool, hint_cost: float | None, hint_
         end = "so its plan is kept" if hint_cost is not None else "so its plan is the answer"
     why = f"this run was asked to search {group} first, and {first}; then the search over every method ran in the time left, and {then}; {end}"
     guarantee = (
-        "The search over every method left no method out for the group searched first; a plan of that group is proved, at most, over its own "
-        "methods, never over every method."
+        "The search over every method ran after the group searched first with none of its methods left out; a plan of that group is proved, "
+        "at most, over that group's own methods, never over every method."
     )
     return Limit(_limits.HINT, KEPT if kept else BEATEN, why, guarantee)

@@ -171,7 +171,7 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
         said = (
             f"Best plan found, not proved to be the cheapest: it comes from the {f'{total:,} ' if total else ''}crafts of the group of methods "
             "this run was asked to search first, and it was checked only against them; the search over every craft this planner can use on this "
-            "item, run after it, found no cheaper plan, so a cheaper plan that uses other crafts may exist."
+            "item, run after it, ended with no cheaper plan, so a cheaper plan that uses other crafts may exist."
         )
         return ProofWords(BEST_FOUND, said + against, total, _tried_together(plan, total), guide)
     gap = _proved_gap(plan)

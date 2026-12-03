@@ -258,8 +258,9 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     same states net as the usual search, and a run with no net runs it to its end). Its plan is the first plan told to `found`. Then the
     usual search above runs as with no hint, in the time left: its first limit less the time the hint took (none left: one stage, to the
     second limit), its second limit counted from the start of the craft. The answer is the usual search's plan unless the hint's costs
-    less (`plan_cost`), and a record of its limits says which gave it and what the other cost (`_hint.hint_record`, `plan_hint`). With no
-    hint the run is the one above, to the cent."""
+    less (`plan_cost`), and a record of its limits says which gave it and what the other cost (`_hint.hint_record`, `plan_hint`). The hint's
+    group is searched with no judged route's actions (`route_actions`: they lead the first group of the usual search, and may name methods
+    the hint does not); the usual search gets them as with no hint. With no hint the run is the one above, to the cent."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
     second = second_budget(budget, settings)
     began = time.perf_counter()
@@ -320,9 +321,9 @@ def _with_starts(data: GameData, target: Target, prices: PriceFile, settings: Pl
 
 def _search(
     data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, budget: Budget | None, second: Budget | None, began: float,
-    tell: _Telling, before: float = 0.0,
+    tell: _Telling, hint_took: float = 0.0,
 ) -> Plan:
-    """The usual search of `plan_target` (one stage, or two with a second limit). `before`: the seconds a hint's group took before it, off
+    """The usual search of `plan_target` (one stage, or two with a second limit). `hint_took`: the seconds a hint's group took before it, off
     the first limit (the second limit counts from `began`, the start of the craft); 0 with no hint."""
 
     def run(under: Budget | None) -> Plan:
@@ -330,11 +331,11 @@ def _search(
             plan = _with_starts(data, target, prices, settings, under, methods=settings.methods, route_actions=settings.route_actions)
         return check_usable(plan, settings.usable_step_uses)
 
-    if before > 0 and budget is not None and budget.seconds is not None:
-        if budget.seconds - before <= 0:  # the hint's group took the whole first limit: the usual search runs once, to the second limit
+    if hint_took > 0 and budget is not None and budget.seconds is not None:
+        if budget.seconds - hint_took <= 0:  # the hint's group took the whole first limit: the usual search runs once, to the second limit
             assert second is not None and second.seconds is not None  # (with no second limit the hint's share is below the first)
             return run(replace(second, seconds=max(second.seconds - (time.perf_counter() - began), 0.0)))
-        first_budget = replace(budget, seconds=budget.seconds - before)
+        first_budget = replace(budget, seconds=budget.seconds - hint_took)
     else:
         first_budget = budget
     try:
