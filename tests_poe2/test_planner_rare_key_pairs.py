@@ -39,7 +39,7 @@ def prices():
 
 
 def searched(data, prices, target, replacing):
-    offers = [offer for offer in offers_for(data, BOOTS, prices).offered if replacing or not isinstance(offer.action, ReplaceWithEssence)]
+    offers = offers_for(data, BOOTS, prices, replacing_essences=replacing).offered
     start = Item.build(data, BOOTS, target.item_level, Rarity.NORMAL)
     return Search(data, resolve_target(target, data), tuple(offers), start, BASE.exalted), [o.action for o in offers]
 
