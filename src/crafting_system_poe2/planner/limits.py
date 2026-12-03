@@ -9,7 +9,8 @@ What a limit stops is the search's walk over the states (`search.Search.actions`
 and once a limit is reached every state it has not built keeps one action, "buy a new base and start again". The solve then runs over
 the states searched, so the plan is an executable plan with its exact mean (every action it takes is one the game has), the best found
 over those states; the answer names the limit (`Plan.stopped`, OR-13), or, when no plan reaches the goal within them, the refusal does
-("no plan found yet", OR-33). The solve itself, after the walk, is not stopped: it runs on what the walk kept.
+("no plan found yet", OR-33). The solve itself, after the walk, is not stopped: it runs on what the walk kept, on packed arrays (a few seconds for
+tens of thousands of states, `entry.py`).
 
 PoE1's aim and proof gap (`Budget.aim_seconds`, `Budget.gap`) are not read: this search is one exact solve over the offered actions,
 with no rounds to stop at a gap. The second time limit (`Config.second_time_limit_seconds`, #1712) is PoE1's second stage and has none

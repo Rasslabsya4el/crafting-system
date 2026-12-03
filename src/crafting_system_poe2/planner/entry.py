@@ -1,7 +1,7 @@
 """`plan_target(target, prices, data)`: the PoE2 planner's one entry, a target and prices in, a `Plan` out (or `PlanRefused`).
 
 It resolves the target on the data (`targets.resolve_target`), lists the priced actions (`offers.py`), searches the states the
-actions reach from a bought normal base with the shared solver (`search.py`, `crafting_system.solver.solve`: the mean cost to the
+actions reach from a bought normal base with the shared solver (`search.py`, `crafting_system.solver.solve_packed_model`: the mean cost to the
 goal of every state and the cheapest action in each), and returns the plan from the start. The plan's mean cost is the base's price
 plus the start's value, in Exalted Orbs; every retry on a new base pays the base again.
 
@@ -17,6 +17,8 @@ target no sequence of the offered actions reaches from the start (the reason say
 were offered and which were left out, and the most requirements one reached item met at once).
 
 The run's limits (`limits.py`, #1881; OR-39, OR-40): `budget`, else the planner settings of the machine (`limits.machine_budget`).
+The solve is the packed one (numpy, ADR-0063): the object solver (`solver.solve`) took about 200 s on 27,668 states after a
+60 s walk had stopped, the packed one 3.4 s on 14,170 (#1881, `.claude/scratch/t1881/`); the same values within the solver's tolerance.
 A search a limit stopped gives the best plan over the states it searched, its mean exact, and says which limit stopped it (`stopped`,
 a line of `lines()`); when no plan reaches the goal within them it is refused with "no plan found yet" and the limit (OR-13, OR-33).
 """
@@ -28,7 +30,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from crafting_system.budget import NO_PLAN, Binding, Budget, Clock, running
-from crafting_system.solver import solve
+from crafting_system.solver import solve_packed_model
 
 from crafting_system_poe2.abstraction import State
 from crafting_system_poe2.data import GameData
@@ -133,7 +135,7 @@ def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedP
             ) from error
     start_item = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
     search = Search(data, goal, offers.offered, start_item, price, clock)
-    solution = solve(search, [search.start])
+    solution = solve_packed_model(search, [search.start])
     value = solution.values[search.start]
     considered = tuple((action_name(data, offer.action), offer.price) for offer in offers.offered)
     if not math.isfinite(value):

@@ -61,7 +61,7 @@ def test_a_states_net_ends_with_the_best_plan_over_the_states_searched_and_says_
 
 def test_a_larger_net_never_gives_a_dearer_plan(data, ruin_priced, full):
     means = [plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(n)).mean_cost for n in (150, 300, 600)]
-    assert means == sorted(means, reverse=True) and means[-1] >= full.mean_cost
+    assert all(later <= earlier * (1 + 1e-9) for earlier, later in zip(means, means[1:])) and means[-1] >= full.mean_cost * (1 - 1e-9)
 
 
 def test_a_net_reached_before_any_plan_is_refused_with_the_limit(data, ruin_priced):
