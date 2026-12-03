@@ -46,6 +46,7 @@ def test_every_action_the_search_yields_to_the_solver_is_a_plain_action_with_no_
 
         def actions(self, state):
             for action in self.search.actions(state):
+                assert type(action) is solver.Action and not action.extra_inputs, action  # before `pack_model` raises on it
                 yielded.append(action)
                 yield action
 
@@ -56,8 +57,6 @@ def test_every_action_the_search_yields_to_the_solver_is_a_plain_action_with_no_
     plan = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True)
 
     assert plan.steps and len(yielded) > 1000
-    odd = [action for action in yielded if type(action) is not solver.Action or action.extra_inputs]
-    assert not odd, odd[:3]
 
     walked = {move.action for move in {action.label for action in yielded} if not move.restart}
     offered = offers_for(data, BOOTS, snapshot, replacing_essences=True).offered
