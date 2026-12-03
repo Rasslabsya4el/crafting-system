@@ -26,7 +26,7 @@ def edge(states, lost, to=8, chance=0.0024):
 
 def view(items, said):
     fake = SimpleNamespace(
-        decisions=lambda step: [(words, [], (), 0.1) for words in said],
+        decisions=lambda step: [(words, [], (), 0.1) for words in said], decision_said=lambda step: said,
         decision_items=lambda step: items, restarts=lambda edge: False, tier_named=lambda index: NAMES[index],
     )  # fmt: skip
     fake._first_row = lambda step: _View._first_row(fake, step)

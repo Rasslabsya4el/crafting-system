@@ -2339,7 +2339,7 @@ class _View:
             return paired
         said = _rows_said(taken)
         if tell and len(taken) == 1 and self._loss_shared(edge, rows, failing):
-            words = self.decisions(step)[taken[0] - self._first_row(step)][0]
+            words = self.decision_said(step)[taken[0] - self._first_row(step)]  # the line as the list prints it (crafter on R20)
             if words:
                 said += f" (its items: {words})"
         return said
@@ -2356,10 +2356,13 @@ class _View:
             return ""
         items = self.decision_items(step)
         first, landing = self._first_row(step), set(edge.states)
+        # per line, the lost mods every item it takes lacks; a mod all the lines' items lack tells no line apart (an item may lack a mod it
+        # never held: R20 step 8's Area line lacks Burning too), so the sign of a line is what is left, and it must be one mod
+        lacking = {row: {i for i in lost if all(state.status[i] is not Status.PASSING for state in landing.intersection(items[row - first]))} for row in taken}
+        common = set.intersection(*lacking.values())
         per_mod: dict[int, list[int]] = {}
         for row in taken:
-            held = landing.intersection(items[row - first])
-            gone = {i for i in lost if any(state.status[i] is not Status.PASSING for state in held)}
+            gone = lacking[row] - common
             if len(gone) != 1:
                 return ""
             per_mod.setdefault(gone.pop(), []).append(row)
