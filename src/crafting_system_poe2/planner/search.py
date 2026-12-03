@@ -13,6 +13,10 @@ Chaos Orb takes one mod off, but never makes the item normal again. So every sta
 base and start again": the base's price, leading to the start (a base is never priced at 0, `offers.start_price`, so the action
 costs above zero as the solver requires). One edge a state: before #1891 each state had "buy a new base, then <each start action>"
 with the start's outcomes copied in, which an Orb of Alchemy's thousands of outcomes made tens of millions of edges.
+
+The run's limits (`limits.py`, #1881): before it builds a state's actions the search asks the run's clock (time, memory) and counts
+the states it knows (a states net: reached once it knows more than the figure); once a limit is reached (`stopped`) every state it builds after keeps only "start again", so the
+walk ends with the states it knows and the solve gives the best plan over them.
 """
 
 import math
@@ -20,6 +24,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 
+from crafting_system.budget import STATES, Binding, Clock
 from crafting_system.solver import Action as SolverAction
 
 from crafting_system_poe2.abstraction import Keying, State
@@ -29,6 +34,7 @@ from crafting_system_poe2.items import Item
 from crafting_system_poe2.rules import get_rule
 from crafting_system_poe2.targets import Goal
 
+from .limits import STAGE
 from .offers import Offer, action_name
 
 NO_RESET = get_rule("absent_methods.no_reroll_orbs")
@@ -62,8 +68,13 @@ class Meets:
 class Search:
     """The solver's model of one plan; see the module docstring. `item_of` holds the item of every state met so far."""
 
-    def __init__(self, data: GameData, goal: Goal, offers: tuple[Offer, ...], start_item: Item, base_price: float) -> None:
+    def __init__(
+        self, data: GameData, goal: Goal, offers: tuple[Offer, ...], start_item: Item, base_price: float, clock: Clock | None = None
+    ) -> None:
         self.data = data
+        self.clock = clock
+        self.stopped: Binding | None = None  # the limit that stopped the walk, its `what` empty (the entry words it)
+        self.built = 0  # the states whose offered actions were built
         self.goal = goal
         self.offers = offers
         self.base_price = base_price
@@ -107,9 +118,24 @@ class Search:
             found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
         return found
 
+    def over(self) -> Binding | None:
+        """The limit reached now, if any: the states net (the states known, `item_of`), then the clock's time and memory nets."""
+        if self.clock is None:
+            return None
+        states = self.clock.budget.states
+        if states is not None and len(self.item_of) > states:
+            return Binding(STAGE, STATES, states, len(self.item_of))
+        return self.clock.over(STAGE)
+
     def actions(self, state: State) -> Iterator[SolverAction[State]]:
-        for move, price, grouped in self.moves(state):
-            yield SolverAction(move, price, _weights(grouped))
+        if self.stopped is None:
+            reached = self.over()
+            if reached is not None:
+                self.stopped = self.clock.bind(reached)  # type: ignore[union-attr]
+        if self.stopped is None:
+            self.built += 1
+            for move, price, grouped in self.moves(state):
+                yield SolverAction(move, price, _weights(grouped))
         if state != self.start:
             yield SolverAction(RESTART, self.base_price, ((self.start, 1),))
 
