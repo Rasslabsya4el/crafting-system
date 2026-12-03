@@ -1,0 +1,18 @@
+# PoE2 mechanic family: divine_orb (omens in omen).
+rules:
+  - id: divine_orb.rerolls_values
+    statement: A Divine Orb rerolls the numeric values of every implicit and explicit mod of an item within each mod's range, except fractured mods, which keep their values. It cannot be used on a corrupted item.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Divine_Orb
+    quote: "Divine Orbs reroll the values within the range of all implicit and explicit modifiers on an item. It cannot be used on a Corrupted item. It has no effect on fractured modifiers."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: divine_orb.sanctify_multiplier
+    statement: Sanctifying an item (a Divine Orb with an Omen of Sanctification, on a rare) multiplies the values of each of its mods by its own random factor from 0.78 to 1.22; the item becomes Sanctified, and most crafting can no longer be used on it.
+    confidence: stated
+    source: https://poe2db.tw/us/Keywords
+    quote: "Sanctifying an item will multiply the values of an items modifiers by a random value ranging from 78% to 122% for each modifier. The resulting item will now be Sanctified. Most methods of item crafting and modification cannot be used on Sanctified items."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {factor_min: 0.78, factor_max: 1.22}

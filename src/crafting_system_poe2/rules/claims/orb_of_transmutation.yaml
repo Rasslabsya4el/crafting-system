@@ -1,0 +1,10 @@
+# PoE2 mechanic family: orb_of_transmutation (and its Greater and Perfect versions; floors in currency_tier).
+rules:
+  - id: orb_of_transmutation.normal_to_magic
+    statement: An Orb of Transmutation makes a normal item magic with one random mod. Its Greater and Perfect versions do the same with a floor on the mod's level (currency_tier.floors).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Orb of Transmutation || Only usable on normal items || Upgrades an item from normal to magic, adding 1 modifier"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {from: normal, to: magic, adds: 1}

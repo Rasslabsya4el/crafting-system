@@ -1,0 +1,10 @@
+# PoE2 mechanic family: orb_of_augmentation (and its Greater and Perfect versions; floors in currency_tier).
+rules:
+  - id: orb_of_augmentation.adds_to_magic
+    statement: An Orb of Augmentation adds one random mod to a magic item that has room for it (at most 1 prefix and 1 suffix); the item stays magic. Its Greater and Perfect versions do the same with a floor on the mod's level.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Orb of Augmentation || Only usable on magic items || Adds an explicit modifier to a magic item, up to its modifier limit"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {applies_to: magic, adds: 1}

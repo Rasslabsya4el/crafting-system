@@ -1,0 +1,18 @@
+# PoE2 mechanic family: absent_methods (PoE1 methods that PoE2 does not have, so no PoE2 plan may use them).
+rules:
+  - id: absent_methods.no_reroll_orbs
+    statement: PoE2 has no Orb of Scouring, Orb of Alteration, Blessed Orb or Orb of Regret. The wiki's item table lists every stackable currency named Orb, and none of these four is in it; a mod leaves an item only by an Orb of Annulment (one at a time), a Chaos Orb (one swapped), or an action that removes one before it adds (Perfect and Corrupted essences, bones on a full item).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Rarity
+    quote: "Unlike Path of Exile 1 you can't reroll those affixes with another orb but you can remove one random modifier using Orb of Annulment or by using a Chaos Orb which also remove one random modifier, but it replaces it with another random affix."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {absent: [Orb of Scouring, Orb of Alteration, Blessed Orb, Orb of Regret]}
+
+  - id: absent_methods.no_bench_of_chosen_mods
+    statement: PoE2 has no crafting bench that adds a chosen mod. Its benches are the Salvage Bench, the Reforging Bench, the Corruption Altar, the Well of Souls, Atziri's Temple benches and the Verisium Anvil, and none adds a mod the player picks.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Salvage Bench ... Reforging Bench - destroys three items of the same base type, providing a similar item back ... Corruption Altar ... The Well of Souls ... Atziri's Temple ... Verisium Anvil"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
