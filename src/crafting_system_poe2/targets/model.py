@@ -236,13 +236,15 @@ def _resolve(requirement: Requirement, target: Target, base_id: str, domain: str
                     f"its ladders there: {', '.join(sorted(key[0] for key in ladders))}"
                 )
             ladders = named
-        elif any(key[2] == domain for key in ladders):
+        seen = ladders
+        if requirement.ladder is None and any(key[2] == domain for key in ladders):
             # A desecrated ladder of the group is read only when named or when the group has no ladder of the base's domain.
             ladders = {key: rungs for key, rungs in ladders.items() if key[2] == domain}
         if len(ladders) > 1:
             raise TargetError(
                 f"requirement {requirement}: group {group} has {len(ladders)} ladders on {base_id} "
-                f"({', '.join(sorted(f'{key[0]} ({key[2]})' for key in ladders))}); name one with `ladder`"
+                f"({', '.join(sorted(f'{key[0]} ({key[2]})' for key in ladders))}); name one with `ladder` (all its ladders there: "
+                f"{', '.join(sorted(f'{key[0]} ({key[2]})' for key in seen))})"
             )
         (key, rungs), = ladders.items()
         sides.add(key[1])

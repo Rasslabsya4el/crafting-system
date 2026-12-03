@@ -188,6 +188,7 @@ def test_a_base_is_found_by_its_name(data):
         (lambda: target(Requirement(("ChaosResistance",)), item_level=10), "no tier of group ChaosResistance rolls at item level 10"),
         (lambda: target(Requirement(("MovementVelocity",), worst_tier=7)), "tier 7 is worse than the last tier"),
         (lambda: target(Requirement(("ReducedAilmentDuration",))), "has 3 ladders on"),
+        (lambda: target(Requirement(("ReducedAilmentDuration",))), "ReducedPoisonDuration (desecrated)"),
         (lambda: target(Requirement(("ReducedAilmentDuration",), ladder="Nope")), "has no ladder Nope"),
         (lambda: target(Requirement(("MovementVelocity", "FireResistance"))), "mix prefixes and suffixes"),
         (lambda: target(Requirement(("ChaosResistance",)), Requirement(("ChaosResistance",), worst_tier=6)),
