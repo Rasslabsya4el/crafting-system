@@ -6,8 +6,8 @@ items of the target's base type, one of each influence (claims `awakener.two_ite
 (`awakener.keeps_base_level_sockets_quality_enchants`) and becomes Rare with both influences. The orb is refused on a Normal item and on an item
 that holds no influenced mod (`awakener.refused_without_influenced_mods`, ADR-0032, `actions.awakener`), so each input is a Rare item of its one
 influence that holds at least one influenced mod, any. One influenced mod of each is kept (`awakener.one_influenced_mod_per_input_kept`) and the
-rest is rolled anew as a Chaos Orb rolls a rare (`awakener.rest_rerolled_like_chaos`, the kept mods inside the 4 to 6). The plan reads the made
-item as the bought Rare listing (`actions.listing`, an Orb of Alchemy's roll), without the two kept mods: the page's step says so.
+rest is rolled anew as a Chaos Orb rolls a rare (`awakener.rest_rerolled_like_chaos`, the kept mods inside the 4 to 6). The plan opens the made
+item with that outcome (`actions.AwakenedListing`), and its inputs may be made to hold wanted mods (`_made_inputs`, #1549).
 
 `made_start` prices that recipe from the price file: the two items at the target's item level under `input_line_name` ("Eternal Burgonet (ilvl 86,
 Shaper), Rare with a Shaper mod") and one Awakener's Orb. Both items are priced at the target's item level: the first
@@ -63,11 +63,12 @@ def made_start(data: GameData, target: Target, prices: PriceFile, price_source: 
         return None
     if unopened_listing(data, start) is None:
         return None
-    receiver, donor = (input_line_name(data, target, each) for each in _in_game_order(target))
+    order = _in_game_order(target)
+    receiver, donor = (input_line_name(data, target, each) for each in order)
     goods = []
     for name in (receiver, donor, AWAKENERS_ORB):
         planned = planned_price(prices, name, price_source)
         if planned is None or planned.mark is not None:
             return None
         goods.append((name, 1, planned.chaos, planned.source))
-    return MadeStart(AWAKENER_RECIPE, AWAKENERS_ORB, tuple(goods), receiver, donor, AWAKENER_CLAIMS)
+    return MadeStart(AWAKENER_RECIPE, AWAKENERS_ORB, tuple(goods), receiver, donor, AWAKENER_CLAIMS, order)

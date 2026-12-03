@@ -83,7 +83,7 @@ def test_the_page_s_step_1_buys_the_goods_and_uses_the_orb(data, plan):
     assert fields["Buy"][1].startswith(f"1 × {ELDER} 6")
     assert fields["Buy"][2].startswith("1 × Awakener's Orb 100")
     assert "becomes a Rare item with both influences" in fields["Use"][0] and "keeps one influenced mod of each helmet" in fields["Use"][0]
-    assert "without the two kept influenced mods" in fields["Note"][0]  # what the plan reads of the made item, said (OR-23)
+    assert "as the orb leaves them: one influenced mod of each helmet" in fields["Note"][0]  # the orb's own outcome is drawn next (#1549, OR-23)
     assert fields["Cost per use"][0].startswith("110")
     assert row.cost == pytest.approx(110.0)
 

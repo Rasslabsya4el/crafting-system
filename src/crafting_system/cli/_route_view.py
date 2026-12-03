@@ -68,6 +68,7 @@ import numpy as np
 from crafting_system.rules import get_rule
 from crafting_system.items.tiers import below_on_ladder
 from crafting_system.actions import (
+    AwakenedListing,
     DRAW_LABEL,
     NotApplicableError,
     OutOfScopeError,
@@ -91,7 +92,7 @@ from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
 from crafting_system.targets import KOfN, Target, plain_base_names
-from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
+from crafting_system.planner import PROOF_PROVED, guide_plan, kept_mods_last, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
@@ -2932,9 +2933,18 @@ class _View:
             "item with both influences; it keeps one influenced mod of each helmet (one at random where a helmet holds several) and every other "
             "mod is rolled anew"
         )
+        kept = any(isinstance(p.offer.action, AwakenedListing) for p in self.plan.offers)
         note = _plain(
             "Note",
-            "the plan reads the new item's mods as those of a bought Rare (an Orb of Alchemy's roll), without the two kept influenced mods",
+            "the next step draws the new item's mods as the orb leaves them: one influenced mod of each helmet and the rest rolled anew; a helmet "
+            "made to hold a wanted mod alone is made from a hand-priced Rare by its own run, at that run's average cost (no listed price)"
+            if kept
+            else "the plan reads the new item's mods as those of a bought Rare (an Orb of Alchemy's roll), without the two kept influenced mods"
+            + (
+                ": a mod of the target only an essence gives is met by an essence, which removes every mod the orb kept, so the cost is the same"
+                if not kept_mods_last(self.data, self.plan.target)
+                else ""
+            ),
         )
         fields = _fields(Field("Buy", buy), Field("Use", (use,)), _plain("Cost per use", money(price.chaos)), note)
         target = self.plan.target

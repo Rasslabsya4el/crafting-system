@@ -135,6 +135,7 @@ from ._proof_words import NO_USABLE as PROOF_NO_USABLE
 from ._proof_words import PROVED as PROOF_PROVED
 from ._proof_words import ProofWords, no_plan_words, proof_words
 from ._made_start import AWAKENERS_ORB, made_start
+from ._made_inputs import kept_mods_last
 from ._start_options import ORB_OF_AUGMENTATION, StartContext, StartList, StartSource, base_kind, good_name, vendor_recipe_starts
 from ._start_types import (
     NO_TARGET_MOD,
@@ -206,6 +207,7 @@ __all__ = [
     "AWAKENERS_ORB",
     "MadeStart",
     "made_start",
+    "kept_mods_last",
     "StartCandidate",
     "StartChoice",
     "StartContext",

@@ -14,7 +14,7 @@ from fractions import Fraction
 
 from crafting_system.abstraction import CompressedState, Status
 from crafting_system.data import GameData
-from crafting_system.actions import DRAW_LABEL, scoured_from, unopened_listing
+from crafting_system.actions import DRAW_LABEL, AwakenedListing, scoured_from, unopened_listing
 from crafting_system.items import Rarity, Side
 from crafting_system.risk import Estimate
 from crafting_system.targets import KOfN, plain_base_names
@@ -518,6 +518,12 @@ def listing_lines(plan: Plan, data: GameData | None) -> list[str]:
         return []
     listing = unopened_listing(data, plan.target.start_item)
     action = next(entry.offer.action for entry in plan.offers if entry.offer.action.opens_listing)
+    if isinstance(action, AwakenedListing):  # the start made by an Awakener's Orb opens with the orb's own outcome (#1549)
+        return [
+            "First draw, before S1: the start item is made by an Awakener's Orb, so it holds one influenced mod of each of its two inputs, the "
+            "rest rolled anew as a Chaos Orb rolls a Rare; the plan picks which inputs to use (bought, or made to hold a wanted mod) and its "
+            "first move on each outcome."
+        ]
     totals = action.outcomes(data, listing).totals
     rarity = plan.target.start_item.rarity.value.capitalize()
     orb = "an Orb of Alteration" if plan.target.start_item.rarity is Rarity.MAGIC else "an Orb of Alchemy"

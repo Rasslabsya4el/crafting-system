@@ -81,6 +81,18 @@ def test_the_start_helmet_is_made_by_an_awakeners_orb_from_two_priced_helmets(pl
     assert opening.label == DRAW_LABEL and opening.offer.resources == {}
 
 
+def test_the_made_helmet_opens_as_before_since_the_essence_removes_what_the_orb_keeps(plan, data, target):
+    # #1549: the Essence of Horror's mod comes only from the essence, whose reforge removes every mod an Awakener's Orb kept, so no kept mod
+    # reaches the finished helmet; the plan keeps the Orb of Alchemy's roll (the same plan and cost) and makes no input to hold a wanted mod
+    from crafting_system.actions import AwakenedListing, OpenListing
+    from crafting_system.planner import kept_mods_last
+
+    assert not kept_mods_last(data, target)
+    openings = [p.offer.action for p in plan.offers if p.offer.action.opens_listing]
+    assert len(openings) == 1 and isinstance(openings[0], OpenListing) and not openings[0].paid
+    assert not any(isinstance(p.offer.action, AwakenedListing) for p in plan.offers)
+
+
 def test_the_plan_offers_the_route_actions_all_priced(plan):
     costs = {priced.label: priced.cost for priced in plan.offers}
     assert ROUTE_ACTIONS <= set(costs)
