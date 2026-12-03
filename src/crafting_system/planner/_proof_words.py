@@ -5,7 +5,8 @@ Four cases, no more:
 
 * **Proved** (`PROVED`): the search held every action open to the craft together and finished, and its plan is proved within 1% of the
   cheapest (`budget.PROOF_GAP`; exact when the gap is 0). Only then does the sentence say "proved" without a qualifier.
-* **Best found, not proved** (`BEST_FOUND`): any other plan. The sentence says how many of the actions open to the craft were searched to the
+* **Best found, not proved** (`BEST_FOUND`): any other plan, and always the plan of a group of methods the caller named to be searched
+  first (a method hint, `_hint`, #1927), which is proved at most over that group's methods. The sentence says how many of the actions open to the craft were searched to the
   end together with the plan (`tried_together`): the most actions of a group of methods that finished with the plan in hand, from the group
   whose plan the run ended with on; a group that finished early because it could not beat the plan counts, a group that showed only that its
   methods alone do not reach the target does not (it did not hold the plan's actions). With a guide's route, its cost beside the plan's.
@@ -166,6 +167,13 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
             "a cheaper plan it finds replaces it, and its answer says what it proved."
         )
         return ProofWords(BEST_FOUND, said + against, total, 0, guide)
+    if any(limit.kind == _limits.HINT and limit.what == _limits.HINT_KEPT for limit in plan.limits):  # the hint's group's plan (#1927)
+        said = (
+            f"Best plan found, not proved to be the cheapest: it comes from the {f'{total:,} ' if total else ''}crafts of the group of methods "
+            "this run was asked to search first, and it was checked only against them; the search over every craft this planner can use on this "
+            "item, run after it, ended with no cheaper plan, so a cheaper plan that uses other crafts may exist."
+        )
+        return ProofWords(BEST_FOUND, said + against, total, _tried_together(plan, total), guide)
     gap = _proved_gap(plan)
     if gap is not None and any(limit.kind == _limits.IMPRINTS for limit in plan.limits):  # the search left imprints out by its rule (#1567, #1580)
         said = (

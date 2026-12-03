@@ -90,9 +90,9 @@ def test_the_entry_is_the_start_choice_with_the_settings_passed_by_name(monkeypa
     assert (seen["data"], seen["target"], seen["prices"]) == ("data", "target", "prices")
     # every setting, each under its own name, and nothing else; the request's time limit is folded into the budget (#1577, `request_budget`),
     # and the net on one step's uses is the entry's own, read on the plan it hands over (#1628, `tests/test_usable_plan_1628.py`)
-    # and the two time limits are the entry's own stages (#1712, `tests/test_second_time_limit.py`)
+    # and the two time limits are the entry's own stages (#1712, `tests/test_second_time_limit.py`), as is a hint's group (#1927)
     assert seen["fields"] == {
-        name: value for name, value in vars(settings).items() if name not in ("time_limit_seconds", "usable_step_uses", "second_limit_seconds", "found")
+        name: value for name, value in vars(settings).items() if name not in ("time_limit_seconds", "usable_step_uses", "second_limit_seconds", "found", "hint", "hint_share")
     }
 
 
@@ -109,6 +109,9 @@ def test_the_defaults_of_the_settings_are_the_planners_own():
             continue
         if field.name in ("second_limit_seconds", "found"):  # the entry's own second stage: none by default (#1712)
             assert field.default is None
+            continue
+        if field.name in ("hint", "hint_share"):  # the entry's own group searched first: none by default (#1927, `tests/test_method_hint.py`)
+            assert field.default == {"hint": None, "hint_share": 0.5}[field.name]
             continue
         own = start_choice[field.name] if field.name in start_choice else one_plan[field.name]
         assert field.default == own.default, field.name
