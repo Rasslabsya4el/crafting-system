@@ -68,3 +68,11 @@ def test_two_failure_lines_of_one_lost_mod_say_the_words_of_their_list_lines():
     assert _View.rows_said(fake, STEP, either, rows, [mine, either]).endswith("(its items: no Mine Damage T1, no Burning Damage T1 and all three prefixes full)")
     alone = {id(mine): (4,)}
     assert _View.rows_said(fake, STEP, mine, alone, [mine]) == "; line 4 of the list above takes it"
+
+
+def test_the_pairs_count_the_target_as_line_1_where_the_step_can_make_it():
+    lost = edge([NO_AREA, NO_BURNING], lost=(2, 3))
+    fake = view([[NO_AREA], [], [NO_BURNING]], ["a", "b", "c"])
+    goal = SimpleNamespace(edges=(SimpleNamespace(kind="goal"),))
+    said = _View.rows_said(fake, goal, lost, {id(lost): (2, 4)}, [lost])
+    assert said == "; where Area Damage T1 is the one lost, line 2 of the list above takes it; where Burning Damage T1 is, line 4"
