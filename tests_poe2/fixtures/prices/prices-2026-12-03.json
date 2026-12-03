@@ -259,6 +259,18 @@
       "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
     }
   },
+  "bases": [
+    {
+      "counted": 5,
+      "exalted": 7.4,
+      "item_level": 82,
+      "listed": 186,
+      "name": "Tasalian Greaves",
+      "observed_at": "2026-12-03T13:30:38Z",
+      "source": "pathofexile.com/trade2",
+      "thin": false
+    }
+  ],
   "exalted_per_chaos": 66.2133,
   "exalted_per_divine": 496.6,
   "fetched_at": "2026-12-03T09:36:30Z",
