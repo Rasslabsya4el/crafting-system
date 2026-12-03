@@ -9,6 +9,8 @@ same as when they were kept, and the page builds again what it reads.
 
 import contextlib
 
+import pytest
+
 from test_growth_reset_closure import _three
 
 from crafting_system.cli import build_report
@@ -22,15 +24,19 @@ def _plan_and_page(data, aim, entries):
     return plan, built, route_page(build_report(plan, data), data)
 
 
-def test_a_finished_plan_s_policy_holds_no_built_action_and_the_plan_and_its_page_are_the_same(monkeypatch):
+@pytest.mark.parametrize("lumped", [False, True])
+def test_a_finished_plan_s_policy_holds_no_built_action_and_the_plan_and_its_page_are_the_same(monkeypatch, lumped):
+    if lumped:  # shown by its lumped chain (`Plan.view_policy`, the reach read on `packed.view`, the chain on `_item_chain`), as a big plan
+        monkeypatch.setattr(_plan, "VIEW_FROM_STATES", 1)
     data, aim, entries = _three()
     plan, built, page = _plan_and_page(data, aim, entries)
-    assert isinstance(plan.policy, PackedPolicy) and len(plan.policy) > 1
+    assert isinstance(plan.policy, PackedPolicy) and len(plan.policy) > 1 and plan.lumped is lumped
     assert built == {}  # what the entry hands back: no action of the policy is held
 
     monkeypatch.setattr(PackedPolicy, "built_for_now", lambda self: contextlib.nullcontext())  # as before #1987: the walk keeps them
     kept, kept_built, kept_page = _plan_and_page(data, aim, entries)
-    assert len(kept_built) == len(kept.policy)  # the reach walk built every action of the policy, and they were held
+    if not lumped:
+        assert len(kept_built) == len(kept.policy)  # the reach walk built every action of the policy, and they were held
 
     assert plan.solution.values[plan.start] == kept.solution.values[kept.start] and plan.limits == kept.limits
     assert list(plan.policy.offers()) == list(kept.policy.offers())
