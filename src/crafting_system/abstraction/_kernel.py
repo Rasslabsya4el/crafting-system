@@ -1483,10 +1483,15 @@ class Abstraction:
         Its canonical id, except when an enabled action may fracture a mod the item holds
         (`Reads.fractures`) and the mod's family is told apart only by its family type: the state then holds
         the kind of that type ("~3", with the mod's tags), the same as the slot the mod was before it was fractured.
+        A fractured mod holds no side, and `_item_of` reads it from the type, so the kind is kept only when it is a type of the mod's own
+        side; a mod whose kind is the type of its family's other side (an essence's mod off the pool's side) keeps its canonical id (#1723:
+        the Essence of Delirium's suffix on a helmet became a fourth prefix, and the bound's build met a key with no member).
         """
         if self._kinds.fractures and not entry.crafted:
-            kind = self._context(influences).kinds.of(self.data.mods[entry.mod_id])
-            if kind.startswith(TYPE_PREFIX):
+            kinds = self._context(influences).kinds
+            mod = self.data.mods[entry.mod_id]
+            kind = kinds.of(mod)
+            if mod.generation_type in (Side.PREFIX.value, Side.SUFFIX.value) and kinds.is_type_of_side(kind, Side(mod.generation_type)):
                 return kind
         return self._canonical_id(entry, influences)
 
@@ -2350,11 +2355,12 @@ class Abstraction:
 
         The identity is the one `compress` gives the concrete fractured mod: a crafted mod keeps its canonical
         id (the slot's kind), a family told apart only by its family type keeps that kind (when an enabled
-        action may fracture the mods the item holds), any other family the canonical id at the slot's contribution.
+        action may fracture the mods the item holds) where it is a type of the slot's side, any other family the canonical id at the
+        slot's contribution (#1723).
         """
         if not isinstance(slot, Slot):
             return None
-        if slot.crafted or (self._kinds.fractures and base_kind(slot.kind).startswith(TYPE_PREFIX)):
+        if slot.crafted or (self._kinds.fractures and self._context(influences).kinds.is_type_of_side(slot.kind, slot.side)):
             return FracturedMod(slot.kind, slot.contribution)
         own = self.data.mods[entry.mod_id]
         return FracturedMod(self._canonical_for(own, slot.contribution, False, influences), slot.contribution)
