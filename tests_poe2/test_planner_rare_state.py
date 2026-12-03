@@ -190,8 +190,9 @@ def test_at_item_level_82_two_items_of_one_key_give_every_rare_orb_the_same_outc
 
 
 def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_key_give_the_same_outcomes_by_key(data, snapshot):
-    """As above with Essence of the Abyss, of Hysteria and of Horror offered (#1920): the crafted mark stays, so the two rares of one
-    key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
+    """As above with Essence of the Abyss, of Hysteria and of Horror offered (#1920), each also with either Crystallisation omen
+    (#1934: its removal over the omen's side only, which the key holds as it holds a side's removable slots): the crafted mark
+    stays, so the two rares of one key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
     one side or both, `essence.replace_mod_drawn_first`) and each rare orb gives them the same distribution over keys, on an item
     with room on both sides, with its prefixes full and with both sides full, with an unrevealed desecrated suffix and with the
     movement speed fractured; a crafted mod makes another key, and two crafted junk prefixes of one weight class are one key."""
@@ -199,11 +200,10 @@ def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_k
     key = search(data, snapshot, target=target, replacing=True).key
     assert key.reader is None and key.crafted
     replacing = [offer.action for offer in offers_for(data, BOOTS, snapshot, replacing_essences=True).offered if isinstance(offer.action, ReplaceWithEssence)]
-    assert {action.name for action in replacing} == {
-        "CurrencyCorruptedEssenceAbyss",
-        "CurrencyCorruptedEssenceHysteria",
-        "CurrencyCorruptedEssenceHorror",
-    }
+    essences = ("CurrencyCorruptedEssenceAbyss", "CurrencyCorruptedEssenceHysteria", "CurrencyCorruptedEssenceHorror")
+    # #1934: each essence with each omen too
+    omens = ("", " with Omen of Sinistral Crystallisation", " with Omen of Dextral Crystallisation")
+    assert {action.name for action in replacing} == {essence + omen for essence in essences for omen in omens}
     orbs = (*(orb(tier) for orb in (Exalted, actions_module.Chaos) for tier in actions_module.OrbTier), actions_module.Annulment())
 
     def by_key(item, action):
@@ -268,7 +268,7 @@ def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer
     thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
     assert plan.lines()[-1] == (  # a thin price named with its words (OR-8, #1947)
         f"Left out, offered only when asked (#1936): Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "
-        "Essence of the Abyss."
+        "Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."  # the omens: #1934
     )
     assert not any("Essence of the Abyss (" in line for line in plan.lines())
 
