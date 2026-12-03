@@ -140,7 +140,7 @@ class Imprint(RareBeastFee, Action):
         return Reads(junk=True, families=frozenset(), imprints=True)
 
     def imprint_move(self) -> ImprintMove:
-        return ImprintMove(restore=False, index=self.replaces)
+        return ImprintMove(restore=False, index=self.replaces, held=self.limit)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
         return Adds(named=frozenset(), draws=False, imprints=True)
