@@ -158,5 +158,8 @@ def _described(item: Item) -> str:
     mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in item.mods)
     if not mods:
         return f"a {item.rarity} item with no mod"
-    return f"a {item.rarity} item with {mods} (or another tier of the same groups that meets the same requirements)"
+    same = "another tier of the same groups that meets the same requirements"
+    if item.rarity is Rarity.RARE:  # the search's key on a rare (`abstraction.Keying`, #1896)
+        same += "; a mod the target does not use may also be one of another group of the same side and pool weights"
+    return f"a {item.rarity} item with {mods} (or {same})"
 
