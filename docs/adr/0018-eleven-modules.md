@@ -44,3 +44,7 @@ It comes after `cli` because it serves the command's own outputs (the figures, t
 page code of its own: a job calls `planner.plan_target`, and the page is `cli.route_page`. It reads both only through their public names
 (`tests/test_layering.py`), and nothing before it imports it. Its dependencies (Starlette, uvicorn) are the optional extra `web` of
 `pyproject.toml`, so the planner installs without them.
+
+## Note: the PoE2 package reads only the neutral modules ([#1833](https://github.com/Rasslabsya4el/crafting-system/issues/1833), ADR-0066)
+
+The thirteen modules above are `crafting_system`, the PoE1 package. The PoE2 package `crafting_system_poe2` has its own `data`, `rules`, `items`, `actions`, `abstraction`, `prices`, `targets` and `planner`, in this order, and imports from `crafting_system` only the game-neutral modules `solver`, `risk`, `budget`, `parallel` and `config`, by their public names; nothing in `crafting_system` imports it. `tests_poe2/test_layering_poe2.py` checks both ways.

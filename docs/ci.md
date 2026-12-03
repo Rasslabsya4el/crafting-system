@@ -7,8 +7,8 @@ The full test suite, the real-data tests included, runs on GitHub's machines in 
 
 | Event | Systems | Test jobs | Who it is for |
 |---|---|---|---|
-| a push to a pull request | Ubuntu | 8, plus `CI summary` | the PR's own session: feedback while it works |
-| `workflow_dispatch` of `ci.yml` | Ubuntu and Windows | 16, plus `CI summary` | the integration run, and on-demand runs of `main` or any branch |
+| a push to a pull request | Ubuntu | 8, plus the PoE2 job and `CI summary` | the PR's own session: feedback while it works |
+| `workflow_dispatch` of `ci.yml` | Ubuntu and Windows | 16, plus the PoE2 job on each system and `CI summary` | the integration run, and on-demand runs of `main` or any branch |
 
 No PR lands on its own CI. The main chat lands PRs only after an integration run (a process-text PR excepted, see "Landing a pull request"): a `workflow_dispatch` of `ci.yml` on
 an `integ/...` branch that holds current `main` plus the PRs. That run is where Windows is checked, so the landing rule
@@ -46,6 +46,9 @@ workflow by hand: `gh workflow run ci.yml --ref main`.
   for lack of the game data. It prints passed and skipped totals per system, the skips by reason, the slowest shard
   and the slowest tests, and it uploads the measured seconds as the artifact `shard-durations` (on a PR push these are
   the Ubuntu seconds alone, not the mean of both systems).
+- **The PoE2 tests** (ADR-0066): `tests_poe2/` is outside PoE1's `testpaths`, so no shard runs it. The job `poe2` runs
+  `pytest tests_poe2` once per system (Ubuntu on a PR push, Ubuntu and Windows on a dispatch), with no game data while
+  the PoE2 package holds none, and `CI summary` is red when it did not pass. Locally: `uv run --no-sync pytest tests_poe2`.
 
 The tests that cannot run on GitHub skip, and the summary lists them: those of `tests/test_proto_coe_comparison.py`
 need a local copy of Craft of Exile, which is third-party data that stays out of the repo (ADR-0003).
