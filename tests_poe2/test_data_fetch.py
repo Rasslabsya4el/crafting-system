@@ -148,3 +148,21 @@ def test_a_poe2_fetch_leaves_the_poe1_cache_folder_and_pin_untouched(tmp_path):
 def test_the_committed_pin_caches_apart_from_poe1(tmp_path):
     assert cache_folder(PIN.repoe, tmp_path) == tmp_path / "repoe-fork-poe2" / PIN.repoe.version
     assert cache_folder(PIN.weights, tmp_path) == tmp_path / "craftofexile-poe2" / PIN.weights.data_patch
+
+
+def test_a_network_failure_mid_stream_leaves_no_part_file(tmp_path):
+    pin = fixture_pin()
+
+    class Breaks(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() > 0:
+                raise OSError("connection reset")
+            return super().read(10)
+
+    @contextmanager
+    def opener(url):
+        yield Breaks(b"x" * 100)
+
+    with pytest.raises(FetchError, match="connection reset"):
+        fetch(pin, tmp_path, open_url=opener)
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]

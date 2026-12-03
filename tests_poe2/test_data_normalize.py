@@ -130,3 +130,16 @@ def test_other_refusals():
     next(iter(augments.values()))["type_id"] = 3
     with pytest.raises(RawFormatError, match="type_id"):
         normalize_augments(augments)
+
+
+def test_the_first_tag_the_base_has_decides_even_when_a_later_one_says_yes():
+    raw = raw_files()["mods.json"]
+    raw["Strength1"]["spawn_weights"] = [
+        {"tag": "dex_armour", "weight": 0},
+        {"tag": "boots", "weight": 1},
+        {"tag": "default", "weight": 0},
+    ]
+    strength = normalize_mods(raw)["Strength1"]
+    assert not strength.can_roll_on(("dex_armour", "boots", "armour", "default"))
+    assert strength.can_roll_on(("str_armour", "boots", "armour", "default"))
+    assert not strength.can_roll_on(("ring",))  # no tag of the base listed: cannot roll

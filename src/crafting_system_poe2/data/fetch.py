@@ -195,6 +195,7 @@ def _download(url: str, pinned: PinnedFile, target: Path, open_url: OpenUrl) -> 
         if received != pinned.size or digest.hexdigest() != pinned.sha256:
             raise mismatch(f"{received} bytes with sha256 {digest.hexdigest()}")
         try:
+            os.chmod(temp, 0o644)  # mkstemp makes 0600; a cache file is plain data others may read
             os.replace(temp, target)
         except OSError as error:
             raise FetchError(
