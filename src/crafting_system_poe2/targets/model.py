@@ -161,7 +161,7 @@ class Goal:
             differences.append(f"item level {item.item_level}, the target asks {target.item_level} or more")
         on_item = [mod.mod_id for mod in item.mods]
         matched = _match([[mod for mod in on_item if mod in accepted.tiers] for accepted in self.accepted])
-        table = tier_table(data, item.base_id) if item.base_id in data.base_items else {}
+        table = tier_table(data, item.base_id, item.raised.tags) if item.base_id in data.base_items else {}
         missing = []
         for index, accepted in enumerate(self.accepted):
             if index in matched:
@@ -196,7 +196,7 @@ def resolve_target(target: Target, data: GameData) -> Goal:
     base = data.base_items[base_id]
     if not holds_rarity(data, base_id, target.rarity):
         raise TargetError(f"an item of class {base.item_class} ({base.name}) is never {target.rarity}")
-    table = tier_table(data, base_id)
+    table = tier_table(data, base_id, target.raised.tags)
     accepted = tuple(_resolve(requirement, target, base_id, base.domain, table, data) for requirement in target.requirements)
 
     groups = _match([list(item.requirement.groups) for item in accepted])
@@ -228,7 +228,7 @@ def _resolve(requirement: Requirement, target: Target, base_id: str, domain: str
             if mod.id in table and mod.domain in (domain, DESECRATED_DOMAIN):
                 ladders.setdefault((mod.type, mod.generation_type, mod.domain), []).append(mod.id)
         if not ladders:
-            raise TargetError(f"requirement {requirement}: group {group} cannot roll on {base_id} (the base's tags refuse every mod of it)")
+            raise TargetError(f"requirement {requirement}: group {group} cannot roll on {base_id} (the item's tags refuse every mod of it)")
         if requirement.ladder is not None:
             named = {key: rungs for key, rungs in ladders.items() if key[0] == requirement.ladder}
             if not named:

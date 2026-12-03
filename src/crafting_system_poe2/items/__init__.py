@@ -31,6 +31,7 @@ from .model import (
     crafted_limit,
     desecrated_limit,
     holds_rarity,
+    item_tags,
     limit_raise,
     quality_limit,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "desecrated_limit",
     "holds_rarity",
     "ladder",
+    "item_tags",
     "limit_raise",
     "mod_tier",
     "pool",

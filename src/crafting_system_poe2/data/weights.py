@@ -29,7 +29,7 @@ from .normalize import bad, describe, integer, is_int, obj, objects, text
 
 COE_FILE = "data.json"
 COE_PREFIX = "coedata="
-WEIGHT_KIND = "estimated"  # Craft of Exile's weights are estimates (recombinator results and trade listings), not client data
+WEIGHT_KIND = "absolute"  # Craft of Exile's figures are taken as the weights (mod_weight.craft_of_exile_absolute), not as estimates
 
 
 def parse_coe(data: bytes) -> Any:

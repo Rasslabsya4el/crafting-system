@@ -148,5 +148,133 @@
   "type": "PhysicalDamage",
   "gold_value": null,
   "grants_skill_gems": []
+ },
+ "RingImplicitPhysicalDamage1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "PhysicalDamage"
+  ],
+  "implicit_tags": [
+   "physical_damage",
+   "damage",
+   "physical",
+   "attack"
+  ],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 1,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "attack_minimum_added_physical_damage",
+    "max": 1,
+    "min": 1
+   },
+   {
+    "id": "attack_maximum_added_physical_damage",
+    "max": 4,
+    "min": 4
+   }
+  ],
+  "text": "Adds 1 to 4 [Physical|Physical] Damage to [Attack|Attacks]",
+  "type": "PhysicalDamage",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "RingImplicitMaximumQualityAdditional1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "LocalMaximumQuality"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 50,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "local_maximum_quality_+",
+    "max": 20,
+    "min": 20
+   }
+  ],
+  "text": "+20% to Maximum [Quality]",
+  "type": "LocalMaximumQuality",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "BeltImplicitFlaskLifeRecovery1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "BeltFlaskRecovery"
+  ],
+  "implicit_tags": [
+   "flask",
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 1,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "flask_life_to_recover_+%",
+    "max": 30,
+    "min": 20
+   }
+  ],
+  "text": "(20-30)% increased Life Recovery from [Flask|Flasks]",
+  "type": "BeltFlaskLifeRecovery",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "QuiverImplicitPhysicalDamage1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "PhysicalDamage"
+  ],
+  "implicit_tags": [
+   "physical_damage",
+   "damage",
+   "physical",
+   "attack"
+  ],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 1,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "attack_minimum_added_physical_damage",
+    "max": 1,
+    "min": 1
+   },
+   {
+    "id": "attack_maximum_added_physical_damage",
+    "max": 3,
+    "min": 3
+   }
+  ],
+  "text": "Adds 1 to 3 [Physical|Physical] Damage to [Attack|Attacks]",
+  "type": "PhysicalDamage",
+  "gold_value": null,
+  "grants_skill_gems": []
  }
 }
