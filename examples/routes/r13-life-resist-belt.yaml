@@ -22,8 +22,17 @@
 #
 # The picture's belt also has "Quality (Attack Modifiers): +16%"; no step of the post makes it and the target does not ask it yet (see
 # the target file), so no rule applies a catalyst.
+#
+# Step 1's "Alt spam" is alt-and-aug spam, as every player does it and as the research note lists R13's methods ("alteration,
+# augmentation/regal", docs/research/2026-10-30-5-reference-routes.md, the summary table): a magic belt that rolled tier-1 life alone, or a
+# tier-1 resistance alone, gets an Orb of Augmentation for the other mod before it is altered again (OR-16: the Augmentation is read as part
+# of the guide's "alt spam", not a step the guide does not give). The four Augmentation rules come after the Regal rules and before the
+# Alteration. A belt that already holds two mods (one of them the one wanted) cannot be augmented: the game refuses it, and with
+# `skip_refused: true` the next matching rule, the Alteration, is followed. Until #1803 the file had no Augmentation, so a belt with the
+# one mod was altered away, and the guide figure was 21,864.20 c in place of 11,599.86 c (the week-one price file, start included).
 
 name: R13, Reddit guide
+skip_refused: true
 
 rules:
   # Step 3, after the multimod: the two damage crafts the target names exactly (OR-2), in the two free prefixes.
@@ -109,6 +118,33 @@ rules:
         - family: LightningResistance
           status: passing
     do: Regal Orb
+
+  # Step 1: the magic belt holds tier-1 life or a tier-1 resistance and has room for one more mod: Augmentation. On a belt of two mods the
+  # game refuses it, and skip_refused passes to the Alteration below.
+  - when:
+      rarity: magic
+      requirements:
+        - family: IncreasedLife
+          status: passing
+    do: Orb of Augmentation
+  - when:
+      rarity: magic
+      requirements:
+        - family: FireResistance
+          status: passing
+    do: Orb of Augmentation
+  - when:
+      rarity: magic
+      requirements:
+        - family: ColdResistance
+          status: passing
+    do: Orb of Augmentation
+  - when:
+      rarity: magic
+      requirements:
+        - family: LightningResistance
+          status: passing
+    do: Orb of Augmentation
 
   # Step 1: the magic belt lacks them: Alteration again.
   - when:
