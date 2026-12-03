@@ -82,6 +82,7 @@ def test_a_start_over_in_two_orbs_gives_the_step_with_both_orbs():
     both = re.search(r"both orbs 1\.2 c a start over; ≈ ([\d.,]+) c for the step with both orbs", row)
     assert both is not None, row[:1500]
     assert math.isclose(_figure(both.group(1)), _figure(six) + _figure(seven), abs_tol=0.011)
+    assert "this orb's cost is in the figure for both orbs of step 6; do not add it again" in row[row.index("7. Orb of Transmutation") :]
 
 
 def _row(number: int, title: str, cost: float, uses: float | None = None, second=None) -> StepRow:

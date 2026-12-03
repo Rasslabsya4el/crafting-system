@@ -3086,7 +3086,10 @@ class _View:
             head = f"{row.title}{said}"
             rest = row.short[len(head):] if row.short.startswith(head) else f". {row.short}"
             short = f"{title}: already used there, do not use it again{said}" + rest.replace(". After each use, look at", ". Look at", 1)
-            return replace(row, title=title, short=short)
+            # its cost is in the start over's figure for both orbs: a player adding the steps adds it once (crafter on R13, #1912)
+            within = f"this orb's cost is in the figure for both orbs of step{'s' if len(senders) > 1 else ''} {_steps_list(senders)}; do not add it again"
+            player = tuple(replace(field, lines=(*field.lines, Line(within))) if field.label == COST else field for field in (row.player or ()))
+            return replace(row, title=title, short=short, player=player or row.player)
         return row
 
     def _second_orbs(self, step: Step, there: Step, pure: bool) -> float | None:
