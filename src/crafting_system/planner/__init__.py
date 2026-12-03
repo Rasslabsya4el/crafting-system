@@ -22,7 +22,7 @@ from ._approx import Approximation
 from ._axes import axis_name, axis_what, reading_pair, value_text
 from ._bought_starts import bought_base_starts
 from ._decide import BUDGET_SECONDS
-from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, guide_plan, plan_cost, plan_stage, plan_target, progress, request_budget, say_progress_to
+from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, guide_plan, plan_cost, plan_hint, plan_stage, plan_target, progress, request_budget, say_progress_to
 from ._envelope import Standing
 from ._finish_steps import QUALITY as FINISH_QUALITY
 from ._finish_steps import FinishChainMissing, FinishStep
@@ -126,7 +126,7 @@ __all__ = [
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
     "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "LIMIT_DISPLAY", "LIMIT_SOLVE",
     "BUDGET_SECONDS",
-    "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_stage",
+    "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_hint", "plan_stage",
     "GIVEN_SOURCE",
     "HEADING",
     "NOT_COMPUTED",
