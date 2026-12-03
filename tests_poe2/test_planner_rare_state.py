@@ -190,8 +190,9 @@ def test_at_item_level_82_two_items_of_one_key_give_every_rare_orb_the_same_outc
 
 
 def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_key_give_the_same_outcomes_by_key(data, snapshot):
-    """As above with Essence of the Abyss, of Hysteria and of Horror offered (#1920): the crafted mark stays, so the two rares of one
-    key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
+    """As above with Essence of the Abyss, of Hysteria and of Horror offered (#1920), each also with either Crystallisation omen
+    (#1934: its removal over the omen's side only, which the key holds as it holds a side's removable slots): the crafted mark
+    stays, so the two rares of one key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
     one side or both, `essence.replace_mod_drawn_first`) and each rare orb gives them the same distribution over keys, on an item
     with room on both sides, with its prefixes full and with both sides full, with an unrevealed desecrated suffix and with the
     movement speed fractured; a crafted mod makes another key, and two crafted junk prefixes of one weight class are one key."""
@@ -199,11 +200,10 @@ def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_k
     key = search(data, snapshot, target=target, replacing=True).key
     assert key.reader is None and key.crafted
     replacing = [offer.action for offer in offers_for(data, BOOTS, snapshot, replacing_essences=True).offered if isinstance(offer.action, ReplaceWithEssence)]
-    assert {action.name for action in replacing} == {
-        "CurrencyCorruptedEssenceAbyss",
-        "CurrencyCorruptedEssenceHysteria",
-        "CurrencyCorruptedEssenceHorror",
-    }
+    essences = ("CurrencyCorruptedEssenceAbyss", "CurrencyCorruptedEssenceHysteria", "CurrencyCorruptedEssenceHorror")
+    # #1934: each essence with each omen too
+    omens = ("", " with Omen of Sinistral Crystallisation", " with Omen of Dextral Crystallisation")
+    assert {action.name for action in replacing} == {essence + omen for essence in essences for omen in omens}
     orbs = (*(orb(tier) for orb in (Exalted, actions_module.Chaos) for tier in actions_module.OrbTier), actions_module.Annulment())
 
     def by_key(item, action):
@@ -268,7 +268,7 @@ def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer
     thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
     assert plan.lines()[-1] == (  # a thin price named with its words (OR-8, #1947)
         f"Left out, offered only when asked (#1936): Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "
-        "Essence of the Abyss."
+        "Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."  # the omens: #1934
     )
     assert not any("Essence of the Abyss (" in line for line in plan.lines())
 
@@ -315,3 +315,37 @@ def test_every_outcome_of_the_search_holds_the_state_object_first_met_for_its_ke
                     seen.add(outcome.state)
                     queue.append(outcome.state)
     assert outcomes > len(seen) > 100
+
+
+def test_with_essence_of_the_abyss_offered_a_rare_states_words_mark_its_crafted_mods(data, snapshot):
+    """#1935: while a Perfect or Corrupted essence is offered the key keeps the crafted mark on a rare (`Keying.crafted`, #1920), so
+    the plan's words of a rare state print '(crafted)' on its crafted mods and drop "crafted or not"; without one they keep them. The
+    small target at item level 1 with the replacing essences offered (428 states, about 2 s): the plan uses Essence of the Abyss, and
+    a lower essence makes rares with a crafted mod."""
+    plan = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True)
+    lines = plan.lines()
+    assert plan.crafted_kept and any(line.startswith("Essence of the Abyss (") for line in lines)
+    assert not any("crafted or not" in line for line in lines)
+    crafted_rares = [step for step in plan.steps if step.item.rarity is Rarity.RARE and any(mod.crafted for mod in step.item.mods)]
+    assert crafted_rares
+    for step in crafted_rares:  # a line names the first state of its move (`Plan.lines`): this one put first
+        first = dataclasses.replace(plan, steps=(step, *(other for other in plan.steps if other is not step)))
+        mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in step.item.mods)
+        words = f"on a rare item with {mods} (or another tier of the same groups that meets the same requirements; a mod"
+        assert any(words in line for line in first.lines()), mods
+    plain = plan_target(SMALL, snapshot, data, base_price=BASE)
+    assert not plain.crafted_kept and not any("(crafted)" in line for line in plain.lines() if "on a rare item" in line)
+    assert any("crafted or not" in line for line in plain.lines() if "on a rare item" in line)
+
+
+def test_a_rare_states_words_follow_what_the_key_holds(data):
+    """#1935: the words of a rare state by what the key holds: the crafted mark dropped and junk merged (the default key), the mark
+    kept (`Keying.crafted`), and a key that is `state_of`'s (`Keying.reader` set: mark kept, no junk merged)."""
+    from crafting_system_poe2.planner.entry import _described
+
+    item = rare(data, "MovementVelocity1", ExplicitMod("FireResist1", crafted=True))
+    same = "another tier of the same groups that meets the same requirements"
+    junk = "; a mod the target does not use may also be one of another group of the same side and pool weights"
+    assert _described(item, False) == f"a rare item with FireResist1, MovementVelocity1 (or {same}; crafted or not{junk})"
+    assert _described(item, True) == f"a rare item with FireResist1 (crafted), MovementVelocity1 (or {same}{junk})"
+    assert _described(item, True, False) == f"a rare item with FireResist1 (crafted), MovementVelocity1 (or {same})"
