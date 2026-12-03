@@ -146,6 +146,7 @@ def price_uses(
         depth = judged_depth(entry, prices)  # a recipe price is as deep as the market price it rests on (#885)
         if depth is not None and depth < ceiling / entry.chaos:
             need.append(name)
+    deep = set(names) - set(need)  # a market too deep for the plan's whole cost to reach: its mark is judged on that ceiling (checker, #1983)
     if all_uses:
         need = list(names)
     stand_ins = _stand_ins(plan, labels) if labels else {}
@@ -171,7 +172,9 @@ def price_uses(
             continue
         entry = prices.prices[name]
         provenance = provenance_of(entry, prices)
-        marks = price_marks(entry, prices, uses if uses is not None or name in need else ceiling / entry.chaos)
+        # a count asked only for the report (`all_uses`) that could not be solved judges no depth the ceiling already clears
+        judged = ceiling / entry.chaos if name in deep and (uses is None or not math.isfinite(uses)) else uses if uses is not None or name in need else ceiling / entry.chaos
+        marks = price_marks(entry, prices, judged)
         source = "no source recorded" if provenance is None else provenance.words
         depth = None if provenance is None else provenance.depth
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")

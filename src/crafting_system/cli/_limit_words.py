@@ -29,6 +29,7 @@ SOCKET_KINDS = ("jewellers-orb", "orb-of-fusing", "chromatic-orb", "bench-socket
 GROUP_TITLES = {  # the planner's group title -> the page's
     "Methods offered only when the run's setting names them": "Methods this run was not set to use",
     "Methods this run's setting leaves out": "Methods this run was set not to use",
+    "Methods this run's setting names only some actions of": "Methods this run was set to use only in part",
     "Methods the model cannot list for this item": "Methods the planner cannot work out on this item",
     "Actions the model has no rule for in some states": "Actions the planner cannot work out on some items of the route",
     "Methods searched in rounds": "How the methods were searched",
