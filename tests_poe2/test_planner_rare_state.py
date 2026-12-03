@@ -265,8 +265,10 @@ def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer
     plan = plan_target(target, prices, data)
     assert plan.mean_cost == pytest.approx(91.45391608510009, rel=1e-9)
     assert plan.states == 8095
-    assert plan.lines()[-1] == (
-        "Left out, offered only when asked (#1936): Essence of Horror, Essence of Hysteria, Essence of the Abyss."
+    thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
+    assert plan.lines()[-1] == (  # a thin price named with its words (OR-8, #1947)
+        f"Left out, offered only when asked (#1936): Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "
+        "Essence of the Abyss."
     )
     assert not any("Essence of the Abyss (" in line for line in plan.lines())
 

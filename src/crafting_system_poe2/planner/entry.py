@@ -6,7 +6,9 @@ goal of every state and the cheapest action in each), and returns the plan from 
 plus the start's value, in Exalted Orbs; every retry on a new base pays the base again.
 
 A plan is labelled "best plan found, not proved" (OR-59): the solve is exact over the actions it was offered, which are not every
-method of the game. `considered` names them, `unpriced` the ones the price file left out.
+method of the game. `considered` names them, `unpriced` the ones the price file left out. An action offered at a price that is not
+a market price (a thin, an old or an unjudged line, OR-8) is in `marked` with the price's words, and its line in `lines()` says them
+(#1947), as the start's line says where the base's price comes from.
 
 The start base's price is `offers.start_price`'s: the price file's for a normal base of the target's item level (`PriceFile.bases`,
 read on the trade site, #1876, #1893), with its source and date in `start_fact`; without one, a price the caller states (`base_price`,
@@ -86,6 +88,7 @@ class Plan:
     error_bound: float  # the solver's certified relative error of the values
     stopped: Binding | None = None  # the limit that stopped the search, in words by `Binding.words`; None: it searched every state
     label: str = NOT_PROVED
+    marked: tuple[tuple[str, str], ...] = ()  # the offered actions whose price is not a market price, with its words (`Offer.marked`)
     not_offered: tuple[Unpriced, ...] = ()  # priced actions left out unless the caller asks (`offers.Offers.not_offered`)
 
     def step(self, state: State) -> Step | None:
@@ -102,15 +105,18 @@ class Plan:
         by_move: dict[Move, list[Step]] = {}
         for step in self.steps:
             by_move.setdefault(step.move, []).append(step)
+        marks = dict(self.marked)
         for move, steps in by_move.items():
             first = steps[0]
             where = _described(first.item) + (f" and {len(steps) - 1} other states" if len(steps) > 1 else "")
-            found.append(f"{move.words(self.base_name)} ({first.price:.4g} Exalted Orbs a use): on {where}.")
+            mark = None if move.restart else marks.get(move.action)
+            price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
+            found.append(f"{move.words(self.base_name)} ({price}): on {where}.")
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         if self.not_offered:
-            names = ", ".join(item.name for item in self.not_offered)
+            names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_offered)
             found.append(f"Left out, offered only when asked ({NOT_BY_DEFAULT_ISSUE}): {names}.")
         return tuple(found)
 
@@ -148,6 +154,7 @@ def _plan(
     start_item = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
     search = Search(data, goal, offers.offered, start_item, price, clock)
     considered = tuple((action_name(data, offer.action), offer.price) for offer in offers.offered)
+    marked = tuple((action_name(data, offer.action), offer.marked) for offer in offers.offered if offer.marked)
     try:
         solution = solve_packed_model(search, [search.start], late=solve_deadline(clock))
     except ConvergenceError as error:  # `Late` too (#1905, #1906; OR-13, OR-33)
@@ -177,7 +184,7 @@ def _plan(
                 queue.append(successor)
     return Plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
-        len(solution.values), solution.error_bound, stopped, not_offered=offers.not_offered,
+        len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
     )  # fmt: skip
 
 
