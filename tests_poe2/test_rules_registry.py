@@ -94,7 +94,6 @@ def test_the_open_questions_the_claims_rest_on_are_assumed_claims():
             assert get_rule(rule_id).confidence is Confidence.ASSUMED, rule_id
     weights = get_rule("mod_weight.craft_of_exile_absolute")
     assert weights.confidence is Confidence.OWNER
-    assert weights.value["data_patch"] == "0.5.5.5"
 
 
 def test_the_weights_claim_names_the_pinned_craft_of_exile_data_patch():
