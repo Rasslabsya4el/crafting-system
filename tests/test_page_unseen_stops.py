@@ -78,6 +78,20 @@ def test_a_time_limit_is_said_as_the_limit_and_what_the_plan_still_is():
     assert "stage" not in said and GUARANTEE_WORDS.search(said)
 
 
+def test_a_stopped_search_keeps_its_plan_and_names_no_figure_the_page_does_not_show():
+    """#1908: the planner's words of a stopped search (`SEARCH_KEPT`) name "the figure below which no plan can cost"; the page of a stopped
+    search shows no such figure (OR-59), so its note says only that the plan is kept. Another stage's words are quoted as they are."""
+    from crafting_system.planner import SEARCH_KEPT
+
+    limit = Limit(
+        "time-and-memory", "Stopped by a time or memory limit", "these stages reached it: {names}", "Each stage that stopped kept what it says here.",
+        names=(f"the search for the cheapest plan stopped at the time limit of 300 s (301 s spent): {SEARCH_KEPT}", "the cost figures stopped at the time limit of 300 s (302 s spent): the cost figures it had not reached are not computed"),
+    )
+    said = budget_words(limit)
+    assert "below which" not in said and "no plan can cost" not in said
+    assert said.endswith("What each part that stopped kept: the best plan found so far is kept; the cost figures it had not reached are not computed.")
+
+
 def test_the_page_lint_still_reads_every_step(bought):
     _, section, html = bought
     assert len(read_page(html).routes[0].steps) == len(section.rows)

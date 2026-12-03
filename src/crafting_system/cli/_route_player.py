@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_PROVED, STRANDS, proof_words
+from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text
 
@@ -397,6 +397,10 @@ def trust_lines(view) -> list[str]:
 _SEARCH_LOG = re.compile(r"\bstates?\b|\bbuilt \d[\d,]* of the [\d,]+ actions\b|\bthe model\b")  # planner counts a player cannot use (checker)
 BUDGET, RISK = "time-and-memory", "risk"  # the kinds of `planner._limits.budget_limit` and `risk_limits`
 _RISK_WHY = re.compile(r" \(the run's time limit was reached[^()]*(?:\([^()]*\)[^()]*)*\)")
+# what a stopped search keeps, as the page says it: the planner's words (`planner.SEARCH_KEPT`) name the figure below which no plan can cost, a
+# figure the page of a stopped search does not show (OR-59: a floor of the methods searched proves nothing over every method), so the page says
+# only that it keeps its plan, and names no figure it never gives (#1908, crafter on R13)
+PAGE_KEPT = {SEARCH_KEPT: "the best plan found so far is kept"}
 _LIMIT_FIGURE = re.compile(r"(time|memory) limit of ([\d,.]+ ?(?:s|GB|MB|KB|GiB|MiB))")
 
 
@@ -405,6 +409,7 @@ def budget_words(limit) -> str:
     found = list(dict.fromkeys(_LIMIT_FIGURE.findall(" ".join(limit.names))))
     said = _names([f"its {kind} limit ({_seconds(figure) if kind == 'time' else figure})" for kind, figure in found]) if found else "its time or memory limit"
     kept = [name.split("): ", 1)[1] for name in limit.names if "): " in name]  # what each stopped part kept, by its own words (checker, OR-13)
+    kept = [PAGE_KEPT.get(said, said) for said in kept]
     tail = f" What each part that stopped kept: {'; '.join(dict.fromkeys(kept))}." if kept else ""
     return (
         f"The run stopped at {said}, before every method was checked: the plan shown is the best found by then, and its mean cost is "
