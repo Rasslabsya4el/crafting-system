@@ -11,6 +11,7 @@ and by Craft of Exile's class of bases, with its provenance.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +195,26 @@ class ModWeights:
 
 
 @dataclass(frozen=True, slots=True)
+class Essence:
+    """An essence or an alloy (`is_alloy`), keyed by the repoe-fork base id of its item, with its tier as the source names it
+    (`Lesser`, `Normal`, `Greater`, `Perfect`, `Corrupted`, `Alloy`) and, per item class, the mods it gives there in the
+    source's order. Several mods for one class are the alternatives the source lists (see `essences.py`)."""
+
+    id: str
+    name: str
+    tier: str
+    is_alloy: bool
+    mods: Mapping[str, tuple[str, ...]]
+
+    def mods_for(self, item_class: str) -> tuple[str, ...]:
+        """The mods this essence gives on `item_class`, or () when it does not apply there."""
+        return self.mods.get(item_class, ())
+
+
+_NONE: Mapping = MappingProxyType({})
+
+
+@dataclass(frozen=True, slots=True)
 class GameData:
     """Everything normalized for one pin; the mappings are read-only and keep file order."""
 
@@ -206,6 +227,18 @@ class GameData:
     augments: Mapping[str, Augment]
     stat_translations: tuple[StatTranslation, ...]
     weights: ModWeights
+    essences: Mapping[str, Essence] = _NONE  # the 82 essences of 0.5.5.5, from Craft of Exile's file (#1855)
+    alloys: Mapping[str, Essence] = _NONE  # the 13 Verisium alloys (league craft of 0.5, not planned yet)
+
+    def essence_mods(self, essence_id: str, base_id: str) -> tuple[str, ...]:
+        """The mods essence (or alloy) `essence_id` gives on base `base_id`, or () when it gives none there.
+
+        An essence id that is neither an essence nor an alloy is a `KeyError`; so is an unknown base.
+        """
+        essence = self.essences.get(essence_id) or self.alloys.get(essence_id)
+        if essence is None:
+            raise KeyError(f"no essence or alloy {essence_id!r}")
+        return essence.mods_for(self.base_items[base_id].item_class)
 
 
 def conflicts(a: Mod, b: Mod) -> bool:
