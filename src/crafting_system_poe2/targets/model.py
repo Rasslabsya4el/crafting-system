@@ -25,7 +25,8 @@ has none of the base's domain on the base or when `ladder=` names one (a reveal'
 not "Strength" unless asked). A mod with no tier on the base (one the
 base's tags refuse, such as an essence's mod the pool never draws) meets no requirement here.
 
-Not modelled: a minimum roll (the item model stores no values), implicits, quality, corruption and the other states, k-of-n
+Not modelled: a minimum roll (the item model holds rolled values since #1861, but no action makes them and the goal reads none;
+no reference target asks one, #1870), implicits, quality, corruption and the other states, k-of-n
 requirements other than "any one of these groups", and a mod that holds two groups conflicting with another requirement's group.
 """
 
