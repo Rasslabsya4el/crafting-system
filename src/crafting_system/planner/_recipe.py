@@ -911,6 +911,43 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
     return _build(world, draft, w, solved, notes, catches, signs)
 
 
+MAX_OVER = 0.25  # a recipe dearer than the full plan by more than this share is not offered as the short recipe (#1816; a setting)
+NOT_SEARCHED = "none has been looked for on this target yet"  # no draft: the search that finds one for any target is not built (#1816)
+
+
+@dataclass(frozen=True)
+class NoShortRecipe:
+    """The plan has no short recipe, and why, in a player's words: shown beside the full plan, which is then the plan to follow (OR-59's
+    label stays the plan's). `rule` names the rule a draft broke (None when no draft was given or it was too dear); `over_plan` is the
+    share a too-dear recipe cost above the plan (None otherwise)."""
+
+    reason: str
+    plan_mean: float
+    rule: str | None = None
+    over_plan: float | None = None
+
+
+def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,
+                  reach_cap: int = REACH_CAP) -> ShortRecipe | NoShortRecipe:
+    """What the planner gives beside a finished plan: its short recipe, or `NoShortRecipe` with the reason (no draft, a rule the draft
+    breaks, or a recipe dearer than the plan by more than `max_over`). Never raises for a draft; most plans have no short recipe."""
+    if hasattr(world, "abstraction") and hasattr(world, "offers"):
+        from ._recipe_plan import plan_world
+
+        world = plan_world(world)
+    plan_mean = float(world.plan_mean)
+    if draft is None:
+        return NoShortRecipe(NOT_SEARCHED, plan_mean)
+    try:
+        r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap)
+    except RecipeRefused as refused:
+        return NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", plan_mean, refused.rule)
+    if r.over_plan > max_over:
+        return NoShortRecipe(f"the shortest recipe found costs {r.mean:,.2f} c, {100 * r.over_plan:.1f}% over the full plan; "
+                             f"a short recipe is offered only within {100 * max_over:.0f}%", plan_mean, None, r.over_plan)
+    return r
+
+
 def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, notes: list[str], catches: int, signs: int) -> ShortRecipe:
     steps = {s.id: s for s in draft.steps}
     # numbering: breadth first from the start, by the order of the lines

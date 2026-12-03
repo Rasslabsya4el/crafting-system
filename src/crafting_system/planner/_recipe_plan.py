@@ -219,7 +219,7 @@ class PlanWorld:
 
     def prices_of(self, actions) -> tuple[PriceNote, ...]:
         sp = self.plan.start_price
-        marks = tuple(x for x in (sp.taken_for, sp.mark, None if sp.taken_for or sp.mark else f"from {sp.source}") if x)
+        marks = tuple(x for x in (sp.taken_for, sp.mark, None if sp.taken_for or sp.mark else f"price source: {sp.source}") if x)
         out = {"start item": PriceNote(f"the start item ({self.start_item.base})", float(sp.chaos), marks)}
         for a in actions:
             for n in self._notes.get(a, ()):

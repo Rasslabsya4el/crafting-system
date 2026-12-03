@@ -23,7 +23,10 @@ from crafting_system.planner import (
     PriceNote,
     RecipeDraft,
     RecipeRefused,
+    NoShortRecipe,
     RecordedWorld,
+    ShortRecipe,
+    recipe_beside,
     Sign,
     StartItem,
     WantedMod,
@@ -396,3 +399,17 @@ def test_rule_6_a_start_item_the_first_step_rerolls_may_hold_any_mods():
     frac = StartItem("Sorcerer Boots", "rare", 85, (), ("30% increased Movement Speed (T2)",), "none", 17.0)
     w = roll_world(start_item=frac, guarantees={"Roll": Guarantee("+(43-50) to Intelligence (T2)", "suffix", True)})
     assert "fractured 30% increased Movement Speed (T2), any other mods (step 1, Roll, rolls them anew)" in recipe_text(short_recipe(w, roll_draft()))
+
+
+def test_the_entry_says_plainly_when_a_plan_has_no_short_recipe():
+    # no draft (the search is not built), a draft that breaks a rule, a recipe dearer than the plan by more than the share: each is a
+    # typed answer with its reason beside the full plan, never an empty value or an error
+    none = recipe_beside(roll_world(plan_mean=8.0), None)
+    assert isinstance(none, NoShortRecipe) and "looked for" in none.reason and none.plan_mean == 8.0
+    two = RecipeDraft((DraftStep(0, "Roll", (DraftLine((LIFE_PRESENT, Sign("open prefixes", op=">=", n=1)), 1),), AGAIN), DraftStep(1, "Fix", (), None)), 0)
+    broke = recipe_beside(roll_world(plan_mean=8.0), two)
+    assert isinstance(broke, NoShortRecipe) and broke.rule == "too many signs"
+    dear = recipe_beside(roll_world(plan_mean=6.0), roll_draft())  # 8 against 6: +33%, over the +25% share
+    assert isinstance(dear, NoShortRecipe) and math.isclose(dear.over_plan, 1 / 3) and "33.3% over the full plan" in dear.reason
+    assert isinstance(recipe_beside(roll_world(plan_mean=6.0), roll_draft(), max_over=0.5), ShortRecipe)
+    assert recipe_text(dear) == f"No short recipe for this plan: {dear.reason}. Follow the full plan (6.00 c a craft).\n"

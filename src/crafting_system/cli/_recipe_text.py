@@ -16,7 +16,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from ..planner import RECIPE_AGAIN, RECIPE_START_OVER, RecipeDraft, RecipeRefused, ShortRecipe, Sign, short_recipe
+from ..planner import RECIPE_AGAIN, RECIPE_START_OVER, NoShortRecipe, RecipeDraft, RecipeRefused, ShortRecipe, Sign, recipe_beside
 
 RARE_CHANCE = 0.001  # a line under this chance a use is folded into "very rare" (rule 13)
 RARE_STEP = 0.01  # a step used fewer times a craft than this is listed among the very rare steps (rule 13)
@@ -102,7 +102,13 @@ def _start(recipe: ShortRecipe) -> str:
     return f"Buy: {', '.join(parts)}. Price {s.price:,.2f} c."
 
 
-def recipe_text(recipe: ShortRecipe) -> str:
+def no_recipe_text(no: NoShortRecipe) -> str:
+    return f"No short recipe for this plan: {no.reason}. Follow the full plan ({no.plan_mean:,.2f} c a craft).\n"
+
+
+def recipe_text(recipe: ShortRecipe | NoShortRecipe) -> str:
+    if isinstance(recipe, NoShortRecipe):
+        return no_recipe_text(recipe)
     L: list[str] = []
     n_steps = len(recipe.steps) + len(recipe.finish)
     L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}.")
@@ -203,20 +209,20 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
 
     parser = argparse.ArgumentParser(prog="crafting-system recipe", description="Print the short recipe of a saved plan, routed by a draft file.")
     parser.add_argument("plan", help="a plan file written by --save-plan")
-    parser.add_argument("draft", help="the recipe's routing (JSON: steps with action, catches, else, refused)")
+    parser.add_argument("draft", nargs="?", help="the recipe's routing (JSON: steps with action, catches, else, refused); without it the plan has no short recipe yet")
     parser.add_argument("--catches", type=int, default=3, help="at most this many checks a step (default 3)")
     parser.add_argument("--signs", type=int, default=1, help="at most this many things to look at in one check (default 1, the owner's form)")
+    parser.add_argument("--max-over", type=float, default=25.0, help="offer a recipe only within this many percent over the full plan (default 25)")
     parser.add_argument("--plan-of-older-code", action="store_true",
                         help="read a plan file written by older plan-making code (as the board pipeline reads them); its classes must still load")
     args = parser.parse_args(list(argv))
     config = load_config(env)
     game = data if data is not None else load_game_data(cache_dir=config.cache_dir)
     plan = load_plan(Path(args.plan), game, check_code=not args.plan_of_older_code).plan
-    draft = RecipeDraft.from_dict(json.loads(Path(args.draft).read_text(encoding="utf-8")))
     try:
-        recipe = short_recipe(plan, draft, catches=args.catches, signs=args.signs)
-    except RecipeRefused as refused:
-        print(f"No short recipe from this draft: {refused.words}")
-        return 1
-    print(recipe_text(recipe), end="")
+        draft = RecipeDraft.from_dict(json.loads(Path(args.draft).read_text(encoding="utf-8"))) if args.draft else None
+    except RecipeRefused as refused:  # a draft file that says a thing no sign says, or hides a refusal
+        print(no_recipe_text(NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", float(plan.craft_mean + plan.start_price.chaos), refused.rule)), end="")
+        return 0
+    print(recipe_text(recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0)), end="")
     return 0

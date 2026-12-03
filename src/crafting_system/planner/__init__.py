@@ -14,7 +14,7 @@ their words, the words of a rule axis), and the pieces `cli` still needs to eval
 public while tests and tools still call them by name (issue #883 shrinks this list to the entry and the records). `cli` imports the
 planner only through these names, each by a `from crafting_system.planner import ...` (`tests/test_layering.py`).
 
-`short_recipe(plan, draft)` gives the short recipe of a finished plan beside it (#1816, the owner's «Короткий + полный» of 2026-11-30): the
+`recipe_beside(plan, draft)` gives the short recipe (`short_recipe`) or a `NoShortRecipe` with its reason of a finished plan beside it (#1816, the owner's «Короткий + полный» of 2026-11-30): the
 routing a draft names, priced exactly on its own reach, with its price of simplicity against the plan (`_recipe`, `_recipe_plan`); the
 search that finds a draft for any target is not built yet.
 
@@ -112,6 +112,7 @@ from ._recipe import (
     Look,
     Otherwise,
     PriceNote,
+    NoShortRecipe,
     RecipeDraft,
     RecipeRefused,
     RecipeStep,
@@ -122,6 +123,7 @@ from ._recipe import (
     Sign,
     StartItem,
     WantedMod,
+    recipe_beside,
     record_world,
     short_recipe,
 )
@@ -154,7 +156,7 @@ from ._plan import NotPlannedYet
 __all__ = [
     "RECIPE_AGAIN", "RECIPE_START_OVER", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
-    "WantedMod", "record_world", "short_recipe", "PlanWorld", "plan_world",
+    "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
     "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
