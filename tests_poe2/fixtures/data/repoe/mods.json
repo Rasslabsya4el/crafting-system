@@ -549,5 +549,98 @@
   "type": "StrongboxItemQuantityMultiplicative",
   "gold_value": null,
   "grants_skill_gems": []
+ },
+ "EssenceAbyssPrefix": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "EssenceAbyss"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "Abyssal",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "essence_abyss_guaranteed_pick",
+    "max": 1,
+    "min": 1
+   }
+  ],
+  "text": "Bears the [MarkofAbyssalLord|Mark of the Abyssal Lord]",
+  "type": "AbyssTargetMod",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "EssenceAbyssSuffix": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "EssenceAbyss"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "of the Abyss",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "essence_abyss_guaranteed_pick",
+    "max": 1,
+    "min": 1
+   }
+  ],
+  "text": "Bears the [MarkofAbyssalLord|Mark of the Abyssal Lord]",
+  "type": "AbyssTargetMod",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "AlloySpiritOnBoots1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "BaseSpirit"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "of the Stars",
+  "required_level": 45,
+  "spawn_weights": [
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_spirit_from_equipment",
+    "max": 15,
+    "min": 10
+   }
+  ],
+  "text": "+(10-15) to [Spirit|Spirit]",
+  "type": "BaseSpirit",
+  "gold_value": null,
+  "grants_skill_gems": []
  }
 }
