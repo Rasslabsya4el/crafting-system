@@ -116,3 +116,25 @@ def test_a_run_that_holds_a_clock_keeps_its_own(data, ruin_priced):
     with running(Budget.in_states(150).start()):
         plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
     assert plan.stopped is not None and plan.stopped.given == 150 and math.isfinite(plan.mean_cost)
+
+
+def test_a_time_net_reached_mid_walk_gives_the_plan_found_and_says_so(data, ruin_priced, full, monkeypatch):
+    """The clock read as past a net of 60 s at the 200th state built (a stand-in for a slow machine, so the test does not wait): the walk
+    ends there, the plan over those states is given with its exact mean, and its second line names the time limit."""
+    from crafting_system.budget import TIME, Binding, Clock
+
+    asked = []
+
+    def over(self, stage, what="", held=None):
+        asked.append(stage)
+        return Binding(stage, TIME, 60.0, 61.0, what) if len(asked) > 200 else None
+
+    monkeypatch.setattr(Clock, "over", over)
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget(aim_seconds=None, seconds=60.0, memory_mb=None))
+    assert plan.stopped.limit == TIME and len(asked) == 201
+    assert plan.lines()[1] == (
+        "The search stopped at the time limit of 60 s (61 s spent): the plan is the best found over the 200 states it built, "
+        "and a state past them starts again on a new base."
+    )
+    holds_its_mean(plan)
+    assert plan.mean_cost >= full.mean_cost
