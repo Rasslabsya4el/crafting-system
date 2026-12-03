@@ -14,10 +14,11 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   pool draw (a Harvest craft that adds a mod of a tag and removes another: the bare item has nothing to remove), has its chance read on its
   exact results at an item of the shape where it acts: the shape's own item, else that item holding one mod that shares no family with a
   wanted mod (`_filled`), one item per side, the best figure kept; whether it fans out is read there too (#1888). Read at the bare item
-  alone its chance was empty at every shape, so no role ranked it and the method was never offered (OR-55). On a rare Onyx Amulet the
+  alone its chance was empty at every shape, so no role ranked it: no round of the growth held it, and only the widening rounds after
+  the growth, which hold every offer, ever searched it (OR-55). On a rare Onyx Amulet the
   Lightning craft adds "+1 to Level of all Lightning Skill Gems" (a prefix of weight 200 among 14,950 of Lightning mods) with 4/299; on a
-  magic one holding a suffix, where only a prefix can be added, with 200 / 4,450 = 4/89. The figure orders the roles only: the floors
-  never read it, and a floor of their own for this kind is #1084.
+  magic one holding a suffix, where only a prefix can be added, with 200 / 4,450 = 4/89. The figure orders the roles and is the best
+  one-use chance the no-plan answer names (`_no_plan.wanted_odds`); no floor of the search reads it, and a floor for this kind is #1084.
 * **Round 0, the seed** (`seed`): per wanted mod not passing at the start, the `PER_ROLE` offers of least cost over chance (any kind, any shape).
 * **The diagnosis of a plan in hand** (`Grower.next`). Its steps are its actions by their cost share (expected uses times price, read on the
   plan's lumped chain, `step_shares`); the dearest step `D` not diagnosed yet is read at the states where it acts: `W`, the wanted mods not
@@ -391,8 +392,10 @@ class OfferTable:
 
     def _filled(self, view: Item) -> list[Item]:
         """`view` with one mod more, one item per side: the first mod (by id) of its own pool on that side that it can hold and that shares
-        no family with a wanted mod (so it neither passes one nor keeps one out). An item of the shape that holds a mod a craft may remove, where
-        a craft that must remove a mod acts (#1888); read once per item."""
+        no family with a mod of any wanted mod of the goal, open or not (so it neither passes one nor keeps one out). An item of the shape that
+        holds a mod a craft may remove, where a craft that must remove a mod acts (#1888); read once per item. Which mod is held is a choice
+        for the ranking's figure, not a bound: a Harvest add and remove craft's chance depends only on which sides have room, never on which
+        mod it may remove (the added mod is never the one removed)."""
         if self._fills is None:
             self._fills = {}
         if id(view) in self._fills:
@@ -422,7 +425,8 @@ class OfferTable:
         """Why an addition at `view`'s shape fans out over two random choices (module text, the later group), or "": one of its outcomes at
         an item of the shape lacks a mod that item held that was not fractured (it removes a random mod as it adds one), or the draw it
         declares at `view` (`Action.added_draw`) is over other mods than the item's own pool on the same sides (a pool of its own). The item
-        is `view` when it holds a mod not fractured, else `view` filled with one mod (`_filled`), where its chance is read too (#1888): read
+        is `view` when it holds a mod not fractured, else the first of `view` filled with one mod (`_filled`, the prefix first) that takes the
+        action, where its chance is read too (#1888): read
         at a bare `view` alone, a craft that removes a mod as it adds one was never held back."""
         data = self.data
         holds = any(not entry.fractured for entry in view.mods)
