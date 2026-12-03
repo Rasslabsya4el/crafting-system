@@ -1,0 +1,4514 @@
+coedata={
+ "classes": {
+  "entries": [
+   {
+    "id": 12,
+    "label": 87,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_str_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 69,
+    "label": 112,
+    "group": 9,
+    "class": 0,
+    "category": 0,
+    "veil": false,
+    "corrupt": true,
+    "influence": false,
+    "dblcorrupt": false,
+    "aspect": true,
+    "upgrade": false,
+    "unmodifiable": null,
+    "icon": "lifeflask",
+    "legacy": false,
+    "subset": null,
+    "rarity": "magic",
+    "affixes": null
+   },
+   {
+    "id": 34,
+    "label": 125,
+    "group": 5,
+    "class": 4,
+    "category": 7,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "amulet",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   }
+  ]
+ },
+ "items": {
+  "entries": [
+   {
+    "id": 3000,
+    "key": "Metadata/Items/Armours/Boots/FourBootsStr6Endgame",
+    "label": 1498,
+    "class": 12,
+    "drop": 80,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": {
+     "strength": 108
+    },
+    "props": {
+     "armour": 280
+    },
+    "tags": [
+     38,
+     1181,
+     4,
+     7,
+     0
+    ],
+    "image": "Art/2DItems/Armours/Boots/Basetypes/BootsStr06",
+    "dim": [
+     2,
+     2
+    ],
+    "sockets": 1,
+    "wiki": "Tasalian Greaves"
+   },
+   {
+    "id": 2567,
+    "key": "Metadata/Items/Amulets/FourAmulet4",
+    "label": 1929,
+    "class": 34,
+    "drop": 8,
+    "implicits": [
+     1567
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     3,
+     0
+    ],
+    "image": "Art/2DItems/Amulets/Basetypes/JadeAmulet",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Jade Amulet"
+   },
+   {
+    "id": 2623,
+    "key": "Metadata/Items/Flasks/FourFlaskLife1",
+    "label": 1949,
+    "class": 69,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 2,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": {
+     "duration": 3,
+     "life_recovery": 50,
+     "charges_used": 10,
+     "charges_max": 60
+    },
+    "tags": [
+     17,
+     20,
+     0
+    ],
+    "image": "Art/2DItems/Flasks/Basetypes/FlaskLife01",
+    "dim": [
+     1,
+     2
+    ],
+    "sockets": 0,
+    "wiki": "Lesser Life Flask"
+   }
+  ]
+ },
+ "mods": {
+  "entries": [
+   {
+    "id": 36,
+    "key": "FireResist1",
+    "label": 2913,
+    "group": 76,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 8,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       6,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 37,
+    "key": "FireResist2",
+    "label": 2914,
+    "group": 76,
+    "minlvl": 12,
+    "maxlvl": 100,
+    "power": 13,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       11,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 38,
+    "key": "FireResist3",
+    "label": 2915,
+    "group": 76,
+    "minlvl": 24,
+    "maxlvl": 100,
+    "power": 18,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       16,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 39,
+    "key": "FireResist4",
+    "label": 2916,
+    "group": 76,
+    "minlvl": 36,
+    "maxlvl": 100,
+    "power": 23,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       21,
+       25
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 40,
+    "key": "FireResist5",
+    "label": 2917,
+    "group": 76,
+    "minlvl": 48,
+    "maxlvl": 100,
+    "power": 28,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       26,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 41,
+    "key": "FireResist6",
+    "label": 2918,
+    "group": 76,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 33,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       31,
+       35
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 42,
+    "key": "FireResist7",
+    "label": 2919,
+    "group": 76,
+    "minlvl": 71,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 43,
+    "key": "FireResist8",
+    "label": 2920,
+    "group": 76,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 139,
+      "label": 1982,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 44,
+    "key": "ColdResist1",
+    "label": 2921,
+    "group": 77,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 8,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       6,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 45,
+    "key": "ColdResist2",
+    "label": 2922,
+    "group": 77,
+    "minlvl": 14,
+    "maxlvl": 100,
+    "power": 13,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       11,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 46,
+    "key": "ColdResist3",
+    "label": 2923,
+    "group": 77,
+    "minlvl": 26,
+    "maxlvl": 100,
+    "power": 18,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       16,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 47,
+    "key": "ColdResist4",
+    "label": 2924,
+    "group": 77,
+    "minlvl": 38,
+    "maxlvl": 100,
+    "power": 23,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       21,
+       25
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 48,
+    "key": "ColdResist5",
+    "label": 2925,
+    "group": 77,
+    "minlvl": 50,
+    "maxlvl": 100,
+    "power": 28,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       26,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 49,
+    "key": "ColdResist6",
+    "label": 2926,
+    "group": 77,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 33,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       31,
+       35
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 50,
+    "key": "ColdResist7",
+    "label": 2927,
+    "group": 77,
+    "minlvl": 71,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 51,
+    "key": "ColdResist8",
+    "label": 2928,
+    "group": 77,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 141,
+      "label": 1984,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 52,
+    "key": "LightningResist1",
+    "label": 2929,
+    "group": 78,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 8,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       6,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 53,
+    "key": "LightningResist2",
+    "label": 2930,
+    "group": 78,
+    "minlvl": 13,
+    "maxlvl": 100,
+    "power": 13,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       11,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 54,
+    "key": "LightningResist3",
+    "label": 2931,
+    "group": 78,
+    "minlvl": 25,
+    "maxlvl": 100,
+    "power": 18,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       16,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 55,
+    "key": "LightningResist4",
+    "label": 2932,
+    "group": 78,
+    "minlvl": 37,
+    "maxlvl": 100,
+    "power": 23,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       21,
+       25
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 56,
+    "key": "LightningResist5",
+    "label": 2933,
+    "group": 78,
+    "minlvl": 49,
+    "maxlvl": 100,
+    "power": 28,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       26,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 57,
+    "key": "LightningResist6",
+    "label": 2934,
+    "group": 78,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 33,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       31,
+       35
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 58,
+    "key": "LightningResist7",
+    "label": 2935,
+    "group": 78,
+    "minlvl": 71,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 59,
+    "key": "LightningResist8",
+    "label": 2936,
+    "group": 78,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 143,
+      "label": 1986,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 72,
+    "key": "ChaosResist1",
+    "label": 2943,
+    "group": 80,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 5.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       4,
+       7
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 73,
+    "key": "ChaosResist2",
+    "label": 2944,
+    "group": 80,
+    "minlvl": 30,
+    "maxlvl": 100,
+    "power": 9.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       8,
+       11
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 74,
+    "key": "ChaosResist3",
+    "label": 2945,
+    "group": 80,
+    "minlvl": 44,
+    "maxlvl": 100,
+    "power": 13.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       12,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 75,
+    "key": "ChaosResist4",
+    "label": 2946,
+    "group": 80,
+    "minlvl": 56,
+    "maxlvl": 100,
+    "power": 17.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       16,
+       19
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 76,
+    "key": "ChaosResist5",
+    "label": 2947,
+    "group": 80,
+    "minlvl": 68,
+    "maxlvl": 100,
+    "power": 21.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       20,
+       23
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 77,
+    "key": "ChaosResist6",
+    "label": 2948,
+    "group": 80,
+    "minlvl": 81,
+    "maxlvl": 100,
+    "power": 25.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       24,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 78,
+    "key": "IncreasedLife1",
+    "label": 2949,
+    "group": 81,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 14.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       10,
+       19
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 79,
+    "key": "IncreasedLife2",
+    "label": 2951,
+    "group": 81,
+    "minlvl": 6,
+    "maxlvl": 100,
+    "power": 24.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       20,
+       29
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 80,
+    "key": "IncreasedLife3",
+    "label": 2952,
+    "group": 81,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       30,
+       39
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 81,
+    "key": "IncreasedLife4",
+    "label": 2953,
+    "group": 81,
+    "minlvl": 24,
+    "maxlvl": 100,
+    "power": 49.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       40,
+       59
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 82,
+    "key": "IncreasedLife5",
+    "label": 2954,
+    "group": 81,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 64.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       60,
+       69
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 83,
+    "key": "IncreasedLife6",
+    "label": 2955,
+    "group": 81,
+    "minlvl": 38,
+    "maxlvl": 100,
+    "power": 77,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       70,
+       84
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 84,
+    "key": "IncreasedLife7",
+    "label": 2956,
+    "group": 81,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 92,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       85,
+       99
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 85,
+    "key": "IncreasedLife8",
+    "label": 2957,
+    "group": 81,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 109.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       100,
+       119
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 94,
+    "key": "IncreasedMana1",
+    "label": 2958,
+    "group": 82,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 12,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       10,
+       14
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 95,
+    "key": "IncreasedMana2",
+    "label": 2960,
+    "group": 82,
+    "minlvl": 6,
+    "maxlvl": 100,
+    "power": 19.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       15,
+       24
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 96,
+    "key": "IncreasedMana3",
+    "label": 2961,
+    "group": 82,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 29.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       25,
+       34
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 97,
+    "key": "IncreasedMana4",
+    "label": 2962,
+    "group": 82,
+    "minlvl": 25,
+    "maxlvl": 100,
+    "power": 44.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       35,
+       54
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 98,
+    "key": "IncreasedMana5",
+    "label": 2963,
+    "group": 82,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 59.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       55,
+       64
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 99,
+    "key": "IncreasedMana6",
+    "label": 2964,
+    "group": 82,
+    "minlvl": 38,
+    "maxlvl": 100,
+    "power": 72,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       65,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 100,
+    "key": "IncreasedMana7",
+    "label": 2965,
+    "group": 82,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 84.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       80,
+       89
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 101,
+    "key": "IncreasedMana8",
+    "label": 2966,
+    "group": 82,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 97,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       90,
+       104
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 102,
+    "key": "IncreasedMana9",
+    "label": 2967,
+    "group": 82,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 114.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       105,
+       124
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 103,
+    "key": "IncreasedMana10",
+    "label": 2968,
+    "group": 82,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 137,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       125,
+       149
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 104,
+    "key": "IncreasedMana11",
+    "label": 2969,
+    "group": 82,
+    "minlvl": 70,
+    "maxlvl": 100,
+    "power": 157,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       150,
+       164
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 105,
+    "key": "IncreasedMana12",
+    "label": 2970,
+    "group": 82,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 172,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       165,
+       179
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16299,
+    "key": "SpellDamageRing1",
+    "label": 3113,
+    "group": 141,
+    "minlvl": 9,
+    "maxlvl": 100,
+    "power": 7.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       6,
+       9
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16300,
+    "key": "SpellDamageRing2",
+    "label": 3115,
+    "group": 141,
+    "minlvl": 20,
+    "maxlvl": 100,
+    "power": 11.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       10,
+       13
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16301,
+    "key": "SpellDamageRing3",
+    "label": 3116,
+    "group": 141,
+    "minlvl": 31,
+    "maxlvl": 100,
+    "power": 15.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       14,
+       17
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16302,
+    "key": "SpellDamageRing4",
+    "label": 3117,
+    "group": 141,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 19.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       18,
+       21
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16303,
+    "key": "SpellDamageRing5",
+    "label": 3118,
+    "group": 141,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 23.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       22,
+       25
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16304,
+    "key": "SpellDamageRing6",
+    "label": 3119,
+    "group": 141,
+    "minlvl": 63,
+    "maxlvl": 100,
+    "power": 27.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       26,
+       29
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16305,
+    "key": "SpellDamageRing7",
+    "label": 3120,
+    "group": 141,
+    "minlvl": 71,
+    "maxlvl": 100,
+    "power": 32,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       30,
+       34
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16306,
+    "key": "SpellDamageRing8",
+    "label": 3121,
+    "group": 141,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 37,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       35,
+       39
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 86,
+    "key": "IncreasedLife9",
+    "label": 3194,
+    "group": 81,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 134.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       120,
+       149
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 87,
+    "key": "IncreasedLife10",
+    "label": 3195,
+    "group": 81,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 162,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       150,
+       174
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 88,
+    "key": "IncreasedLife11",
+    "label": 3393,
+    "group": 81,
+    "minlvl": 70,
+    "maxlvl": 100,
+    "power": 182,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       175,
+       189
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 236,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent8_",
+    "label": 3394,
+    "group": 228,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 244,
+    "key": "LocalIncreasedEvasionRatingPercent8",
+    "label": 3396,
+    "group": 229,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 252,
+    "key": "LocalIncreasedEnergyShieldPercent8",
+    "label": 3398,
+    "group": 230,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 260,
+    "key": "LocalIncreasedArmourAndEvasion8",
+    "label": 3400,
+    "group": 231,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 268,
+    "key": "LocalIncreasedArmourAndEnergyShield8",
+    "label": 3402,
+    "group": 232,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 276,
+    "key": "LocalIncreasedEvasionAndEnergyShield8",
+    "label": 3404,
+    "group": 233,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 89,
+    "key": "IncreasedLife12",
+    "label": 3474,
+    "group": 81,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 194.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       190,
+       199
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 90,
+    "key": "IncreasedLife13",
+    "label": 3475,
+    "group": 81,
+    "minlvl": 80,
+    "maxlvl": 100,
+    "power": 207,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       200,
+       214
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1159,
+    "key": "ReducedBleedDuration1",
+    "label": 3486,
+    "group": 290,
+    "minlvl": 21,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 13864,
+      "label": 3283,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1160,
+    "key": "ReducedBleedDuration2",
+    "label": 3487,
+    "group": 290,
+    "minlvl": 37,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 13864,
+      "label": 3283,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1161,
+    "key": "ReducedBleedDuration3",
+    "label": 3488,
+    "group": 290,
+    "minlvl": 50,
+    "maxlvl": 100,
+    "power": 48,
+    "stats": [
+     {
+      "index": 13864,
+      "label": 3283,
+      "range": [
+       46,
+       50
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1162,
+    "key": "ReducedBleedDuration4",
+    "label": 3489,
+    "group": 290,
+    "minlvl": 64,
+    "maxlvl": 100,
+    "power": 53,
+    "stats": [
+     {
+      "index": 13864,
+      "label": 3283,
+      "range": [
+       51,
+       55
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1163,
+    "key": "ReducedBleedDuration5",
+    "label": 3490,
+    "group": 290,
+    "minlvl": 76,
+    "maxlvl": 100,
+    "power": 58,
+    "stats": [
+     {
+      "index": 13864,
+      "label": 3283,
+      "range": [
+       56,
+       60
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1164,
+    "key": "ReducedPoisonDuration1",
+    "label": 3491,
+    "group": 291,
+    "minlvl": 21,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 13863,
+      "label": 3281,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1165,
+    "key": "ReducedPoisonDuration2",
+    "label": 3492,
+    "group": 291,
+    "minlvl": 37,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 13863,
+      "label": 3281,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1166,
+    "key": "ReducedPoisonDuration3",
+    "label": 3493,
+    "group": 291,
+    "minlvl": 50,
+    "maxlvl": 100,
+    "power": 48,
+    "stats": [
+     {
+      "index": 13863,
+      "label": 3281,
+      "range": [
+       46,
+       50
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1167,
+    "key": "ReducedPoisonDuration4",
+    "label": 3494,
+    "group": 291,
+    "minlvl": 64,
+    "maxlvl": 100,
+    "power": 53,
+    "stats": [
+     {
+      "index": 13863,
+      "label": 3281,
+      "range": [
+       51,
+       55
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1168,
+    "key": "ReducedPoisonDuration5",
+    "label": 3495,
+    "group": 291,
+    "minlvl": 76,
+    "maxlvl": 100,
+    "power": 58,
+    "stats": [
+     {
+      "index": 13863,
+      "label": 3281,
+      "range": [
+       56,
+       60
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1169,
+    "key": "ReducedBurnDuration1",
+    "label": 3496,
+    "group": 292,
+    "minlvl": 21,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 204,
+      "label": 3282,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1170,
+    "key": "ReducedBurnDuration2",
+    "label": 3497,
+    "group": 292,
+    "minlvl": 37,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 204,
+      "label": 3282,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1171,
+    "key": "ReducedBurnDuration3",
+    "label": 3498,
+    "group": 292,
+    "minlvl": 50,
+    "maxlvl": 100,
+    "power": 48,
+    "stats": [
+     {
+      "index": 204,
+      "label": 3282,
+      "range": [
+       46,
+       50
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1172,
+    "key": "ReducedBurnDuration4",
+    "label": 3499,
+    "group": 292,
+    "minlvl": 64,
+    "maxlvl": 100,
+    "power": 53,
+    "stats": [
+     {
+      "index": 204,
+      "label": 3282,
+      "range": [
+       51,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1173,
+    "key": "ReducedBurnDuration5",
+    "label": 3500,
+    "group": 292,
+    "minlvl": 76,
+    "maxlvl": 100,
+    "power": 58,
+    "stats": [
+     {
+      "index": 204,
+      "label": 3282,
+      "range": [
+       56,
+       60
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 421,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield1",
+    "label": 3544,
+    "group": 306,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 422,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield2",
+    "label": 3546,
+    "group": 306,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 423,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield3",
+    "label": 3547,
+    "group": 306,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 424,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield4",
+    "label": 3548,
+    "group": 306,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 425,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield5",
+    "label": 3549,
+    "group": 306,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 426,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield6",
+    "label": 3550,
+    "group": 306,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 427,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield7",
+    "label": 3551,
+    "group": 306,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 428,
+    "key": "LocalIncreasedArmourAndEvasionAndEnergyShield8",
+    "label": 3552,
+    "group": 306,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 105.5,
+    "stats": [
+     {
+      "index": 764,
+      "label": 3545,
+      "range": [
+       101,
+       110
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16451,
+    "key": "SoulInfluenceReducedAilmentDurationAgainstYou",
+    "label": 3575,
+    "group": 313,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 27.5,
+    "stats": [
+     {
+      "index": 15841,
+      "label": 3576,
+      "range": [
+       5,
+       50
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16457,
+    "key": "SoulInfluenceIncreasedLifeAndMana",
+    "label": 3571,
+    "group": 318,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 208,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       19,
+       189
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       19,
+       189
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 445,
+    "key": "MovementVelocity1",
+    "label": 3579,
+    "group": 331,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 10,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       10,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 446,
+    "key": "MovementVelocity2",
+    "label": 3581,
+    "group": 331,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 15,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       15,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 447,
+    "key": "MovementVelocity3",
+    "label": 3582,
+    "group": 331,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 20,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       20,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 448,
+    "key": "MovementVelocity4",
+    "label": 3583,
+    "group": 331,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 25,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       25,
+       25
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 449,
+    "key": "MovementVelocity5",
+    "label": 3584,
+    "group": 331,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 30,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       30,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 450,
+    "key": "MovementVelocity6",
+    "label": 3585,
+    "group": 331,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 35,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       35,
+       35
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1174,
+    "key": "ReducedShockDuration1",
+    "label": 3586,
+    "group": 332,
+    "minlvl": 20,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 202,
+      "label": 3587,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1175,
+    "key": "ReducedShockDuration2",
+    "label": 3588,
+    "group": 332,
+    "minlvl": 36,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 202,
+      "label": 3587,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1176,
+    "key": "ReducedShockDuration3",
+    "label": 3589,
+    "group": 332,
+    "minlvl": 49,
+    "maxlvl": 100,
+    "power": 48,
+    "stats": [
+     {
+      "index": 202,
+      "label": 3587,
+      "range": [
+       46,
+       50
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1177,
+    "key": "ReducedShockDuration4",
+    "label": 3590,
+    "group": 332,
+    "minlvl": 63,
+    "maxlvl": 100,
+    "power": 53,
+    "stats": [
+     {
+      "index": 202,
+      "label": 3587,
+      "range": [
+       51,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1178,
+    "key": "ReducedShockDuration5",
+    "label": 3591,
+    "group": 332,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 58,
+    "stats": [
+     {
+      "index": 202,
+      "label": 3587,
+      "range": [
+       56,
+       60
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1179,
+    "key": "ReducedChillDuration1",
+    "label": 3592,
+    "group": 333,
+    "minlvl": 20,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 201,
+      "label": 3593,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1180,
+    "key": "ReducedChillDuration2",
+    "label": 3594,
+    "group": 333,
+    "minlvl": 36,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 201,
+      "label": 3593,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1181,
+    "key": "ReducedChillDuration3",
+    "label": 3595,
+    "group": 333,
+    "minlvl": 49,
+    "maxlvl": 100,
+    "power": 48,
+    "stats": [
+     {
+      "index": 201,
+      "label": 3593,
+      "range": [
+       46,
+       50
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1182,
+    "key": "ReducedChillDuration4",
+    "label": 3596,
+    "group": 333,
+    "minlvl": 63,
+    "maxlvl": 100,
+    "power": 53,
+    "stats": [
+     {
+      "index": 201,
+      "label": 3593,
+      "range": [
+       51,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1183,
+    "key": "ReducedChillDuration5",
+    "label": 3597,
+    "group": 333,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 58,
+    "stats": [
+     {
+      "index": 201,
+      "label": 3593,
+      "range": [
+       56,
+       60
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1184,
+    "key": "ReducedFreezeDuration1",
+    "label": 3598,
+    "group": 334,
+    "minlvl": 20,
+    "maxlvl": 100,
+    "power": 38,
+    "stats": [
+     {
+      "index": 203,
+      "label": 3599,
+      "range": [
+       36,
+       40
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1185,
+    "key": "ReducedFreezeDuration2",
+    "label": 3600,
+    "group": 334,
+    "minlvl": 36,
+    "maxlvl": 100,
+    "power": 43,
+    "stats": [
+     {
+      "index": 203,
+      "label": 3599,
+      "range": [
+       41,
+       45
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1186,
+    "key": "ReducedFreezeDuration3",
+    "label": 3601,
+    "group": 334,
+    "minlvl": 49,
+    "maxlvl": 100,
+    "power": 48,
+    "stats": [
+     {
+      "index": 203,
+      "label": 3599,
+      "range": [
+       46,
+       50
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1187,
+    "key": "ReducedFreezeDuration4",
+    "label": 3602,
+    "group": 334,
+    "minlvl": 63,
+    "maxlvl": 100,
+    "power": 53,
+    "stats": [
+     {
+      "index": 203,
+      "label": 3599,
+      "range": [
+       51,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1188,
+    "key": "ReducedFreezeDuration5",
+    "label": 3603,
+    "group": 334,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 58,
+    "stats": [
+     {
+      "index": 203,
+      "label": 3599,
+      "range": [
+       56,
+       60
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16437,
+    "key": "TimeInfluenceMovementSpeed1",
+    "label": 3614,
+    "group": 348,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 37.5,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       24,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 18326,
+      "label": 3606,
+      "range": [
+       10,
+       15
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16438,
+    "key": "TimeInfluenceMovementSpeed2",
+    "label": 3614,
+    "group": 348,
+    "minlvl": 70,
+    "maxlvl": 100,
+    "power": 46,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       27,
+       29
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 18326,
+      "label": 3606,
+      "range": [
+       16,
+       20
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16439,
+    "key": "TimeInfluenceMovementSpeed3",
+    "label": 3614,
+    "group": 348,
+    "minlvl": 78,
+    "maxlvl": 100,
+    "power": 54,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       30,
+       32
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 18326,
+      "label": 3606,
+      "range": [
+       21,
+       25
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 107,
+    "key": "IncreasedManaTwoHandWeapon1",
+    "label": 2958,
+    "group": 82,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 24,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       20,
+       28
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 108,
+    "key": "IncreasedManaTwoHandWeapon2_",
+    "label": 4335,
+    "group": 82,
+    "minlvl": 6,
+    "maxlvl": 100,
+    "power": 38.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       29,
+       48
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 109,
+    "key": "IncreasedManaTwoHandWeapon3_",
+    "label": 2961,
+    "group": 82,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 58.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       49,
+       68
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 110,
+    "key": "IncreasedManaTwoHandWeapon4",
+    "label": 4336,
+    "group": 82,
+    "minlvl": 25,
+    "maxlvl": 100,
+    "power": 88.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       69,
+       108
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 111,
+    "key": "IncreasedManaTwoHandWeapon5",
+    "label": 2963,
+    "group": 82,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 118.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       109,
+       128
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 112,
+    "key": "IncreasedManaTwoHandWeapon6",
+    "label": 2964,
+    "group": 82,
+    "minlvl": 38,
+    "maxlvl": 100,
+    "power": 143.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       129,
+       158
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 113,
+    "key": "IncreasedManaTwoHandWeapon7",
+    "label": 2965,
+    "group": 82,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 168.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       159,
+       178
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 114,
+    "key": "IncreasedManaTwoHandWeapon8_",
+    "label": 2966,
+    "group": 82,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 193.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       179,
+       208
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 115,
+    "key": "IncreasedManaTwoHandWeapon9",
+    "label": 2967,
+    "group": 82,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 228.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       209,
+       248
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 116,
+    "key": "IncreasedManaTwoHandWeapon10",
+    "label": 2968,
+    "group": 82,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 273.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       249,
+       298
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 117,
+    "key": "IncreasedManaTwoHandWeapon11",
+    "label": 2969,
+    "group": 82,
+    "minlvl": 70,
+    "maxlvl": 100,
+    "power": 313.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       299,
+       328
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 229,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent1",
+    "label": 4454,
+    "group": 228,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 230,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent2",
+    "label": 4080,
+    "group": 228,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 231,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent3",
+    "label": 4455,
+    "group": 228,
+    "minlvl": 35,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 232,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent4",
+    "label": 4456,
+    "group": 228,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 233,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent5",
+    "label": 4081,
+    "group": 228,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 234,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent6",
+    "label": 4457,
+    "group": 228,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 235,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent7",
+    "label": 4458,
+    "group": 228,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 237,
+    "key": "LocalIncreasedEvasionRatingPercent1",
+    "label": 4471,
+    "group": 229,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 238,
+    "key": "LocalIncreasedEvasionRatingPercent2",
+    "label": 4472,
+    "group": 229,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 239,
+    "key": "LocalIncreasedEvasionRatingPercent3",
+    "label": 4473,
+    "group": 229,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 240,
+    "key": "LocalIncreasedEvasionRatingPercent4",
+    "label": 4474,
+    "group": 229,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 241,
+    "key": "LocalIncreasedEvasionRatingPercent5",
+    "label": 4475,
+    "group": 229,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 242,
+    "key": "LocalIncreasedEvasionRatingPercent6",
+    "label": 4476,
+    "group": 229,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 243,
+    "key": "LocalIncreasedEvasionRatingPercent7",
+    "label": 4477,
+    "group": 229,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 245,
+    "key": "LocalIncreasedEnergyShieldPercent1",
+    "label": 4490,
+    "group": 230,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 246,
+    "key": "LocalIncreasedEnergyShieldPercent2",
+    "label": 4491,
+    "group": 230,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 247,
+    "key": "LocalIncreasedEnergyShieldPercent3",
+    "label": 4492,
+    "group": 230,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 248,
+    "key": "LocalIncreasedEnergyShieldPercent4",
+    "label": 4493,
+    "group": 230,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 249,
+    "key": "LocalIncreasedEnergyShieldPercent5",
+    "label": 4494,
+    "group": 230,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 250,
+    "key": "LocalIncreasedEnergyShieldPercent6",
+    "label": 4495,
+    "group": 230,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 251,
+    "key": "LocalIncreasedEnergyShieldPercent7_",
+    "label": 4496,
+    "group": 230,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 253,
+    "key": "LocalIncreasedArmourAndEvasion1",
+    "label": 4508,
+    "group": 231,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 254,
+    "key": "LocalIncreasedArmourAndEvasion2",
+    "label": 4509,
+    "group": 231,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 255,
+    "key": "LocalIncreasedArmourAndEvasion3",
+    "label": 4510,
+    "group": 231,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 256,
+    "key": "LocalIncreasedArmourAndEvasion4",
+    "label": 4511,
+    "group": 231,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 257,
+    "key": "LocalIncreasedArmourAndEvasion5",
+    "label": 4512,
+    "group": 231,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 258,
+    "key": "LocalIncreasedArmourAndEvasion6",
+    "label": 4513,
+    "group": 231,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 259,
+    "key": "LocalIncreasedArmourAndEvasion7",
+    "label": 4514,
+    "group": 231,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 261,
+    "key": "LocalIncreasedArmourAndEnergyShield1",
+    "label": 4527,
+    "group": 232,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 262,
+    "key": "LocalIncreasedArmourAndEnergyShield2",
+    "label": 4528,
+    "group": 232,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 263,
+    "key": "LocalIncreasedArmourAndEnergyShield3",
+    "label": 4529,
+    "group": 232,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 264,
+    "key": "LocalIncreasedArmourAndEnergyShield4",
+    "label": 4530,
+    "group": 232,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 265,
+    "key": "LocalIncreasedArmourAndEnergyShield5",
+    "label": 4531,
+    "group": 232,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 266,
+    "key": "LocalIncreasedArmourAndEnergyShield6",
+    "label": 4532,
+    "group": 232,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 267,
+    "key": "LocalIncreasedArmourAndEnergyShield7",
+    "label": 4533,
+    "group": 232,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 269,
+    "key": "LocalIncreasedEvasionAndEnergyShield1",
+    "label": 4546,
+    "group": 233,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 20.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       15,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 270,
+    "key": "LocalIncreasedEvasionAndEnergyShield2",
+    "label": 4547,
+    "group": 233,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       27,
+       42
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 271,
+    "key": "LocalIncreasedEvasionAndEnergyShield3",
+    "label": 4548,
+    "group": 233,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 49,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       43,
+       55
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 272,
+    "key": "LocalIncreasedEvasionAndEnergyShield4",
+    "label": 4549,
+    "group": 233,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 61.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       56,
+       67
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 273,
+    "key": "LocalIncreasedEvasionAndEnergyShield5_",
+    "label": 4550,
+    "group": 233,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 274,
+    "key": "LocalIncreasedEvasionAndEnergyShield6",
+    "label": 4551,
+    "group": 233,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 85.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       80,
+       91
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 275,
+    "key": "LocalIncreasedEvasionAndEnergyShield7",
+    "label": 4552,
+    "group": 233,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 96,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       92,
+       100
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 106,
+    "key": "IncreasedMana13",
+    "label": 4679,
+    "group": 82,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 184.5,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       180,
+       189
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1349,
+    "key": "SpellDamage1",
+    "label": 4213,
+    "group": 883,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       3,
+       7
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1350,
+    "key": "SpellDamage2",
+    "label": 4214,
+    "group": 883,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 10,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       8,
+       12
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1351,
+    "key": "SpellDamage3",
+    "label": 4695,
+    "group": 883,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 15,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       13,
+       17
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1352,
+    "key": "SpellDamage4",
+    "label": 4216,
+    "group": 883,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 20,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       18,
+       22
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1353,
+    "key": "SpellDamage5",
+    "label": 4696,
+    "group": 883,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 24.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       23,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1354,
+    "key": "SpellDamage6",
+    "label": 4218,
+    "group": 883,
+    "minlvl": 75,
+    "maxlvl": 100,
+    "power": 28.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       27,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16421,
+    "key": "ConvertedSoulHybridResistance1",
+    "label": 3575,
+    "group": 80,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 22,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       3,
+       41
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 15518,
+    "key": "AlloySpellLevelManaHybrid1",
+    "label": 5035,
+    "group": 1190,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 166,
+    "stats": [
+     {
+      "index": 121,
+      "label": 2959,
+      "range": [
+       142,
+       188
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 9521,
+      "label": 3152,
+      "range": [
+       1,
+       1
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   }
+  ]
+ },
+ "classmods": {
+  "12": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "94": 1000,
+   "95": 1000,
+   "96": 1000,
+   "97": 1000,
+   "98": 1000,
+   "99": 1000,
+   "100": 1000,
+   "101": 1000,
+   "102": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1174": 500,
+   "1175": 500,
+   "1176": 500,
+   "1177": 500,
+   "1178": 500,
+   "1179": 500,
+   "1180": 500,
+   "1181": 500,
+   "1182": 500,
+   "1183": 500,
+   "1184": 500,
+   "1185": 500,
+   "1186": 500,
+   "1187": 500,
+   "1188": 500,
+   "36": 1000,
+   "37": 1000,
+   "38": 1000,
+   "39": 1000,
+   "40": 1000,
+   "41": 1000,
+   "42": 1000,
+   "43": 1000,
+   "44": 1000,
+   "45": 1000,
+   "46": 1000,
+   "47": 1000,
+   "48": 1000,
+   "49": 1000,
+   "50": 1000,
+   "51": 1000,
+   "52": 1000,
+   "53": 1000,
+   "54": 1000,
+   "55": 1000,
+   "56": 1000,
+   "57": 1000,
+   "58": 1000,
+   "59": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "229": 1000,
+   "230": 1000,
+   "231": 1000,
+   "232": 1000,
+   "233": 1000,
+   "234": 1000,
+   "235": 1000,
+   "16437": 1000,
+   "16438": 1000,
+   "16439": 500
+  },
+  "34": {
+   "36": 1000,
+   "37": 1000,
+   "38": 1000,
+   "39": 1000,
+   "40": 1000,
+   "41": 1000,
+   "42": 1000,
+   "43": 1000,
+   "44": 1000,
+   "45": 1000,
+   "46": 1000,
+   "47": 1000,
+   "48": 1000,
+   "49": 1000,
+   "50": 1000,
+   "51": 1000,
+   "52": 1000,
+   "53": 1000,
+   "54": 1000,
+   "55": 1000,
+   "56": 1000,
+   "57": 1000,
+   "58": 1000,
+   "59": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "94": 1000,
+   "95": 1000,
+   "96": 1000,
+   "97": 1000,
+   "98": 1000,
+   "99": 1000,
+   "100": 1000,
+   "101": 1000,
+   "102": 1000,
+   "103": 1000,
+   "104": 1000,
+   "105": 1000,
+   "106": 1000,
+   "1349": 1000,
+   "1350": 1000,
+   "1351": 1000,
+   "1352": 1000,
+   "1353": 1000,
+   "1354": 1000,
+   "16299": 1,
+   "16300": 1,
+   "16301": 1,
+   "16302": 1,
+   "16303": 1,
+   "16304": 1,
+   "16305": 1,
+   "16306": 1
+  },
+  "69": {}
+ }
+};
