@@ -10,8 +10,15 @@
 
 --trade-bases FILE (both): recorded trade-site searches for normal bases (`trade_bases.py`; the league must be the file's), whose
 prices go into the file's `bases`; with it, fetch sends no trade search. --previous FILE (both): an earlier price file of the
-league, whose base prices read while the market had enough stand in for a thin search, marked old (OR-8). A trade-site refusal
-(a login asked, a 429, a wait over two minutes) stops the command with nothing written.
+league, whose base prices read while the market had enough stand in for a thin search, marked old (OR-8).
+
+--state-dir DIR (both): the folder of what is kept between runs, outside the repository; fetch uses `<cache dir>/poe2-prices`
+(`CRAFTING_CACHE_DIR`) without it, build keeps nothing without it. There, per league, the last base prices read while the market
+had enough (`kept_prices.py`, #1898): read as --previous when none is given, and updated from the price file written, so an
+unattended refresh gives a thin search OR-8's old price with no hand step. There too, the trade client's rate-limit state and its
+lock (`trade2.py`, #1899): a fetch started inside a 429's wait or a restriction waits it out or stops before sending, and a fetch
+started while another runs stops before sending. A trade-site refusal (a login asked, a 429, a wait over two minutes, another
+run) stops the command with nothing written.
 
 Both print the priced goods per kind and the craft goods with no price.
 """
@@ -33,9 +40,12 @@ from .poe_ninja import (
     HttpOpener,
     indexed_league,
 )
+from crafting_system.config import load_config
+
+from .kept_prices import STATE_FOLDER, load_kept, update_kept
 from .price_file import PriceFile, counts_by_kind, load_price_file, write_price_file
 from .price_names import CRAFT_GOODS, KINDS
-from .trade2 import RateLimiter, RequestBudget, Trade2Client, TradeError, urllib_transport
+from .trade2 import RateLimiter, RequestBudget, Trade2Client, TradeError, run_lock, urllib_transport
 from .trade_bases import (
     START_BASES,
     TradeSearch,
@@ -47,14 +57,22 @@ from .trade_bases import (
 )
 
 MAX_TRADE_REQUESTS = 60  # one run's budget: two requests per base
+TRADE_STATE_FILE = "trade2-limits.json"  # in the state folder: the rate limiter's state between runs (#1899)
+TRADE_LOCK_FILE = "trade2.lock"  # in the state folder: one run of the trade client at a time
 
 
 def _ninja_opener() -> HttpOpener:
     return HttpOpener()
 
 
-def _trade_client() -> Trade2Client:
-    return Trade2Client(urllib_transport(), RateLimiter(time.monotonic, time.sleep), RequestBudget(MAX_TRADE_REQUESTS))
+def _default_state_dir() -> Path:
+    return load_config().cache_dir / STATE_FOLDER
+
+
+def _trade_client(state_dir: Path) -> Trade2Client:
+    # the wall clock: the limiter's state file holds times another run reads
+    limiter = RateLimiter(time.time, time.sleep, state_file=state_dir / TRADE_STATE_FILE)
+    return Trade2Client(urllib_transport(), limiter, RequestBudget(MAX_TRADE_REQUESTS))
 
 
 def _base_argument(text: str) -> tuple[str, int]:
@@ -98,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("--base", type=_base_argument, action="append", default=[])
     fetch.add_argument("--trade-cache", type=Path)
     fetch.add_argument("--previous", type=Path)
+    fetch.add_argument("--state-dir", type=Path)
     build = commands.add_parser("build", help="build the price file from answers saved by an earlier fetch")
     build.add_argument("raw_dir", type=Path)
     build.add_argument("--league", required=True)
@@ -105,7 +124,11 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--out", type=Path, required=True)
     build.add_argument("--trade-bases", type=Path)
     build.add_argument("--previous", type=Path)
+    build.add_argument("--state-dir", type=Path)
     args = parser.parse_args(argv)
+    state_dir: Path | None = args.state_dir
+    if state_dir is None and args.command == "fetch":
+        state_dir = _default_state_dir()
 
     try:
         if args.command == "fetch":
@@ -129,7 +152,10 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("--fetched-at must be an ISO timestamp with a time zone, e.g. 2026-12-03T09:36:30Z")
             answers = _read_answers(args.raw_dir)
         price_file = build_price_file(answers, league, fetched_at)
-        previous = load_price_file(args.previous) if args.previous is not None else None
+        if args.previous is not None:
+            previous = load_price_file(args.previous)
+        else:  # the last good base prices kept by the runs before (#1898)
+            previous = load_kept(state_dir, price_file.league) if state_dir is not None else None
         if previous is not None and previous.league != price_file.league:  # refused before any trade search is sent
             raise ValueError(f"--previous is a price file of {previous.league!r}, not {price_file.league!r}: one league's prices only")
         searches: tuple[TradeSearch, ...] = ()
@@ -142,7 +168,10 @@ def main(argv: list[str] | None = None) -> int:
                 cache = json.loads(args.trade_cache.read_text(encoding="utf-8"))
                 if isinstance(cache, dict) and cache.get("league") == price_file.league:  # a cache of another league is simply not used
                     cached = load_trade_searches(args.trade_cache, price_file.league)[1]
-            document = search_bases(_trade_client(), price_file.league, (*START_BASES, *args.base), cached=cached, now=fetched_at)
+            assert state_dir is not None  # fetch always has one
+            with run_lock(state_dir / TRADE_LOCK_FILE):
+                trade = _trade_client(state_dir)
+                document = search_bases(trade, price_file.league, (*START_BASES, *args.base), cached=cached, now=fetched_at)
             source, searches = trade_searches_from_document(document, price_file.league, "the trade site's answers")
             text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
             for keep in (args.trade_cache, args.raw_dir / "trade-bases.json" if args.raw_dir is not None else None):
@@ -158,6 +187,14 @@ def main(argv: list[str] | None = None) -> int:
     print(summary(price_file))
     for line in dropped:
         print(f"  base not priced: {line}")
+    if state_dir is not None:
+        try:
+            kept = update_kept(state_dir, price_file)
+        except (OSError, ValueError) as error:
+            print(f"error: the price file is written, but its base prices could not be kept: {error}", file=sys.stderr)
+            return 1
+        if kept is not None:
+            print(f"last good base prices of {price_file.league} kept in {kept}")
     return 0
 
 

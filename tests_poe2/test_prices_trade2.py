@@ -8,6 +8,8 @@ Orbs. The search answer's rate headers: `5:10:60,15:60:300,30:300:1800,600:21600
 """
 
 import json
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -25,10 +27,12 @@ from crafting_system_poe2.prices.trade2 import (
     RequestBudget,
     Trade2Client,
     TradeBlocked,
+    TradeBusy,
     TradeError,
     TradeRateLimited,
     TradeWaitTooLong,
     parse_rate_limits,
+    run_lock,
 )
 from crafting_system_poe2.prices.trade_bases import (
     START_BASES,
@@ -46,6 +50,12 @@ NINJA = FIXTURES / "prices" / "ninja-2026-12-03"
 LEAGUE = "Runes of Aldur"
 SEARCHED_AT = datetime(2026, 12, 3, 14, 15, 59, tzinfo=UTC)
 RATES = PriceFile(LEAGUE, SEARCHED_AT, 500.0, 50.0)
+
+
+@pytest.fixture(autouse=True)
+def _state_in_tmp(tmp_path, monkeypatch):
+    """The fetch command's default state folder is the cache directory's: in these tests, a temporary one."""
+    monkeypatch.setenv("CRAFTING_CACHE_DIR", str(tmp_path / "cache-dir"))
 
 
 class Clock:
@@ -279,7 +289,7 @@ class _NinjaOpener:
 def test_the_fetch_command_fills_bases_from_the_trade_site_with_no_hand_step(tmp_path, monkeypatch, capsys):
     transport, sent = recorded()
     monkeypatch.setattr(cli, "_ninja_opener", _NinjaOpener)
-    monkeypatch.setattr(cli, "_trade_client", lambda: client(transport))
+    monkeypatch.setattr(cli, "_trade_client", lambda state_dir: client(transport))
     monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
     out, raw, cache = tmp_path / "prices.json", tmp_path / "raw", tmp_path / "cache.json"
     assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE, "--raw-dir", str(raw), "--trade-cache", str(cache)]) == 0
@@ -296,7 +306,7 @@ def test_the_fetch_command_fills_bases_from_the_trade_site_with_no_hand_step(tmp
 def test_the_fetch_command_stops_on_a_refusal_with_nothing_written(tmp_path, monkeypatch, capsys):
     transport, _ = recorded([HttpResponse(403, {}, b"{}")])
     monkeypatch.setattr(cli, "_ninja_opener", _NinjaOpener)
-    monkeypatch.setattr(cli, "_trade_client", lambda: client(transport))
+    monkeypatch.setattr(cli, "_trade_client", lambda state_dir: client(transport))
     monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
     out = tmp_path / "prices.json"
     assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE]) == 1
@@ -306,7 +316,7 @@ def test_the_fetch_command_stops_on_a_refusal_with_nothing_written(tmp_path, mon
 def test_a_previous_file_of_another_league_is_refused_before_any_trade_search(tmp_path, monkeypatch, capsys):
     transport, sent = recorded()
     monkeypatch.setattr(cli, "_ninja_opener", _NinjaOpener)
-    monkeypatch.setattr(cli, "_trade_client", lambda: client(transport))
+    monkeypatch.setattr(cli, "_trade_client", lambda state_dir: client(transport))
     monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
     previous = FIXTURES / "prices" / "prices-2026-12-03.json"
     out = tmp_path / "prices.json"
@@ -318,3 +328,122 @@ def test_a_base_argument_must_name_an_item_level(capsys):
     with pytest.raises(SystemExit):
         cli.main(["fetch", "--out", "x.json", "--base", "Tasalian Greaves"])
     assert "NAME@ITEM_LEVEL" in capsys.readouterr().err
+
+
+# --- the limiter's state between runs and the lock (#1899) ---------------------------------------
+
+
+def stateful(transport, clock, state_file, max_wait=120.0):
+    """A client whose limiter keeps its state in `state_file`, as one run of the fetch command builds it."""
+    return Trade2Client(transport, RateLimiter(clock, clock.sleep, max_wait=max_wait, state_file=state_file), RequestBudget(10))
+
+
+def test_a_429_is_remembered_by_the_next_run_which_stops_before_sending(tmp_path):
+    clock, state = Clock(), tmp_path / "limits.json"
+    refused = HttpResponse(429, {**_headers("6:10:60,1:60:0"), "retry-after": "600"}, b"{}")
+    transport, sent = recorded([refused])
+    with pytest.raises(TradeRateLimited):
+        stateful(transport, clock, state).search(LEAGUE, {})
+    clock.now += 5  # a rerun five seconds later, in a new process: a new limiter that reads the file
+    transport, sent = recorded([_ok("1:10:0,1:60:0")])
+    with pytest.raises(TradeWaitTooLong) as error:
+        stateful(transport, clock, state).search(LEAGUE, {})
+    assert sent == [] and error.value.wait == 595.0
+    clock.now += 535  # 60 s left of the 429's wait: the rerun waits them out, then sends
+    stateful(transport, clock, state).search(LEAGUE, {})
+    assert clock.slept == [60.0] and len(sent) == 1
+
+
+def test_a_restriction_and_a_full_window_are_remembered_by_the_next_run(tmp_path):
+    clock, state = Clock(), tmp_path / "limits.json"
+    transport, _ = recorded([_ok("1:10:0,1:60:1800")])  # the 60 s window restricted for 1800 s
+    stateful(transport, clock, state).search(LEAGUE, {})
+    clock.now += 100
+    assert RateLimiter(clock, clock.sleep, state_file=state).wait_for("search") == 1700.0
+    transport, sent = recorded([_ok("1:10:0,1:60:1800")])
+    with pytest.raises(TradeWaitTooLong):
+        stateful(transport, clock, state).search(LEAGUE, {})
+    assert sent == []
+    clock, state = Clock(), tmp_path / "full.json"
+    transport, _ = recorded([_ok("4:10:0,4:60:0")])  # 4 of 5 used: the margin keeps the last hit
+    stateful(transport, clock, state).search(LEAGUE, {})
+    clock.now += 3
+    transport, sent = recorded([_ok("1:10:0,1:60:0")])
+    stateful(transport, clock, state).search(LEAGUE, {})
+    assert clock.slept == [7.0] and len(sent) == 1
+
+
+def test_a_request_with_no_answer_is_remembered_and_the_file_holds_the_windows_with_their_time(tmp_path):
+    clock, state = Clock(), tmp_path / "limits.json"
+    answers = [_ok("3:10:0,3:60:0")]
+
+    def send(request):
+        if not answers:
+            raise TradeError("cut off")
+        return answers.pop(0)
+
+    trade = stateful(send, clock, state)
+    trade.search(LEAGUE, {})
+    with pytest.raises(TradeError):
+        trade.search(LEAGUE, {})
+    document = json.loads(state.read_text(encoding="utf-8"))
+    assert document["kinds"] == {"search": "trade-search-request-limit"}
+    assert document["windows"]["trade-search-request-limit"] == {"at": 1000.0, "windows": [[5, 10, 60, 4, 0], [15, 60, 300, 4, 0]]}
+    assert RateLimiter(clock, clock.sleep, state_file=state).wait_for("search") == 10.0
+
+
+@pytest.mark.parametrize("text", ["not json", '{"version": 1, "kinds": {}, "windows": {"p": {"at": "x"}}, "blocked_until": {}}'])
+def test_a_malformed_state_file_is_read_as_no_state(tmp_path, caplog, text):
+    state = tmp_path / "limits.json"
+    state.write_text(text, encoding="utf-8")
+    clock = Clock()
+    assert RateLimiter(clock, clock.sleep, state_file=state).wait_for("search") == 0.0
+    assert "malformed" in caplog.text
+
+
+def test_two_runs_never_overlap(tmp_path):
+    lock = tmp_path / "state" / "trade2.lock"
+    with run_lock(lock):
+        with pytest.raises(TradeBusy), run_lock(lock):
+            pass
+        held = subprocess.run(
+            [sys.executable, "-c", "import sys; from pathlib import Path\n"
+             "from crafting_system_poe2.prices.trade2 import TradeBusy, run_lock\n"
+             "try:\n    run_lock(Path(sys.argv[1])).__enter__()\nexcept TradeBusy:\n    sys.exit(3)\n", str(lock)],
+            check=False,
+        )  # fmt: skip
+        assert held.returncode == 3  # another process is refused too
+    with run_lock(lock):  # freed when the run ends
+        pass
+
+
+def test_a_fetch_started_while_another_runs_stops_with_nothing_sent_or_written(tmp_path, monkeypatch, capsys):
+    transport, sent = recorded()
+    monkeypatch.setattr(cli, "_ninja_opener", _NinjaOpener)
+    monkeypatch.setattr(cli, "_trade_client", lambda state_dir: client(transport))
+    monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
+    state, out = tmp_path / "state", tmp_path / "prices.json"
+    with run_lock(state / cli.TRADE_LOCK_FILE):
+        assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE, "--state-dir", str(state)]) == 1
+    assert sent == [] and not out.exists() and "another price fetch holds" in capsys.readouterr().err
+
+
+def test_a_fetch_rerun_right_after_a_429_sends_nothing(tmp_path, monkeypatch, capsys):
+    """The command's own client (the wall clock, the state file in the default state folder), on a fake clock and transport."""
+    clock = Clock()
+    refused = HttpResponse(429, {**ANSWERS["search"]["headers"], "retry-after": "1800"}, b"{}")
+    transport, sent = recorded([refused])
+    monkeypatch.setattr(cli, "_ninja_opener", _NinjaOpener)
+    monkeypatch.setattr(cli, "urllib_transport", lambda: transport)
+    monkeypatch.setattr(cli.time, "time", clock)
+    monkeypatch.setattr(cli.time, "sleep", clock.sleep)
+    out = tmp_path / "prices.json"
+    assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE]) == 1
+    assert "HTTP 429" in capsys.readouterr().err and len(sent) == 1
+    assert (tmp_path / "cache-dir" / "poe2-prices" / cli.TRADE_STATE_FILE).is_file()
+    refused_at = clock.now
+    clock.now += 60
+    assert cli.main(["fetch", "--out", str(out), "--league", LEAGUE]) == 1
+    left = refused_at + 1800 - clock.now  # poe.ninja's pauses between overviews ran on the same clock
+    assert f"{left:.0f} s of waiting, more than the 120 s allowed" in capsys.readouterr().err
+    assert len(sent) == 1 and not out.exists()
