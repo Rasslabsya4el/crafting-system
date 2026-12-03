@@ -13,6 +13,8 @@ The PoE2 states:
 - a desecrated mod, unrevealed (`Item.unrevealed`, a slot of one side with no mod yet) or revealed (`ExplicitMod.desecrated`): at
   most `desecrated_limit` of both together (`mod_limits.desecrated_per_item`); a desecrated mod is not a crafted one
   (`mod_limits.desecrated_not_crafted`), so an item may hold one of each;
+- Mark of the Abyssal Lord (Essence of the Abyss, mod group `EssenceAbyss`) never with a desecrated mod, revealed or not
+  (`essence.abyss_mark_excludes_desecrated`);
 - corrupted, sanctified (rare only: `omen.sanctification`), mirrored: marks the actions read (`item_mark.*`: each ends crafting);
   the model holds them, it forbids nothing by them.
 
@@ -89,6 +91,7 @@ QUALITY_RAISED = get_rule("quality.raised_maximum")
 QUALITY_KEPT = get_rule("quality.kept_when_maximum_drops")
 NO_QUALITY = get_rule("quality.classes_without_quality")
 CATALYST_TYPES = get_rule("quality.catalyst_types")
+ABYSS_MARK = get_rule("essence.abyss_mark_excludes_desecrated")
 RAISED_RARITIES = frozenset(RAISE_ON.value["rarities"])
 
 MIN_ITEM_LEVEL = 1
@@ -358,6 +361,10 @@ class Item:
                 f"({CRAFTED_PER_ITEM.id}, raise {self.raised.crafted})"
             )
         desecrated = len([mod for mod in self.mods if mod.desecrated]) + len(self.unrevealed)
+        if desecrated and ABYSS_MARK.value["group"] in owner:
+            raise StateError(
+                f"{owner[ABYSS_MARK.value['group']]} (Mark of the Abyssal Lord) and a desecrated mod are never on one item ({ABYSS_MARK.id})"
+            )
         if desecrated > desecrated_limit():
             raise DesecratedLimitError(
                 f"{desecrated} desecrated mods (revealed or not); the item holds {desecrated_limit()} ({DESECRATED_PER_ITEM.id})"

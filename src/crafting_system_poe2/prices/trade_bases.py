@@ -27,8 +27,8 @@ date and marked old (also when none of the listings read is usable: they are sti
 usable ones there are, marked thin. A listing is usable when it is a normal item of the searched item level, priced in Exalted,
 Divine or Chaos Orbs, which the price file's rates turn into Exalted Orbs. A search that found no listing at all, or found some
 with none usable and no earlier price, gives no price (OR-8: no listing falls to OR-7, and bases have no poe.ninja line): the base
-stays unpriced and the planner refuses or takes a stated price, never 0. Nothing keeps the earlier price files yet, so an
-unattended refresh passes no `--previous` (#1898).
+stays unpriced and the planner refuses or takes a stated price, never 0. The earlier prices are kept per league between runs
+(`kept_prices.py`, #1898), and `fetch` reads them with no hand step.
 
 An "Exceptional" listing (type line "Exceptional Tasalian Greaves", #1895) counts as the base. The claim and its source: poe2db,
 "Exceptional Item" (https://poe2db.tw/Exceptional_Item, read 2026-12-03): "Exceptional Items have Quality over maximum or an

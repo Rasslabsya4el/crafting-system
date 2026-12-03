@@ -16,21 +16,32 @@ without a login (no cookie is sent or kept), as the site's own search page reads
 - redirects are not followed.
 
 The transport, the clock and the sleep are arguments; `urllib_transport` is the real transport, so tests read recorded answers.
-One limiter serves one sequential caller, and its state lives in the process only: a rerun right after a 429 or a restriction is
-not held back by it (#1899).
+One limiter serves one sequential caller. Its state outlives the process (#1899): given a `state_file`, the limiter reads at start
+the latest windows of each policy with the time of their answer, the time a 429 blocks until, and which policy each kind of
+request falls under, and writes them again after every answer (and every request lost), so a rerun right after a 429 or a
+restriction waits it out, or stops before sending when the wait is over `max_wait`. Times in that file are the clock's, so a
+limiter with a `state_file` is given the wall clock (`time.time`), never a per-process one. `run_lock` keeps two runs from
+overlapping: a second run that finds the lock held stops (`TradeBusy`) before sending anything; the operating system frees the
+lock when its holder ends, however it ends.
 """
 
 import http.client
 import json
 import logging
+import math
+import os
 import re
+import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
 
 _log = logging.getLogger(__name__)
@@ -65,6 +76,10 @@ class TradeWaitTooLong(TradeBlocked):
     def __init__(self, wait: float, max_wait: float) -> None:
         super().__init__(f"the trade site's limits ask for {wait:.0f} s of waiting, more than the {max_wait:.0f} s allowed; stopping")
         self.wait = wait
+
+
+class TradeBusy(TradeBlocked):
+    """Another run holds the lock of the trade client's state (`run_lock`); nothing was sent."""
 
 
 class BudgetExceeded(TradeError):
@@ -209,17 +224,20 @@ class RateLimiter:
     is waited out for its whole `period` from that answer, a restricted one for its `restricted_left`, a 429 for its
     `Retry-After` (or `backoff` without it). Simple and on the safe side: the answer arrives after the server counted the request.
     A request sent with no answer (`lost`) counts one more hit in every window. `observed` keeps each policy's limits as first
-    seen, and a change is logged.
+    seen, and a change is logged. With a `state_file` (module docstring) the state is read at start and written after each change.
     """
 
     def __init__(self, clock: Callable[[], float], sleep: Callable[[float], None], *, max_wait: float = 120.0,
-                 margin: int = 1, backoff: float = 60.0) -> None:  # fmt: skip
+                 margin: int = 1, backoff: float = 60.0, state_file: Path | None = None) -> None:  # fmt: skip
         self._clock, self._sleep = clock, sleep
         self.max_wait, self.margin, self.backoff = max_wait, margin, backoff
         self.observed: dict[str, tuple[tuple[int, int, int], ...]] = {}
         self._policy_of: dict[str, str] = {}
         self._last: dict[str, tuple[tuple[Window, ...], float]] = {}
         self._blocked_until: dict[str, float] = {}
+        self.state_file = state_file
+        if state_file is not None:
+            self._restore(state_file)
 
     def allowed(self, window: Window) -> int:
         return max(1, window.hits - self.margin)
@@ -237,11 +255,17 @@ class RateLimiter:
             wait = max(retry_after if retry_after is not None else self.backoff, MIN_BACKOFF)
             self._blocked_until[key] = self._clock() + wait
             _log.warning("trade2 answered 429 (kind %s, policy %s): the next request waits %.0f s", kind, key, wait)
+        try:
+            self._keep_windows(headers)
+        finally:
+            self._save()
+
+    def _keep_windows(self, headers: Mapping[str, str]) -> None:
         parsed = parse_rate_limits(headers)
         if parsed is None:
             return
         policy, windows = parsed
-        self._last[key] = (windows, self._clock())
+        self._last[policy] = (windows, self._clock())
         limits = tuple((w.hits, w.period, w.restricted) for w in windows)
         if self.observed.get(policy) != limits:
             text = ",".join(f"{h}:{p}:{r}" for h, p, r in limits)
@@ -255,6 +279,7 @@ class RateLimiter:
             windows, _ = self._last[key]
             self._last[key] = (tuple(Window(w.hits, w.period, w.restricted, w.used + 1, w.restricted_left) for w in windows),
                                self._clock())  # fmt: skip
+            self._save()
 
     def wait_for(self, kind: str) -> float:
         """The seconds to wait before the next request of `kind`; 0 when it may go now."""
@@ -276,6 +301,133 @@ class RateLimiter:
             raise TradeWaitTooLong(wait, self.max_wait)
         if wait > 0:
             self._sleep(wait)
+
+    # --- the state between runs (#1899) ---
+
+    def state_document(self) -> dict[str, Any]:
+        """The state as written to the `state_file`: per policy its latest windows and their time, the 429 blocks, the kinds."""
+        return {
+            "version": _STATE_VERSION,
+            "kinds": dict(sorted(self._policy_of.items())),
+            "windows": {
+                key: {"at": at, "windows": [[w.hits, w.period, w.restricted, w.used, w.restricted_left] for w in windows]}
+                for key, (windows, at) in sorted(self._last.items())
+            },
+            "blocked_until": dict(sorted(self._blocked_until.items())),
+        }
+
+    def _save(self) -> None:
+        if self.state_file is None:
+            return
+        text = json.dumps(self.state_document(), indent=2) + "\n"
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp_name = tempfile.mkstemp(dir=self.state_file.parent, prefix=self.state_file.name + ".", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+                stream.write(text)
+            os.replace(temp_name, self.state_file)
+        except BaseException:
+            Path(temp_name).unlink(missing_ok=True)
+            raise
+
+    def _restore(self, path: Path) -> None:
+        """Read the state a run before left; a missing file is no state, an unreadable one is logged and read as no state (the
+        first answer teaches the limits again, and a 429 still stops the run)."""
+        try:
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            _log.warning("trade2 limiter state %s cannot be read (%s): starting with none", path, error)
+            return
+        try:
+            kinds, last, blocked = _state_from_document(json.loads(text))
+        except (ValueError, TypeError) as error:
+            _log.warning("trade2 limiter state %s is malformed (%s): starting with none", path, error)
+            return
+        self._policy_of, self._last, self._blocked_until = kinds, last, blocked
+
+
+_STATE_VERSION = 1
+
+
+def _state_from_document(
+    document: object,
+) -> tuple[dict[str, str], dict[str, tuple[tuple[Window, ...], float]], dict[str, float]]:
+    if not isinstance(document, dict) or document.get("version") != _STATE_VERSION:
+        raise ValueError(f"not a state of version {_STATE_VERSION}")
+    kinds, raw_windows, raw_blocked = document.get("kinds"), document.get("windows"), document.get("blocked_until")
+    if not isinstance(kinds, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in kinds.items()):
+        raise ValueError("kinds must map a kind to a policy")
+    if not isinstance(raw_windows, dict) or not isinstance(raw_blocked, dict):
+        raise ValueError("windows and blocked_until must be objects")
+    last: dict[str, tuple[tuple[Window, ...], float]] = {}
+    for key, entry in raw_windows.items():
+        if not isinstance(entry, dict) or not _is_time(entry.get("at")) or not isinstance(entry.get("windows"), list):
+            raise ValueError(f"policy {key!r}: at must be a time and windows a list")
+        windows = []
+        for row in entry["windows"]:
+            if not isinstance(row, list) or len(row) != 5 or not all(_is_count(n) for n in row):
+                raise ValueError(f"policy {key!r}: a window must be five whole numbers")
+            windows.append(Window(*row))
+        last[key] = (tuple(windows), float(entry["at"]))
+    blocked = {}
+    for key, until in raw_blocked.items():
+        if not _is_time(until):
+            raise ValueError(f"blocked_until of {key!r} must be a time")
+        blocked[key] = float(until)
+    return dict(kinds), last, blocked
+
+
+def _is_time(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+@contextmanager
+def run_lock(path: Path) -> Iterator[None]:
+    """Hold the lock file `path` for the block: one run of the trade client at a time. A lock held by another run is `TradeBusy`
+    at once, with nothing sent; the lock is the operating system's, so it is freed when its holder ends, however it ends."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+b") as handle:
+        if not _try_lock(handle):
+            raise TradeBusy(f"another price fetch holds {path}: two runs of the trade client never overlap; stopping")
+        try:
+            yield
+        finally:
+            _unlock(handle)
+
+
+if sys.platform == "win32":  # pragma: no cover - Windows
+    import msvcrt
+
+    def _try_lock(handle: Any) -> bool:
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(handle: Any) -> None:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _try_lock(handle: Any) -> bool:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(handle: Any) -> None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 # --- the client ------------------------------------------------------------------------------
