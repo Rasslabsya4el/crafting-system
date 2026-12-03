@@ -32,13 +32,15 @@ so they are refused. Its tier is not stored: `Item.tiers` reads it from the data
 Not enforced here, as they are rules of the actions: a mod's required level against the item level, whether a mod can roll on the
 base's tags (an essence or a reveal may add one the pool never draws), a magic item needing a mod and a rare four, what corruption,
 sanctification and mirroring forbid (`item_mark.*`), and the quality's maximum (`quality_limit`, for the actions that add quality:
-an item may hold more, `quality.kept_when_maximum_drops`).
+an item may hold more, `quality.kept_when_maximum_drops`). The item level range 1..100 is the model's bound, not a claim. A normal
+item holds no mod, so its pool is empty: an action that makes it magic reads the pool of the magic item it makes. `on_side`,
+`groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod,
+imprint, memory strand or bench craft.
 
-Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data, and the
-quality by the claims `quality.*`: none on a quiver or a belt, a catalyst type (one of `quality.catalyst_types`) on a ring, an
-amulet or a jewel whenever it has quality, and no catalyst type on any other class (`quality.jewellery_quality_is_typed`). The item level range 1..100 is the model's bound, not a claim. A normal item holds no mod, so its pool is empty: an
-action that makes it magic reads the pool of the magic item it makes. `on_side`, `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
-strand or bench craft.
+Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data; the
+quality by the claims `quality.*`: none on a quiver or a belt (`quality.classes_without_quality`), and a catalyst type only on a
+ring, an amulet or a jewel, one of the 13 types (`quality.catalyst_types`). Plain quality on a ring, amulet or jewel is not
+refused (an Exceptional ring may drop with it).
 """
 
 from collections import Counter
@@ -87,7 +89,6 @@ QUALITY_RAISED = get_rule("quality.raised_maximum")
 QUALITY_KEPT = get_rule("quality.kept_when_maximum_drops")
 NO_QUALITY = get_rule("quality.classes_without_quality")
 CATALYST_TYPES = get_rule("quality.catalyst_types")
-TYPED_QUALITY = get_rule("quality.jewellery_quality_is_typed")
 RAISED_RARITIES = frozenset(RAISE_ON.value["rarities"])
 
 MIN_ITEM_LEVEL = 1
@@ -117,7 +118,9 @@ class ExplicitMod:
     desecrated.
 
     `values` holds one rolled integer per stat of the mod, in the order of `Mod.stats`, each within that stat's range (checked by
-    `Item.validate`); None (the default) is a mod whose values are not tracked, as every action of the planner makes it today.
+    `Item.validate`); None (the default) is a mod whose values are not tracked, as every action of the planner makes it today. A
+    value scaled past its range (sanctification's x0.78 to 1.22, `omen.sanctification`) is refused until an action makes one
+    (#1923).
     """
 
     mod_id: str
@@ -384,19 +387,15 @@ class Item:
         quality = self.quality
         if quality.percent > 0 and base.item_class in NO_QUALITY.value["item_classes"]:
             raise StateError(f"an item of class {base.item_class} takes no quality, this one has {quality.percent}% ({NO_QUALITY.id})")
-        typed = base.item_class in TYPED_QUALITY.value["typed"]
         if quality.catalyst is not None:
-            if base.item_class not in CATALYST_TYPES.value["item_classes"] or not typed:
+            if base.item_class not in CATALYST_TYPES.value["item_classes"]:
                 raise StateError(
                     f"an item of class {base.item_class} takes no catalyst quality type, this one has {quality.catalyst!r} "
-                    f"({CATALYST_TYPES.id}, {TYPED_QUALITY.id})"
+                    f"({CATALYST_TYPES.id})"
                 )
             if quality.catalyst not in CATALYST_TYPES.value["types"]:
                 raise StateError(
                     f"{quality.catalyst!r} is not a catalyst quality type; the types are {', '.join(CATALYST_TYPES.value['types'])} "
                     f"({CATALYST_TYPES.id})"
                 )
-        elif quality.percent > 0 and typed:
-            raise StateError(
-                f"the {quality.percent}% quality of a {base.item_class} must be of a catalyst type ({TYPED_QUALITY.id})"
-            )
+

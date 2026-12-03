@@ -4,7 +4,8 @@
 Run once from the repo root with the shared cache filled (`CRAFTING_CACHE_DIR`): `uv run --no-sync python
 tests_poe2/fixtures/quality/make_excerpt.py`. It keeps the bases and mods named below, every Craft of Exile class of those bases
 with its weights of the kept mods, and leaves `mods_by_base`, the augments and the stat translations empty. The tests read the
-written files only; this script is how they were made. Apart from `fixtures/items/`, whose counts by hand it would change.
+written files only; this script is how they were made. A fixture of its own, as adding these bases to `fixtures/items/` would
+change that fixture's hand counts.
 """
 
 import json
