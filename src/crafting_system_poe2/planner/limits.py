@@ -15,7 +15,7 @@ over those states; the answer names the limit (`Plan.stopped`, OR-13), or, when 
 A time net is shared between the walk and the solve after it (#1905): the walk stops at `WALK_SHARE` of the net (a stop that leaves a
 stop says so: "stopped 6 s before the time limit of 60 s, to leave room for what follows", `search.stop_words`), and the solve, on what the walk
 kept, may run until `AFTER_NET` of the net past it (`budget.AFTER_NET`, 5%; the solve asks between two of its steps,
-`solver.solve_packed_model(late=...)`). So a run under a time net answers by the net plus 5% of it, or past that is refused with the
+`solver.solve_packed(late=...)`). So a run under a time net answers by the net plus 5% of it, or past that is refused with the
 reason (`entry.py`); one step of the walk's making or of the solve that has begun runs to its end, and the solve's steps are short (a
 sweep or a policy evaluation, a fraction of a second on hundreds of thousands of states). The solve took 3.4 s on 14,170 states after
 a 60 s walk, 5 s on 38,555 after 174 s (#1881, `.claude/scratch/t1881/`): 6% and 3% of the walk, inside the 15% the net leaves it.
