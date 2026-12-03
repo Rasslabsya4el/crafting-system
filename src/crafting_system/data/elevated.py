@@ -24,7 +24,7 @@ Then the pairs of `elevated_poedb.json` are put over the table (ticket #1856): p
 datamined from the game (https://poedb.tw/us/Orb_of_Dominance), that correct a pair of Craft of Exile's table or link a mod the
 table could not. Each names its row of poedb's list and why it is there; each must link an ordinary mod to an Elevated mod of the
 same side and family that spawns on one of the ordinary mod's tags, or the step stops. A table entry that a poedb pair settles
-(same tag, family and side as the pair's ordinary mod) leaves `unresolved`.
+(same tag, family and side as the pair's ordinary mod, and a text that is the ordinary mod's text or part of it) leaves `unresolved`.
 """
 
 import json
@@ -220,8 +220,11 @@ def build_elevated(
     for ordinary_id, elevated_id in pairs:
         linked[ordinary_id] = {elevated_id}  # poedb's datamined list over Craft of Exile's table
         settled = _check_poedb_pair(mods, ordinary_id, elevated_id)
-        for key in [key for key in failures if (key[0], key[2]) in settled and key[1] in mods[ordinary_id]["groups"]]:
-            del failures[key]
+        parts = set(template(mods[ordinary_id]["text"] or "").split(", "))
+        for key in [
+            key for key in failures if (key[0], key[2]) in settled and key[1] in mods[ordinary_id]["groups"] and set(key[3].split(", ")) <= parts
+        ]:
+            del failures[key]  # the table's entry for this very mod: its text is the ordinary mod's text (all of it or the shown part)
 
     conflicts = {top_id for top_id, found in linked.items() if len(found) > 1}
     for top_id in sorted(conflicts):

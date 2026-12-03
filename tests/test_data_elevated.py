@@ -188,6 +188,7 @@ POEDB_MODS = {
     "E_MAVEN": raw_mod("Elevated Shaper's", "FamE", "prefix", 85, [(2, 2)], "E prevents more", weight=0),
     "F1": raw_mod("of Shaping", "FamF", "suffix", 82, [(1, 1)], "F is on"),
     "F_MAVEN": raw_mod("of Elevated Shaping", "FamF", "suffix", 92, [(1, 1)], "F is on twice", weight=0),
+    "F2": raw_mod("of Shaping", "FamF", "suffix", 84, [(2, 2)], "F is off"),
     "F_MAVEN_OLD": raw_mod("of Elevated Shaping", "FamF", "suffix", 92, [(1, 1)], "F is on twice, the old stat", weight=0),
     "F_OTHER_SIDE": raw_mod("Elevated Shaper's", "FamF", "prefix", 92, [(1, 1)], "F is on as a prefix", weight=0),
 }
@@ -198,11 +199,12 @@ POEDB_COE = {
         + [
             {"id_modifier": "14", "id_mgroup": "2", "modgroup": "FamE", "affix": "prefix", "name_modifier": "E prevents #"},
             {"id_modifier": "15", "id_mgroup": "2", "modgroup": "FamF", "affix": "suffix", "name_modifier": "F is on"},
+            {"id_modifier": "16", "id_mgroup": "2", "modgroup": "FamF", "affix": "suffix", "name_modifier": "F is off"},
         ]
     },
-    "tiers": {**COE["tiers"], "14": {"52": [{"ilvl": "75", "nvalues": "[1]"}]}, "15": {"52": [{"ilvl": "82", "nvalues": "[1]"}]}},
+    "tiers": {**COE["tiers"], "14": {"52": [{"ilvl": "75", "nvalues": "[1]"}]}, "15": {"52": [{"ilvl": "82", "nvalues": "[1]"}]}, "16": {"52": [{"ilvl": "84", "nvalues": "[2]"}]}},
     "maeven": {
-        "bmods": {**COE["maeven"]["bmods"], "52-14": "6", "52-15": "7"},
+        "bmods": {**COE["maeven"]["bmods"], "52-14": "6", "52-15": "7", "52-16": "7"},
         "ind": {**COE["maeven"]["ind"], "6": entry("E takes reduced", 85, "[1]"), "7": entry("Nothing of the export", 1, "[9]")},
     },
 }
@@ -220,7 +222,7 @@ def test_a_poedb_pair_corrects_a_pair_of_the_table_and_links_what_the_table_coul
     both = build_elevated(POEDB_COE, POEDB_MODS, repoe_version="1", poec_data_sha256="0", poedb=poedb(("E1", "E_MAVEN"), ("F1", "F_MAVEN")))
 
     assert both["elevated"]["E1"] == "E_MAVEN" and both["elevated"]["F1"] == "F_MAVEN"
-    assert not any(row["family"] == "FamF" for row in both["unresolved"])  # the pair settles the table's entry
+    assert [row["text"] for row in both["unresolved"] if row["family"] == "FamF"] == ["f is off"]  # the pair settles F1's entry only
     assert {k: v for k, v in both["elevated"].items() if k not in ("E1", "F1")} == {k: v for k, v in table_only["elevated"].items() if k != "E1"}
 
 
