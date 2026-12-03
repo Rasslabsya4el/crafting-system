@@ -7,10 +7,12 @@ is not listed. An action is priced by its name in the price file (`Transmutation
 Transmutation", an essence by its English name); one with no price there is not offered and stands in `unpriced` with the price
 file's reason, never at zero (ADR-0007).
 
-The start is a bought normal base, priced by the base's English name, and every retry buys a new one at that price. The PoE2 price
-file has no base prices yet (#1876): then the caller states the price (`StatedPrice`, a figure and its source) or the plan is
-refused. A base is never counted at 0 (dispatcher's audit 124 on #1874: a free base makes a plan of many retries look cheap) and no
-price is invented here.
+The start is a bought normal base, and every retry buys a new one at that price (`start_price`, the one place that says where it
+comes from): the price file's normal base of the target's item level, read on the trade site (`PriceFile.bases`, #1876; `python -m
+crafting_system_poe2.prices fetch` reads the start bases and each `--base NAME@ILVL`, #1892), with its source and date; else a line of
+the price file by the base's English name; else a price the caller states (`StatedPrice`, a figure and its source); else the plan is
+refused (`NoStartPrice`). A base is never counted at 0 (dispatcher's audit 124 on #1874: a free base makes a plan of many retries look
+cheap) and no price is invented here.
 """
 
 from dataclasses import dataclass
@@ -28,7 +30,7 @@ from crafting_system_poe2.actions import (
     Transmutation,
 )
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.prices.price_file import PriceFile, is_price
+from crafting_system_poe2.prices.price_file import PriceFile, base_price, is_price
 
 NO_BASE_PRICE_ISSUE = "#1876"
 
@@ -99,10 +101,16 @@ class NoStartPrice(ValueError):
     """The price file has no price for the start base and the caller stated none; the message says so."""
 
 
-def start_price(data: GameData, base_id: str, prices: PriceFile, stated: StatedPrice | None = None) -> tuple[float, str | None]:
-    """The price of a normal `base_id`, and the words of its source when the caller stated it. The price file's price wins; without
-    one, the stated price; without both, `NoStartPrice`."""
+def start_price(
+    data: GameData, base_id: str, prices: PriceFile, stated: StatedPrice | None, item_level: int
+) -> tuple[float, str | None]:
+    """The price of a normal `base_id` of `item_level` in Exalted Orbs, and the words of where it comes from (None for a line of the
+    price file by name). In order: the price file's base of that item level (`price_file.base_price`, its `BasePrice.words`), the price
+    file's line by the base's name, the stated price; without any, `NoStartPrice`, which says how a base is priced."""
     name = data.base_items[base_id].name
+    bought = base_price(prices, name, item_level)
+    if bought is not None:
+        return bought.exalted, bought.words(prices.league)
     entry = prices.prices.get(name)
     if entry is not None:
         return entry.exalted, None
@@ -110,7 +118,10 @@ def start_price(data: GameData, base_id: str, prices: PriceFile, stated: StatedP
         return stated.exalted, f"{_why_unpriced(prices, name)}; stated by the caller: {stated.source} ({NO_BASE_PRICE_ISSUE})"
     raise NoStartPrice(
         f"{_why_unpriced(prices, name)}, and no price was stated for it (`base_price`); a plan never counts the base at 0, since "
-        f"every retry buys a new one ({NO_BASE_PRICE_ISSUE})"
+        f"every retry buys a new one ({NO_BASE_PRICE_ISSUE}). A normal base of item level {item_level} is priced only from the trade "
+        f"site: `python -m crafting_system_poe2.prices fetch --out FILE --base \"{name}@{item_level}\"` reads it into the price file (every fetch "
+        f"reads the start bases, `trade_bases.START_BASES`), and `python -m crafting_system_poe2.prices build ... --trade-bases FILE` "
+        f"records a search saved earlier (#1892)"
     )
 
 
