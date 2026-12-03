@@ -39,7 +39,7 @@ from crafting_system_poe2.prices.price_file import PriceFile, base_price as base
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
 from .limits import machine_budget
-from .offers import NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
+from .offers import NOT_BY_DEFAULT_ISSUE, NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
 from .search import NO_RESET, Move, Search
 
 NOT_PROVED = "best plan found, not proved"
@@ -80,6 +80,7 @@ class Plan:
     error_bound: float  # the solver's certified relative error of the values
     stopped: Binding | None = None  # the limit that stopped the search, in words by `Binding.words`; None: it searched every state
     label: str = NOT_PROVED
+    not_offered: tuple[Unpriced, ...] = ()  # priced actions left out unless the caller asks (`offers.Offers.not_offered`)
 
     def step(self, state: State) -> Step | None:
         return next((step for step in self.steps if step.state == state), None)
@@ -102,6 +103,9 @@ class Plan:
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
+        if self.not_offered:
+            names = ", ".join(item.name for item in self.not_offered)
+            found.append(f"Left out, offered only when asked ({NOT_BY_DEFAULT_ISSUE}): {names}.")
         return tuple(found)
 
 
@@ -171,7 +175,7 @@ def _plan(
                 queue.append(successor)
     return Plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
-        len(solution.values), solution.error_bound, stopped,
+        len(solution.values), solution.error_bound, stopped, not_offered=offers.not_offered,
     )  # fmt: skip
 
 
