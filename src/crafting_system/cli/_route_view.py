@@ -67,8 +67,17 @@ import numpy as np
 
 from crafting_system.rules import get_rule
 from crafting_system.items.tiers import below_on_ladder
-from crafting_system.actions import DRAW_LABEL, NotApplicableError, OutOfScopeError, forced_mod_id, paid_opening, scoured_from
-from crafting_system.actions.catalyst import expected_catalysts, gain_law, mean_gain
+from crafting_system.actions import (
+    DRAW_LABEL,
+    NotApplicableError,
+    OutOfScopeError,
+    expected_catalysts,
+    forced_mod_id,
+    gain_law,
+    mean_gain,
+    paid_opening,
+    scoured_from,
+)
 from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
