@@ -1,0 +1,149 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "aldurs-saga",
+   "name": "Aldur's Saga"
+  },
+  {
+   "id": "blazing-flux",
+   "name": "Blazing Flux"
+  },
+  {
+   "id": "crackling-flux",
+   "name": "Crackling Flux"
+  },
+  {
+   "id": "void-flux",
+   "name": "Void Flux"
+  },
+  {
+   "id": "chilling-flux",
+   "name": "Chilling Flux"
+  },
+  {
+   "id": "perfect-flux",
+   "name": "Perfect Flux"
+  },
+  {
+   "id": "thaumaturgic-flux-17",
+   "name": "Thaumaturgic Flux (Level 17)"
+  },
+  {
+   "id": "thaumaturgic-flux-19",
+   "name": "Thaumaturgic Flux (Level 19)"
+  },
+  {
+   "id": "thaumaturgic-flux-20",
+   "name": "Thaumaturgic Flux (Level 20)"
+  },
+  {
+   "id": "expedition-logbook",
+   "name": "Expedition Logbook"
+  },
+  {
+   "id": "medveds-saga",
+   "name": "Medved's Saga"
+  },
+  {
+   "id": "olroths-saga",
+   "name": "Olroth's Saga"
+  },
+  {
+   "id": "thaumaturgic-flux-18",
+   "name": "Thaumaturgic Flux (Level 18)"
+  },
+  {
+   "id": "uhtreds-saga",
+   "name": "Uhtred's Saga"
+  },
+  {
+   "id": "voranas-saga",
+   "name": "Vorana's Saga"
+  }
+ ],
+ "lines": [
+  {
+   "id": "aldurs-saga",
+   "primaryValue": 73.07,
+   "volumePrimaryValue": 341.0
+  },
+  {
+   "id": "blazing-flux",
+   "primaryValue": 0.08638,
+   "volumePrimaryValue": 0.144
+  },
+  {
+   "id": "crackling-flux",
+   "primaryValue": 0.3333,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "void-flux",
+   "primaryValue": 0.4286,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "chilling-flux",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "perfect-flux",
+   "primaryValue": 67.5,
+   "volumePrimaryValue": 22.5
+  },
+  {
+   "id": "thaumaturgic-flux-17",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "thaumaturgic-flux-19",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "thaumaturgic-flux-20",
+   "primaryValue": 5,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "expedition-logbook",
+   "primaryValue": 1.19,
+   "volumePrimaryValue": 72.5
+  },
+  {
+   "id": "medveds-saga",
+   "primaryValue": 0.004027,
+   "volumePrimaryValue": 0.003356
+  },
+  {
+   "id": "olroths-saga",
+   "primaryValue": 0.2083,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "thaumaturgic-flux-18",
+   "primaryValue": 0.06645,
+   "volumePrimaryValue": 0.01107
+  },
+  {
+   "id": "uhtreds-saga",
+   "primaryValue": 0.7,
+   "volumePrimaryValue": 4.67
+  },
+  {
+   "id": "voranas-saga",
+   "primaryValue": 0.1,
+   "volumePrimaryValue": 0.1667
+  }
+ ]
+}

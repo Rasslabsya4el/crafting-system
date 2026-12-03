@@ -1,0 +1,302 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "essence-of-the-breach",
+   "name": "Essence of the Breach"
+  },
+  {
+   "id": "greater-essence-of-ice",
+   "name": "Greater Essence of Ice"
+  },
+  {
+   "id": "essence-of-delirium",
+   "name": "Essence of Delirium"
+  },
+  {
+   "id": "greater-essence-of-opulence",
+   "name": "Greater Essence of Opulence"
+  },
+  {
+   "id": "perfect-essence-of-battle",
+   "name": "Perfect Essence of Battle"
+  },
+  {
+   "id": "essence-of-grounding",
+   "name": "Essence of Grounding"
+  },
+  {
+   "id": "essence-of-horror",
+   "name": "Essence of Horror"
+  },
+  {
+   "id": "essence-of-hysteria",
+   "name": "Essence of Hysteria"
+  },
+  {
+   "id": "essence-of-insanity",
+   "name": "Essence of Insanity"
+  },
+  {
+   "id": "essence-of-the-abyss",
+   "name": "Essence of the Abyss"
+  },
+  {
+   "id": "essence-of-the-mind",
+   "name": "Essence of the Mind"
+  },
+  {
+   "id": "greater-essence-of-alacrity",
+   "name": "Greater Essence of Alacrity"
+  },
+  {
+   "id": "greater-essence-of-flames",
+   "name": "Greater Essence of Flames"
+  },
+  {
+   "id": "lesser-essence-of-alacrity",
+   "name": "Lesser Essence of Alacrity"
+  },
+  {
+   "id": "perfect-essence-of-abrasion",
+   "name": "Perfect Essence of Abrasion"
+  },
+  {
+   "id": "greater-essence-of-abrasion",
+   "name": "Greater Essence of Abrasion"
+  },
+  {
+   "id": "greater-essence-of-electricity",
+   "name": "Greater Essence of Electricity"
+  },
+  {
+   "id": "greater-essence-of-grounding",
+   "name": "Greater Essence of Grounding"
+  },
+  {
+   "id": "greater-essence-of-haste",
+   "name": "Greater Essence of Haste"
+  },
+  {
+   "id": "greater-essence-of-insulation",
+   "name": "Greater Essence of Insulation"
+  },
+  {
+   "id": "greater-essence-of-seeking",
+   "name": "Greater Essence of Seeking"
+  },
+  {
+   "id": "greater-essence-of-thawing",
+   "name": "Greater Essence of Thawing"
+  },
+  {
+   "id": "greater-essence-of-the-body",
+   "name": "Greater Essence of the Body"
+  },
+  {
+   "id": "greater-essence-of-the-infinite",
+   "name": "Greater Essence of the Infinite"
+  },
+  {
+   "id": "greater-essence-of-the-mind",
+   "name": "Greater Essence of the Mind"
+  },
+  {
+   "id": "lesser-essence-of-battle",
+   "name": "Lesser Essence of Battle"
+  },
+  {
+   "id": "lesser-essence-of-ice",
+   "name": "Lesser Essence of Ice"
+  },
+  {
+   "id": "perfect-essence-of-insulation",
+   "name": "Perfect Essence of Insulation"
+  },
+  {
+   "id": "perfect-essence-of-ruin",
+   "name": "Perfect Essence of Ruin"
+  },
+  {
+   "id": "perfect-essence-of-sorcery",
+   "name": "Perfect Essence of Sorcery"
+  },
+  {
+   "id": "perfect-essence-of-the-infinite",
+   "name": "Perfect Essence of the Infinite"
+  },
+  {
+   "id": "perfect-essence-of-the-mind",
+   "name": "Perfect Essence of the Mind"
+  }
+ ],
+ "lines": [
+  {
+   "id": "essence-of-the-breach",
+   "primaryValue": 0.3,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "greater-essence-of-ice",
+   "primaryValue": 0.1333,
+   "volumePrimaryValue": 0.02221
+  },
+  {
+   "id": "essence-of-delirium",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "greater-essence-of-opulence",
+   "primaryValue": 0.025,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "perfect-essence-of-battle",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "essence-of-grounding",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "essence-of-horror",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "essence-of-hysteria",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "essence-of-insanity",
+   "primaryValue": 0.02215,
+   "volumePrimaryValue": 0.007383
+  },
+  {
+   "id": "essence-of-the-abyss",
+   "primaryValue": 0.001281,
+   "volumePrimaryValue": 0.002349
+  },
+  {
+   "id": "essence-of-the-mind",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "greater-essence-of-alacrity",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "greater-essence-of-flames",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "lesser-essence-of-alacrity",
+   "primaryValue": 1.01,
+   "volumePrimaryValue": 0.1678
+  },
+  {
+   "id": "perfect-essence-of-abrasion",
+   "primaryValue": 0.2618,
+   "volumePrimaryValue": 0.04363
+  },
+  {
+   "id": "greater-essence-of-abrasion",
+   "primaryValue": 0.02439,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "greater-essence-of-electricity",
+   "primaryValue": 0.004027,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "greater-essence-of-grounding",
+   "primaryValue": 0.0005034,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "greater-essence-of-haste",
+   "primaryValue": 0.07048,
+   "volumePrimaryValue": 0.02349
+  },
+  {
+   "id": "greater-essence-of-insulation",
+   "primaryValue": 0.02215,
+   "volumePrimaryValue": 0.003692
+  },
+  {
+   "id": "greater-essence-of-seeking",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "greater-essence-of-thawing",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "greater-essence-of-the-body",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.02416
+  },
+  {
+   "id": "greater-essence-of-the-infinite",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.007719
+  },
+  {
+   "id": "greater-essence-of-the-mind",
+   "primaryValue": 0.0001918,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "lesser-essence-of-battle",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "lesser-essence-of-ice",
+   "primaryValue": 0.006041,
+   "volumePrimaryValue": 0.002014
+  },
+  {
+   "id": "perfect-essence-of-insulation",
+   "primaryValue": 0.005034,
+   "volumePrimaryValue": 0.001678
+  },
+  {
+   "id": "perfect-essence-of-ruin",
+   "primaryValue": 0.006041,
+   "volumePrimaryValue": 0.002014
+  },
+  {
+   "id": "perfect-essence-of-sorcery",
+   "primaryValue": 0.01904,
+   "volumePrimaryValue": 0.02221
+  },
+  {
+   "id": "perfect-essence-of-the-infinite",
+   "primaryValue": 0.0003356,
+   "volumePrimaryValue": 0.001678
+  },
+  {
+   "id": "perfect-essence-of-the-mind",
+   "primaryValue": 0.02416,
+   "volumePrimaryValue": 0.004027
+  }
+ ]
+}

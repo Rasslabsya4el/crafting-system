@@ -1,0 +1,221 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "adaptive-catalyst",
+   "name": "Adaptive Catalyst"
+  },
+  {
+   "id": "breach-splinter",
+   "name": "Breach Splinter"
+  },
+  {
+   "id": "breachstone",
+   "name": "Breachstone"
+  },
+  {
+   "id": "chayulas-catalyst",
+   "name": "Chayula's Catalyst"
+  },
+  {
+   "id": "carapace-catalyst",
+   "name": "Carapace Catalyst"
+  },
+  {
+   "id": "eshs-catalyst",
+   "name": "Esh's Catalyst"
+  },
+  {
+   "id": "flesh-catalyst",
+   "name": "Flesh Catalyst"
+  },
+  {
+   "id": "reaver-catalyst",
+   "name": "Reaver Catalyst"
+  },
+  {
+   "id": "refined-carapace-catalyst",
+   "name": "Refined Carapace Catalyst"
+  },
+  {
+   "id": "refined-chayulas-catalyst",
+   "name": "Refined Chayula's Catalyst"
+  },
+  {
+   "id": "refined-necrotic-catalyst",
+   "name": "Refined Necrotic Catalyst"
+  },
+  {
+   "id": "refined-tuls-catalyst",
+   "name": "Refined Tul's Catalyst"
+  },
+  {
+   "id": "sibilant-catalyst",
+   "name": "Sibilant Catalyst"
+  },
+  {
+   "id": "xophs-catalyst",
+   "name": "Xoph's Catalyst"
+  },
+  {
+   "id": "necrotic-catalyst",
+   "name": "Necrotic Catalyst"
+  },
+  {
+   "id": "refined-eshs-catalyst",
+   "name": "Refined Esh's Catalyst"
+  },
+  {
+   "id": "refined-flesh-catalyst",
+   "name": "Refined Flesh Catalyst"
+  },
+  {
+   "id": "refined-neural-catalyst",
+   "name": "Refined Neural Catalyst"
+  },
+  {
+   "id": "refined-reaver-catalyst",
+   "name": "Refined Reaver Catalyst"
+  },
+  {
+   "id": "refined-sibilant-catalyst",
+   "name": "Refined Sibilant Catalyst"
+  },
+  {
+   "id": "refined-xophs-catalyst",
+   "name": "Refined Xoph's Catalyst"
+  },
+  {
+   "id": "tuls-catalyst",
+   "name": "Tul's Catalyst"
+  },
+  {
+   "id": "uul-netols-catalyst",
+   "name": "Uul-Netol's Catalyst"
+  }
+ ],
+ "lines": [
+  {
+   "id": "adaptive-catalyst",
+   "primaryValue": 0.08594,
+   "volumePrimaryValue": 1.83
+  },
+  {
+   "id": "breach-splinter",
+   "primaryValue": 0.006253,
+   "volumePrimaryValue": 2.0
+  },
+  {
+   "id": "breachstone",
+   "primaryValue": 1,
+   "volumePrimaryValue": 2.67
+  },
+  {
+   "id": "chayulas-catalyst",
+   "primaryValue": 0.004027,
+   "volumePrimaryValue": 0.001342
+  },
+  {
+   "id": "carapace-catalyst",
+   "primaryValue": 0.25,
+   "volumePrimaryValue": 1.33
+  },
+  {
+   "id": "eshs-catalyst",
+   "primaryValue": 0.1667,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "flesh-catalyst",
+   "primaryValue": 0.07143,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "reaver-catalyst",
+   "primaryValue": 0.5072,
+   "volumePrimaryValue": 17.67
+  },
+  {
+   "id": "refined-carapace-catalyst",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 2.5
+  },
+  {
+   "id": "refined-chayulas-catalyst",
+   "primaryValue": 0.6667,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "refined-necrotic-catalyst",
+   "primaryValue": 2.07,
+   "volumePrimaryValue": 15.83
+  },
+  {
+   "id": "refined-tuls-catalyst",
+   "primaryValue": 0.7,
+   "volumePrimaryValue": 2.33
+  },
+  {
+   "id": "sibilant-catalyst",
+   "primaryValue": 0.1429,
+   "volumePrimaryValue": 1.0
+  },
+  {
+   "id": "xophs-catalyst",
+   "primaryValue": 0.01812,
+   "volumePrimaryValue": 0.01208
+  },
+  {
+   "id": "necrotic-catalyst",
+   "primaryValue": 0.2778,
+   "volumePrimaryValue": 1.67
+  },
+  {
+   "id": "refined-eshs-catalyst",
+   "primaryValue": 0.6571,
+   "volumePrimaryValue": 3.83
+  },
+  {
+   "id": "refined-flesh-catalyst",
+   "primaryValue": 0.3333,
+   "volumePrimaryValue": 5.83
+  },
+  {
+   "id": "refined-neural-catalyst",
+   "primaryValue": 0.125,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "refined-reaver-catalyst",
+   "primaryValue": 10.62,
+   "volumePrimaryValue": 23.0
+  },
+  {
+   "id": "refined-sibilant-catalyst",
+   "primaryValue": 21.14,
+   "volumePrimaryValue": 338.2
+  },
+  {
+   "id": "refined-xophs-catalyst",
+   "primaryValue": 0.6875,
+   "volumePrimaryValue": 3.67
+  },
+  {
+   "id": "tuls-catalyst",
+   "primaryValue": 0.08451,
+   "volumePrimaryValue": 3.0
+  },
+  {
+   "id": "uul-netols-catalyst",
+   "primaryValue": 0.08774,
+   "volumePrimaryValue": 0.1024
+  }
+ ]
+}
