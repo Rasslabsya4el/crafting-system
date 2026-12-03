@@ -1,0 +1,151 @@
+{
+ "Metadata/Items/SoulCores/IdolCorrupted1": {
+  "categories": {
+   "Martial Weapon Wand or Staff": {
+    "bonded_stat_text": [
+     "[Gain] 20% of Damage as Extra [Chaos] Damage",
+     "-20% to [Resistances|Chaos Resistance]"
+    ],
+    "bonded_stats": [
+     {
+      "id": "non_skill_base_all_damage_%_to_gain_as_chaos",
+      "local": false
+     },
+     {
+      "id": "base_chaos_damage_resistance_%",
+      "local": false
+     }
+    ],
+    "stat_text": [
+     "[Gain] 20% of Damage as Extra Damage of a random [ElementalDamage|Element]",
+     "-20% to all [ElementalDamage|Elemental] [Resistances]"
+    ],
+    "stats": [
+     {
+      "id": "non_skill_base_all_damage_%_to_gain_as_random_element",
+      "local": false
+     },
+     {
+      "id": "base_resist_all_elements_%",
+      "local": false
+     }
+    ],
+    "target": "[MartialWeapon|Martial Weapon], Wand or Staff"
+   },
+   "Sceptre": {
+    "bonded_stat_text": [
+     "[Allies|Allies] in your [Presence|Presence] [Gain] 20% of Damage as Extra [Chaos] Damage",
+     "[Companion|Companions] in your [Presence] have -20% to [Resistances|Chaos Resistance]"
+    ],
+    "bonded_stats": [
+     {
+      "id": "allies_in_presence_non_skill_base_all_damage_%_to_gain_as_chaos",
+      "local": false
+     },
+     {
+      "id": "companions_in_presence_base_chaos_damage_resistance_%",
+      "local": false
+     }
+    ],
+    "stat_text": [
+     "[Companion|Companions] in your [Presence] [Gain] 20% of Damage as Extra Damage of a random [ElementalDamage|Element]",
+     "[Companion|Companions] in your [Presence] have -20% to all [ElementalDamage|Elemental] [Resistances]"
+    ],
+    "stats": [
+     {
+      "id": "companions_in_presence_non_skill_base_all_damage_%_to_gain_as_random_element",
+      "local": false
+     },
+     {
+      "id": "companions_in_presence_base_resist_all_elements_%",
+      "local": false
+     }
+    ],
+    "target": [
+     "Sceptres"
+    ]
+   }
+  },
+  "limit": "1",
+  "required_level": 50,
+  "type_id": "Idol",
+  "type_name": "[Idol]"
+ },
+ "Metadata/Items/SoulCores/EmergentInstinct": {
+  "categories": {
+   "Body Armour": {
+    "bonded_stat_text": [
+     "30% increased [Thorns|Thorns] damage"
+    ],
+    "bonded_stats": [
+     {
+      "id": "thorns_damage_+%",
+      "local": false
+     }
+    ],
+    "stat_text": [
+     "[Thorns] Damage is [Lucky] against targets with [ArmourBreak|Fully Broken Armour]"
+    ],
+    "stats": [
+     {
+      "id": "thorns_damage_is_lucky_against_enemies_with_fully_broken_armour",
+      "local": false
+     }
+    ],
+    "target": [
+     "Body Armours"
+    ]
+   },
+   "Gloves": {
+    "bonded_stat_text": [
+     "20% increased Life Regeneration rate"
+    ],
+    "bonded_stats": [
+     {
+      "id": "life_regeneration_rate_+%",
+      "local": false
+     }
+    ],
+    "stat_text": [
+     "Regenerate 5% of maximum Life per Second if you have used a [Command] Skill [Recently]"
+    ],
+    "stats": [
+     {
+      "id": "life_regeneration_per_minute_%_if_used_a_command_skill_recently",
+      "local": false
+     }
+    ],
+    "target": [
+     "Gloves"
+    ]
+   },
+   "Helmet": {
+    "bonded_stat_text": [
+     "30% increased [Immobilised|Immobilisation] buildup"
+    ],
+    "bonded_stats": [
+     {
+      "id": "hit_damage_immobilisation_multiplier_+%",
+      "local": false
+     }
+    ],
+    "stat_text": [
+     "Targets that are [Blind|Blinded], [Maim|Maimed], and [Bleeding] cannot [Evasion|Evade] your [Hit|Hits]"
+    ],
+    "stats": [
+     {
+      "id": "hits_cannot_be_evaded_vs_blinded_maimed_bleeding_enemies",
+      "local": false
+     }
+    ],
+    "target": [
+     "Helmets"
+    ]
+   }
+  },
+  "limit": "1 [Ancient|Ancient Augment]",
+  "required_level": 60,
+  "type_id": "Rune",
+  "type_name": "[Rune|Rune]"
+ }
+}
