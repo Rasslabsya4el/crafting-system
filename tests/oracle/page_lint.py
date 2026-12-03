@@ -666,7 +666,7 @@ def check_route_not_twice(page: Page) -> list[Fault]:
     the steps that differ otherwise. So no step of a later section is a step of the first (same action, goal, accepts and chance),
     and a page that says "Same as the given route" has one section."""
     faults = []
-    said_same = any("same as the given route" in line.text.lower() for route in page.routes for line in route.goal_lines("Given route"))
+    said_same = any(("same as the given route" in line.text.lower() or "same as the guide's route" in line.text.lower()) for route in page.routes for line in route.goal_lines("Given route"))
     if said_same and len(page.routes) > 1:
         faults.append(_fault("OR-19", check_route_not_twice, "page", f"the page says the given route is the same and draws {len(page.routes)} sections"))
     if page.routes:

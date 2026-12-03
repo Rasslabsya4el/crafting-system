@@ -79,7 +79,7 @@ def test_a_plan_whose_search_was_stopped_is_the_best_found_never_the_cheapest(r1
     plan = searched(r12, STOPPED_ROUNDS, exact=False, within=None, stopped="not every round of the methods finished", lower=0.0, offered=12)
     section, fields, leaves = goal(plan)
 
-    assert fields["Route"].lines[0].text == "The planner's plan" and section.title == "The planner's plan"
+    assert fields["Route"].lines[0].text == "Best plan found" and section.title == "Best plan found"
     proof = fields["Proof"]
     assert proof.tone == "warn"
     # the one proof sentence (OR-59, #1576): best found, and how many actions were searched to the end with the plan (the closed and the beaten
