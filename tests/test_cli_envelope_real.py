@@ -28,7 +28,15 @@ from crafting_system.cli import make_plan
 from crafting_system.planner import _plan
 from crafting_system.planner._envelope import Net
 from crafting_system.planner._plan import add_risk
-from crafting_system.planner._envelope_plan import BoundError, certificate_gap, envelope_result, route_incumbent
+from crafting_system.planner._envelope_plan import (
+    BoundError,
+    certificate_figures,
+    certificate_gap,
+    certificate_gap_text,
+    certified_upper,
+    envelope_result,
+    route_incumbent,
+)
 from crafting_system.planner._limits import SHOWN_LABELS, SOLVE, limit_text
 from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_view import Page, build_section, planner_limit_line, route_input
@@ -135,13 +143,17 @@ def test_a_stopped_search_on_a_real_route_certifies_the_exact_cost_between_its_b
     route, exact, plan = stopped
     info = plan.packed.info["envelope"]
     assert not info.exact and info.stopped and info.keys_missing == 0
-    assert info.lower <= exact * (1 + 1e-9) <= info.upper * (1 + 1e-9)
+    # each side to 1e-9 of the exact value: since #1803 R13's incumbent, the guide's route, is the exact plan itself (with the classic offers
+    # Alteration, Augmentation and Regal are what the cheapest plan uses), so U and the exact mean are one number from two solves, 1e-12 apart
+    assert info.lower <= exact * (1 + 1e-9) and exact <= info.upper * (1 + 1e-9)
     assert plan.mean_remaining == info.upper  # the plan and its mean stay the answer
     (cut,) = [limit for limit in plan.limits if limit.kind == SOLVE and limit.what.startswith("The search was stopped")]
     text = limit_text(cut)
     gap = certificate_gap(info)
-    assert gap is not None and gap == pytest.approx(info.upper / info.lower - 1.0) and gap > 0.0
-    assert f"[{info.lower:,.2f}, {info.upper:,.2f}]" in text and f"{gap:.2%}" in text
+    # the gap is of the certified U (the mean with its certified error); since #1803 R13's is about 1e-7, where that error is half of it
+    assert gap is not None and gap == pytest.approx(certified_upper(info) / info.lower - 1.0) and gap > 0.0
+    low, high = certificate_figures(info.lower, certified_upper(info))
+    assert f"[{low}, {high}]" in text and certificate_gap_text(gap) in text
     assert "including the ones the search did not look at" in text
     print(f"{route}: exact {exact:,.4f}, certificate [{info.lower:,.4f}, {info.upper:,.4f}], gap {gap:.4%}")  # visible with -s
 
