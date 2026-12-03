@@ -515,10 +515,7 @@ def resolve_start_price(
         words = " + ".join(f"{count} {good}" for good, count, _, _ in made.goods)
         return StartPrice(name, made.chaos, f"made with an {made.orb}: {words}", made=made)
     if planned is None:
-        raise PlanError(
-            f"no price for the start item {name!r}. A bought start item must have a price. Price it on the trade site with the "
-            "`trade` command, write a hand price for it in your price overrides, or give it with --start-price"
-        )
+        raise PlanError(no_start_price_words(prices, name, price_source))
     entry = planned.entry
     refusal = shared_name_refusal(data, target.base_id, entry.source, f"the start item {name!r}")
     if refusal is not None:  # a poe.ninja line has no base id: for a name that several bases share it prices none of them (#471)
@@ -528,6 +525,36 @@ def resolve_start_price(
     stated = (entry.detail or {}).get("rarity")  # a hand price that says which rarity it prices (#1537: R07's Normal wand)
     return StartPrice(
         name, entry.chaos, entry.source, taken_for, mark=planned.mark, searched=stored if taken_for else None, rarity=stated if isinstance(stated, str) else None
+    )
+
+
+GIVE_IT = (
+    "Give the price you would pay for it with --start-price (Chaos; the plan marks it as given on the command line), "
+    "or write it as a hand price in your price overrides"
+)
+
+
+def no_start_price_words(prices: PriceFile, name: str, price_source: str = DEFAULT_PRICE_SOURCE) -> str:
+    """Why a bought start item has no price, and the one step that works (#1808): what the trade search of it found, when the price file
+    keeps one, else that it was never searched. A wider item's price (`prices.trade_pricing.wider_specs`) would be in the file under the same
+    key, so its absence is said too."""
+    head = f"no price for the start item {name!r}. A bought start item must have a price"
+    record = prices.markets.get(name)
+    if record is not None and record.league == prices.league:
+        found = (
+            "no listing of it"
+            if record.listings == 0
+            else f"{record.listings} listing{'' if record.listings == 1 else 's'} of it, {record.usable} with a price it could read"
+        )
+        ninja = " and this run reads poe.ninja prices only, not the trade site's records" if price_source == "ninja" and record.state == "thin" else ""
+        return (
+            f"{head}: the trade search of {record.date.isoformat()} (league {record.league}) found {found}{ninja}, and the price file holds no "
+            "price of a wider item for it: the `trade` command stores one when a wider search has a market, so none had one when it ran "
+            f"(or that run stopped first, and said so). {GIVE_IT}"
+        )
+    return (
+        f"{head}: the price file has no price for it and no trade search of it. Run the `trade` command on this target (a few requests "
+        f"to the trade site; when the exact item has no listing it prices a wider one, marked as such), or: {GIVE_IT[0].lower()}{GIVE_IT[1:]}"
     )
 
 
