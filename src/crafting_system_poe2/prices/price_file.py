@@ -3,9 +3,9 @@
 PoE2's market counts in Exalted and Divine Orbs, so every price here is in Exalted Orbs and the Exalted Orb is 1; the snapshot's
 Divine and Chaos rates (Exalted Orbs per Divine Orb and per Chaos Orb) are recorded beside the prices. A file in another unit is
 refused. A good the source gave no price for is never priced at zero: it stands in `absent` with the reason. A price is kept
-with the source's latest-day volume and is not judged here: on a thin line (poe.ninja shows floors such as 1 Exalted Orb on a
-volume of 0.001 Divine) the price may not be a market price; the rule for such lines is open (see the PR of #1838). Nothing here
-reads the clock.
+with the source's latest-day volume, the trades it counts (`counted`) and whether that is a market (`thin`, judged by the rule of
+`poe_ninja.py`, #1842); a thin line's price stands in as the last market price of the league, marked `old` with the date it was
+read (`observed_at`), or as itself, marked thin (OR-8, as for bases). Nothing here reads the clock.
 
 Normal bases (#1876) stand apart, in `bases`, by name and item level (a base of another item level rolls from another pool), each
 with its own source and the time it was read: they come from the trade site, not from poe.ninja (`trade_bases.py`), and are read
@@ -31,10 +31,28 @@ _KEYS = ("unit", "league", "fetched_at", "exalted_per_divine", "exalted_per_chao
 
 @dataclass(frozen=True)
 class PriceEntry:
+    """A good's price. `thin` is None when the line was not judged (a file written before #1842): such a price is never taken as
+    the market price an old price stands for."""
+
     exalted: float
     source: str  # "poe.ninja"
     overview: str | None = None  # the poe.ninja overview type the price came from ("Currency", "Ritual", ...)
     volume: float | None = None  # the source's traded volume on the latest day, in Divine Orbs; None when it gave none
+    counted: int | None = None  # the trades the source counted on that day (`poe_ninja.trades_counted`); None when not known
+    thin: bool | None = None  # too few trades to call a market (`poe_ninja.MARKET_TRADES`); None: not judged
+    old: bool = False  # the line is thin now, and this is the league's last market price, read at `observed_at` (OR-8)
+    observed_at: datetime | None = None  # when the price was read, when not the file's own time (an old or a kept price)
+
+    def words(self, price_file: "PriceFile") -> str:
+        """Where the price comes from, in words, for a plan; `price_file` is the file it stands in."""
+        read = (self.observed_at or price_file.fetched_at).strftime("%Y-%m-%d")
+        where = f"{self.source}{f' {self.overview}' if self.overview else ''}, {price_file.league}, read {read}"
+        trades = f"{self.counted} trade{'s' if self.counted != 1 else ''} counted that day" if self.counted is not None else ""
+        if self.old:
+            return f"an old price, the market now too thin: the last market price ({trades}; {where})"
+        if self.thin:
+            return f"a thin market, not a market price: {trades or 'no traded volume given'} ({where})"
+        return f"a market price ({trades}; {where})" if trades else f"a price not judged as a market ({where})"
 
 
 @dataclass(frozen=True)
@@ -137,6 +155,10 @@ def _entry_to_json(entry: PriceEntry) -> dict[str, Any]:
         "source": entry.source,
         **({"overview": entry.overview} if entry.overview is not None else {}),
         **({"volume": entry.volume} if entry.volume is not None else {}),
+        **({"counted": entry.counted} if entry.counted is not None else {}),
+        **({"thin": entry.thin} if entry.thin is not None else {}),
+        **({"old": True} if entry.old else {}),
+        **({"observed_at": entry.observed_at.astimezone(UTC).strftime(_TIMESTAMP_FORMAT)} if entry.observed_at is not None else {}),
     }
 
 
@@ -217,7 +239,7 @@ def price_file_from_document(document: object, where: str) -> PriceFile:
 def _entry_from_json(raw: object, where: str) -> PriceEntry:
     if not isinstance(raw, dict):
         raise ValueError(f"{where} must be an object")
-    unknown = sorted(set(raw) - {"exalted", "source", "overview", "volume"})
+    unknown = sorted(set(raw) - {"exalted", "source", "overview", "volume", "counted", "thin", "old", "observed_at"})
     if unknown:
         raise ValueError(f"{where}: unknown key {unknown[0]!r}")
     if not is_price(raw.get("exalted")):
@@ -231,7 +253,20 @@ def _entry_from_json(raw: object, where: str) -> PriceEntry:
     volume = raw.get("volume")
     if volume is not None and not (_is_number(volume) and volume >= 0):
         raise ValueError(f"{where}: volume must be a number, zero or more")
-    return PriceEntry(float(raw["exalted"]), source, overview, None if volume is None else float(volume))
+    counted = raw.get("counted")
+    if counted is not None and (not isinstance(counted, int) or isinstance(counted, bool) or counted < 0):
+        raise ValueError(f"{where}: counted must be a whole number, zero or more")
+    thin, old = raw.get("thin"), raw.get("old", False)
+    if thin is not None and not isinstance(thin, bool):
+        raise ValueError(f"{where}: thin must be true or false")
+    if not isinstance(old, bool) or (old and thin is not False):
+        raise ValueError(f"{where}: old must be true or false, and an old price is a market price (thin false)")
+    observed_at = None if raw.get("observed_at") is None else _parse_timestamp(raw["observed_at"], where, "observed_at")
+    if old and observed_at is None:
+        raise ValueError(f"{where}: an old price needs the time it was read (observed_at)")
+    return PriceEntry(
+        float(raw["exalted"]), source, overview, None if volume is None else float(volume), counted, thin, old, observed_at
+    )
 
 
 def _base_from_json(raw: object, where: str) -> BasePrice:

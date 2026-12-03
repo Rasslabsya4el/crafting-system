@@ -190,7 +190,8 @@ def test_a_thin_search_after_a_good_one_gives_the_old_price_with_its_date_with_n
 def test_with_nothing_kept_a_thin_search_is_the_thin_mean_and_is_not_kept(run, tmp_path):
     thin = run(_thin_answers())
     assert (thin.exalted, thin.thin, thin.old) == (35.0, True, False)
-    assert not (tmp_path / "cache-dir" / "poe2-prices" / "Runes%20of%20Aldur" / KEPT_FILE).exists()
+    kept = load_price_file(tmp_path / "cache-dir" / "poe2-prices" / "Runes%20of%20Aldur" / KEPT_FILE)
+    assert kept.bases == {}  # only the goods' market prices are kept (#1842)
 
 
 def test_build_keeps_nothing_without_a_state_dir_and_reads_one_given(tmp_path):
@@ -212,7 +213,7 @@ def test_an_unattended_refresh_over_a_corrupt_kept_file_goes_on_and_keeps_again(
     assert (thin.exalted, thin.thin, thin.old) == (35.0, True, False)  # no earlier price: OR-8's thin mean
     assert [p.name for p in kept.parent.glob(KEPT_FILE + ".bad-*")] == [KEPT_FILE + ".bad-20261203T142000Z"]
     assert "set aside" in caplog.text
-    assert not kept.exists()  # a thin price never enters, so nothing is kept yet
+    assert load_price_file(kept).bases == {}  # a thin price never enters: no base kept yet
     good = run(_good_answers())
     assert (good.exalted, good.old) == (7.4, False)
     assert load_price_file(kept).bases[GREAVES].exalted == 7.4  # the next market price starts a new kept file

@@ -6,6 +6,18 @@ and `lines` (id, `primaryValue` in Divine Orbs, `volumePrimaryValue`). poe.ninja
 checked line by line: a malformed line refuses the overview with its type and id named, a line without a price makes its good
 absent with a reason, never a price of zero. The transport is an argument (`Opener`), so tests read recorded answers; the real one
 is `HttpOpener`. The pause between two requests is an argument too; nothing here reads the clock.
+
+Thin lines (#1842). poe.ninja prices every line it lists, also a line almost nobody trades: on 2026-12-03 Essence of Grounding
+stood at 1.00015 Exalted Orbs on a volume of 0.00067 Divine Orbs, a price no market made. Each line is judged by the trades it
+rests on, as OR-8 judges a trade search by its listings: a line's volume divided by its price, both in Divine Orbs, is the number
+of items traded on the latest day as poe.ninja measures it, and on 305 of the 350 priced lines of 2026-12-03 that number is a whole
+number of sixths (167 lines at exactly one sixth, the least a traded line shows). So one sixth of a price is one counted trade,
+`trades_counted` = volume / price x `VOLUME_STEPS`, rounded (why poe.ninja counts in sixths is not documented; the reading is ours).
+A line with fewer than `MARKET_TRADES` counted trades, ten as OR-8's ten listings that make a market, or with no volume, is thin
+(`PriceEntry.thin`); its price is kept, marked thin, and `kept_prices.with_old_prices` puts the league's last market price in its
+place, marked old with its date, when one was read. The Exalted Orb (the unit) and the Divine Orb (the rate) are never thin. The
+floor is the rule's, not fitted to a craft: on 2026-12-03 it marks thin 24 of the 32 priced essences, 5 omens, 5 catalysts, 1
+bone and 1 currency (Hinekora's Lock), and no orb a plan uses.
 """
 
 import email.utils
@@ -34,6 +46,8 @@ USER_AGENT = "price-fetcher/1.0"  # a generic client name: nothing about the own
 TIMEOUT_SECONDS = 30
 PAUSE_SECONDS = 1.0  # between two requests, to go easy on the site
 SIGNIFICANT_DIGITS = 6
+VOLUME_STEPS = 6  # one counted trade is a sixth of the price in the volume (module docstring)
+MARKET_TRADES = 10  # fewer counted trades on the latest day: a thin line, not a market price (OR-8's ten listings)
 
 Opener = Callable[[str], Any]  # url -> parsed JSON
 
@@ -163,6 +177,16 @@ def parse_overview(data: Any, overview_type: str) -> Overview:
     return Overview(overview_type, tuple(parsed), float(rates["exalted"]), float(rates["chaos"]))
 
 
+def trades_counted(divine: float, volume: float | None) -> int | None:
+    """The trades poe.ninja counted on the latest day for a line at `divine` with `volume` (module docstring); None with no volume."""
+    return None if volume is None else round(volume / divine * VOLUME_STEPS)
+
+
+def is_thin(counted: int | None) -> bool:
+    """A line with fewer than `MARKET_TRADES` counted trades, or with no volume, is not a market price."""
+    return counted is None or counted < MARKET_TRADES
+
+
 # --- the fetch ----------------------------------------------------------------------------------
 
 
@@ -214,7 +238,9 @@ def build_price_file(
                 absent[line.name] = AbsentGood(reason, goods.kind_of(line.name))
                 continue
             exalted = 1.0 if line.name == EXALTED_ORB else _significant(line.divine * exalted_per_divine)
-            prices[line.name] = PriceEntry(exalted, SOURCE, overview.overview_type, line.volume)
+            counted = trades_counted(line.divine, line.volume)
+            thin = is_thin(counted) and line.name not in (EXALTED_ORB, DIVINE_ORB)  # the unit and the rate are never thin
+            prices[line.name] = PriceEntry(exalted, SOURCE, overview.overview_type, line.volume, counted, thin)
     for name in goods.names():
         if name not in where_listed:
             reason = f"not listed by {SOURCE} ({league}, {day})"
