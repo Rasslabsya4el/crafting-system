@@ -64,7 +64,10 @@ class HttpOpener:
         except (OSError, http.client.HTTPException) as error:
             raise SourceError(f"cannot reach {url}: {error}") from error
         try:
-            self.last_date = email.utils.parsedate_to_datetime(stamp).astimezone(UTC) if stamp else None
+            parsed = email.utils.parsedate_to_datetime(stamp) if stamp else None
+            if parsed is not None and parsed.tzinfo is None:  # "-0000" means UTC with no zone given (RFC 5322)
+                parsed = parsed.replace(tzinfo=UTC)
+            self.last_date = parsed.astimezone(UTC) if parsed is not None else None
         except (TypeError, ValueError):
             self.last_date = None
         try:

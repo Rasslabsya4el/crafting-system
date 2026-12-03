@@ -262,6 +262,10 @@ def test_the_real_opener_sends_the_generic_name_and_keeps_the_server_date(monkey
     assert sent == [(USER_AGENT, poe_ninja.TIMEOUT_SECONDS)]
     assert opener.last_date == FETCHED_AT
 
+    monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", lambda request, timeout: _Answer(b"{}", "Thu, 03 Dec 2026 09:36:30 -0000"))
+    opener("https://example.invalid/x")
+    assert opener.last_date == FETCHED_AT
+
     monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", lambda request, timeout: _Answer(b"<html>", None))
     with pytest.raises(SourceError, match="invalid JSON"):
         opener("https://example.invalid/x")
