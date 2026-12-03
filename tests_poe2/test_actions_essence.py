@@ -139,3 +139,21 @@ def test_were_the_item_level_gate_claimed_the_essence_would_be_refused_below_it(
         "Greater Essence of Ruin adds ChaosResist4 of level 56, above the item level 10 (essence.mod_ignores_item_level)"
     )
     assert ApplyEssence(RUIN).refusal(data, boots(data, Rarity.MAGIC, "MovementVelocity1", item_level=56)) is None
+
+
+def test_were_a_taken_group_not_refused_by_the_claim_the_item_model_still_refuses_it(data, monkeypatch):
+    """#1909 point 1: flipped to not refused, `essence.taken_group_refused` lets Lesser Essence of the Body (IncreasedLife3) past the
+    draw on magic boots holding IncreasedLife2, and the item model's own group rule (`Item.validate`) still refuses the rare it
+    would make. So the claim alone does not change what the action does: were the game found to do otherwise, the model's group rule
+    changes with the claim, as its statement says."""
+    rule = get_rule("essence.taken_group_refused")
+    magic = boots(data, Rarity.MAGIC, "IncreasedLife2")
+    monkeypatch.setattr(essence_module, "TAKEN_GROUP", replace(rule, value={"refused": False}))
+    assert essence_module.essence_draw(data, BODY, replace(magic, rarity=Rarity.RARE)).chances == (("IncreasedLife3", Fraction(1)),)
+    reason = ApplyEssence(BODY).refusal(data, magic)
+    assert reason == (
+        "Lesser Essence of the Body would add IncreasedLife3, and the item it makes is not one: mods IncreasedLife2 and IncreasedLife3 "
+        "share the mod group IncreasedLife; they exclude each other"
+    )
+    with pytest.raises(ActionRefused):
+        ApplyEssence(BODY).outcomes(data, magic)

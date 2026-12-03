@@ -63,3 +63,20 @@ def test_a_marked_item_is_refused_and_the_same_item_unmarked_is_not(data, action
     with pytest.raises(ActionRefused) as raised:
         action.outcomes(data, marked)
     assert str(raised.value) == reason
+
+
+@pytest.mark.parametrize(
+    ("marks", "named"),
+    [
+        (("corrupted", "mirrored"), "corrupted"),
+        (("corrupted", "sanctified"), "corrupted"),
+        (("mirrored", "sanctified"), "mirrored"),
+        (("corrupted", "mirrored", "sanctified"), "corrupted"),
+    ],
+)
+def test_an_item_with_several_marks_is_refused_naming_the_first_of_corrupted_mirrored_sanctified(data, marks, named):
+    """#1909 point 2: on a rare with two or three marks every action is refused, and the reason names one claim, the first of the
+    order corrupted, mirrored, sanctified (`marks.MARKS`)."""
+    marked = boots(data, Rarity.RARE, *RARE_FOUR, **dict.fromkeys(marks, True))
+    for action in (Exalted(), Chaos(OrbTier.GREATER), Annulment(), ApplyEssence(RUIN)):
+        assert action.refusal(data, marked) == f"{action.name} cannot be used on a {named} item (item_mark.{named}_ends_crafting)"

@@ -1284,14 +1284,23 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             held = min(len(each) for each in lower)
             rows += _lower_slots([each[:held] for each in lower], [held] * len(lower), max(0, limit - len(rows)))
             sides[side] = _fill(rows, limit, EMPTY if only_normal else ANY_OR_EMPTY)
-    return ItemCard(
-        data.base_items[base_id].name,
-        _join_properties(states, abstraction.item_level),
-        _implicits(data, base_id),
-        (),
-        sides[Side.PREFIX],
-        sides[Side.SUFFIX],
-    )
+    properties = _join_properties(states, abstraction.item_level)
+    if reader.tracked:
+        properties += _count_property([sum(len(entry.rows[side]) + entry.junk[side] for side in SIDES) for entry in read], sides)
+    return ItemCard(data.base_items[base_id].name, properties, _implicits(data, base_id), (), sides[Side.PREFIX], sides[Side.SUFFIX])
+
+
+def _count_property(totals: Sequence[int], sides: dict) -> tuple[str, ...]:
+    """The line of a card that says how many mods its items hold, where its slots alone would say a wider count (#1912): the free slots of
+    each side ("any mod or empty", "a lower tier of ... or empty") are each side's own spread, and their sum can span more than the items
+    hold in all (items of four to six mods drawn as two to five). Empty where the slots span the items' own count."""
+    slots = [slot for side in SIDES for slot in sides[side]]
+    least = sum(1 for slot in slots if slot.text != EMPTY.text and not slot.text.endswith(" or empty"))
+    most = least + sum(1 for slot in slots if slot.text.endswith(" or empty"))
+    low, high = min(totals), max(totals)
+    if (least, most) == (low, high):
+        return ()
+    return (f"holds {low} mod{'' if low == 1 else 's'}" if low == high else f"holds {low} to {high} mods",)
 
 
 def with_group_slots(card: ItemCard, group: Group, held: int) -> ItemCard | None:
