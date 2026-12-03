@@ -506,8 +506,8 @@ For Path of Exile 2, the mod weights Craft of Exile gives are taken as the weigh
 - **Example.** None yet: no PoE2 data or method exists (#1833 adds only the package skeleton).
 - **Counter-example.** Holding a PoE2 method back, or asking the owner, because its weights are not in the game client. No real case is recorded here.
 - **Reason.** None given by the owner.
-- **Source.** Owner in the dispatcher chat, 2026-12-03, told by the chat that the PoE2 game client ships no mod weights and that only Craft of Exile's estimates exist: «Мы берем эти веса за абсолют» ("We take these weights as absolute"). The wording of the chat's message is not recorded here.
-- **The dispatcher chat's reading, not the owner's word.** A PoE2 weight is read from Craft of Exile's data with that source named (OR-22). Since Craft of Exile is the one source of them, OR-21's question of which source wins does not arise for them. Whether the answer also lists those weights as approximate inputs (OR-23, ADR-0028) is not settled by his words.
+- **Source.** Owner in the dispatcher chat, 2026-12-03, told by the chat that the PoE2 game client ships no mod weights and that only Craft of Exile's estimates exist: «Мы берем эти веса за абсолют» ("We take these weights as absolute"). Asked the same day whether Craft of Exile's table may be downloaded and kept: «КОнечно можно» ("Of course you may"). The wording of the chat's messages is not recorded here.
+- **The dispatcher chat's reading, not the owner's word.** A PoE2 weight is read from Craft of Exile's data with that source named (OR-22). Since Craft of Exile is the one source of them, OR-21's question of which source wins does not arise for them. Plans are computed on these weights as on true odds, and a plan carries no "estimated" or approximate label on their account (OR-23 and ADR-0028 do not apply to them); the source, the patch and the date read are still recorded with the data.
 
 ## Process
 

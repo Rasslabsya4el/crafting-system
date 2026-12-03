@@ -228,7 +228,7 @@ rules:
     value: {item: Omen of the Blessed, acts_on: Divine Orb, drop_enabled: true, effect: {rerolls: implicits_only}}
 
   - id: omen.sanctification
-    statement: "Omen of Sanctification: while active, the next Divine Orb used on a rare sanctifies it instead (each mod's values multiplied by 0.78 to 1.22, and no crafting after). It still drops."
+    statement: "Omen of Sanctification: while active, the next Divine Orb used on a rare sanctifies it instead (divine_orb.sanctify_multiplier). It still drops."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Divine Orb used on a Rare item will Sanctify it (drop enabled: 1)"
