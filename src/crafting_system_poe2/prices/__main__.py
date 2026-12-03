@@ -10,7 +10,8 @@
 
 --trade-bases FILE (both): recorded trade-site searches for normal bases (`trade_bases.py`; the league must be the file's), whose
 prices go into the file's `bases`; with it, fetch sends no trade search. --previous FILE (both): an earlier price file of the
-league, whose base prices read while the market had enough stand in for a thin search, marked old (OR-8).
+league, whose base prices read while the market had enough stand in for a thin search, and whose market prices of goods stand
+in for a thin poe.ninja line (#1842), marked old (OR-8).
 
 --state-dir DIR (both): the folder of what is kept between runs, outside the repository; fetch uses `<cache dir>/poe2-prices`
 (`CRAFTING_CACHE_DIR`) without it, build keeps nothing without it. There, per league, the last base prices read while the market
@@ -36,6 +37,7 @@ from typing import Any
 
 from .poe_ninja import (
     INDEX_STATE_URL,
+    MARKET_TRADES,
     OVERVIEW_TYPES,
     SourceError,
     build_price_file,
@@ -45,7 +47,7 @@ from .poe_ninja import (
 )
 from crafting_system.config import load_config
 
-from .kept_prices import STATE_FOLDER, load_kept, update_kept
+from .kept_prices import STATE_FOLDER, load_kept, update_kept, with_old_prices
 from .price_file import PriceFile, counts_by_kind, load_price_file, write_price_file
 from .price_names import CRAFT_GOODS, KINDS
 from .trade2 import RateLimiter, RequestBudget, Trade2Client, TradeError, TradeWaitTooLong, run_lock, urllib_transport
@@ -92,6 +94,12 @@ def summary(price_file: PriceFile) -> str:
     lines += [f"  {kind}: {counts.get(kind, 0)} of {len(CRAFT_GOODS.by_kind[kind])}" for kind in KINDS]
     lines += [f"  {kind}: {count}" for kind, count in sorted(counts.items()) if kind not in KINDS]
     missing = sorted((good.kind or "", name, good.reason) for name, good in price_file.absent.items() if good.kind)
+    thin = sorted(name for name, entry in price_file.prices.items() if entry.thin and CRAFT_GOODS.kind_of(name))
+    old = sorted(name for name, entry in price_file.prices.items() if entry.old and CRAFT_GOODS.kind_of(name))
+    lines.append(f"craft goods at a thin price (fewer than {MARKET_TRADES} trades counted): {len(thin)}")
+    lines += [f"  {name}: {price_file.prices[name].exalted:.6g} exalted, {price_file.prices[name].counted} trades" for name in thin]
+    lines.append(f"craft goods at an old price, the market now too thin: {len(old)}")
+    lines += [f"  {name}: {price_file.prices[name].words(price_file)}" for name in old]
     lines.append(f"craft goods with no price: {len(missing)}")
     lines += [f"  {kind}: {name} ({reason})" for kind, name, reason in missing]
     lines.append(f"unobtainable, never priced: {sum(name in price_file.absent for name in CRAFT_GOODS.unobtainable)}")
@@ -195,7 +203,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser, state_dir: P
                     keep.parent.mkdir(parents=True, exist_ok=True)
                     keep.write_text(text, encoding="utf-8")
         dropped = unpriced_searches(price_file, source, searches, previous)
-        price_file = with_trade_bases(price_file, source, searches, previous)
+        price_file = with_old_prices(with_trade_bases(price_file, source, searches, previous), previous)
     except (SourceError, TradeError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -210,7 +218,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser, state_dir: P
             print(f"error: the price file is written, but its base prices could not be kept: {error}", file=sys.stderr)
             return 1
         if kept is not None:
-            print(f"last good base prices of {price_file.league} kept in {kept}")
+            print(f"last good prices of {price_file.league} kept in {kept}")
     return 0
 
 
