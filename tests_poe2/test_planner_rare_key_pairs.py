@@ -2,12 +2,14 @@
 lets keep the smaller key (`POOL_ONLY_ON_A_RARE`: Exalted and Chaos in three tiers, Annulment; `READS_CRAFTED_AND_ITS_GROUPS`: the
 Perfect and Corrupted essences, #1920) gives the same distribution over keys, or the same refusal.
 
-The pairs are drawn, seeded, at item level 82 on Tasalian Greaves (`test_planner_entry.BOOTS`) for two goals: T1 (movement speed at
-the top tier) and reference craft 1 (`MOVEMENT_SPEED_BOOTS`), each with and without the replacing essences of the dated snapshot
-offered. An item X is 1 to 6 mods, each drawn from the pool of the item as it stands (a random tier of a random pool mod), one of them
-crafted half the time. Its partner Y holds, in place of each junk mod of X, a mod of another junk group set of the same weights (a
-random tier of it), and half the time its crafted mark moved to a random mod or taken off; a pair counts when the key says X and Y are one (a moved mark
-is one key only where the key drops the mark, no replacing essence offered). #1896's checker ran such a check by hand (~1,440 pairs, no difference); this keeps it, at 1,440 pairs.
+The pairs are drawn, seeded (and in a sorted order, so the same in every process), at item level 82 on Tasalian Greaves
+(`test_planner_entry.BOOTS`) for two goals: T1 (movement speed at the top tier) and reference craft 1 (`MOVEMENT_SPEED_BOOTS`), each
+with and without the replacing essences of the dated snapshot offered. An item X is 1 to 6 mods, each drawn from the pool of the
+item as it stands (a random tier of a random pool mod), one of them crafted half the time. Its partner Y holds, in place of each junk
+mod of X, a mod of another junk group set of the same weights (a random tier of it), and half the time its crafted mark moved to a
+random mod or taken off; a pair counts when the key says X and Y are one (a moved mark is one key only where the key drops the
+mark, no replacing essence offered). #1896's checker ran such a check by hand (~1,440 pairs, no difference); this keeps it, at
+1,440 pairs.
 """
 
 import dataclasses
@@ -18,7 +20,6 @@ import pytest
 from test_planner_entry import BOOTS, PRICES, RUIN, RUIN_NAME, data, with_prices  # noqa: F401 (data: the fixture)
 from test_planner_rare import BASE
 
-from crafting_system_poe2 import actions as actions_module
 from crafting_system_poe2.actions import Annulment, Chaos, Exalted, OrbTier, ReplaceWithEssence
 from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, pool
 from crafting_system_poe2.planner import offers_for
@@ -46,7 +47,7 @@ def searched(data, prices, target, replacing):
 def random_rare(data, rng):
     item = Item.build(data, BOOTS, 82, Rarity.RARE)
     for _ in range(rng.randint(1, 6)):
-        entries = pool(data, item).entries
+        entries = sorted(pool(data, item).entries, key=lambda entry: entry.mod_id)
         if not entries:
             break
         item = dataclasses.replace(item, mods=(*item.mods, ExplicitMod(rng.choice(entries).mod_id)))
@@ -112,11 +113,11 @@ def test_pairs_of_one_key_give_every_rare_action_the_same_outcomes_by_key(data, 
     actions = (*ORBS, *(action for action in offered if isinstance(action, ReplaceWithEssence)))
     assert any(isinstance(action, ReplaceWithEssence) for action in actions) is replacing
     by_weights: dict = {}
-    for groups, weights in key.junk.items():
+    for groups, weights in sorted(key.junk.items()):  # sorted: the key's dict order follows the hash seed
         by_weights.setdefault(weights, []).append(groups)
     start = pool(data, Item.build(data, BOOTS, 82, Rarity.RARE))
     mods_of: dict = {}
-    for entry in start.entries:
+    for entry in sorted(start.entries, key=lambda entry: entry.mod_id):
         mods_of.setdefault(tuple(sorted(data.mods[entry.mod_id].groups)), []).append(entry.mod_id)
     rng = random.Random(f"1915 {goal} {replacing}")
     pairs = tries = 0
@@ -130,4 +131,3 @@ def test_pairs_of_one_key_give_every_rare_action_the_same_outcomes_by_key(data, 
         for action in actions:
             assert by_key(data, key, first, action) == by_key(data, key, second, action), (action.name, first.mods, second.mods)
         pairs += 1
-    assert actions_module.Chaos in {type(action) for action in actions}
