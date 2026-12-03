@@ -98,3 +98,18 @@ def test_the_last_line_says_what_its_items_kept_where_it_is_the_same_items_other
     # failure lines not tied (no share alike): the last line stays "anything else"
     fake = listing([[LOST], [KEPT]], ["exactly one unwanted suffix", ""], [0.21, 0.05])
     assert _View.kept_words(fake, step, [lost]) == ""
+
+
+def test_the_failure_line_as_printed_ends_with_the_line_that_takes_its_item():
+    """The wiring (checker): `failure_lines` prints the tie after the share, and the link keeps its place."""
+    from crafting_system.cli._route_view import Line
+
+    lost = edge("failure", [LOST], lost=(1,), chance=0.006, to=3)
+    step = SimpleNamespace(edges=(lost,), number=3)
+    fake = SimpleNamespace(
+        phrases=lambda step, edges: [("Mine Damage T1 lost, this step again", None) for _ in edges], restarts=lambda edge: False,
+        edge_phrase=lambda step, edge: ("Mine Damage T1 lost", None), loss_share=lambda step, edge: "≈0.6% of uses",
+        failure_rows=lambda step, failing: {id(lost): (3,)}, link=lambda text, to: Line(text, f"#s{to}", f"→ step {to}"),
+    )  # fmt: skip
+    (line,) = _View.failure_lines(fake, step, [lost])
+    assert line.text == "Mine Damage T1 lost, this step again (≈0.6% of uses); line 3 of the list above takes it" and line.href == "#s4"
