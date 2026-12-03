@@ -17,6 +17,7 @@ from test_planner_entry import MOVEMENT_SPEED_AND_RUIN, RUIN_NAME, data, ruin_pr
 
 from crafting_system_poe2.planner import plan_target
 from crafting_system_poe2.prices.price_file import PriceEntry
+from crafting_system_poe2.targets import resolve_target
 
 TRANSMUTATION = "Greater Orb of Transmutation"
 AUGMENTATION = "Greater Orb of Augmentation"
@@ -80,3 +81,20 @@ def test_a_start_base_priced_by_a_thin_line_of_the_price_file_says_so(data, mark
     at_market = dataclasses.replace(prices, prices={**prices.prices, "Tasalian Greaves": market})
     priced = plan_target(MOVEMENT_SPEED_AND_RUIN, at_market, data)
     assert priced.start_fact is None and "Buy a normal Tasalian Greaves, item level 82: 3 Exalted Orbs." in priced.lines()
+
+
+def test_a_replacing_essence_offered_when_asked_carries_its_price_words(data, marked):
+    """A Perfect or Corrupted essence (`ReplaceWithEssence`, #1920) offered when asked carries its thin price's words as any good does,
+    and left out by default its line ("Left out, offered only when asked") names them (`Unpriced.marked`). A plan with them offered
+    takes minutes on these boots (#1936), so the offer is checked here and the line in `test_planner_rare_state.py`."""
+    from crafting_system_poe2.actions import ReplaceWithEssence
+    from crafting_system_poe2.planner import offers_for
+
+    goal = resolve_target(MOVEMENT_SPEED_AND_RUIN, data)
+    horror = "Essence of Horror"
+    asked = offers_for(data, goal.base_id, marked, replacing_essences=True)
+    replacing = [offer for offer in asked.offered if isinstance(offer.action, ReplaceWithEssence)]
+    offer = next(offer for offer in replacing if data.essences[offer.action.essence_id].name == horror)
+    assert offer.marked == marked.prices[horror].words(marked) and marked.prices[horror].thin
+    left_out = {item.name: item.marked for item in offers_for(data, goal.base_id, marked).not_offered}
+    assert left_out[horror] == offer.marked

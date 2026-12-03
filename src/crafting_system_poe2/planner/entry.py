@@ -47,7 +47,7 @@ from crafting_system_poe2.prices.price_file import PriceFile
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
 from .limits import machine_budget, solve_deadline
-from .offers import NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
+from .offers import NOT_BY_DEFAULT_ISSUE, NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
 from .search import NO_RESET, Move, Search, stop_words
 
 NOT_PROVED = "best plan found, not proved"
@@ -89,6 +89,7 @@ class Plan:
     stopped: Binding | None = None  # the limit that stopped the search, in words by `Binding.words`; None: it searched every state
     label: str = NOT_PROVED
     marked: tuple[tuple[str, str], ...] = ()  # the offered actions whose price is not a market price, with its words (`Offer.marked`)
+    not_offered: tuple[Unpriced, ...] = ()  # priced actions left out unless the caller asks (`offers.Offers.not_offered`)
 
     def step(self, state: State) -> Step | None:
         return next((step for step in self.steps if step.state == state), None)
@@ -114,26 +115,38 @@ class Plan:
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
+        if self.not_offered:
+            names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_offered)
+            found.append(f"Left out, offered only when asked ({NOT_BY_DEFAULT_ISSUE}): {names}.")
         return tuple(found)
 
 
 def plan_target(
-    target: Target, prices: PriceFile, data: GameData, *, base_price: StatedPrice | None = None, budget: Budget | None = None
+    target: Target,
+    prices: PriceFile,
+    data: GameData,
+    *,
+    base_price: StatedPrice | None = None,
+    budget: Budget | None = None,
+    replacing_essences: bool = False,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
     start base's price when the price file has none for the target's item level, with its source (`offers.start_price`). `budget` is
-    the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own."""
+    the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own.
+    `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936)."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
-        return _plan(target, prices, data, base_price, clock)
+        return _plan(target, prices, data, base_price, clock, replacing_essences)
 
 
-def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedPrice | None, clock: Clock | None) -> Plan:
+def _plan(
+    target: Target, prices: PriceFile, data: GameData, base_price: StatedPrice | None, clock: Clock | None, replacing_essences: bool
+) -> Plan:
     try:
         goal = resolve_target(target, data)
     except TargetError as error:
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
-    offers = offers_for(data, goal.base_id, prices)
+    offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences)
     try:
         price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
     except NoStartPrice as error:
@@ -171,7 +184,7 @@ def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedP
                 queue.append(successor)
     return Plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
-        len(solution.values), solution.error_bound, stopped, marked=marked,
+        len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
     )  # fmt: skip
 
 

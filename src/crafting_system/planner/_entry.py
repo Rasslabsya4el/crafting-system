@@ -19,7 +19,7 @@ from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_GAP_PERCENT, DEFAULT_PRICE_SOURCE
 from crafting_system.targets import Target
 
-from . import _implicit_finish, _limits, _packed, _quality_finish, _rounds
+from . import _hint, _implicit_finish, _limits, _packed, _quality_finish, _rounds
 from ._envelope import Standing
 from ._limits import Limit
 from ._offers import unmodelled_labels
@@ -66,7 +66,12 @@ class PlanSettings:
       second limit, every plan the search holds that is usable and the first or cheaper than the one told before (start item included,
       `plan_cost`), as soon as the rounds hold it, in either stage, and the first limit's plan when the run plans on, if it is cheaper still. The plan returned is
       the answer; each one told is the plan in hand then, without its risk and the Lock's foresight, which only the answer is given. A run
-      of one stage tells nothing: its answer comes at its limit.
+      of one stage tells nothing: its answer comes at its limit; a run given a hint tells the hint's plan, and every cheaper one after it.
+    * `hint`: a group of methods to search first (#1927, `_hint`), in the words of `methods` (the methods of a stored route of the same
+      item, or the user's choice); its plan is the first plan, the usual search over every method follows in the time left, and the answer
+      is the cheaper (`plan_target`). None (the default): no group is searched first, and the run is the one with no hint, to the cent.
+    * `hint_share`: the share of the craft's time the hint's group may take (`_hint.HINT_SHARE`, a half; above 0 and below 1): of the
+      second limit when the run has one, else of the first; time it does not use goes to the usual search.
     """
 
     recipe_starts: bool = True
@@ -85,6 +90,8 @@ class PlanSettings:
     usable_step_uses: float | None = USABLE_STEP_USES
     second_limit_seconds: float | None = None
     found: Callable[[Plan], None] | None = None
+    hint: tuple[str, ...] | None = None
+    hint_share: float = _hint.HINT_SHARE
 
 
 def request_budget(budget: Budget | None, seconds: float | None) -> Budget | None:
@@ -243,24 +250,102 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     the start of the craft (and every cheaper plan the search holds meanwhile, in either stage, is handed to `found` as it holds it: `_Telling`). It starts over, not on: every group of methods takes a share of the time left (`_rounds`), so a longer net
     changes the first rounds whose share binds, and the first run's rounds cannot be carried on. The plan returned is the second run's when
     it costs less than the first's (or the same and is proved), the first's otherwise, and a record of its limits says which
-    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit."""
+    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit.
+
+    **A method hint (#1927, `_hint`).** With `settings.hint`, the hint's methods are checked (`_hint.check_hint`: an unknown or unpriced one,
+    or one the run's methods do not offer, is refused by name before anything is searched), and that group alone is searched first, under
+    `hint_share` of the craft's time (of the second limit when the run has one, else of the first; a run counted in states gives it the
+    same states net as the usual search, and a run with no net runs it to its end). Its plan is the first plan told to `found`. Then the
+    usual search above runs as with no hint, in the time left: its first limit less the time the hint took (none left: one stage, to the
+    second limit), its second limit counted from the start of the craft. The answer is the usual search's plan unless the hint's costs
+    less (`plan_cost`), and a record of its limits says which gave it and what the other cost (`_hint.hint_record`, `plan_hint`). The hint's
+    group is searched with no judged route's actions (`route_actions`: they lead the first group of the usual search, and may name methods
+    the hint does not); the usual search gets them as with no hint. With no hint the run is the one above, to the cent."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
     second = second_budget(budget, settings)
     began = time.perf_counter()
-    tell = _Telling(settings.found if second is not None else None, settings.usable_step_uses)
+    if settings.hint is None:
+        tell = _Telling(settings.found if second is not None else None, settings.usable_step_uses)
+        return _search(data, target, prices, settings, budget, second, began, tell)
+    names = _hint.check_hint(data, target, prices, settings.hint, settings.methods, settings.price_source)
+    timed = budget is not None and budget.seconds is not None and not budget.counted
+    craft = second.seconds if second is not None else budget.seconds if timed else None
+    seconds = _hint.hint_seconds(craft, settings.hint_share)
+    tell = _Telling(settings.found, settings.usable_step_uses)
+    hinted, hint_said = None, ""
+    try:
+        with _rounds.telling(tell.round_plan if tell.found is not None else None):
+            plan = _with_starts(data, target, prices, settings, replace(budget, seconds=seconds) if timed else budget, methods=names, route_actions=None)
+        hinted = check_usable(plan, settings.usable_step_uses)
+    except PlanError as error:  # the hint's group gave no plan (a net, a refusal of its methods alone): the usual search still runs
+        hint_said = _said(error)
+    else:
+        tell.round_plan(hinted)  # told as the plan the search holds so far: its proof is of its group only, and the search goes on (OR-59)
+    hint_cost = plan_cost(hinted) if hinted is not None else None
+    spent = time.perf_counter() - began
+    over = max(spent - seconds, 0.0) if timed else 0.0  # past its share (a build that ends nearly done may): the usual search keeps the rest of the craft's time all the same
+    try:
+        usual = _search(data, target, prices, settings, budget, second, began + over, tell, spent - over if timed else 0.0)
+    except PlanError as error:
+        if hinted is None:
+            raise
+        said = _said(error)
+        return _hinted(hinted, _hint.hint_record(names, True, hint_cost, hint_said, None, said))
+    usual_cost = plan_cost(usual)
+    if hinted is not None and hint_cost < usual_cost * (1 - 1e-9):
+        return _hinted(hinted, _hint.hint_record(names, True, hint_cost, hint_said, usual_cost, ""))
+    return _hinted(usual, _hint.hint_record(names, False, hint_cost, hint_said, usual_cost, ""))
+
+
+def _said(error: PlanError) -> str:
+    """The first line of a refusal's words, for a hint's record."""
+    words = str(error).strip()
+    return words.splitlines()[0][:300] if words else "a refusal with no words"
+
+
+def _hinted(plan: Plan, record: Limit) -> Plan:
+    return replace(plan, limits=(*plan.limits, record))
+
+
+def plan_hint(plan: Plan) -> bool | None:
+    """Whether `plan` came from the group of methods a hint named (#1927): True for that group's plan, False for the usual search's plan of a
+    run given a hint, None for a run given none."""
+    for limit in plan.limits:
+        if limit.kind == _limits.HINT:
+            return limit.what == _limits.HINT_KEPT
+    return None
+
+
+def _with_starts(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, under: Budget | None, *, methods, route_actions) -> Plan:
+    return plan_with_starts(
+        data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
+        price_gap_percent=settings.price_gap_percent, today=settings.today, budget=under, strands=settings.strands,
+        solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
+        route_actions=route_actions, methods=methods,
+    )  # fmt: skip
+
+
+def _search(
+    data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, budget: Budget | None, second: Budget | None, began: float,
+    tell: _Telling, hint_took: float = 0.0,
+) -> Plan:
+    """The usual search of `plan_target` (one stage, or two with a second limit). `hint_took`: the seconds a hint's group took before it, off
+    the first limit (the second limit counts from `began`, the start of the craft); 0 with no hint."""
 
     def run(under: Budget | None) -> Plan:
         with _rounds.telling(tell.round_plan if tell.found is not None else None):
-            plan = plan_with_starts(
-                data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
-                price_gap_percent=settings.price_gap_percent, today=settings.today, budget=under, strands=settings.strands,
-                solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
-                route_actions=settings.route_actions, methods=settings.methods,
-            )  # fmt: skip
+            plan = _with_starts(data, target, prices, settings, under, methods=settings.methods, route_actions=settings.route_actions)
         return check_usable(plan, settings.usable_step_uses)
 
+    if hint_took > 0 and budget is not None and budget.seconds is not None:
+        if budget.seconds - hint_took <= 0:  # the hint's group took the whole first limit: the usual search runs once, to the second limit
+            assert second is not None and second.seconds is not None  # (with no second limit the hint's share is below the first)
+            return run(replace(second, seconds=max(second.seconds - (time.perf_counter() - began), 0.0)))
+        first_budget = replace(budget, seconds=budget.seconds - hint_took)
+    else:
+        first_budget = budget
     try:
-        first = run(budget)
+        first = run(first_budget)
     except PlanError as error:
         if second is None or not _stopped_with_no_plan(error):
             raise

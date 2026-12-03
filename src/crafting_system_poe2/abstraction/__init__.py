@@ -9,7 +9,12 @@ rare item drops what none of its offered actions reads (`keying.py`, #1896).
 Copied in idea from PoE1's `crafting_system.abstraction`, never imported (ADR-0066). May import only: data, rules, items, actions.
 """
 
-from .keying import POOL_ONLY_ON_A_RARE, Keying, reads_only_the_pool_on_a_rare
+from .keying import POOL_ONLY_ON_A_RARE, READS_CRAFTED_AND_ITS_GROUPS, Keying, reads_only_the_pool_on_a_rare
 from .state import Junk, Slot, State, state_of
 
-__all__ = ["POOL_ONLY_ON_A_RARE", "Junk", "Keying", "Slot", "State", "reads_only_the_pool_on_a_rare", "state_of"]
+__all__ = [
+    "POOL_ONLY_ON_A_RARE",
+    "READS_CRAFTED_AND_ITS_GROUPS",
+    "Junk", "Keying", "Slot", "State", "reads_only_the_pool_on_a_rare",
+    "state_of",
+]
