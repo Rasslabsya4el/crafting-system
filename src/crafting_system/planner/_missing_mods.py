@@ -106,11 +106,18 @@ THE LAWS (one row per kind of offer; `_Build`)
 * **Restart** (buy the start again): c + h(phi(start)); c + h(L) when the start is an unopened listing L (THE LISTING).
 * **The draw that opens a listing** (`opens_listing`): no law at the in-model states, where its flag refuses it; its law is at L (THE LISTING).
 * **Harvest likelihood reforge** (TERMINAL to the floors): it removes every mod but the fractured ones (no in-model state holds a lock) and
-  draws the item full again, the held families' weights times 10 or 1/10. Every outcome holds no crafted mod and keeps the shape (checked:
-  `keeps_shape`, `Adds.keeps_crafted`, `Adds.fractures`; otherwise a CUT; a shape that is not rare refuses it), so it is in the model at a room
-  of its shape, and P(leaf l PASSING after) <= u_l = `likelihood_bound` (#1471 part 1 per leaf; checker of 2026-11-23: sound as used on R10,
-  hardened here by counting up to m(S, T) families per drawn mod, `Holdable.most`): level 1 of the erasing rerolls, L = G(empty) - min(chain,
-  Moebius).
+  draws max(held, 4) mods again (fractured ones counted), the weights of the families the item held (fractured, crafted and removed mods')
+  times 10 or 1/10. Every outcome holds no crafted mod and keeps the shape (checked: `keeps_shape`, `Adds.keeps_crafted`, `Adds.fractures`;
+  otherwise a CUT; a shape that is not rare refuses it), so it is in the model at a room of its shape. Its law depends on the room (#1812):
+  - at the EMPTY room (fp, fs) = the shape's free slots, the item holds the fractured mods alone: the families it holds, the pool and the
+    number drawn are the shape's bare item's, so its result is the bare item's kernel and its law is exact, L = sum P(x') h(x') (an OFF
+    outcome at 0; refused at the bare item: no term at that room; out of the rules' scope: a CUT), the erasing rerolls' level 2;
+  - at a room holding n_P prefixes and n_S suffixes (n > 0), P(leaf l PASSING after) <= u_l = `likelihood_bound` for those counts (its text
+    is the proof: at most n held families can be boosted, max(F0 + n, 4) - F0 mods are drawn, at most the slots of a side on it, and the
+    families the earlier draws took out are counted per draw), and the law is level 1 of the erasing rerolls, L = G(empty) - min(chain,
+    Moebius), whose premises (every outcome in the model at a room of the shape, with no crafted mod) hold as above.
+  Before #1812 one u per shape, the most over every room, was read at every room: it credited the x10 of a held family of the wanted mod at
+  the empty room, which holds none, and held R12's table at 50.42 c (u 0.0914, the bare item's exact chance 0.00345) under its plan of 56.67 c.
 * **Refused by its shape**: an offer whose `outcomes` raise NotApplicableError at the shape's bare item while reading none of the item's
   fields that differ between the in-model states of the shape (`refused_by_shape`: the mods, implicits, quality, veiled offer, enchantment and
   sockets are handed in as poisons that raise `_Read` at any read, a type test included; the optional ones also as None and as each kind they
@@ -151,6 +158,7 @@ from crafting_system.actions import Action, NotApplicableError, OutOfScopeError,
 from crafting_system.items.model import Metamod, Rarity, Side, capacity
 from crafting_system.items.quality import MAX_PLAIN_QUALITY, MAX_QUALITY, CatalystType, PlainQuality, Quality
 from crafting_system.items.sockets import SocketColour, Sockets
+from crafting_system.rules import get_rule
 
 from . import _offer_kinds as kinds
 from crafting_system import budget
@@ -169,6 +177,7 @@ ASK_STATES = 256  # the net is asked once every this many states of a pass of T
 TABLE_SHARE = 0.5  # the table's own time share: this part of the round's seconds (`_pattern_bound`, OR-40); the build's net stands above it
 CONVERGED = 1e-10  # relative change of the start's value under which the iteration ends
 P_, S_ = Side.PREFIX, Side.SUFFIX
+NEVER_FEWER_MODS = get_rule("harvest_reforge.likelihood_never_fewer_mods")  # the likelihood reforge draws max(held, floor) mods
 
 
 class _Read(BaseException):
@@ -397,19 +406,38 @@ def missing_mods_table(
     return MissingModsTable(None, start, seconds, len(build.states), reader)
 
 
-def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mapping[Side, Holdable]) -> dict[int, Fraction]:
-    """u_l >= P(leaf l PASSING after one use of the likelihood reforge `action`) at every item of the shape of `item` (#1471 part 1, the
-    lemma's P1, per leaf; checker of 2026-11-23 on th21c: SOUND as used on R10, with the hardening below).
+def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mapping[Side, Holdable], counts: Mapping[Side, int]) -> dict[int, Fraction]:
+    """u_l >= P(leaf l PASSING after one use of the likelihood reforge `action`) at every item of the shape of `item` that holds `counts[P]`
+    prefixes and `counts[S]` suffixes besides its fractured mods, crafted ones and the veiled placeholder included (the room of THE STATE).
+    #1471 part 1, per leaf; checker of 2026-11-23 on th21c: sound as used on R10; per room since #1812, where one u for every room of the
+    shape credited the x10 of a held family at the empty room, which holds none (R12 at the prices of 2026-11-30: u 0.0914 where the bare
+    item's exact chance is 0.00345, a table of 50.42 c under a plan of 56.67 c). The empty room has its exact law instead (`_Build`).
 
-    The reforge removes every mod but the fractured ones (no in-model state holds a lock, so no side is kept) and draws the item full again
-    from the pool of the bare item, the weight of every mod of a family the item held multiplied by f (10 or 1/10). For a family g with a mod
-    passing the leaf: the share of the passing mods inside g is at most `share` (its passing weight over its kept weight, times f against 1/f
-    when g's mods are not all of g alone, over every set of blocked tags), and the chance that g is drawn in some slot of its side is at most
-    1 - (1 - s1)(1 - s2)^(k - 1): s = F / (F + O), F the whole weight of g at its most (times f when held), O the weight of the other
-    families of its side less the most that the other drawn mods can take out (each removes every family it holds: on side T the k_T - 1
-    others and the k_other mods of the other side take at most (k_T - 1) m(T, T) + k_other m(other, T) families, `Holdable.most` (#1489),
-    the heaviest ones), at its least (times 1/f when f < 1); s1 for the first draw (a kept Attack/Caster metamod filters it: the filtered
-    weight), s2 for the others. A union bound over g gives u_l, at most 1."""
+    The reforge removes every mod but the fractured ones (no in-model state holds a lock, so no side is kept) and draws
+    D = max(F0 + n, 4) - F0 mods (`harvest_reforge.likelihood_never_fewer_mods`: F0 the fractured mods, n = counts[P] + counts[S]), at most
+    k_T of them on side T (its slots free on the bare item), from the pool of the bare item, the weight of every mod of a family the item
+    held (a fractured, crafted or removed mod's) multiplied by f, 10 or 1/10 (`harvest_reforge.likelihood_weight_factor`). Fix a family g of
+    side T with a mod passing the leaf.
+
+    1. A drawn mod of g passes the leaf with chance at most `share`: its passing weight a over a + b, b the weight of its other mods that
+       cannot be taken out (their only family is g: a mod with another family is out of the draw once that family is on the item), the
+       passing mods at f and the others at 1 when f > 1 (a passing mod may share a held family the others do not), the others at f when
+       f < 1; for a family whose every mod is of g alone every weight moves together and share = a / (a + b) unweighted. Over every set of
+       blocked tags (a kept Attack/Caster metamod), the largest.
+    2. g is drawn at most once (its family is then on the item), and only at a draw that lands on side T, of which there are at most
+       J = min(D, k_T). Given the history and that the j-th of them lands on T, it is of g with chance at most s_j = F / (F + O_j): F the
+       whole weight of g at its most (times f when f > 1 and the item may hold a family of g: n > 0; a fractured mod's family takes g out of
+       the bare pool, so only a held non-fractured mod boosts it), O_j the weight of the other families of side T at its least: the earlier draws took out at most
+       r_j = (j - 1) m(T, T) + min(k_other, D - j) m(other, T) of them (at most j - 1 earlier draws on T, at most D - j on the other side,
+       since the j-th draw on T is at most the D-th draw; each takes out at most m(S, T) families of side T, `Holdable.most`, #1489), the
+       heaviest; when f < 1 the held mods' families are divided by 10, at most q = counts[P] m(P, T) + counts[S] m(S, T) of them, the
+       heaviest of the rest (taking out the top r_j and dividing the next q is the least O over every choice: taking out a family saves all
+       of its weight, dividing it 0.9 of it). When f > 1 a held family other than g only grows O: it is left at its weight. A kept
+       Attack/Caster metamod filters the first draw of the reforge: s_1 takes O over the mods it lets through, with r_1 taken out, at most
+       the O of either case (the first draw on T is the reforge's first, filtered with nothing out, or a later one, unfiltered with at most
+       r_1 out; the sum of a vector less its top entries grows with each entry).
+    3. P(no g) is the expectation of the product of the conditional chances of not g over the draws on T, each at least 1 - s_j, so
+       P(g drawn) <= 1 - prod_{j=1..J} (1 - s_j); and P(l) <= sum over g of share x P(g drawn) (a union bound), at most 1."""
     data = ab.data
     f = action.held_weight_factor()
     hi, lo = (f, ONE) if f > 1 else (ONE, f)
@@ -417,6 +445,9 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
     cap = capacity(data, bare.base_id, bare.rarity)
     fractured = {P_: len(bare.prefixes(data)), S_: len(bare.suffixes(data))}
     k = {side: cap.of(side) - fractured[side] for side in (P_, S_)}
+    f0 = len(bare.mods)
+    n = counts[P_] + counts[S_]
+    draws = max(f0 + n, NEVER_FEWER_MODS.value["floor"]) - f0
     pool = build_pool(data, bare, tag_filter=False)
     out = {}
     for leaf in leaves:
@@ -430,29 +461,33 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
             share = ZERO
             for blocked in ((), ("attack",), ("caster",), ("attack", "caster")):
                 keep = [m for m in g.mods if not (set(m.mod.implicit_tags or ()) & set(blocked))]
-                wl = sum((m.weight for m in keep if m.mod.id in ok), ZERO)
-                wg = sum((m.weight for m in keep), ZERO)
-                if wl == 0:
+                a = sum((m.weight for m in keep if m.mod.id in ok), ZERO)
+                b = sum((m.weight for m in keep if m.mod.id not in ok and set(m.mod.families) == {g.family}), ZERO)
+                if a == 0:
                     continue
-                share = max(share, wl / wg if uniform else (wl * hi) / (wl * hi + (wg - wl) * min(lo, ONE)))
-            F = sum((m.weight for m in g.mods), ZERO) * (hi if uniform else max(hi, ONE))
+                share = max(share, a / (a + b) if uniform else (a * hi) / (a * hi + b * min(lo, ONE)))
+            F = sum((m.weight for m in g.mods), ZERO) * (hi if n > 0 else ONE)
             other = S_ if g.side is P_ else P_
             others = [m for h in pool if h.side == g.side for m in h.mods if g.family not in m.mod.families]
             names = frozenset(name for m in others for name in m.mod.families)
-            removable = (k[g.side] - 1) * held[g.side].most(names) + k[other] * held[other].most(names)
+            mine, theirs = held[g.side].most(names), held[other].most(names)
+            divided = 0 if f > 1 else counts[P_] * held[P_].most(names) + counts[S_] * held[S_].most(names)
 
-            def rest(mods):
+            def rest(mods, out_: int) -> Fraction:
                 weights: dict = {}
                 for m in mods:
                     for name in m.mod.families:
                         weights[name] = weights.get(name, ZERO) + m.weight
-                top = sum(sorted(weights.values(), reverse=True)[:removable], ZERO)
-                return max(sum((m.weight for m in mods), ZERO) - top, ZERO) * lo
+                ranked = sorted(weights.values(), reverse=True)
+                saved = sum(ranked[:out_], ZERO) + (1 - lo) * sum(ranked[out_ : out_ + divided], ZERO)
+                return max(sum((m.weight for m in mods), ZERO) - saved, ZERO)
 
-            O2 = rest(others)
-            O1 = rest([m for m in others if not (set(m.mod.implicit_tags or ()) & {"attack", "caster"})]) if ab.models_metamods else O2
-            s1, s2 = F / (F + O1), F / (F + O2)
-            total += share * (1 - (1 - s1) * (1 - s2) ** (k[g.side] - 1))
+            plain = [m for m in others if not (set(m.mod.implicit_tags or ()) & {"attack", "caster"})] if ab.models_metamods else others
+            none = ONE
+            for j in range(1, min(draws, k[g.side]) + 1):
+                O = rest(plain if j == 1 else others, (j - 1) * mine + min(k[other], draws - j) * theirs)
+                none *= 1 - F / (F + O) if F + O > 0 else ZERO
+            total += share * (1 - none)
         out[leaf] = min(total, ONE)
     return out
 
@@ -638,8 +673,9 @@ class _Build:
         return self.H(*self.xstart) if self.listing is None else self.Hlisting()
 
     def _likelihood(self, entry, s: int, cost: float) -> None:
-        """A Harvest likelihood reforge (THE LAWS): bounded like an erasing reroll at level 1, u from `likelihood_bound`; a CUT when its use may
-        keep a crafted mod, fracture one or change the shape; nothing on a shape that is not rare (the reforge refuses it)."""
+        """A Harvest likelihood reforge (THE LAWS): at the empty room its exact law (the kernel at the shape's bare item), at a room holding n
+        mods bounded like an erasing reroll at level 1 with u from `likelihood_bound` for n held mods; a CUT when its use may keep a crafted
+        mod, fracture one or change the shape; nothing on a shape that is not rare (the reforge refuses it)."""
         view = self.views[s]
         if view.item.rarity is not Rarity.RARE:
             return  # refused at every state of the shape
@@ -654,11 +690,37 @@ class _Build:
         if adds.fractures or adds.keeps_crafted or not same:
             self.cuts.append((s, cost))
             return
-        key = (s, action.held_weight_factor())
-        if key not in self._likely:
-            self.ask()
-            self._likely[key] = likelihood_bound(self.ab, action, view.item, self.U, self.admitted)
-        self.bounded.append(dict(s=s, cost=cost, u=self._likely[key]))
+        free = self.side_free[s]
+        u = {}
+        for n_p in range(free[P_] + 1):
+            for n_s in range(free[S_] + 1):
+                if n_p == n_s == 0:
+                    continue  # the empty room: the exact law below
+                key = (s, action.held_weight_factor(), n_p, n_s)
+                if key not in self._likely:
+                    self.ask()
+                    self._likely[key] = likelihood_bound(self.ab, action, view.item, self.U, self.admitted, {P_: n_p, S_: n_s})
+                u[(n_p, n_s)] = self._likely[key]
+        self.bounded.append(dict(s=s, cost=cost, u=u, law=self._bare_law(s, action)))
+
+    def _bare_law(self, s: int, action):
+        """The likelihood reforge's exact law at the empty room of shape s: the chance of each phi over its kernel at the shape's bare item; None
+        when it is refused there, "cut" when the item is out of the rules' scope. Every item at that room holds the fractured mods alone (and no
+        lock, imprint or Memory Strand: phi), so the families it holds, the pool, the number drawn and so the reforge's result are the bare
+        item's (the premise of the erasing rerolls' level 2)."""
+        self.ask()
+        try:
+            outcomes = self.ab.kernel(self.views[s].bare, action)
+        except NotApplicableError:
+            return None
+        except OutOfScopeError:
+            return "cut"
+        law: dict = {}
+        for state, p in outcomes.items():
+            x = self.reader.phi(state)
+            if x is not None:
+                law[x] = law.get(x, ZERO) + p  # an OFF outcome counts 0
+        return {x: float(p) for x, p in law.items()}
 
     def _swap_hits(self, word: str) -> bool:
         return any(word in stat.id for leaf in self.U for m in self.info[leaf]["ok"] if m in self.data.mods for stat in self.data.mods[m].stats)
@@ -1170,7 +1232,7 @@ class _Build:
         cut = [min((c for s2, c in self.cuts if s2 == s), default=math.inf) for s in range(self.S)]
         erasing = [self._best_erasing(s) for s in range(self.S)]
         cache: dict = {}
-        bounded = [min((self._q_bounded(s, d["cost"], d["u"], cache) for d in self.bounded if d["s"] == s), default=math.inf) for s in range(self.S)]
+        bounded = self._likely_terms(cache)
         again = math.inf if self.restart is None else self.restart + self.Hstart()
         for n, x in enumerate(self.states):
             if n % ASK_STATES == 0:
@@ -1179,7 +1241,7 @@ class _Build:
             if A == self.full:
                 out[x] = 0.0
                 continue
-            v = min(cut[s], erasing[s], bounded[s], again)
+            v = min(cut[s], erasing[s], bounded.get((s, self.side_free[s][P_] - x[2], self.side_free[s][S_] - x[3]), math.inf), again)
             for d in self.draws:
                 if d["s"] == s:
                     v = min(v, self._q_draw(d, x))
@@ -1187,6 +1249,26 @@ class _Build:
                 if d["s"] == s:
                     v = min(v, self._q_craft(d, x))
             out[x] = v
+        return out
+
+    def _likely_terms(self, cache) -> dict:
+        """The least term of the likelihood reforges at each (shape, prefixes held, suffixes held): the exact law at the empty room, level 1
+        with the room's u at the others."""
+        out: dict = {}
+        for d in self.bounded:
+            s = d["s"]
+            free = self.side_free[s]
+            for n_p in range(free[P_] + 1):
+                for n_s in range(free[S_] + 1):
+                    if n_p == n_s == 0:
+                        law = d["law"]
+                        if law is None:
+                            continue  # refused at the bare item: at every state of the room
+                        q = d["cost"] if law == "cut" else d["cost"] + sum(p * self.H(*x) for x, p in law.items())
+                    else:
+                        q = self._q_bounded(s, d["cost"], d["u"][(n_p, n_s)], cache)
+                    key = (s, n_p, n_s)
+                    out[key] = min(out.get(key, math.inf), q)
         return out
 
     def _closure(self, t: dict) -> dict:
