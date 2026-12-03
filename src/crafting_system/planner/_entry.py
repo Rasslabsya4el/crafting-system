@@ -278,7 +278,7 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
             plan = _with_starts(data, target, prices, settings, replace(budget, seconds=seconds) if timed else budget, methods=names, route_actions=None)
         hinted = check_usable(plan, settings.usable_step_uses)
     except PlanError as error:  # the hint's group gave no plan (a net, a refusal of its methods alone): the usual search still runs
-        hint_said = str(error).splitlines()[0][:300] if str(error) else type(error).__name__
+        hint_said = _said(error)
     else:
         tell.round_plan(hinted)  # told as the plan the search holds so far: its proof is of its group only, and the search goes on (OR-59)
     hint_cost = plan_cost(hinted) if hinted is not None else None
@@ -289,12 +289,18 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     except PlanError as error:
         if hinted is None:
             raise
-        said = str(error).splitlines()[0][:300] if str(error) else type(error).__name__
+        said = _said(error)
         return _hinted(hinted, _hint.hint_record(names, True, hint_cost, hint_said, None, said))
     usual_cost = plan_cost(usual)
     if hinted is not None and hint_cost < usual_cost * (1 - 1e-9):
         return _hinted(hinted, _hint.hint_record(names, True, hint_cost, hint_said, usual_cost, ""))
     return _hinted(usual, _hint.hint_record(names, False, hint_cost, hint_said, usual_cost, ""))
+
+
+def _said(error: PlanError) -> str:
+    """The first line of a refusal's words, for a hint's record."""
+    words = str(error).strip()
+    return words.splitlines()[0][:300] if words else "a refusal with no words"
 
 
 def _hinted(plan: Plan, record: Limit) -> Plan:
