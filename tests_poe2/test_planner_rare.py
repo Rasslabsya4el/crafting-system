@@ -2,7 +2,10 @@
 offered, rare targets planned on real data (the planner's excerpt, Tasalian Greaves with its whole pool), plans checked against
 hand equations.
 
-Data and the base's price: as `test_planner_entry.py` (`BASE`, 1 Exalted Orb stated, #1876). Prices: the dated snapshot (#1838,
+Data: as `test_planner_entry.py`. The base's price: 1 Exalted Orb, stated (`BASE`, a `StatedPrice`, #1894's entry labels it so);
+the snapshot's `bases` line (7.4 Exalted Orbs for item level 82, #1876) is taken out here, so the hand equations below stay the
+simple ones they were worked for (at 7.4 a Regal on a magic item without movement speed would pay, and the plan branches). Prices:
+the dated snapshot (#1838,
 poe.ninja, Runes of Aldur) with the rare orbs in it: Regal Orb 2.483, Orb of Alchemy 2.28833, Orb of Transmutation 0.0056811
 Exalted Orbs. A test that narrows what is offered keeps only the named lines of the snapshot (`only`), so its plan is the cheapest
 over those actions and can be written by hand.
@@ -15,12 +18,12 @@ import dataclasses
 from fractions import Fraction
 
 import pytest
-from test_planner_entry import BASE, BOOTS, PRICES, data, done, mean_cost, retry, value  # noqa: F401 (data: the fixture)
+from test_planner_entry import BOOTS, PRICES, data, done, retry, value  # noqa: F401 (data: the fixture)
 
 from crafting_system_poe2.abstraction import state_of
 from crafting_system_poe2.actions import ActionRefused, Alchemy, Regal
 from crafting_system_poe2.items import ExplicitMod, Item, Rarity, pool
-from crafting_system_poe2.planner import NOT_PROVED, offers_for, plan_target
+from crafting_system_poe2.planner import NOT_PROVED, StatedPrice, offers_for, plan_target
 from crafting_system_poe2.planner.search import Meets
 from crafting_system_poe2.prices.price_file import PriceFile, load_price_file
 from crafting_system_poe2.targets import Requirement, Target, resolve_target
@@ -37,9 +40,20 @@ RARE_ORBS = (
 )
 
 
+BASE = StatedPrice(1.0, "stated by the tests of #1891 for their hand equations; the snapshot's trade-site base is taken out here")
+
+
+def mean_cost(start):
+    """The plan's mean cost from the start's (constant, multiple): S = constant + multiple * (BASE + S), mean BASE + S."""
+    constant, multiple = start
+    base = Fraction(BASE.exalted)
+    return base + (constant + multiple * base) / (1 - multiple)
+
+
 @pytest.fixture(scope="module")
 def snapshot() -> PriceFile:
-    return load_price_file(PRICES)
+    """The snapshot without its `bases` (see the module docstring)."""
+    return dataclasses.replace(load_price_file(PRICES), bases={})
 
 
 def only(prices: PriceFile, *names: str) -> PriceFile:

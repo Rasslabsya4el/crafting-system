@@ -6,6 +6,10 @@ refused. A good the source gave no price for is never priced at zero: it stands 
 with the source's latest-day volume and is not judged here: on a thin line (poe.ninja shows floors such as 1 Exalted Orb on a
 volume of 0.001 Divine) the price may not be a market price; the rule for such lines is open (see the PR of #1838). Nothing here
 reads the clock.
+
+Normal bases (#1876) stand apart, in `bases`, by name and item level (a base of another item level rolls from another pool), each
+with its own source and the time it was read: they come from the trade site, not from poe.ninja (`trade_bases.py`), and are read
+by `base_price`. A base not there has no price; the planner never counts it at 0.
 """
 
 import json
@@ -40,6 +44,29 @@ class AbsentGood:
 
 
 @dataclass(frozen=True)
+class BasePrice:
+    """A normal base of one item level, bought on the trade site: its price, where and when it was read, and how many listings
+    the price is the mean of (`counted`) out of how many the search found (`listed`); `thin` when the market had too few."""
+
+    name: str
+    item_level: int
+    exalted: float
+    source: str  # "pathofexile.com/trade2"
+    observed_at: datetime  # timezone-aware, whole seconds
+    counted: int
+    listed: int
+    thin: bool = False
+
+    def words(self, league: str) -> str:
+        """Where the price comes from, in words, for a plan."""
+        market = "a thin market, " if self.thin else ""
+        return (
+            f"the mean of the cheapest {self.counted} of {self.listed} instant-buyout listings of a normal {self.name} of item "
+            f"level {self.item_level} ({market}{self.source}, {league}, read {self.observed_at.strftime(_TIMESTAMP_FORMAT)})"
+        )
+
+
+@dataclass(frozen=True)
 class PriceFile:
     league: str
     fetched_at: datetime  # timezone-aware, whole seconds
@@ -47,6 +74,7 @@ class PriceFile:
     exalted_per_chaos: float
     prices: dict[str, PriceEntry] = field(default_factory=dict)
     absent: dict[str, AbsentGood] = field(default_factory=dict)
+    bases: dict[tuple[str, int], BasePrice] = field(default_factory=dict)  # by (name, item level)
 
     def to_divine(self, exalted: float) -> float:
         """An Exalted amount as Divine Orbs, for reports."""
@@ -56,6 +84,11 @@ class PriceFile:
 def is_price(value: object) -> bool:
     """A real number above zero that is not infinite (a bool is not a number here)."""
     return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
+def base_price(price_file: PriceFile, name: str, item_level: int) -> BasePrice | None:
+    """The price of a normal `name` of exactly `item_level`, or None when the file has none."""
+    return price_file.bases.get((name, item_level))
 
 
 def missing_prices(wanted_names: Iterable[str], price_file: PriceFile) -> list[str]:
@@ -77,6 +110,8 @@ def price_file_to_json(price_file: PriceFile) -> str:
         "prices": {name: _entry_to_json(entry) for name, entry in price_file.prices.items()},
         "absent": {name: _absent_to_json(good) for name, good in price_file.absent.items()},
     }
+    if price_file.bases:
+        document["bases"] = [_base_to_json(price_file.bases[key]) for key in sorted(price_file.bases)]
     return json.dumps(document, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -100,6 +135,19 @@ def _entry_to_json(entry: PriceEntry) -> dict[str, Any]:
         "source": entry.source,
         **({"overview": entry.overview} if entry.overview is not None else {}),
         **({"volume": entry.volume} if entry.volume is not None else {}),
+    }
+
+
+def _base_to_json(base: BasePrice) -> dict[str, Any]:
+    return {
+        "name": base.name,
+        "item_level": base.item_level,
+        "exalted": base.exalted,
+        "source": base.source,
+        "observed_at": base.observed_at.astimezone(UTC).strftime(_TIMESTAMP_FORMAT),
+        "counted": base.counted,
+        "listed": base.listed,
+        "thin": base.thin,
     }
 
 
@@ -149,8 +197,17 @@ def price_file_from_document(document: object, where: str) -> PriceFile:
     both = sorted(set(prices) & set(absent))
     if both:
         raise ValueError(f"{where}: price {both[0]!r} is also listed as absent")
+    raw_bases = document.get("bases", [])
+    if not isinstance(raw_bases, list):
+        raise ValueError(f"{where}: bases must be a list of base prices")
+    bases: dict[tuple[str, int], BasePrice] = {}
+    for index, raw in enumerate(raw_bases):
+        base = _base_from_json(raw, f"{where}: base {index}")
+        if (base.name, base.item_level) in bases:
+            raise ValueError(f"{where}: base {base.name!r} of item level {base.item_level} is listed twice")
+        bases[(base.name, base.item_level)] = base
     return PriceFile(
-        league, fetched_at, float(document["exalted_per_divine"]), float(document["exalted_per_chaos"]), prices, absent
+        league, fetched_at, float(document["exalted_per_divine"]), float(document["exalted_per_chaos"]), prices, absent, bases
     )
 
 
@@ -174,6 +231,33 @@ def _entry_from_json(raw: object, where: str) -> PriceEntry:
     return PriceEntry(float(raw["exalted"]), source, overview, None if volume is None else float(volume))
 
 
+def _base_from_json(raw: object, where: str) -> BasePrice:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where} must be an object")
+    keys = {"name", "item_level", "exalted", "source", "observed_at", "counted", "listed", "thin"}
+    unknown, missing = sorted(set(raw) - keys), sorted(keys - set(raw))
+    if unknown or missing:
+        raise ValueError(f"{where}: {'unknown' if unknown else 'missing'} key {(unknown or missing)[0]!r}")
+    name = raw["name"]
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"{where}: name must be a non-empty string")
+    if not is_price(raw["exalted"]):
+        raise ValueError(f"{where} ({name}): exalted must be a number above zero, not {raw['exalted']!r}")
+    if not isinstance(raw["source"], str) or not raw["source"].strip():
+        raise ValueError(f"{where} ({name}): source must be a non-empty string")
+    for key in ("item_level", "counted", "listed"):
+        if not isinstance(raw[key], int) or isinstance(raw[key], bool) or raw[key] < 1:
+            raise ValueError(f"{where} ({name}): {key} must be a whole number from 1")
+    if raw["counted"] > raw["listed"]:
+        raise ValueError(f"{where} ({name}): counted {raw['counted']} listings of {raw['listed']} found")
+    if not isinstance(raw["thin"], bool):
+        raise ValueError(f"{where} ({name}): thin must be true or false")
+    observed_at = _parse_timestamp(raw["observed_at"], f"{where} ({name})", "observed_at")
+    return BasePrice(
+        name, raw["item_level"], float(raw["exalted"]), raw["source"], observed_at, raw["counted"], raw["listed"], raw["thin"]
+    )
+
+
 def _absent_from_json(raw: object, where: str) -> AbsentGood:
     if not isinstance(raw, dict):
         raise ValueError(f"{where} must be an object")
@@ -189,7 +273,7 @@ def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _parse_timestamp(value: object, where: str) -> datetime:
+def _parse_timestamp(value: object, where: str, key: str = "fetched_at") -> datetime:
     try:
         if not isinstance(value, str):
             raise ValueError
@@ -197,7 +281,7 @@ def _parse_timestamp(value: object, where: str) -> datetime:
         if parsed.tzinfo is None:
             raise ValueError
     except ValueError:
-        raise ValueError(f"{where}: fetched_at must be an ISO timestamp with a time zone, got {value!r}") from None
+        raise ValueError(f"{where}: {key} must be an ISO timestamp with a time zone, got {value!r}") from None
     return parsed.astimezone(UTC)
 
 

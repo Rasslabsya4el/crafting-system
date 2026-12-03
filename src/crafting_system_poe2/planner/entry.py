@@ -8,7 +8,10 @@ plus the start's value, in Exalted Orbs; every retry on a new base pays the base
 A plan is labelled "best plan found, not proved" (OR-59): the solve is exact over the actions it was offered, which are not every
 method of the game. `considered` names them, `unpriced` the ones the price file left out.
 
-Refused, with the reason in words (`PlanRefused`): a start base with no price in the price file and none stated (#1876), a
+The start base's price is the price file's for a normal base of the target's item level (`PriceFile.bases`, read on the trade
+site, #1876), with its source and date in `start_fact`; without one, a price the caller states (`base_price`, labelled as stated).
+
+Refused, with the reason in words (`PlanRefused`): a start base with no price in the price file and none stated (#1876, #1892), a
 target the base cannot hold (the `TargetError` of `resolve_target`), and a
 target no sequence of the offered actions reaches from the start (the reason says how many states were searched, which actions
 were offered and which were left out, and the most requirements one reached item met at once).
@@ -24,7 +27,7 @@ from crafting_system.solver import solve
 from crafting_system_poe2.abstraction import State
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item, Rarity
-from crafting_system_poe2.prices.price_file import PriceFile
+from crafting_system_poe2.prices.price_file import PriceFile, base_price as base_price_in
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
 from .offers import NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
@@ -59,7 +62,7 @@ class Plan:
     base_name: str
     start: State
     start_price: float
-    start_fact: str | None  # where the start's price comes from, when the caller stated it (the price file has none)
+    start_fact: str | None  # where the start's price comes from: the price file's base read on the trade site, or the caller's
     mean_cost: float
     steps: tuple[Step, ...]  # the start's first, then each state the plan reaches, in the order it reaches them
     considered: tuple[tuple[str, float], ...]  # the offered actions and their prices
@@ -91,17 +94,24 @@ class Plan:
 
 def plan_target(target: Target, prices: PriceFile, data: GameData, *, base_price: StatedPrice | None = None) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
-    start base's price when the price file has none, with its source (`offers.start_price`)."""
+    start base's price when the price file has none for the target's item level, with its source (`offers.start_price`)."""
     try:
         goal = resolve_target(target, data)
     except TargetError as error:
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
     offers = offers_for(data, goal.base_id, prices)
-    try:
-        price, fact = start_price(data, goal.base_id, prices, base_price)
-    except NoStartPrice as error:
-        raise PlanRefused(str(error)) from error
+    bought = base_price_in(prices, base_name, target.item_level)
+    if bought is not None:
+        price, fact = bought.exalted, bought.words(prices.league)
+    else:
+        try:
+            price, fact = start_price(data, goal.base_id, prices, base_price)
+        except NoStartPrice as error:
+            raise PlanRefused(
+                f"{error}. A normal base of item level {target.item_level} is priced only from the trade site: record a search "
+                f"in the price file's bases (`python -m crafting_system_poe2.prices build ... --trade-bases FILE`; no fetch yet, #1892)"
+            ) from error
     start_item = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
     search = Search(data, goal, offers.offered, start_item, price)
     solution = solve(search, [search.start])

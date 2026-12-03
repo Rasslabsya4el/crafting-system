@@ -2,8 +2,11 @@
 
     fetch --out prices.json [--raw-dir DIR] [--league NAME]
         Without --league, the league is the one poe.ninja indexes (its index-state). Each raw answer is saved in DIR as <type>.json.
-    build RAW_DIR --league NAME --fetched-at 2026-12-03T09:36:30Z --out prices.json
+    build RAW_DIR --league NAME --fetched-at 2026-12-03T09:36:30Z --out prices.json [--trade-bases FILE]
         The same price file from answers saved earlier (every <type>.json of OVERVIEW_TYPES in RAW_DIR).
+
+Both take --trade-bases FILE: recorded trade-site searches for normal bases (`trade_bases.py`; the league must be the file's), whose
+prices go into the file's `bases`. Nothing fetches bases yet (#1892).
 
 Both print the priced goods per kind and the craft goods with no price.
 """
@@ -27,6 +30,7 @@ from .poe_ninja import (
 )
 from .price_file import PriceFile, counts_by_kind, write_price_file
 from .price_names import CRAFT_GOODS, KINDS
+from .trade_bases import load_trade_searches, unpriced_searches, with_trade_bases
 
 
 def summary(price_file: PriceFile) -> str:
@@ -39,6 +43,8 @@ def summary(price_file: PriceFile) -> str:
     lines.append(f"craft goods with no price: {len(missing)}")
     lines += [f"  {kind}: {name} ({reason})" for kind, name, reason in missing]
     lines.append(f"unobtainable, never priced: {sum(name in price_file.absent for name in CRAFT_GOODS.unobtainable)}")
+    lines.append(f"normal bases: {len(price_file.bases)}")
+    lines += [f"  {base.name}, item level {base.item_level}: {base.exalted:.6g} exalted" for base in price_file.bases.values()]
     return "\n".join(lines)
 
 
@@ -53,11 +59,13 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("--out", type=Path, required=True)
     fetch.add_argument("--raw-dir", type=Path)
     fetch.add_argument("--league")
+    fetch.add_argument("--trade-bases", type=Path)
     build = commands.add_parser("build", help="build the price file from answers saved by an earlier fetch")
     build.add_argument("raw_dir", type=Path)
     build.add_argument("--league", required=True)
     build.add_argument("--fetched-at", required=True)
     build.add_argument("--out", type=Path, required=True)
+    build.add_argument("--trade-bases", type=Path)
     args = parser.parse_args(argv)
 
     try:
@@ -82,11 +90,18 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("--fetched-at must be an ISO timestamp with a time zone, e.g. 2026-12-03T09:36:30Z")
             answers = _read_answers(args.raw_dir)
         price_file = build_price_file(answers, league, fetched_at)
+        dropped: list[str] = []
+        if args.trade_bases is not None:
+            source, searches = load_trade_searches(args.trade_bases, price_file.league)
+            dropped = unpriced_searches(price_file, source, searches)
+            price_file = with_trade_bases(price_file, source, searches)
     except (SourceError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
         print(f"error: {error}", file=sys.stderr)
         return 1
     write_price_file(args.out, price_file)
     print(summary(price_file))
+    for line in dropped:
+        print(f"  base not priced: {line}")
     return 0
 
 

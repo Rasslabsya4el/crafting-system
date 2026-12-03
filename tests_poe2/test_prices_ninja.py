@@ -20,9 +20,11 @@ from crafting_system_poe2.prices.poe_ninja import (
 )
 from crafting_system_poe2.prices.price_file import price_file_to_json
 from crafting_system_poe2.prices.price_names import CRAFT_GOODS
+from crafting_system_poe2.prices.trade_bases import load_trade_searches, with_trade_bases
 
 FIXTURES = Path(__file__).parent / "fixtures" / "prices"
 RECORDED = FIXTURES / "ninja-2026-12-03"  # the 13 answers of 2026-12-03, trimmed to the fields read (no images, no sparklines)
+TRADE_BASES = FIXTURES / "trade-bases-2026-12-03.json"  # the trade-site search for the base of reference craft 1 (#1876)
 SNAPSHOT = FIXTURES / "prices-2026-12-03.json"
 LEAGUE = "Runes of Aldur"
 FETCHED_AT = datetime(2026, 12, 3, 9, 36, 30, tzinfo=UTC)
@@ -49,7 +51,7 @@ def units(*lines: dict, items: tuple[dict, ...] = ()) -> dict:
 
 
 def test_recorded_answers_build_the_committed_snapshot_byte_for_byte():
-    built = build_price_file(recorded(), LEAGUE, FETCHED_AT)
+    built = with_trade_bases(build_price_file(recorded(), LEAGUE, FETCHED_AT), *load_trade_searches(TRADE_BASES, LEAGUE))
     assert price_file_to_json(built) == SNAPSHOT.read_text(encoding="utf-8")
 
 
@@ -202,13 +204,15 @@ def test_the_build_command_writes_the_snapshot_and_names_the_goods_with_no_price
     from crafting_system_poe2.prices.__main__ import main  # noqa: PLC0415
 
     out = tmp_path / "prices.json"
-    assert main(["build", str(RECORDED), "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z", "--out", str(out)]) == 0
+    args = ["build", str(RECORDED), "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z", "--out", str(out)]
+    assert main([*args, "--trade-bases", str(TRADE_BASES)]) == 0
     assert out.read_text(encoding="utf-8") == SNAPSHOT.read_text(encoding="utf-8")
     printed = capsys.readouterr().out
     assert "  essence: 32 of 82" in printed
     assert "craft goods with no price: 57" in printed
     assert "  bone: Gnawed Rib (not listed by poe.ninja (Runes of Aldur, 2026-12-03))" in printed
     assert "unobtainable, never priced: 10" in printed
+    assert "normal bases: 1\n  Tasalian Greaves, item level 82: 7.4 exalted" in printed
 
 
 @pytest.mark.parametrize(
@@ -216,6 +220,11 @@ def test_the_build_command_writes_the_snapshot_and_names_the_goods_with_no_price
     [
         (["build", "MISSING", "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z"], "error: "),
         (["build", str(RECORDED), "--league", LEAGUE, "--fetched-at", "garbage"], "--fetched-at must be an ISO timestamp"),
+        (
+            ["build", str(RECORDED), "--league", "Forbidden Rites", "--fetched-at", "2026-12-03T09:36:30Z", "--trade-bases",
+             str(TRADE_BASES)],
+            "is not the price file's 'Forbidden Rites': one file, one league",
+        ),
     ],
 )
 def test_the_build_command_reports_bad_input_without_a_traceback(tmp_path, capsys, args, message):
