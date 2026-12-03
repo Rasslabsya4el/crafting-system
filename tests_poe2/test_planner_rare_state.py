@@ -336,3 +336,16 @@ def test_with_essence_of_the_abyss_offered_a_rare_states_words_mark_its_crafted_
     plain = plan_target(SMALL, snapshot, data, base_price=BASE)
     assert not plain.crafted_kept and not any("(crafted)" in line for line in plain.lines() if "on a rare item" in line)
     assert any("crafted or not" in line for line in plain.lines() if "on a rare item" in line)
+
+
+def test_a_rare_states_words_follow_what_the_key_holds(data):
+    """#1935: the words of a rare state by what the key holds: the crafted mark dropped and junk merged (the default key), the mark
+    kept (`Keying.crafted`), and a key that is `state_of`'s (`Keying.reader` set: mark kept, no junk merged)."""
+    from crafting_system_poe2.planner.entry import _described
+
+    item = rare(data, "MovementVelocity1", ExplicitMod("FireResist1", crafted=True))
+    same = "another tier of the same groups that meets the same requirements"
+    junk = "; a mod the target does not use may also be one of another group of the same side and pool weights"
+    assert _described(item, False) == f"a rare item with FireResist1, MovementVelocity1 (or {same}; crafted or not{junk})"
+    assert _described(item, True) == f"a rare item with FireResist1 (crafted), MovementVelocity1 (or {same}{junk})"
+    assert _described(item, True, False) == f"a rare item with FireResist1 (crafted), MovementVelocity1 (or {same})"
