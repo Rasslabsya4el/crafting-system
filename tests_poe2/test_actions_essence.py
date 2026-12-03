@@ -87,3 +87,13 @@ def test_a_lesser_essence_on_magic_boots(data):
     assert outcome.item == Item.build(
         data, BOOTS, 82, Rarity.RARE, [ExplicitMod("ItemFoundRarityIncrease2"), ExplicitMod("IncreasedLife3", crafted=True)]
     )
+
+
+def test_an_item_already_holding_the_essences_own_mod_is_refused(data):
+    """#1877: magic boots with ChaosResist4 (from an Augmentation) and Greater Essence of Ruin, whose mod on boots is ChaosResist4:
+    a refusal with its reason, not a raised GroupConflictError."""
+    magic = boots(data, Rarity.MAGIC, "ChaosResist4")
+    reason = ApplyEssence(RUIN).refusal(data, magic)
+    assert reason is not None and "would add ChaosResist4, and the item it makes is not one" in reason
+    with pytest.raises(ActionRefused):
+        ApplyEssence(RUIN).outcomes(data, magic)
