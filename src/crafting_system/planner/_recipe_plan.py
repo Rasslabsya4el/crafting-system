@@ -8,8 +8,6 @@ import re
 from typing import Hashable
 
 from ..actions import NotApplicableError, OutOfScopeError
-from ..actions.bench import BenchCraft
-from ..actions.essence import ApplyEssence, forced_mod_id
 from ..items.model import Rarity, capacity
 from ..items.tiers import mod_tier
 from ..items.words import base_words, mod_words_of
@@ -143,19 +141,19 @@ class PlanWorld:
         return Look(f.rarity.value, tuple(int(v) for v in s.status), cp - pre, cs - suf, frozenset(flags))
 
     def guarantee(self, action: str) -> Guarantee | None:
+        """The one mod the action always adds, by the action's own contract (`Action.adds`: an essence's forced mod, a bench craft's mod),
+        and whether it rolls every other mod anew (an essence erases the rest but the fractured mods)."""
         o = self.offers.get(action)
         if o is None:
             return None
-        act = o.offer.action
-        if isinstance(act, ApplyEssence):
-            ess = next((e for e in self.data.essences.values() if act.name in (e.name, e.id)), None)
-            mid = None if ess is None else forced_mod_id(self.data, ess, self.base_id)
-            if mid is None:
-                return None
-            return Guarantee(self._mod_name(mid), self._side(mid) or "", True)
-        if isinstance(act, BenchCraft):
-            return Guarantee(self._mod_name(act.mod_id), self._side(act.mod_id) or "", False)
-        return None
+        try:
+            adds = o.offer.action.adds(self.data, self.plan.simulated_start)
+        except Exception:  # an action whose contract cannot say it for this item: nothing is claimed
+            return None
+        if not adds.named or len(adds.named) != 1:
+            return None
+        (mid,) = adds.named
+        return Guarantee(self._mod_name(mid), self._side(mid) or "", bool(adds.draws and not adds.keeps_crafted))
 
     # -- words
     def flag_words(self, flag: str) -> str:

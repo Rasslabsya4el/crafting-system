@@ -1,11 +1,12 @@
 """Write `fixtures/short_recipe/R10-record.json.gz` and `R10-draft.json` from the saved R10 plan and the prototype's R10 recipe (#1816).
 
-Run on the owner's server, where the plan file is: `uv run --no-sync python tests/short_recipe_record.py [SCRATCH_FOLDER]`. The plan was
+Run on the owner's server, where the plan file is: `uv run --no-sync python tests/short_recipe_record.py [SCRATCH_FOLDER]` (default: the parent of `CRAFTING_CACHE_DIR`). The plan was
 written by older plan-making code and is read as the board pipeline reads it (`check_code=False`).
 """
 
 import gzip
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from crafting_system.planner import RecipeDraft, record_world
 
 
 def main() -> None:
-    scratch = Path(sys.argv[1] if len(sys.argv) > 1 else "/root/projects/crafting system/.claude/scratch")
+    scratch = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ["CRAFTING_CACHE_DIR"]).parent  # the server's scratch folder
     plans = json.loads((scratch / "craftboard-out-1130/plans.json").read_text())
     proto = json.loads((scratch / "steps/sign/readings/fixes/outB/R10-A2-K3.json").read_text())
     draft = RecipeDraft.from_dict(proto)

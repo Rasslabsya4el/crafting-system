@@ -24,9 +24,6 @@ from dataclasses import dataclass, field, replace
 from typing import Hashable, Iterable, Mapping, Protocol, Sequence
 
 import numpy as np
-import scipy.sparse as sp
-import scipy.sparse.linalg as spl
-from scipy.sparse.csgraph import breadth_first_order
 
 AGAIN = "again"
 START_OVER = "start over"
@@ -611,6 +608,10 @@ class _Solved:
 def _solve(w: _Walk) -> _Solved:
     """Exact: V = c + S y with (I - E S) y = E c, S the pairs -> their node, E the nodes -> outcome pairs (chances); the visits by the
     transposed system. The node system is as small as the number of distinct (step, outcome law)."""
+    import scipy.sparse as sp  # imported only when a recipe is priced: planning imports no scipy (ADR-0010 amended)
+    import scipy.sparse.linalg as spl
+    from scipy.sparse.csgraph import breadth_first_order
+
     n, nk = len(w.pairs), len(w.nodes)
     e_node, e_dst, e_p, done = [], [], [], np.zeros(nk, bool)
     for k, nd in enumerate(w.nodes):

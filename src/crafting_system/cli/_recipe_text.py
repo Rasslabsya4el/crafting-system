@@ -87,7 +87,7 @@ def _start(recipe: ShortRecipe) -> str:
     plain = s.rarity == "normal" and not s.fractured and not s.as_listed
     parts = [s.base, "Normal, no mods" if plain else s.rarity.capitalize()]
     if s.item_level:
-        parts.append(f"item level {s.item_level} or more")
+        parts.append("item level " + str(s.item_level) + " or more")  # words of the page, not a price key (the start price is the plan's)
     if s.influences:
         parts.append(" and ".join(i.capitalize() for i in s.influences) + " influence")
     parts += [f"fractured {f}" for f in s.fractured]

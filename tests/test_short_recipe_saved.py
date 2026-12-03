@@ -2,7 +2,7 @@
 
 `fixtures/short_recipe/R10-record.json.gz` is the R10 plan's own kernel as far as its recipe reads it (`record_world`, written on the server
 by `python tests/short_recipe_record.py`): it runs everywhere, CI on Ubuntu and Windows included. The five recipes on their saved plans run
-only where the plan files are (the owner's server, `CRAFTING_RECIPE_PLANS` naming the folder that holds `craftboard-out-1130/plans.json`);
+only where the plan files are (the owner's server: `CRAFTING_RECIPE_PLANS`, or the parent of `CRAFTING_CACHE_DIR`, holds `craftboard-out-1130/plans.json`);
 elsewhere they are skipped.
 """
 
@@ -45,7 +45,8 @@ def test_r10_recorded_kernel_reprices_to_the_cent():
         short_recipe(RecordedWorld(record), draft)
 
 
-PLANS = os.environ.get("CRAFTING_RECIPE_PLANS", "/root/projects/crafting system/.claude/scratch")
+# the server's scratch folder: named, or the parent of the shared game-data folder (`CRAFTING_CACHE_DIR`, CLAUDE.md "Data")
+PLANS = os.environ.get("CRAFTING_RECIPE_PLANS") or (str(Path(os.environ["CRAFTING_CACHE_DIR"]).parent) if os.environ.get("CRAFTING_CACHE_DIR") else ".")
 DRAFTS = Path(PLANS) / "steps/sign/readings/fixes/outB"
 
 
