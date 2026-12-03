@@ -8,10 +8,12 @@ plus the start's value, in Exalted Orbs; every retry on a new base pays the base
 A plan is labelled "best plan found, not proved" (OR-59): the solve is exact over the actions it was offered, which are not every
 method of the game. `considered` names them, `unpriced` the ones the price file left out.
 
-The start base's price is the price file's for a normal base of the target's item level (`PriceFile.bases`, read on the trade
-site, #1876), with its source and date in `start_fact`; without one, a price the caller states (`base_price`, labelled as stated).
+The start base's price is `offers.start_price`'s: the price file's for a normal base of the target's item level (`PriceFile.bases`,
+read on the trade site, #1876, #1893), with its source and date in `start_fact`; without one, a price the caller states (`base_price`,
+labelled as stated).
 
-Refused, with the reason in words (`PlanRefused`): a start base with no price in the price file and none stated (#1876, #1892), a
+Refused, with the reason in words (`PlanRefused`): a start base with no price in the price file and none stated (the reason says how
+a base is priced, #1892), a
 target the base cannot hold (the `TargetError` of `resolve_target`), and a
 target no sequence of the offered actions reaches from the start (the reason says how many states were searched, which actions
 were offered and which were left out, and the most requirements one reached item met at once).
@@ -21,6 +23,10 @@ The solve is the packed one (numpy, ADR-0063): the object solver (`solver.solve`
 60 s walk had stopped, the packed one 3.4 s on 14,170 (#1881, `.claude/scratch/t1881/`); the same values within the solver's tolerance.
 A search a limit stopped gives the best plan over the states it searched, its mean exact, and says which limit stopped it (`stopped`,
 a line of `lines()`); when no plan reaches the goal within them it is refused with "no plan found yet" and the limit (OR-13, OR-33).
+A time net is shared between the walk and the solve (`limits.py`, #1905): a solve still running `AFTER_NET` (5%) of the net past it
+is stopped and the run refused with that reason, so a run under a time net answers by then. A solve that cannot certify its values
+to the solver's bound (its `ConvergenceError`) is refused with the solver's reason (#1906; OR-13, OR-32): no plan is shown with a mean
+that is not certified.
 """
 
 import dataclasses
@@ -29,18 +35,18 @@ from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
 
-from crafting_system.budget import NO_PLAN, Binding, Budget, Clock, running
-from crafting_system.solver import solve_packed_model
+from crafting_system.budget import AFTER_NET, NO_PLAN, Binding, Budget, Clock, running
+from crafting_system.solver import ConvergenceError, Late, solve_packed_model
 
 from crafting_system_poe2.abstraction import State
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item, Rarity
-from crafting_system_poe2.prices.price_file import PriceFile, base_price as base_price_in
+from crafting_system_poe2.prices.price_file import PriceFile
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
-from .limits import machine_budget
+from .limits import machine_budget, solve_deadline
 from .offers import NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
-from .search import NO_RESET, Move, Search
+from .search import NO_RESET, Move, Search, stop_words
 
 NOT_PROVED = "best plan found, not proved"
 
@@ -88,7 +94,7 @@ class Plan:
         """The plan in words: the start, then each action the plan uses with the states it is used in."""
         found = [f"{self.label}: mean cost {self.mean_cost:.4g} Exalted Orbs."]
         if self.stopped is not None:
-            words = self.stopped.words()
+            words = stop_words(self.stopped)
             found.append(f"{words[:1].upper()}{words[1:]}.")
         price = f"{self.start_price:.4g} Exalted Orbs" + (f" ({self.start_fact})" if self.start_fact else "")
         found.append(f"Buy a normal {self.base_name}, item level {self.target.item_level}: {price}.")
@@ -122,22 +128,18 @@ def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedP
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
     offers = offers_for(data, goal.base_id, prices)
-    bought = base_price_in(prices, base_name, target.item_level)
-    if bought is not None:
-        price, fact = bought.exalted, bought.words(prices.league)
-    else:
-        try:
-            price, fact = start_price(data, goal.base_id, prices, base_price)
-        except NoStartPrice as error:
-            raise PlanRefused(
-                f"{error}. A normal base of item level {target.item_level} is priced only from the trade site: record a search "
-                f"in the price file's bases (`python -m crafting_system_poe2.prices build ... --trade-bases FILE`; no fetch yet, #1892)"
-            ) from error
+    try:
+        price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
+    except NoStartPrice as error:
+        raise PlanRefused(str(error)) from error
     start_item = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
     search = Search(data, goal, offers.offered, start_item, price, clock)
-    solution = solve_packed_model(search, [search.start])
-    value = solution.values[search.start]
     considered = tuple((action_name(data, offer.action), offer.price) for offer in offers.offered)
+    try:
+        solution = solve_packed_model(search, [search.start], late=solve_deadline(clock))
+    except ConvergenceError as error:  # `Late` too (#1905, #1906; OR-13, OR-33)
+        raise PlanRefused(_not_solved(target, base_name, search, considered, offers.unpriced, error, clock)) from error
+    value = solution.values[search.start]
     if not math.isfinite(value):
         if search.stopped is not None:
             raise PlanRefused(_stopped_before_a_plan(target, base_name, search, considered, offers.unpriced))
@@ -167,11 +169,30 @@ def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedP
 
 
 def _stopped_before_a_plan(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
-    stop = dataclasses.replace(search.stopped, what=NO_PLAN).words()  # type: ignore[arg-type]
+    stop = stop_words(dataclasses.replace(search.stopped, what=NO_PLAN))  # type: ignore[arg-type]
     return (
         f"{stop}; no plan from a normal {base_name} of item level {target.item_level} reached the target over the {search.built:,} "
         f"states it built (of the {len(search.item_of):,} it knew), {_reached(target, search, considered, unpriced)}"
     )
+
+
+def _not_solved(target: Target, base_name: str, search: Search, considered, unpriced, error: ConvergenceError, clock) -> str:
+    """The refusal of a solve that did not end (`Late`, past `AFTER_NET` of the time net) or could not certify its values."""
+    walk = "" if search.stopped is None else f"{stop_words(dataclasses.replace(search.stopped, what=''))}; "  # type: ignore[arg-type]
+    if isinstance(error, Late):
+        seconds = clock.budget.seconds
+        why = (
+            f"the solve over the {len(search.item_of):,} states the search knew stopped {AFTER_NET:.0%} of the time limit of "
+            f"{seconds:,.0f} s past it ({clock.elapsed():,.0f} s spent, {error.seconds:,.1f} s of it solving; it stopped before "
+            f"{error.step}): {NO_PLAN}"
+        )
+    else:
+        why = (
+            f"the solve over the {len(search.item_of):,} states the search knew could not certify its values (a certified relative "
+            f"error of {error.error_bound:.3g}, where a plan's mean is certified to one part in a million, OR-32), so no plan is given "
+            f"with a mean that is not certified: {error}"
+        )
+    return f"{walk}{why}; the search started from a normal {base_name} of item level {target.item_level}, {_reached(target, search, considered, unpriced)}"
 
 
 def _unreachable(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
@@ -198,8 +219,14 @@ def _reached(target: Target, search: Search, considered, unpriced) -> str:
 
 def _described(item: Item) -> str:
     """The state of `item` in words: its mods stand for any mod of the same groups that meets the same requirements."""
-    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in item.mods)
+    marked = item.rarity is not Rarity.RARE  # a rare's state holds no crafted mark (`abstraction.Keying`, #1896)
+    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods)
     if not mods:
         return f"a {item.rarity} item with no mod"
-    return f"a {item.rarity} item with {mods} (or another tier of the same groups that meets the same requirements)"
+    same = "another tier of the same groups that meets the same requirements"
+    if item.rarity is Rarity.RARE:  # the search's key on a rare (`abstraction.Keying`, #1896)
+        same += (
+            "; crafted or not; a mod the target does not use may also be one of another group of the same side and pool weights"
+        )
+    return f"a {item.rarity} item with {mods} (or {same})"
 

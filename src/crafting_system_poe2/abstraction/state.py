@@ -24,6 +24,9 @@ Why two items with one state are one state of the search (exact, not an estimate
 So a mod's id, its tier and its values are not in the state: two tiers of one ladder (the same groups) that meet the same
 requirements are one slot. An action that reads more of the item (a removal that picks by weight or by level, an omen that reads
 a mod's tags) needs a finer state, and its ticket says which.
+
+A search keys its states by `keying.Keying`, which on a rare item makes this state smaller still where its offered actions allow
+(the crafted mark dropped, a junk mod held as its side and pool weights, `Junk`; #1896); `state_of` itself is unchanged.
 """
 
 from collections.abc import Callable
@@ -45,6 +48,15 @@ class Slot:
     desecrated: bool = False
 
 
+@dataclass(frozen=True, slots=True, order=True)
+class Junk:
+    """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, and for each floor of the search
+    the pool weights (prefix, suffix) its mod groups block. `state_of` never makes one; `Keying` does."""
+
+    side: Side
+    weights: tuple[tuple[int, int], ...]
+
+
 @dataclass(frozen=True, slots=True)
 class State:
     """An item of one search as the target and the actions see it; see the module docstring."""
@@ -56,6 +68,7 @@ class State:
     corrupted: bool = False
     sanctified: bool = False
     mirrored: bool = False
+    junk: tuple[Junk, ...] = ()  # sorted; only a search's `Keying` fills it, on a rare item
 
 
 def state_of(item: Item, data: GameData, meets: Callable[[str], tuple[int, ...]]) -> State:

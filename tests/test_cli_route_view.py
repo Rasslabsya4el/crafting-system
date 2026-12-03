@@ -247,7 +247,7 @@ def test_the_goal_card_gives_route_mean_p90_and_prices(r12_plan):
     fields = {field.label: field.lines[0].text for field in build_section(route_input(r12_plan), DATA).goal.fields}
 
     assert list(fields) == ["Route", "Proof", "Mean", "9 runs in 10", "Implicit", "Approximate inputs", "Prices"]  # the belt's implicit, not asked (#1651)  # no success line: it is 100%; the Harvest reforge reads an approximate claim (#197)
-    assert fields["Route"] == "The planner's plan"  # how far it is proved the cheapest is the "Proof" field's (#1161, `tests/test_route_proof.py`)
+    assert fields["Route"] == "Best plan found"  # how far it is proved the cheapest is the "Proof" field's (#1161, `tests/test_route_proof.py`)
     assert fields["Mean"] == f"{money(risk.mean.value + 4.0)} ({risk.mean.value / 300 + 4 / 300:.2g} Divine)"
     assert fields["9 runs in 10"].endswith(" or less") and money(risk.p90.value + 4.0) in fields["9 runs in 10"]
     assert fields["Prices"] == "league Test, fetched 2026-10-30"
@@ -504,7 +504,7 @@ def test_the_command_with_a_route_the_same_as_the_policy_draws_it_once_and_says_
 
     html = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
     assert code == 0 and html.count("<section") == 1
-    assert html.count("Same as the given route (R12, PoE Vault guide)") == 1
+    assert html.count("Same as the guide&#x27;s route (PoE Vault guide)") == 1 and "R12, " not in html  # no reference id on the page (#1885)
 
 
 def test_a_given_route_the_same_as_the_policy_is_not_drawn_again(r12_plan):
@@ -517,7 +517,7 @@ def test_a_given_route_the_same_as_the_policy_is_not_drawn_again(r12_plan):
 
     assert merged.rows == policy.rows
     assert [field.label for field in merged.goal.fields][:2] == ["Route", "Given route"]
-    assert lines_of_card(merged.goal, "Given route") == ["Same as the given route (the guide)"]
+    assert lines_of_card(merged.goal, "Given route") == ["Same as the guide's route (the guide)"]
 
 
 def lines_of_card(goal, label: str) -> list[str]:
@@ -534,8 +534,8 @@ def test_a_given_route_that_differs_is_drawn_with_its_differing_steps_only_and_l
 
     assert drawn == policy  # the planner's section is drawn as it is: the block against the guide is the page's (`route_page`, #1584)
     assert [row.number for row in guide.rows] == [row.number for row in given_section.rows if row.number != 1]  # the buy is shared
-    assert lines_of_card(guide.goal, "Same as the planner") == ["step 1: the planner's step 1"]
-    (shared,) = [field for field in guide.goal.fields if field.label == "Same as the planner"]
+    assert lines_of_card(guide.goal, "Same as the plan") == ["step 1: the plan's step 1"]
+    (shared,) = [field for field in guide.goal.fields if field.label == "Same as the plan"]
     assert shared.lines[0].href == "#s1"
     hrefs = [line.href for row in guide.rows for field in row.fields for line in field.lines if line.href]
     assert all(href.startswith(("#s", "#g-s")) for href in hrefs)
@@ -586,7 +586,7 @@ def test_the_block_against_the_guide_gives_both_costs_and_the_three_kinds_of_ste
         "the guide's route spends 900 c (45 uses) on Fossil; this plan does not use it",
         "this plan spends 100 c (50 uses) on Essence; the guide's route does not use it",
         "the guide's route spends 50 c (1 use) on Exalt; this plan does not use it",
-        "the other kind of step that differs: this plan 30 c, the guide's route 10 c",
+        "the other kind of step that differs (the start item (row 1 and every restart)): this plan 30 c, the guide's route 10 c",
     ]
 
 
@@ -623,7 +623,7 @@ def test_the_block_folds_the_small_differences_and_says_the_figures_alone_when_t
     guide = costed([("Buy", 1.0, None), ("A", 10.0, 1.0), ("B", 10.0, 1.0), ("C", 10.0, 1.0), ("D", 10.0, 1.0), ("G", 10.0, 1.0), ("E", 1.0, 1.0), ("F", 1.0, 1.0)], "g-")
     field = against_guide(plan, guide)
     assert field is not None
-    assert field.lines[-1].text == "the other 4 kinds of step that differ: this plan 40 c, the guide's route 22 c"  # D, G, E and F; the equal buy is no difference
+    assert field.lines[-1].text == "the other 4 kinds of step that differ (D; G; E; F): this plan 40 c, the guide's route 22 c"  # each named (OR-15, #1885); the equal buy is no difference
     assert len(field.lines) == 1 + 3 + 1
 
     gap = costed([("Buy", 1.0, None), ("No action", None, None)], "g-")  # a guide whose rules stop: no rows to split
@@ -659,7 +659,7 @@ def test_the_block_goes_right_under_the_proof_sentence(two_leaf_plan):
 
 def test_a_step_with_the_same_words_but_another_follow_up_is_drawn_once_and_its_follow_up_stays_linked():
     """OR-19 (#1289): a given step whose words are the planner's is not drawn again when only what follows it differs
-    (R11: the same essence step, then another bench craft). The given section names it as the planner's step and says
+    (R11: the same essence step, then another bench craft). The given section names it as the plan's step and says
     where this route goes on from it."""
     policy = hand_section([("Buy", []), ("Chaos", [("life lost (50%)", 3), ("nothing gained (40%)", 2)]), ("Alchemy", [])])
     given_route = hand_section(
@@ -671,12 +671,12 @@ def test_a_step_with_the_same_words_but_another_follow_up_is_drawn_once_and_its_
 
     assert drawn is policy
     assert [row.title for row in guide.rows] == ["Scour"]  # Buy, Chaos and Alchemy are the planner's
-    shared = [field for field in guide.goal.fields if field.label == "Same as the planner"][0]
+    shared = [field for field in guide.goal.fields if field.label == "Same as the plan"][0]
     assert [(line.text, line.href, line.anchor) for line in shared.lines] == [
-        ("step 1: the planner's step 1", "#s1", ""),
-        ("step 2: the planner's step 2", "#s2", ""),
+        ("step 1: the plan's step 1", "#s1", ""),
+        ("step 2: the plan's step 2", "#s2", ""),
         ("after step 2 this route goes on to its own", "#g-s3", "step 3"),  # the link back to step 2 itself is the planner's
-        ("step 4: the planner's step 3", "#s3", ""),
+        ("step 4: the plan's step 3", "#s3", ""),
     ]
     html = render_page(Page("x", (drawn, guide)))
     assert len(re.findall(r"\bChaos<", html)) == 1 and 'href="#g-s3"' in html and 'id="g-s3"' in html
@@ -690,12 +690,12 @@ def test_a_shared_step_that_goes_on_to_another_of_the_planners_steps_says_which(
     drawn, guide = merge_sections(policy, given_route, "the guide")
 
     assert [row.title for row in guide.rows] == ["Scour"]
-    shared = [field for field in guide.goal.fields if field.label == "Same as the planner"][0]
+    shared = [field for field in guide.goal.fields if field.label == "Same as the plan"][0]
     assert [(line.text, line.href, line.anchor) for line in shared.lines] == [
-        ("step 1: the planner's step 1", "#s1", ""),
-        ("step 2: the planner's step 2", "#s2", ""),
+        ("step 1: the plan's step 1", "#s1", ""),
+        ("step 2: the plan's step 2", "#s2", ""),
         ("after step 2 this route goes on to the planner's", "#s4", "step 4"),
-        ("step 3: the planner's step 4", "#s4", ""),
+        ("step 3: the plan's step 4", "#s4", ""),
     ]
 
 
@@ -706,7 +706,7 @@ def test_a_given_route_of_the_planners_steps_wired_another_way_keeps_its_section
     drawn, guide = merge_sections(policy, given_route, "the guide")
 
     assert guide.rows == ()  # every step is one of the planner's; the routes differ by where the Chaos goes on
-    assert "after step 2 this route goes on to the planner's" in lines_of_card(guide.goal, "Same as the planner")
+    assert "after step 2 this route goes on to the planner's" in lines_of_card(guide.goal, "Same as the plan")
     assert lines_of_card(drawn.goal, "Given route") == []  # so the page does not say "Same as the given route"
     render_page(Page("x", (drawn, guide)))
 
@@ -719,12 +719,12 @@ def test_a_shared_step_is_named_and_linked_by_the_planners_number_even_when_the_
 
     assert [row.title for row in guide.rows] == ["C"]
     (line,) = [line for field in guide.rows[0].fields for line in field.lines]
-    assert (line.href, line.anchor) == ("#s3", "→ step 3")  # the given B is the planner's step 3
-    shared = [field for field in guide.goal.fields if field.label == "Same as the planner"][0]
+    assert (line.href, line.anchor) == ("#s3", "→ step 3")  # the given B is the plan's step 3
+    shared = [field for field in guide.goal.fields if field.label == "Same as the plan"][0]
     assert [(l.text, l.href) for l in shared.lines] == [
-        ("step 1: the planner's step 1", "#s1"),
-        ("step 2: the planner's step 3", "#s3"),
-        ("step 3: the planner's step 2", "#s2"),
+        ("step 1: the plan's step 1", "#s1"),
+        ("step 2: the plan's step 3", "#s3"),
+        ("step 3: the plan's step 2", "#s2"),
     ]
 
 
@@ -761,7 +761,7 @@ def test_the_page_of_a_policy_solved_by_the_iteration_instead_of_the_dense_solve
 
     assert [lines_of(row, "Uses on average") for row in sparse.rows] == [lines_of(row, "Uses on average") for row in dense.rows]
     assert lines_of(sparse.rows[1], "Chance per use")[0] == "the target: ≈84%"  # the mixture does not depend on it
-    assert any("reached in" in line for row in sparse.rows for line in lines_of(row, "Uses on average"))
+    assert any("reached in" in line or "of runs come to this step" in line for row in sparse.rows for line in lines_of(row, "Uses on average"))
 
 
 def test_a_step_with_several_branches_draws_the_card_of_each_whose_items_differ_from_the_card_after_it():
@@ -874,7 +874,7 @@ def test_a_restart_row_buys_again_and_goes_back_to_the_first_step(two_leaf_plan)
     assert {line.anchor for line in restarted} == {f"→ step {restart.number}"}
     # a bought rare: the other mods are not known
     assert restart.after.suffixes[0].text == "any mod or empty" and restart.after.properties == ("Rare", "item level 84")
-    assert section.goal.fields[0].lines[0].text == "Given route: Restart on a lone gem"
+    assert section.goal.fields[0].lines[0].text == "The guide's route (Restart on a lone gem)"
 
 
 def test_golden_a_gap_of_a_given_route_is_a_row_with_no_action(two_leaf_plan):

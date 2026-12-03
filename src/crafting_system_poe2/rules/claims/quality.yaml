@@ -1,0 +1,51 @@
+# PoE2 mechanic family: quality (its maximum, which item classes take it, catalyst quality types). The currencies that add quality
+# (Armourer's Scrap, Whetstone, catalysts, Infusers) are not actions yet; the item model checks an item's quality by these claims (#1861).
+rules:
+  - id: quality.default_max
+    statement: An item that can have quality has a default maximum of 20%, and quality is never below 0%.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Quality
+    quote: "All Items that can have Quality applied to it have a default limit of 20% Quality. Certain effects allow Quality to be increased beyond this limit. Quality cannot go below 0%."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {max: 20, min: 0}
+
+  - id: quality.raised_maximum
+    statement: A Breach Ring's implicit sets its maximum quality to 40% and a Refined Breach Ring's to 45% (in the data their implicits add 20 and 25 to the default 20). Essence of the Breach's mod raises the maximum through its stat local_maximum_quality_+ (quality.kept_when_maximum_drops quotes it).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Quality
+    quote: "Breach Rings have an implicit modifier that sets its maximum quality to 40%. The Genesis Tree can add a chance for Breach Rings to instead be a Refined Breach Ring, which has a maximum quality of 45%."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value:
+      stat: local_maximum_quality_+
+      bases: {"Metadata/Items/Rings/FourRingBreach": 40, "Metadata/Items/Rings/FourRingBreach2": 45}
+
+  - id: quality.kept_when_maximum_drops
+    statement: Quality above the item's maximum stays when the maximum drops (an Annulment removing Essence of the Breach's mod after catalysts raised the quality), so an item may hold more quality than its present maximum; the maximum caps only quality being added.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Quality
+    quote: "Essence of the Breach adds a crafted modifier to jewellery that grants +20% to maximum quality. Removing this modifier will not change the current quality on the item."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {kept: true}
+
+  - id: quality.classes_without_quality
+    statement: Quivers and belts take no quality (the wiki names jewels too, but catalysts give jewels a quality type since 0.5.0, quality.catalyst_types).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Quality
+    quote: "Quality can be applied to most Equipment (Quivers, Jewels, and Belts are the exceptions), Flasks, Charms, and Skill Gems."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {item_classes: [Quiver, Belt]}
+
+  - id: quality.catalyst_types
+    statement: A catalyst gives a ring or an amulet (a Refined catalyst a jewel) a quality type that enhances the mods of one tag, replacing any other quality type. There are 13 types, named here by the mod tag they enhance - life, mana, defences (Armour, Evasion and Energy Shield), physical, fire, cold, lightning, chaos, attack, caster, speed, attribute, minion - each made by one catalyst for jewellery and one Refined catalyst for jewels (26 catalysts on poe2db, read 2026-12-03). So an item of any other class holds no catalyst type.
+    confidence: stated
+    source: https://poe2db.tw/us/Catalysts
+    quote: "Flesh Catalyst ... Adds quality that enhances Life modifiers on a ring or amulet Replaces other quality types ... Refined Flesh Catalyst ... Adds quality that enhances Life modifiers on a jewel"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value:
+      item_classes: [Ring, Amulet, Jewel]
+      types: [life, mana, defences, physical, fire, cold, lightning, chaos, attack, caster, speed, attribute, minion]
