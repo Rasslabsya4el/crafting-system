@@ -189,6 +189,12 @@ def test_other_refusals(data, jewel_data):
         Item.build(data, AMULET, 30, Rarity.RARE, implicits=("AmuletImplicitStrength1",))
     with pytest.raises(StateError, match="negative"):
         Item(AMULET, 30, Rarity.RARE, quality=Quality(-1))
+    with pytest.raises(StateError, match="rarity 'Rare' is not one of"):
+        Item(BOOTS, 30, "Rare")
+    with pytest.raises(StateError, match="2 fractured mods.*at most one"):
+        Item(BOOTS, 30, Rarity.RARE, [ExplicitMod("FireResist1", fractured=True), ExplicitMod("IncreasedLife2", fractured=True)])
+    with pytest.raises(ModSlotError, match="domain crafted, a bench craft PoE2 does not have"):
+        Item.build(data, BOOTS, 30, Rarity.RARE, mods("StrIntMasterItemGenerationCanHaveMultipleCraftedMods", crafted=True))
 
 
 def test_an_item_is_a_value_with_its_states(data):

@@ -37,6 +37,7 @@ MODS = (
     "CriticalStrikeChance1",
     "TimeInfluenceMovementSpeed1",  # chronomancy: weighted on boots by Craft of Exile, refused by the boots' tags (#1846)
     "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance",  # desecrated
+    "StrIntMasterItemGenerationCanHaveMultipleCraftedMods",  # domain crafted: a PoE1 bench leftover the model refuses
     "JewelAttackDamage",
     "JewelElementalDamage",
     "JewelEvasion",
@@ -95,7 +96,7 @@ def main() -> None:
     write(HERE / "repoe" / "mods_by_base.json", {})
     write(HERE / "repoe" / "stat_translations" / "stat_descriptions.json", [])
 
-    kept = {str(coe_id[key]) for key in mods}
+    kept = {str(coe_id[key]) for key in mods if key in coe_id}
     excerpt = {
         "classes": {"entries": [entry for entry in coe["classes"]["entries"] if entry["id"] in class_ids]},
         "items": {"entries": items},

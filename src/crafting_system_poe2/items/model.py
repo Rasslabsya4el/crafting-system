@@ -7,7 +7,8 @@ rest against a `GameData`, and `Item.build` returns an item that passed it.
 
 The PoE2 states:
 
-- a fractured mod (`ExplicitMod.fractured`): never a desecrated one (`fracturing_orb.not_desecrated`);
+- a fractured mod (`ExplicitMod.fractured`): one per item, as a Fracturing Orb needs an item not fractured yet
+  (`fracturing_orb.locks_mod`), and never a desecrated one (`fracturing_orb.not_desecrated`);
 - a crafted mod (`ExplicitMod.crafted`, the mod of an essence): at most `crafted_limit` of them (`mod_limits.crafted_per_item`);
 - a desecrated mod, unrevealed (`Item.unrevealed`, a slot of one side with no mod yet) or revealed (`ExplicitMod.desecrated`): at
   most `desecrated_limit` of both together (`mod_limits.desecrated_per_item`); a desecrated mod is not a crafted one
@@ -20,12 +21,18 @@ never rare. The socket-bound augments that raise a limit (+1 suffix, +1 crafted 
 limits: the number each augment adds is not in the rules registry yet (#1857), so whoever builds the item states the raise. The
 augment sockets themselves, runes and soul cores as enchantments are not modelled.
 
-An explicit mod is of the base's domain (`item` for equipment, `misc` for jewels), or of domain `crafted` (marked crafted) or
-`desecrated` (marked desecrated). Its tier is not stored: `Item.tiers` reads it from the data (`tiers.py`), tier 1 the best.
+An explicit mod is of the base's domain (`item` for equipment, `misc` for jewels), or of domain `desecrated` (marked desecrated).
+The marks are not tied to a domain the other way: an essence's crafted mod is a mod of the base's domain (the data names no essence
+mod as such), and a reveal may offer a regular mod as well as an exclusive desecrated one (`desecration.reveal_draw`), so `crafted`
+and `desecrated` may mark a mod of the base's domain. The mods of domain `crafted` in the data are PoE1 bench leftovers ("cannot
+change prefixes", "can have multiple crafted mods"); PoE2 has no bench of chosen mods (`absent_methods.no_bench_of_chosen_mods`),
+so they are refused. Its tier is not stored: `Item.tiers` reads it from the data (`tiers.py`), tier 1 the best.
 
 Not enforced here, as they are rules of the actions: a mod's required level against the item level, whether a mod can roll on the
 base's tags (an essence or a reveal may add one the pool never draws), a magic item needing a mod and a rare four, what corruption,
-sanctification and mirroring forbid. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
+sanctification and mirroring forbid, the quality's maximum and which classes take a catalyst's quality type (no claim yet). The item
+level range 1..100 is the model's bound, not a claim. A normal item holds no mod, so its pool is empty: an action that makes it magic
+reads the pool of the magic item it makes. `on_side`, `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
 strand or bench craft.
 """
 
@@ -62,6 +69,8 @@ CRAFTED_PER_ITEM = get_rule("mod_limits.crafted_per_item")
 DESECRATED_PER_ITEM = get_rule("mod_limits.desecrated_per_item")
 DESECRATED_NOT_CRAFTED = get_rule("mod_limits.desecrated_not_crafted")
 NOT_DESECRATED = get_rule("fracturing_orb.not_desecrated")
+ONE_FRACTURE = get_rule("fracturing_orb.locks_mod")
+NO_BENCH = get_rule("absent_methods.no_bench_of_chosen_mods")
 SANCTIFICATION = get_rule("omen.sanctification")
 
 MIN_ITEM_LEVEL = 1
@@ -190,7 +199,10 @@ class Item:
     raised: LimitRaise = field(default_factory=LimitRaise)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "rarity", Rarity(self.rarity))
+        try:
+            object.__setattr__(self, "rarity", Rarity(self.rarity))
+        except ValueError:
+            raise StateError(f"rarity {self.rarity!r} is not one of {', '.join(Rarity)}") from None
         object.__setattr__(self, "mods", tuple(sorted(self.mods, key=lambda mod: mod.mod_id)))
         object.__setattr__(self, "unrevealed", tuple(sorted(Side(side) for side in self.unrevealed)))
         object.__setattr__(self, "implicits", tuple(self.implicits))
@@ -204,6 +216,9 @@ class Item:
                 raise StateError(f"mod {mod.mod_id} is both fractured and desecrated; a desecrated mod is never fractured ({NOT_DESECRATED.id})")
             if mod.crafted and mod.desecrated:
                 raise StateError(f"mod {mod.mod_id} is both crafted and desecrated; a desecrated mod is not crafted ({DESECRATED_NOT_CRAFTED.id})")
+        fractured = [mod.mod_id for mod in self.mods if mod.fractured]
+        if len(fractured) > 1:
+            raise StateError(f"{len(fractured)} fractured mods ({', '.join(fractured)}); an item has at most one ({ONE_FRACTURE.id})")
         if self.sanctified and self.rarity is not Rarity.RARE:
             raise StateError(f"a {self.rarity} item cannot be sanctified; only a rare is ({SANCTIFICATION.id})")
         if self.quality.percent < 0:
@@ -215,7 +230,7 @@ class Item:
         """An item that passed `validate`; `implicits` default to every implicit of the base. `states` are the other fields."""
         if implicits is None:
             implicits = base_of(data, base_id).implicits
-        item = cls(base_id, item_level, Rarity(rarity), tuple(mods), tuple(implicits), **states)
+        item = cls(base_id, item_level, rarity, tuple(mods), tuple(implicits), **states)
         item.validate(data)
         return item
 
@@ -283,9 +298,9 @@ class Item:
             raise UnknownModError(f"mod {mod.mod_id} is not in the game data")
         if found.generation_type not in (Side.PREFIX.value, Side.SUFFIX.value):
             raise ModSlotError(f"mod {mod.mod_id} is a {found.generation_type}, not a prefix or a suffix")
-        if found.domain == CRAFTED_DOMAIN and not mod.crafted:
-            raise ModSlotError(f"mod {mod.mod_id} is of domain {CRAFTED_DOMAIN} and must be marked crafted")
+        if found.domain == CRAFTED_DOMAIN:
+            raise ModSlotError(f"mod {mod.mod_id} is of domain {CRAFTED_DOMAIN}, a bench craft PoE2 does not have ({NO_BENCH.id})")
         if found.domain == DESECRATED_DOMAIN and not mod.desecrated:
             raise ModSlotError(f"mod {mod.mod_id} is of domain {DESECRATED_DOMAIN} and must be marked desecrated")
-        if found.domain not in (base_domain, CRAFTED_DOMAIN, DESECRATED_DOMAIN):
+        if found.domain not in (base_domain, DESECRATED_DOMAIN):
             raise ModSlotError(f"mod {mod.mod_id} is of domain {found.domain}; a base of domain {base_domain} does not take it")

@@ -14,8 +14,8 @@ class UnknownModError(ItemError):
 
 
 class ModSlotError(ItemError):
-    """A mod cannot take an explicit slot of this item: not a prefix or suffix, of a domain the base does not take, or a crafted or
-    desecrated mod without its mark."""
+    """A mod cannot take an explicit slot of this item: not a prefix or suffix, of a domain the base does not take, a
+    desecrated mod without its mark, or a bench craft (domain crafted)."""
 
 
 class RarityError(ItemError):
@@ -43,8 +43,8 @@ class DesecratedLimitError(ItemError):
 
 
 class StateError(ItemError):
-    """A combination of marks the game does not make: a fractured desecrated mod, a sanctified item that is not rare, an implicit the
-    base does not have, a negative quality."""
+    """A combination of marks the game does not make: a fractured desecrated mod, two fractured mods, a sanctified item that is not
+    rare, an implicit the base does not have, a negative quality, a rarity that is not one."""
 
 
 class TierError(ItemError):

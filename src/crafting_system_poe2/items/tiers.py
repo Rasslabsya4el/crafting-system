@@ -22,7 +22,8 @@ from .errors import TierError, UnknownBaseError, UnknownModError
 NUMBERING = get_rule("mod_tier.numbering")
 
 _TABLE_LIMIT = 32
-# (id(data), base_id) -> (data, table). Holding `data` keeps its id from being reused while cached.
+# (id(data), base_id) -> (data, table). Holding `data` keeps its id from being reused while cached. Not thread-safe: one planning
+# process reads it from one thread.
 _TABLES: dict[tuple[int, str], tuple[GameData, Mapping[str, int]]] = {}
 
 

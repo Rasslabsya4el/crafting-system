@@ -2872,6 +2872,32 @@
   "gold_value": null,
   "grants_skill_gems": []
  },
+ "StrIntMasterItemGenerationCanHaveMultipleCraftedMods": {
+  "adds_tags": [],
+  "domain": "crafted",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ItemGenerationCanHaveMultipleCraftedMods"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "of Crafting",
+  "required_level": 1,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "item_generation_can_have_multiple_crafted_mods",
+    "max": 1,
+    "min": 1
+   }
+  ],
+  "text": "Can have up to 3 Crafted Modifiers",
+  "type": "ItemGenerationCanHaveMultipleCraftedMods",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
  "JewelAttackDamage": {
   "adds_tags": [],
   "domain": "misc",
