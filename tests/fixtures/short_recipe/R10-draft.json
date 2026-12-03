@@ -1,0 +1,73 @@
+{
+ "start_step": 0,
+ "steps": [
+  {
+   "id": 0,
+   "action": "Shrieking Essence of Spite",
+   "catches": [
+    {
+     "when": [
+      {
+       "sign": "mod",
+       "leaf": 2,
+       "state": "notpass"
+      }
+     ],
+     "next": "again"
+    },
+    {
+     "when": [
+      {
+       "sign": "mod",
+       "leaf": 2,
+       "state": "pass"
+      },
+      {
+       "sign": "free suffixes",
+       "op": ">=",
+       "n": 1
+      }
+     ],
+     "next": 1
+    }
+   ],
+   "else": {
+    "do": "go",
+    "next": 2
+   },
+   "refused": null
+  },
+  {
+   "id": 1,
+   "action": "Bench craft (21-25)% chance to Avoid Elemental Ailments",
+   "catches": [],
+   "else": {
+    "do": "none"
+   },
+   "refused": null
+  },
+  {
+   "id": 2,
+   "action": "Beastcraft Add Prefix Remove Suffix",
+   "catches": [
+    {
+     "when": [
+      {
+       "sign": "mod",
+       "leaf": 1,
+       "state": "absent"
+      }
+     ],
+     "next": "again"
+    }
+   ],
+   "else": {
+    "do": "go",
+    "next": 1
+   },
+   "refused": {
+    "go": 0
+   }
+  }
+ ]
+}

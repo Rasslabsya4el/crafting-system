@@ -179,6 +179,11 @@ def main(
     if arguments[:1] == ["page"]:
         return page_main(arguments[1:], env=env, data=data)
 
+    if arguments[:1] == ["recipe"]:
+        from ._recipe_text import recipe_main
+
+        return recipe_main(arguments[1:], env=env, data=data)
+
     parser = argparse.ArgumentParser(
         prog=COMMAND, description="Find the cheapest crafting policy for a target item (YAML in, text and JSON out)."
     )

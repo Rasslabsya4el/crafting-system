@@ -1,0 +1,1187 @@
+"""The short recipe of a finished plan (#1816, owner 2026-11-30: «Короткий + полный»): a handful of steps a player follows, priced exactly,
+with the price of its simplicity against the full plan.
+
+A recipe is a list of steps. A step is the item as it is, one action, at most `catches` lines that do not overlap, each named by signs a
+player sees at once (`signs` of them, one by default: "an outcome is named by the one sign the decision turns on"), where each line leads,
+an "otherwise" line, and, where the game refuses the action on some item, a visible line saying where that item goes. Nothing else: no
+"may be" mods, no ranges of free slots on an outcome.
+
+`short_recipe(world, draft)` takes the routing (`RecipeDraft`: which action each step uses and where each line leads) and the world it
+runs in (a finished `Plan` through `plan_world`, or any `RecipeWorld`), walks the recipe's own reach (every pair step x item state it can
+meet), solves its exact mean on that reach (a sparse LU of the absorbing chain; never the plan's number), and returns the `ShortRecipe`:
+the typed value a presenter prints. Before pricing, the draft is brought to the reading rules of #1816 without changing its price: a line
+whose items the next step's action refuses goes straight to the step that refusal leads to (rule 10), and lines no item takes are
+dropped. A draft that breaks a rule the price cannot repair is refused (`RecipeRefused`, with the rule and the step in words).
+
+The search that finds a draft for an arbitrary target is not here (#1816, PR 2). Pure: no file, no clock, no print.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict, deque
+from dataclasses import dataclass, field, replace
+from typing import Hashable, Iterable, Mapping, Protocol, Sequence
+
+import numpy as np
+
+AGAIN = "again"
+START_OVER = "start over"
+DONE = "done"
+
+MOD = "mod"
+OPEN_PREFIXES = "open prefixes"
+OPEN_SUFFIXES = "open suffixes"
+RARITY = "rarity"
+FLAG = "flag"
+SIGN_KINDS = (MOD, OPEN_PREFIXES, OPEN_SUFFIXES, RARITY, FLAG)
+MOD_STATES = ("pass", "present", "absent", "notpass")  # at its wanted tier / at any tier / not on the item / not at its wanted tier
+_NEGATED = {"pass": "notpass", "notpass": "pass", "present": "absent", "absent": "present"}
+_COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare holds at most 3; 9 is a margin, not a limit of the planner)
+
+CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
+SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
+REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
+
+
+class RecipeRefused(ValueError):
+    """A draft that breaks a rule of the short recipe: `rule` names the rule in short, `step` the draft's step id (None for the whole)."""
+
+    def __init__(self, rule: str, words: str, step: int | None = None) -> None:
+        super().__init__(f"{rule}: {words}")
+        self.rule, self.words, self.step = rule, words, step
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- signs
+@dataclass(frozen=True)
+class Look:
+    """What a player sees on an item at once: its rarity, each wanted mod's status (0 not on it, 1 on it below the wanted tier, 2 at the
+    wanted tier), the open prefix and suffix slots, and the named flags (`fractured:<mod>`, `crafted:<mod>`, `influence:<name>`, `crafted`,
+    `fractured`, `corrupted`, `unopened`, `veiled`, `unveiled`, `imprint`)."""
+
+    rarity: str
+    status: tuple[int, ...]
+    open_prefixes: int
+    open_suffixes: int
+    flags: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, order=True)
+class Sign:
+    """One thing a player sees on an item at once.
+
+    `MOD`: wanted mod `leaf` in `state` (`pass` at its wanted tier, `present` at any tier, `absent`, `notpass` missing or below the tier);
+    `OPEN_PREFIXES` / `OPEN_SUFFIXES`: the open slots of that side `op` (`=`, `>=`, `<=`) `n`; `RARITY`: the item is `value`; `FLAG`: the flag
+    `value` is on the item (`present`) or not."""
+
+    kind: str
+    leaf: int = -1
+    state: str = ""
+    op: str = ""
+    n: int = 0
+    value: str = ""
+    present: bool = True
+
+    def __post_init__(self) -> None:
+        if self.kind not in SIGN_KINDS:
+            raise ValueError(f"no such sign: {self.kind!r}")
+        if self.kind == MOD and (self.state not in MOD_STATES or self.leaf < 0):
+            raise ValueError(f"a mod sign names a wanted mod and one of {MOD_STATES}: {self!r}")
+        if self.kind in (OPEN_PREFIXES, OPEN_SUFFIXES) and self.op not in ("=", ">=", "<="):
+            raise ValueError(f"an open-slot sign is =, >= or <= a count: {self!r}")
+
+    def holds(self, look: Look) -> bool:
+        if self.kind == MOD:
+            if self.leaf >= len(look.status):
+                return False
+            v = look.status[self.leaf]
+            return {"pass": v == 2, "present": v >= 1, "absent": v == 0, "notpass": v < 2}[self.state]
+        if self.kind in (OPEN_PREFIXES, OPEN_SUFFIXES):
+            v = look.open_prefixes if self.kind == OPEN_PREFIXES else look.open_suffixes
+            return v == self.n if self.op == "=" else (v >= self.n if self.op == ">=" else v <= self.n)
+        if self.kind == RARITY:
+            return look.rarity == self.value
+        return (self.value in look.flags) == self.present
+
+    def negation(self) -> Sign | None:
+        """The one sign true exactly where this one is not, or None where no one sign says it (`= n`, a rarity)."""
+        if self.kind == MOD:
+            return replace(self, state=_NEGATED[self.state])
+        if self.kind in (OPEN_PREFIXES, OPEN_SUFFIXES):
+            if self.op == ">=":
+                return None if self.n <= 0 else replace(self, op="=", n=0) if self.n == 1 else replace(self, op="<=", n=self.n - 1)
+            if self.op == "<=":
+                return replace(self, op=">=", n=self.n + 1)
+            return replace(self, op=">=", n=1) if self.n == 0 else None
+        if self.kind == FLAG:
+            return replace(self, present=not self.present)
+        return None
+
+    def implies(self, other: Sign) -> bool:
+        """Whether every item this sign holds on is one `other` holds on (signs of one thing only)."""
+        if self == other:
+            return True
+        if self.kind == MOD and other.kind == MOD and self.leaf == other.leaf:
+            return (self.state, other.state) in (("pass", "present"), ("absent", "notpass"))
+        if self.kind == other.kind and self.kind in (OPEN_PREFIXES, OPEN_SUFFIXES):
+            return all(_count_holds(other, v) for v in _COUNTS if _count_holds(self, v))
+        return False
+
+
+def _count_holds(sign: Sign, v: int) -> bool:
+    return v == sign.n if sign.op == "=" else (v >= sign.n if sign.op == ">=" else v <= sign.n)
+
+
+def implied(sign: Sign, known: Iterable[Sign]) -> bool:
+    return any(k.implies(sign) for k in known)
+
+
+def signs_of_looks(looks: Sequence[Look]) -> tuple[Sign, ...]:
+    """The signs true on every one of `looks`, the finest of each thing only (a mod at its tier, not also "present")."""
+    if not looks:
+        return ()
+    out: list[Sign] = []
+    rar = {lk.rarity for lk in looks}
+    if len(rar) == 1:
+        out.append(Sign(RARITY, value=rar.pop()))
+    for leaf in range(min(len(lk.status) for lk in looks)):
+        vs = {lk.status[leaf] for lk in looks}
+        if vs == {2}:
+            out.append(Sign(MOD, leaf=leaf, state="pass"))
+        elif vs == {0}:
+            out.append(Sign(MOD, leaf=leaf, state="absent"))
+        else:
+            if 0 not in vs:
+                out.append(Sign(MOD, leaf=leaf, state="present"))
+            if 2 not in vs:
+                out.append(Sign(MOD, leaf=leaf, state="notpass"))
+    for kind, get in ((OPEN_PREFIXES, lambda lk: lk.open_prefixes), (OPEN_SUFFIXES, lambda lk: lk.open_suffixes)):
+        vs = sorted({get(lk) for lk in looks})
+        if len(vs) == 1:
+            out.append(Sign(kind, op="=", n=vs[0]))
+        elif vs[0] >= 1:
+            out.append(Sign(kind, op=">=", n=vs[0]))
+    common = frozenset.intersection(*(lk.flags for lk in looks))
+    named = {f.split(":")[0] for f in common if ":" in f}  # "fractured" said by the fractured mod it names, not twice
+    out += [Sign(FLAG, value=f) for f in sorted(common) if f not in named]
+    return tuple(out)
+
+
+def candidate_signs(looks: Iterable[Look]) -> list[Sign]:
+    """Every one-sign question a player could ask of `looks`, in a fixed order: the wanted mods, the open slots, the flags, the rarity."""
+    looks = list(looks)
+    out: list[Sign] = []
+    n_leaf = max((len(lk.status) for lk in looks), default=0)
+    out += [Sign(MOD, leaf=i, state=s) for i in range(n_leaf) for s in MOD_STATES]
+    for kind in (OPEN_PREFIXES, OPEN_SUFFIXES):
+        for n in _COUNTS:
+            out.append(Sign(kind, op="=", n=n))
+        for n in range(1, _COUNTS.stop):
+            out.append(Sign(kind, op=">=", n=n))
+    flags = sorted(set().union(*(lk.flags for lk in looks))) if looks else []
+    out += [Sign(FLAG, value=f, present=p) for f in flags for p in (True, False)]
+    out += [Sign(RARITY, value=r) for r in sorted({lk.rarity for lk in looks})]
+    return out
+
+
+def known_after(catches: Sequence[Sequence[Sign]], known: Sequence[Sign] = ()) -> tuple[tuple[Sign, ...], tuple[tuple[Sign, ...], ...]]:
+    """What a player knows of an item that matched none of `catches` (rule 3 of #1816): the negations of one-sign catches, and of a catch of
+    several signs reduced by the signs already known (its last open sign negated); what stays open is returned as groups "not all of these"."""
+    k = list(known)
+    seen: list[Sign] = []
+    left = [list(c) for c in catches]
+    for _ in range(len(left) + 1):
+        rest = []
+        for c in left:
+            c = [s for s in c if not implied(s, k)]
+            if not c:
+                continue  # every sign already known true: the catch would have taken the item, so no item comes here by it
+            if len(c) == 1 and (neg := c[0].negation()) is not None:
+                if not implied(neg, k):
+                    k.append(neg)
+                    seen.append(neg)
+                continue
+            rest.append(c)
+        if len(rest) == len(left):
+            left = rest
+            break
+        left = rest
+    return tuple(seen), tuple(tuple(c) for c in left)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- draft
+Target = int | str  # a step id, AGAIN or START_OVER
+
+
+@dataclass(frozen=True)
+class DraftLine:
+    signs: tuple[Sign, ...]
+    to: Target
+
+
+@dataclass(frozen=True)
+class DraftStep:
+    """One step of a draft: its id, the action (an offer's label), its catches in order, where the rest goes (`otherwise`: a step id,
+    AGAIN, START_OVER, or None where every outcome is caught or done), and where an item the game refuses the action on goes (`refused`)."""
+
+    id: int
+    action: str
+    catches: tuple[DraftLine, ...] = ()
+    otherwise: Target | None = AGAIN
+    refused: Target | None = None
+
+
+@dataclass(frozen=True)
+class RecipeDraft:
+    steps: tuple[DraftStep, ...]
+    start_step: int
+
+    def step(self, sid: int) -> DraftStep:
+        for s in self.steps:
+            if s.id == sid:
+                return s
+        raise RecipeRefused("unknown step", f"a line leads to step id {sid}, which the draft does not hold")
+
+    @staticmethod
+    def from_dict(d: Mapping) -> RecipeDraft:
+        """A draft from the recipe file of the hand prototype (`.claude/scratch/steps/sign/`: steps with `id`, `action`, `catches` of
+        `when` atoms and `next`, `else` and `refused`). A count of wanted mods is not a sign (rule 4 of the prototype) and is refused."""
+
+        def target(x) -> Target:
+            if isinstance(x, int):
+                return x
+            if x in (AGAIN, START_OVER):
+                return x
+            raise RecipeRefused("unknown line", f"a line leads to {x!r}")
+
+        steps = []
+        for s in d["steps"]:
+            catches = tuple(DraftLine(tuple(_sign_of_atom(a) for a in c["when"]), target(c["next"])) for c in s.get("catches", ()))
+            e = s.get("else") or {}
+            do = e.get("do")
+            otherwise: Target | None = {"again": AGAIN, "start over": START_OVER}.get(do) if do != "go" else int(e["next"])
+            r = s.get("refused")
+            refused: Target | None = None
+            if r:
+                if "go" not in r:
+                    raise RecipeRefused("hidden refusal", f"step {s['id']}: the game refuses its action and the file names no step for it (rule 1)", s["id"])
+                refused = target(r["go"]) if r["go"] is not None else START_OVER
+            steps.append(DraftStep(int(s["id"]), str(s["action"]), catches, otherwise, refused))
+        return RecipeDraft(tuple(steps), int(d.get("start_step", steps[0].id)))
+
+    def to_dict(self) -> dict:
+        def tgt(x):
+            return x if isinstance(x, int) else x
+
+        out = []
+        for s in self.steps:
+            out.append({
+                "id": s.id, "action": s.action,
+                "catches": [{"when": [_atom_of_sign(g) for g in c.signs], "next": tgt(c.to)} for c in s.catches],
+                "else": ({"do": "go", "next": s.otherwise} if isinstance(s.otherwise, int) else {"do": s.otherwise or "none"}),
+                "refused": None if s.refused is None else {"go": s.refused},
+            })
+        return {"start_step": self.start_step, "steps": out}
+
+
+def _sign_of_atom(a: Mapping) -> Sign:
+    kind = a.get("sign")
+    if kind == "mod":
+        return Sign(MOD, leaf=int(a["leaf"]), state=str(a["state"]))
+    if kind in ("free prefixes", "free suffixes", OPEN_PREFIXES, OPEN_SUFFIXES):
+        return Sign(OPEN_PREFIXES if "prefix" in kind else OPEN_SUFFIXES, op=str(a["op"]), n=int(a["n"]))
+    if kind == "rarity":
+        return Sign(RARITY, value=str(a["is"]))
+    if kind == "flag":
+        return Sign(FLAG, value=str(a["flag"]), present=bool(a["present"]))
+    raise RecipeRefused("not a sign", f"{a.get('text', a)!r} is not one thing a player sees at once (a count of wanted mods is counted, not seen)")
+
+
+def _atom_of_sign(s: Sign) -> dict:
+    if s.kind == MOD:
+        return {"sign": "mod", "leaf": s.leaf, "state": s.state}
+    if s.kind in (OPEN_PREFIXES, OPEN_SUFFIXES):
+        return {"sign": "free prefixes" if s.kind == OPEN_PREFIXES else "free suffixes", "op": s.op, "n": s.n}
+    if s.kind == RARITY:
+        return {"sign": "rarity", "is": s.value}
+    return {"sign": "flag", "flag": s.value, "present": s.present}
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- world
+@dataclass(frozen=True)
+class Guarantee:
+    """What an action always puts on the item, and on which side (rules 6 and 12): an essence's mod, a bench craft's mod."""
+
+    mod: str
+    side: str  # "prefix" or "suffix"
+    rerolls_rest: bool  # an essence: every other mod is rolled anew but a fractured one
+
+
+@dataclass(frozen=True)
+class StartItem:
+    """The start item as an instruction (rules 6 and 11): what to buy, as it is."""
+
+    base: str
+    rarity: str
+    item_level: int | None
+    influences: tuple[str, ...]
+    fractured: tuple[str, ...]
+    other_mods: str  # "none", or what else it holds in words
+    price: float
+    as_listed: bool = False  # a bought listing whose mods the plan does not look at
+
+
+@dataclass(frozen=True)
+class FinishLine:
+    """A finish the target asks after the mods (quality by catalyst, an implicit), drawn as the last step (rules 5 and 15)."""
+
+    action: str
+    goal: str
+    uses: float
+    price: float
+    approximate: str = ""
+
+    @property
+    def cost(self) -> float:
+        return self.uses * self.price
+
+
+@dataclass(frozen=True)
+class WantedMod:
+    """A wanted mod of the target in a player's words: its line at the wanted tier, its line with no numbers, its side."""
+
+    name: str
+    generic: str
+    side: str
+
+
+@dataclass(frozen=True)
+class PriceNote:
+    """One price the recipe pays (rule 16): the thing, Chaos a unit, and its marks (a stand-in, a hand price, few units ...)."""
+
+    name: str
+    chaos: float
+    marks: tuple[str, ...] = ()
+
+
+class RecipeWorld(Protocol):
+    """What a recipe runs in. A finished plan gives one (`plan_world`); a test gives a small invented one."""
+
+    start: Hashable
+    start_price: float
+    restart_price: float
+    plan_mean: float  # the full plan's mean, start and finish included
+    finish: tuple[FinishLine, ...]
+    start_item: StartItem
+    wanted: tuple[WantedMod, ...]
+    price_day: str
+
+    def prices_of(self, actions: Sequence[str]) -> tuple[PriceNote, ...]: ...
+
+    def use(self, state: Hashable, action: str) -> tuple[float, Sequence[tuple[Hashable, float]]] | None: ...
+
+    def is_goal(self, state: Hashable) -> bool: ...
+
+    def look(self, state: Hashable) -> Look: ...
+
+    def guarantee(self, action: str) -> Guarantee | None: ...
+
+    def flag_words(self, flag: str) -> str: ...
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- result
+@dataclass(frozen=True)
+class Catch:
+    signs: tuple[Sign, ...]
+    to: str | int  # a step number, AGAIN or START_OVER
+    chance: float  # a use
+
+
+@dataclass(frozen=True)
+class Otherwise:
+    to: str | int
+    chance: float  # a use
+    seen: tuple[Sign, ...]  # what the player sees on an item that matched no catch (rule 3)
+    not_all: tuple[tuple[Sign, ...], ...] = ()  # groups of signs not all true on it, where no one sign says it
+    common: tuple[Sign, ...] = ()  # what every item that takes this line holds (on the recipe's reach), beyond the step's own items
+
+
+@dataclass(frozen=True)
+class Refused:
+    to: str | int
+    times: float  # a craft
+
+
+@dataclass(frozen=True)
+class Arrival:
+    source: str  # "start", "catch", "otherwise", "refused"
+    step: int | None  # the step number it comes from
+    signs: tuple[Sign, ...]  # what the line it comes by names
+    times: float  # a craft
+
+
+@dataclass(frozen=True)
+class RecipeStep:
+    number: int
+    action: str
+    price: float  # a use
+    guarantee: Guarantee | None
+    entering: tuple[Sign, ...]  # true on every item in this step
+    arrivals: tuple[Arrival, ...]
+    done_chance: float  # a use: the item is the target
+    done_to: str  # DONE, or "step N" where a finish step follows (rule 15)
+    catches: tuple[Catch, ...]
+    otherwise: Otherwise | None
+    refused: Refused | None
+    uses: float  # a craft
+    entries: float  # a craft
+    cost: float  # a craft
+
+    @property
+    def lines(self) -> int:
+        return len(self.catches) + (self.otherwise is not None)
+
+
+@dataclass(frozen=True)
+class FinderRow:
+    """Rule 8 and 14: where an item in hand is in a long recipe: the step, its action, what the item holds, where it comes from."""
+
+    step: int
+    action: str
+    holds: tuple[Sign, ...]
+    rarity: str
+    came_from: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class ShortRecipe:
+    start: StartItem
+    wanted: tuple[WantedMod, ...]
+    steps: tuple[RecipeStep, ...]
+    finish: tuple[tuple[int, FinishLine], ...]  # (step number, finish)
+    mean: float  # the recipe's exact mean in Chaos: start item + its steps + the finish
+    plan_mean: float
+    price_day: str
+    prices: tuple[PriceNote, ...]
+    outline: tuple[str, ...] = ()  # over LONG steps: the main road, one line a step of it (rule 14)
+    finder: tuple[FinderRow, ...] = ()  # over LONG steps (rule 8)
+    normalised: tuple[str, ...] = ()  # what the draft was changed by before pricing (rule 10), in words
+    catches_cap: int = CATCHES
+    signs_cap: int = SIGNS
+    flag_names: tuple[tuple[str, str], ...] = ()  # (flag, a player's words for it) of every flag a sign of the recipe names
+
+    def flag_name(self, flag: str) -> str:
+        return dict(self.flag_names).get(flag, flag)
+
+    @property
+    def over_plan(self) -> float:
+        """The price of simplicity: how much dearer the recipe is than the full plan, as a share (0.19 = 19%)."""
+        return self.mean / self.plan_mean - 1.0 if self.plan_mean > 0 else 0.0
+
+
+LONG = 10  # a recipe over this many steps opens with an outline and a finder (rule 14: "over about 10 steps")
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- walk
+# The reach is kept as pairs (step, item state) and NODES: the pairs of one step whose action has one outcome law share one node (their
+# routing depends on the step and the outcome looks only), so an action whose law is the same on thousands of items (a reforge, an
+# essence) is routed and stored once. The solve is exact on that form (`_solve`).
+@dataclass
+class _Node:
+    step: object  # the draft's step id, or ("restart",)
+    kind: str  # "use" | "refused" | "restart"
+    edges: list  # (dst pair index or -1 for done, chance, line key)
+
+
+@dataclass
+class _Walk:
+    pairs: list  # (step id, state)
+    index: dict
+    node_of: list  # per pair: its node
+    cost: list  # per pair: the price of one use (0 for a refused one)
+    nodes: list  # _Node
+    looks: dict  # state -> Look
+
+    def outcomes(self, j):
+        """(state, chance, line key) of every outcome step `j`'s action makes that is not done, node by node (a state may repeat)."""
+        for nd in self.nodes:
+            if nd.step == j and nd.kind == "use":
+                for d, p, key in nd.edges:
+                    if d >= 0:
+                        yield self.pairs[d][1], p, key
+
+
+def _resolve(t: Target, here: int) -> Target:
+    return here if t == AGAIN else t
+
+
+def _route(step: DraftStep, look: Look) -> tuple[Target | None, tuple]:
+    for i, c in enumerate(step.catches):
+        if all(s.holds(look) for s in c.signs):
+            return _resolve(c.to, step.id), ("catch", step.id, i)
+    if step.otherwise is None:
+        return None, ("otherwise", step.id)
+    return _resolve(step.otherwise, step.id), ("otherwise", step.id)
+
+
+def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk:
+    steps = {s.id: s for s in draft.steps}
+    w = _Walk([], {}, [], [], [], {})
+    node_index: dict = {}
+    keep: dict = {}  # law objects by id, kept alive so an id is never reused within a walk
+
+    def look(s):
+        lk = w.looks.get(s)
+        if lk is None:
+            lk = w.looks[s] = world.look(s)
+        return lk
+
+    def pair(j, s) -> int:
+        if j == START_OVER:
+            j = ("restart",)
+        key = (j, s)
+        i = w.index.get(key)
+        if i is None:
+            if len(w.pairs) >= cap:
+                raise RecipeRefused("reach too large", f"the recipe meets over {cap:,} pairs of a step and an item (a setting of the machine)")
+            i = w.index[key] = len(w.pairs)
+            w.pairs.append(key)
+            look(s)
+        return i
+
+    pair(draft.start_step, world.start)
+    q = 0
+    while q < len(w.pairs):
+        j, s = w.pairs[q]
+        q += 1
+        if j == ("restart",):
+            k = node_index.get(("restart",))
+            if k is None:
+                k = node_index[("restart",)] = len(w.nodes)
+                w.nodes.append(_Node(j, "restart", [(pair(draft.start_step, world.start), 1.0, ("restart",))]))
+            w.node_of.append(k); w.cost.append(float(world.restart_price))
+            continue
+        if j not in steps:
+            raise RecipeRefused("unknown step", f"a line leads to step id {j}, which the draft does not hold")
+        st = steps[j]
+        got = world.use(s, st.action)
+        if got is None:
+            if st.refused is None:
+                raise RecipeRefused("hidden refusal", f"the game refuses '{st.action}' on an item this step meets, and the step names no line for it (rule 1)", j)
+            if st.refused == AGAIN or st.refused == j:
+                raise RecipeRefused("refused line to itself", f"the refused line of '{st.action}' leads back to its own step", j)
+            w.node_of.append(len(w.nodes)); w.cost.append(0.0)
+            w.nodes.append(_Node(j, "refused", [(pair(st.refused, s), 1.0, ("refused", j))]))
+            continue
+        cost, outs = got
+        keep[id(outs)] = outs
+        nkey = (j, id(outs))
+        k = node_index.get(nkey)
+        if k is None:
+            tot = sum(p for _, p in outs if p > 0)  # integer weights may pass a float's range: divided as integers
+            es = []
+            for t, p in outs:
+                if p <= 0:
+                    continue
+                p = float(p / tot)
+                if world.is_goal(t):
+                    es.append((-1, p, ("done", j)))
+                    continue
+                to, key = _route(st, look(t))
+                if to is None:
+                    raise RecipeRefused("outcome with no line", f"an outcome of '{st.action}' matches no catch and the step has no otherwise line (rule 2)", j)
+                es.append((pair(to, t), p, key))
+            k = node_index[nkey] = len(w.nodes)
+            w.nodes.append(_Node(j, "use", es))
+        w.node_of.append(k); w.cost.append(float(cost))
+    return w
+
+
+@dataclass
+class _Solved:
+    V: np.ndarray
+    N: np.ndarray  # mean visits of each pair from the start
+    Z: np.ndarray  # mean visits of each node
+    mean: float
+
+
+def _solve(w: _Walk) -> _Solved:
+    """Exact: V = c + S y with (I - E S) y = E c, S the pairs -> their node, E the nodes -> outcome pairs (chances); the visits by the
+    transposed system. The node system is as small as the number of distinct (step, outcome law)."""
+    import scipy.sparse as sp  # imported only when a recipe is priced: planning imports no scipy (ADR-0010 amended)
+    import scipy.sparse.linalg as spl
+    from scipy.sparse.csgraph import breadth_first_order
+
+    n, nk = len(w.pairs), len(w.nodes)
+    e_node, e_dst, e_p, done = [], [], [], np.zeros(nk, bool)
+    for k, nd in enumerate(w.nodes):
+        for d, p, _ in nd.edges:
+            if d < 0:
+                done[k] = True
+            else:
+                e_node.append(k); e_dst.append(d); e_p.append(p)
+    e_node = np.asarray(e_node, np.int64); e_dst = np.asarray(e_dst, np.int64); e_p = np.asarray(e_p, float)
+    node_of = np.asarray(w.node_of, np.int64)
+    # finishing for certain: every pair must reach done (graph pairs -> nodes -> pairs, walked backwards from done)
+    D = n + nk
+    src = np.concatenate([np.arange(n), n + e_node, n + np.flatnonzero(done)])
+    dst = np.concatenate([n + node_of, e_dst, np.full(int(done.sum()), D)])
+    rev = sp.csr_matrix((np.ones(len(src), np.int8), (dst, src)), shape=(D + 1, D + 1))
+    can = np.zeros(D + 1, bool)
+    can[breadth_first_order(rev, D, return_predecessors=False)] = True
+    if not can[:n].all():
+        bad = int(np.flatnonzero(~can[:n])[0])
+        j = w.pairs[bad][0]
+        raise RecipeRefused("never finishes", "an item the recipe meets can never be finished by it (it loops without the target)", j if isinstance(j, int) else None)
+    S = sp.csr_matrix((np.ones(n), (np.arange(n), node_of)), shape=(n, nk))
+    E = sp.csr_matrix((e_p, (e_node, e_dst)), shape=(nk, n))
+    C = (sp.identity(nk, format="csc") - (E @ S)).tocsc()
+    lu = spl.splu(C)
+    c = np.asarray(w.cost, float)
+    y = lu.solve(np.asarray(E @ c, float))
+    V = c + S @ y
+    e0 = np.zeros(n); e0[0] = 1.0
+    Z = lu.solve(np.asarray(S.T @ e0, float), trans="T")
+    N = e0 + E.T @ Z
+    return _Solved(V, N, Z, float(V[0]))
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- rules
+def _check_caps(draft: RecipeDraft, catches: int, signs: int) -> None:
+    for s in draft.steps:
+        if len(s.catches) > catches:
+            raise RecipeRefused("too many catches", f"step '{s.action}' has {len(s.catches)} catches; at most {catches} are asked", s.id)
+        for c in s.catches:
+            if not c.signs:
+                raise RecipeRefused("catch with no sign", f"step '{s.action}' has a catch that names nothing (that is the otherwise line)", s.id)
+            if len(c.signs) > signs:
+                raise RecipeRefused(
+                    "too many signs",
+                    f"step '{s.action}' has a catch of {len(c.signs)} signs ({len(c.signs)} things to check at once); "
+                    f"{signs} {'is' if signs == 1 else 'are'} asked (two signs a catch is a setting the caller asks for)", s.id)
+
+
+def _check_overlap(draft: RecipeDraft, w: _Walk) -> None:
+    """The catches of a step never overlap on an outcome it produces: their order means nothing to the player."""
+    for s in draft.steps:
+        if len(s.catches) < 2:
+            continue
+        for lk in {w.looks[t] for t, _, _ in w.outcomes(s.id)}:
+            hit = [i for i, c in enumerate(s.catches) if all(g.holds(lk) for g in c.signs)]
+            if len(hit) > 1:
+                raise RecipeRefused("catches overlap", f"an outcome of '{s.action}' matches {len(hit)} of its catches", s.id)
+
+
+def _drop_unused(draft: RecipeDraft, w: _Walk) -> RecipeDraft:
+    used = defaultdict(float)
+    for nd in w.nodes:
+        for _, p, key in nd.edges:
+            used[key] += p
+    steps = []
+    for s in draft.steps:
+        catches = tuple(c for i, c in enumerate(s.catches) if used.get(("catch", s.id, i), 0.0) > 0)
+        otherwise = s.otherwise if used.get(("otherwise", s.id), 0.0) > 0 else None
+        refused = s.refused if used.get(("refused", s.id), 0.0) > 0 else None
+        steps.append(replace(s, catches=catches, otherwise=otherwise, refused=refused))
+    return replace(draft, steps=tuple(steps))
+
+
+def _refused_chain(draft: RecipeDraft, k: int, states: Sequence, world_use) -> Target | None:
+    """Where items all refused at step k end up, following refused lines while every one of them is refused there too."""
+    seen = set()
+    cur: Target = k
+    while isinstance(cur, int) and cur not in seen:
+        seen.add(cur)
+        st = draft.step(cur)
+        if not all(world_use(s, st.action) is None for s in states):
+            return cur
+        if st.refused is None:
+            return None
+        cur = st.refused
+    return cur if cur == START_OVER else None
+
+
+def _redirect_refused(world: RecipeWorld, draft: RecipeDraft, w: _Walk, catches: int, signs: int) -> tuple[RecipeDraft, list[str]]:
+    """Rule 10 of #1816: a line never sends an item to a step whose action the game refuses on it; it points straight at where that
+    refusal leads. A line whose items are all refused there is retargeted; a line whose items are refused only in part gets a catch of
+    one sign that tells those items apart, where the caps allow it. Same price: a refused use costs nothing and moves the same item."""
+    notes: list[str] = []
+    steps = {s.id: s for s in draft.steps}
+    by_line: dict = defaultdict(dict)
+    for j in steps:
+        for t, _, key in w.outcomes(j):
+            by_line[key][t] = None
+    by_line = {k: list(v) for k, v in by_line.items()}
+    cache: dict = {}
+
+    def use(s, a):
+        k = (s, a)
+        if k not in cache:
+            cache[k] = world.use(s, a)
+        return cache[k]
+
+    for key, states in sorted(by_line.items(), key=lambda kv: repr(kv[0])):
+        j = key[1]
+        st = steps[j]
+        line_to = st.catches[key[2]].to if key[0] == "catch" else st.otherwise
+        k = _resolve(line_to, j)
+        if not isinstance(k, int):
+            continue
+        target = steps[k]
+        if target.refused is None:
+            continue
+        refused = [s for s in states if use(s, target.action) is None]
+        if not refused:
+            continue
+        if len(refused) == len(states):
+            end = _refused_chain(draft, k, states, use)
+            if end is None or end == k:
+                continue
+            new_to = AGAIN if end == j else end
+            if key[0] == "catch":
+                cs = list(st.catches); cs[key[2]] = replace(cs[key[2]], to=new_to)
+                st = replace(st, catches=tuple(cs))
+            else:
+                st = replace(st, otherwise=new_to)
+            steps[j] = st
+            notes.append(f"step id {j}: the line to step id {k} sent only items '{target.action}' cannot take; it now leads to "
+                         f"{'this step again' if new_to == AGAIN else new_to if new_to == START_OVER else 'step id ' + str(new_to)}")
+            continue
+        # refused in part: one sign that tells the refused items from the others, on their looks
+        rl = {w.looks[s] for s in refused}
+        ok = {w.looks[s] for s in states if use(s, target.action) is not None}
+        if rl & ok:
+            continue
+        end = _refused_chain(draft, k, refused, use)
+        if end is None or end == k:
+            continue
+        end_to = AGAIN if end == j else end
+        x = next((g for g in candidate_signs(rl | ok) if all(g.holds(lk) for lk in rl) and not any(g.holds(lk) for lk in ok)), None)
+        if x is None:
+            continue
+        if key[0] == "catch":
+            c = st.catches[key[2]]
+            nx = x.negation()
+            if nx is None or len(c.signs) + 1 > signs or len(st.catches) + 1 > catches:
+                continue
+            cs = list(st.catches)
+            cs[key[2]] = replace(c, signs=c.signs + (nx,))
+            cs.insert(key[2] + 1, DraftLine(c.signs + (x,), end_to))
+            st = replace(st, catches=tuple(cs))
+        else:
+            if len(st.catches) + 1 > catches:
+                continue
+            outs = {w.looks[t] for t, _, _ in w.outcomes(j)}
+            over = [c for c in st.catches if any(x.holds(lk) and all(g.holds(lk) for g in c.signs) for lk in outs)]
+            new_signs: tuple[Sign, ...] = (x,)
+            if over:
+                if len(over) != 1 or len(over[0].signs) != 1 or over[0].signs[0].negation() is None or signs < 2:
+                    continue
+                new_signs = (x, over[0].signs[0].negation())
+            st = replace(st, catches=st.catches + (DraftLine(new_signs, end_to),))
+        steps[j] = st
+        notes.append(f"step id {j}: the items '{target.action}' cannot take now leave by their own catch to "
+                     f"{'this step again' if end_to == AGAIN else end_to if end_to == START_OVER else 'step id ' + str(end_to)}")
+    return replace(draft, steps=tuple(steps[s.id] for s in draft.steps)), notes
+
+
+def _entering_states(w: _Walk) -> dict:
+    out = defaultdict(set)
+    for (j, s) in w.pairs:
+        if isinstance(j, int):
+            out[j].add(s)
+    return out
+
+
+def _arrivals(draft: RecipeDraft, w: _Walk, refused: bool = True) -> dict:
+    """Per step id: the states that arrive from outside it (the start, another step's line, and a refused line unless `refused` is
+    False)."""
+    out = defaultdict(set)
+    out[draft.start_step].add(w.pairs[0][1])
+    for nd in w.nodes:
+        j = nd.step
+        for d, _, key in nd.edges:
+            if d < 0:
+                continue
+            k, t = w.pairs[d]
+            if k != j and isinstance(k, int) and (refused or key[0] != "refused"):
+                out[k].add(t)
+    return out
+
+
+def _check_relies(draft: RecipeDraft, w: _Walk) -> None:
+    """Rule 4: a line names every wanted mod the next step relies on. A wanted mod that every item in the next step holds and that the
+    action does not leave on every item it makes must be named by the line (a catch's own signs, or what an otherwise line tells)."""
+    states = _entering_states(w)
+    steps = {s.id: s for s in draft.steps}
+    for j, st in steps.items():
+        outs = {w.looks[t] for t, _, _ in w.outcomes(j)}
+        if not outs:
+            continue
+        lines = [(c.signs, c.to) for c in st.catches]
+        if st.otherwise is not None:
+            seen, _ = known_after([c.signs for c in st.catches])
+            lines.append((seen, st.otherwise))
+        for named, to in lines:
+            k = _resolve(to, j)
+            if not isinstance(k, int) or k == j:
+                continue
+            there = [w.looks[s] for s in states.get(k, ())]
+            if not there:
+                continue
+            for leaf in range(len(there[0].status)):
+                need = Sign(MOD, leaf=leaf, state="present")
+                if all(need.holds(lk) for lk in there) and not all(need.holds(lk) for lk in outs) and not implied(need, named):
+                    raise RecipeRefused("catch does not name a mod", f"the line of '{st.action}' to '{steps[k].action}' does not name wanted mod {leaf + 1}, "
+                                        "which every item there holds and the action does not always leave (rule 4)", j)
+
+
+def _check_stay(draft: RecipeDraft, w: _Walk, world_use) -> None:
+    """Rule 7: a stay line is not narrower than the items that enter the step: an outcome that looks exactly like an item that entered the
+    step by a line of another step or as the start item stays in the step when the step has a way to stay. Where an outcome goes is
+    where it ends up: through the refused lines of the steps it is sent to (an item every next action refuses comes back for nothing).
+    An item that comes back because another step's action was refused on it is not one the step was meant for, and is not counted. Judged
+    on the draft as given, before rule 10 points its lines past the refusals (same items, same places)."""
+    arr = _arrivals(draft, w, refused=False)
+    steps = {s.id: s for s in draft.steps}
+
+    def ends(t, k):
+        seen = set()
+        while isinstance(k, int) and k not in seen and world_use(t, steps[k].action) is None and steps[k].refused is not None:
+            seen.add(k)
+            k = _resolve(steps[k].refused, k)
+        return k
+
+    for st in draft.steps:
+        stays = st.otherwise == AGAIN or any(c.to == AGAIN for c in st.catches)
+        if not stays:
+            continue
+        enter = {w.looks[s] for s in arr.get(st.id, ())}
+        for t, _, key in w.outcomes(st.id):
+            if w.looks[t] not in enter:
+                continue
+            to = st.catches[key[2]].to if key[0] == "catch" else st.otherwise
+            k = _resolve(to, st.id)
+            if k != st.id and ends(t, k) != st.id:
+                raise RecipeRefused("stay line narrower than the items that enter",
+                                    f"'{st.action}' sends away an item that looks exactly like one it takes in (rule 7)", st.id)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- entry
+def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP) -> ShortRecipe:
+    """The short recipe `draft` describes, run in `world`, priced exactly on its own reach; raises `RecipeRefused` for a draft that breaks
+    a rule (see the module text)."""
+    if hasattr(world, "abstraction") and hasattr(world, "offers"):  # a finished Plan
+        from ._recipe_plan import plan_world
+
+        world = plan_world(world)
+    _check_caps(draft, catches, signs)
+    if len({st.id for st in draft.steps}) != len(draft.steps):
+        raise RecipeRefused("step twice", "the draft names one step id twice")
+    w = _walk(world, draft, reach_cap)
+    _check_overlap(draft, w)
+    before = _solve(w).mean
+    draft = _drop_unused(draft, w)
+    w = _walk(world, draft, reach_cap)  # the line keys of the walk count the catches that are left
+    cache: dict = {}
+
+    def use(s, a):
+        k = (s, a)
+        if k not in cache:
+            cache[k] = world.use(s, a)
+        return cache[k]
+
+    _check_stay(draft, w, use)
+
+    notes: list[str] = []
+    for _ in range(4):
+        new, got = _redirect_refused(world, draft, w, catches, signs)
+        if not got:
+            break
+        notes += got
+        draft = new
+        w = _walk(world, draft, reach_cap)
+        draft = _drop_unused(draft, w)
+    w = _walk(world, draft, reach_cap)
+    solved = _solve(w)
+    if not (math.isfinite(solved.mean) and math.isclose(solved.mean, before, rel_tol=1e-9, abs_tol=1e-9)):
+        raise RecipeRefused("price not kept", f"bringing the draft to rule 10 moved its price ({before!r} -> {solved.mean!r}): a fault of this code")
+    _check_caps(draft, catches, signs)
+    _check_overlap(draft, w)
+    _check_relies(draft, w)
+    return _build(world, draft, w, solved, notes, catches, signs)
+
+
+MAX_OVER = 0.25  # a recipe dearer than the full plan by more than this share is not offered as the short recipe (#1816; a setting)
+NOT_SEARCHED = "none has been looked for on this target yet"  # no draft: the search that finds one for any target is not built (#1816)
+
+
+@dataclass(frozen=True)
+class NoShortRecipe:
+    """The plan has no short recipe, and why, in a player's words: shown beside the full plan, which is then the plan to follow (OR-59's
+    label stays the plan's). `rule` names the rule a draft broke (None when no draft was given or it was too dear); `over_plan` is the
+    share a too-dear recipe cost above the plan (None otherwise)."""
+
+    reason: str
+    plan_mean: float
+    rule: str | None = None
+    over_plan: float | None = None
+
+
+def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,
+                  reach_cap: int = REACH_CAP) -> ShortRecipe | NoShortRecipe:
+    """What the planner gives beside a finished plan: its short recipe, or `NoShortRecipe` with the reason (no draft, a rule the draft
+    breaks, or a recipe dearer than the plan by more than `max_over`). Never raises for a draft; most plans have no short recipe."""
+    if hasattr(world, "abstraction") and hasattr(world, "offers"):
+        from ._recipe_plan import plan_world
+
+        world = plan_world(world)
+    plan_mean = float(world.plan_mean)
+    if draft is None:
+        return NoShortRecipe(NOT_SEARCHED, plan_mean)
+    try:
+        r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap)
+    except RecipeRefused as refused:
+        return NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", plan_mean, refused.rule)
+    if r.over_plan > max_over:
+        return NoShortRecipe(f"the shortest recipe found costs {r.mean:,.2f} c, {100 * r.over_plan:.1f}% over the full plan; "
+                             f"a short recipe is offered only within {100 * max_over:.0f}%", plan_mean, None, r.over_plan)
+    return r
+
+
+def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, notes: list[str], catches: int, signs: int) -> ShortRecipe:
+    steps = {s.id: s for s in draft.steps}
+    # numbering: breadth first from the start, by the order of the lines
+    order: list[int] = []
+    q = deque([draft.start_step])
+    while q:
+        j = q.popleft()
+        if j in order or j not in steps:
+            continue
+        order.append(j)
+        st = steps[j]
+        for t in [c.to for c in st.catches] + [st.otherwise, st.refused]:
+            if isinstance(t, int):
+                q.append(t)
+    reached = {p[0] for p in w.pairs if isinstance(p[0], int)}
+    order = [j for j in order if j in reached]
+    num = {j: i + 1 for i, j in enumerate(order)}
+    N = solved.N
+    uses = defaultdict(float); spend = defaultdict(float); refused_times = defaultdict(float)
+    line_flow = defaultdict(float); done_flow = defaultdict(float); entries = defaultdict(float)
+    arrivals = defaultdict(lambda: defaultdict(float))
+    arrivals[draft.start_step][("start", None)] += 1.0
+    for i, (j, s) in enumerate(w.pairs):
+        if not isinstance(j, int):
+            continue
+        n = float(N[i])
+        if w.nodes[w.node_of[i]].kind == "refused":
+            refused_times[j] += n
+        else:
+            uses[j] += n
+            spend[j] += n * w.cost[i]
+    for k, nd in enumerate(w.nodes):
+        j = nd.step
+        if not isinstance(j, int):
+            continue
+        z = float(solved.Z[k])
+        for d, p, key in nd.edges:
+            f = z * p
+            if key[0] == "done":
+                done_flow[j] += f
+                continue
+            line_flow[key] += f
+            k = w.pairs[d][0]
+            if isinstance(k, int) and k != j:
+                arrivals[k][(key[0], j, key[2] if key[0] == "catch" else None)] += f
+    entries[draft.start_step] += 1.0
+    for k, arr in arrivals.items():
+        for a, f in arr.items():
+            if a[0] != "start":
+                entries[k] += f
+    states = _entering_states(w)
+    finish_no = {i: len(order) + 1 + i for i in range(len(world.finish))}
+    done_to = f"step {finish_no[0]}" if world.finish else DONE
+
+    def to_of(t: Target | None, here: int):
+        if t is None:
+            return None
+        t = _resolve(t, here)
+        if t == here:
+            return AGAIN
+        return t if t == START_OVER else num.get(t, t)
+
+    out_steps = []
+    for j in order:
+        st = steps[j]
+        u = uses[j]
+        cs = tuple(Catch(c.signs, to_of(c.to, j), line_flow[("catch", j, i)] / u if u else 0.0) for i, c in enumerate(st.catches))
+        ow = None
+        if st.otherwise is not None:
+            seen, not_all = known_after([c.signs for c in st.catches])
+            made = signs_of_looks(list({w.looks[t] for t, _, _ in w.outcomes(j)}))  # true on everything the action makes: not news
+            took = signs_of_looks(list({w.looks[t] for t, _, key in w.outcomes(j) if key == ("otherwise", j)}))
+            common = tuple(g for g in took if g not in made and not implied(g, seen))
+            ow = Otherwise(to_of(st.otherwise, j), line_flow[("otherwise", j)] / u if u else 0.0, seen, not_all, common)
+        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j])
+        arr = []
+        for a, f in sorted(arrivals[j].items(), key=lambda kv: -kv[1]):
+            if a[0] == "start":
+                arr.append(Arrival("start", None, (), f))
+            elif a[0] == "catch":
+                arr.append(Arrival("catch", num.get(a[1]), steps[a[1]].catches[a[2]].signs, f))
+            else:
+                arr.append(Arrival(a[0], num.get(a[1]), (), f))
+        out_steps.append(RecipeStep(
+            number=num[j], action=st.action, price=spend[j] / u if u else 0.0, guarantee=world.guarantee(st.action),
+            entering=signs_of_looks([w.looks[s] for s in states[j]]), arrivals=tuple(arr),
+            done_chance=done_flow[j] / u if u else 0.0, done_to=done_to, catches=cs, otherwise=ow, refused=rf,
+            uses=u, entries=entries[j], cost=spend[j]))
+    finish_cost = sum(f.cost for f in world.finish)
+    mean = solved.mean + float(world.start_price) + finish_cost
+    outline: tuple[str, ...] = ()
+    finder: tuple[FinderRow, ...] = ()
+    if len(out_steps) + len(world.finish) > LONG:
+        outline = _outline(out_steps, world.finish)
+        finder = tuple(FinderRow(s.number, s.action, s.entering, next((g.value for g in s.entering if g.kind == RARITY), "any"),
+                                 tuple(sorted({a.step for a in s.arrivals if a.step is not None}))) for s in out_steps)
+    flags = sorted({g.value for st in out_steps for g in _all_signs(st) if g.kind == FLAG})
+    return ShortRecipe(
+        flag_names=tuple((f, world.flag_words(f)) for f in flags),
+        start=world.start_item, wanted=world.wanted, steps=tuple(out_steps),
+        finish=tuple((finish_no[i], f) for i, f in enumerate(world.finish)), mean=mean, plan_mean=float(world.plan_mean),
+        price_day=world.price_day, prices=world.prices_of([s.action for s in out_steps] + [f.action for f in world.finish]), outline=outline, finder=finder, normalised=tuple(notes),
+        catches_cap=catches, signs_cap=signs)
+
+
+def _all_signs(st: RecipeStep) -> list[Sign]:
+    out = list(st.entering)
+    for c in st.catches:
+        out += c.signs
+    for a in st.arrivals:
+        out += a.signs
+    if st.otherwise is not None:
+        out += st.otherwise.seen
+        for g in st.otherwise.not_all:
+            out += g
+    return out
+
+
+def _outline(steps: Sequence[RecipeStep], finish: Sequence[FinishLine]) -> tuple[str, ...]:
+    """Rule 14: the idea of a long recipe in at most five lines: the main road from the start, each step's most travelled line, merged
+    where one action repeats."""
+    by = {s.number: s for s in steps}
+    road: list[RecipeStep] = []
+    cur = steps[0].number if steps else None
+    while cur is not None and cur in by and by[cur] not in road:
+        s = by[cur]
+        road.append(s)
+        nxt = [(c.chance, c.to) for c in s.catches if isinstance(c.to, int) and c.to != s.number]
+        if s.otherwise is not None and isinstance(s.otherwise.to, int) and s.otherwise.to != s.number:
+            nxt.append((s.otherwise.chance, s.otherwise.to))
+        if s.done_chance > 0 and (not nxt or s.done_chance >= max(nxt)[0]):
+            break
+        cur = max(nxt)[1] if nxt else None
+    lines = [f"step {s.number}: {s.action}" for s in road]
+    lines += [f"step {i}: {f.action} to {f.goal}" for i, f in enumerate(finish, start=len(steps) + 1)]
+    if len(lines) > 5:
+        lines = lines[:4] + [f"... then {len(lines) - 4} more steps to the end"]
+    return tuple(lines)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------- record
+def record_world(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP) -> dict:
+    """The world as far as the recipe of `draft` reads it, as plain data (`RecordedWorld.from_dict` reads it back): every state it meets
+    with its look and goal mark, and every (state, action) it asks with the answer (a price and outcome chances, or refused). A recipe
+    re-priced on the record equals the one priced on the world, without the plan file (the committed test of #1816)."""
+    ids: dict = {}
+    uses: dict = {}
+    laws: dict = {}  # an outcome law -> its number: many items share one (an essence's law hardly depends on the item it rerolls)
+
+    def sid(s) -> int:
+        if s not in ids:
+            ids[s] = len(ids)
+        return ids[s]
+
+    class _Logged:
+        def __getattr__(self, name):
+            return getattr(world, name)
+
+        def use(self, s, a):
+            got = world.use(s, a)
+            if got is None:
+                uses[f"{sid(s)}|{a}"] = None
+                return None
+            cost, outs = got
+            tot = sum(p for _, p in outs if p > 0)
+            law = tuple((sid(t), float(p / tot)) for t, p in outs if p > 0)
+            uses[f"{sid(s)}|{a}"] = [float(cost), laws.setdefault(law, len(laws))]
+            return got
+
+    sid(world.start)
+    if hasattr(world, "abstraction") and hasattr(world, "offers"):
+        from ._recipe_plan import plan_world
+
+        world = plan_world(world)
+    short_recipe(_Logged(), draft, catches=catches, signs=signs, reach_cap=reach_cap)
+    looks = []
+    for s in ids:
+        lk = world.look(s)
+        looks.append({"rarity": lk.rarity, "status": list(lk.status), "open_prefixes": lk.open_prefixes, "open_suffixes": lk.open_suffixes,
+                      "flags": sorted(lk.flags), "goal": bool(world.is_goal(s))})
+    actions = sorted({x.action for x in draft.steps})
+    flags = sorted({f for x in looks for f in x["flags"]})
+    return {
+        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
+        "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in world.wanted],
+        "price_day": world.price_day,
+        "prices": {a: [vars(p) | {} for p in world.prices_of([a])] for a in actions + [f.action for f in world.finish]},
+        "guarantees": {a: (None if (g := world.guarantee(a)) is None else vars(g) | {}) for a in actions},
+        "flag_words": {f: world.flag_words(f) for f in flags},
+        "states": looks, "laws": [[list(x) for x in law] for law in laws], "uses": uses,
+    }
+
+
+class RecordedWorld:
+    """A world read back from `record_world`: states are numbers. An action the record does not hold on a state is refused there."""
+
+    def __init__(self, d: Mapping) -> None:
+        self.start = int(d["start"])
+        self.start_price = float(d["start_price"])
+        self.restart_price = float(d["restart_price"])
+        self.plan_mean = float(d["plan_mean"])
+        self.finish = tuple(FinishLine(**f) for f in d["finish"])
+        si = dict(d["start_item"])
+        si["influences"] = tuple(si["influences"]); si["fractured"] = tuple(si["fractured"])
+        self.start_item = StartItem(**si)
+        self.wanted = tuple(WantedMod(**m) for m in d["wanted"])
+        self.price_day = str(d["price_day"])
+        self._prices = {a: tuple(PriceNote(p["name"], p["chaos"], tuple(p["marks"])) for p in ps) for a, ps in d["prices"].items()}
+        self._g = {a: (None if v is None else Guarantee(**v)) for a, v in d["guarantees"].items()}
+        self._flags = dict(d.get("flag_words", {}))
+        self._states = d["states"]
+        self._looks = [Look(x["rarity"], tuple(x["status"]), x["open_prefixes"], x["open_suffixes"], frozenset(x["flags"])) for x in d["states"]]
+        laws = [[(int(t), float(p)) for t, p in law] for law in d["laws"]]
+        self._uses = {k: (None if v is None else (float(v[0]), laws[int(v[1])])) for k, v in d["uses"].items()}
+
+    def use(self, state, action):
+        return self._uses.get(f"{state}|{action}")
+
+    def is_goal(self, state) -> bool:
+        return bool(self._states[state]["goal"])
+
+    def look(self, state) -> Look:
+        return self._looks[state]
+
+    def guarantee(self, action):
+        return self._g.get(action)
+
+    def flag_words(self, flag: str) -> str:
+        return self._flags.get(flag, flag)
+
+    def prices_of(self, actions):
+        out = {}
+        for a in actions:
+            for n in self._prices.get(a, ()):
+                out.setdefault(n.name, n)
+        return tuple(out.values())
