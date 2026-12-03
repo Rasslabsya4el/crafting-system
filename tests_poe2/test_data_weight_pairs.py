@@ -120,6 +120,15 @@ def test_a_chronomancy_mod_rolls_on_boots_only_with_uhtreds_sidereus(data):
     assert Item.build(data, BOOTS, 70, Rarity.RARE, [ExplicitMod(CHRONO)], raised=raised).tiers(data) == {CHRONO: 1}
 
 
+def test_the_kept_pool_of_the_draws_tells_boots_with_the_rune_from_boots_without(data):
+    """`draws` keeps pools per item shape across calls; the warping tags are part of that shape, in either order."""
+    raised = limit_raise(data, [UHTRED])
+    plain, runed = (Item.build(data, BOOTS, 82, Rarity.RARE, raised=lift) for lift in (LimitRaise(), raised))
+    assert dict(draws(data, plain, None)) == {"MovementVelocity1": 1000}
+    assert dict(draws(data, runed, None)) == {"MovementVelocity1": 1000, CHRONO: 1000}
+    assert dict(draws(data, plain, None)) == {"MovementVelocity1": 1000}
+
+
 def test_a_tag_no_warping_rune_adds_is_refused():
     with pytest.raises(StateError, match="no warping rune"):
         LimitRaise(tags=frozenset({"genesis_tree_caster"}))

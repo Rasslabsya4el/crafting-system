@@ -206,7 +206,8 @@ def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
 
 def item_tags(data: GameData, base_id: str, raised: LimitRaise = LimitRaise()) -> frozenset[str]:  # noqa: B008
     """The tags a mod's spawn tags are read on (`mod_weight.can_roll_by_item_tags`): the base's tags, the tags its implicit mods
-    add (`BaseItem.implicit_tags`) and those of the warping runes in `raised`."""
+    add (`BaseItem.implicit_tags`) and those of the warping runes in `raised`. An item holds its base's implicits (no action of the
+    planner removes one), so the base's implicit tags are the item's."""
     base = base_of(data, base_id)
     return frozenset(base.tags).union(base.implicit_tags, raised.tags)
 
