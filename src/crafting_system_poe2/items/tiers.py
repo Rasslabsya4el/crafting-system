@@ -10,6 +10,10 @@ A ladder is read on the item's tags (`mod_weight.can_roll_by_item_tags`): the ba
 Mail's ring tag), and `added`, the tags of the item's warping runes (`LimitRaise.tags`). Craft of Exile weighs some mods on bases
 whose tags refuse them (#1846: the tags of a warping rune the item does not hold, or of the Genesis Tree); those mods have no tier
 here, as they have no place in the pool (`pool.py`).
+The tags an item's explicit mods add (`mod_weight.explicit_mods_add_tags`, #1988: a cold spell damage prefix adds
+`no_fire_spell_mods`) are not read here: each of them refuses whole ladders on any base and changes no tier of a mod it leaves
+(`tests_poe2/test_items_added_tags.py` checks it on every tag set of the export), so a ladder read with them is the ladder read
+without them less the ladders they refuse, and the pool, which reads them, is where those ladders leave.
 A regular jewel's mods are each one mod of its type, so each is tier 1: regular jewels have no tier ladders in PoE2.
 """
 
