@@ -20,8 +20,8 @@ cut by the tier's floor (`draw.py`, `currency_tier.floors`: Regal, Exalted and C
 
 Refused, each with its reason: a wrong rarity; a class that is never rare (Regal, Alchemy); a rare with no free side (Exalted);
 nothing removable (Chaos, Annulment); an empty pool. An Orb of Alchemy whose pool cannot give 4 mods on some order of draws is
-refused (no claim says what the game does then). Not checked here, as no claim says it yet (#1866): what a corrupted, mirrored or
-sanctified item refuses; an action on such an item is taken as legal. Omens are not modelled here.
+refused (no claim says what the game does then). A corrupted, mirrored or sanctified item is refused (`item_mark.*`, `marks.py`).
+Omens are not modelled here.
 """
 
 from dataclasses import dataclass, replace
@@ -33,6 +33,7 @@ from crafting_system_poe2.rules import get_rule
 
 from .draw import Lump, draws, kept
 from .magic import OrbTier, floor_of, label
+from .marks import mark_refusal
 from .outcomes import ActionRefused, Outcome, distribution, merged
 
 REGAL = get_rule("regal_orb.magic_to_rare")
@@ -110,6 +111,9 @@ class Regal(_Orb):
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity is not REGAL_FROM:
             return f"{self.name} needs a {REGAL_FROM} item, this one is {item.rarity} ({REGAL.id})"
         if not holds_rarity(data, item.base_id, REGAL_TO):
@@ -133,6 +137,9 @@ class Exalted(_Orb):
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity is not EXALTED_ON:
             return f"{self.name} needs a {EXALTED_ON} item, this one is {item.rarity} ({EXALTED.id})"
         if all(item.free(data, side) <= 0 for side in Side):
@@ -155,6 +162,9 @@ class Chaos(_Orb):
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity is not CHAOS_ON:
             return f"{self.name} needs a {CHAOS_ON} item, this one is {item.rarity} ({CHAOS.id})"
         removals = removable(item)
@@ -195,6 +205,9 @@ class Alchemy(_Orb):
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity not in ALCHEMY_FROM:
             allowed = " or ".join(sorted(ALCHEMY_FROM))
             return f"{self.name} needs a {allowed} item, this one is {item.rarity} ({ALCHEMY.id})"
@@ -229,6 +242,9 @@ class Annulment(_Orb):
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:  # noqa: ARG002 (no draw)
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity not in ANNULMENT_ON:
             allowed = " or ".join(sorted(ANNULMENT_ON))
             return f"{self.name} needs a {allowed} item, this one is {item.rarity} ({ANNULMENT.id})"

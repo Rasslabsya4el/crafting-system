@@ -46,3 +46,25 @@ rules:
     in_game_check: Put a Greater essence mod on a magic item (it becomes rare with a crafted mod), then try a Perfect essence of another kind on it 5 times, and write down whether the game refuses it or which mod leaves.
     patch: "0.5.5h"
     date_read: 2026-12-03
+
+  - id: essence.mod_ignores_item_level
+    statement: A Lesser, normal or Greater essence adds its mod whatever the item level, even when the mod's required level is above it (the item's required level to equip rises instead); the item level gate of the random pool (mod_tier.item_level_gate) does not apply to it. Craft of Exile's PoE2 emulator adds it so too (its code checks no item level; read 2026-12-03 in the copy of 2026-11-18).
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Essence
+    quote: "The modifier added by an essence is fixed. Like other modifiers, each essence modifier also has its own level requirement; it will overwrite the item's default required level if it is higher."
+    question: Does a Lesser, normal or Greater essence add its mod to a magic item whose item level is below that mod's required level, or does the game refuse it there?
+    in_game_check: Take a magic item of item level below 50 and a Greater essence whose mod on that class needs a higher level (poe2db's essence page lists the mod, its level is on the class's modifier page); use the essence; if the item becomes rare with the mod, the gate does not apply, and if the game refuses, it does.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {item_level_gate: false}
+
+  - id: essence.taken_group_refused
+    statement: A Lesser, normal or Greater essence cannot be used on a magic item that already has a mod of the mod group of the essence's mod (say magic boots with IncreasedLife2 and a Lesser Essence of the Body, whose mod is IncreasedLife3); the game refuses it, as Craft of Exile's PoE2 emulator does (read 2026-12-03 in its code, the copy of 2026-11-18). The item model refuses such an item too (two mods of one group, Item.validate), so if the game is found to do otherwise, the model's group rule changes with this claim.
+    confidence: assumed
+    source: "[COE]"
+    quote: "if(!modConflict){validEntries.push(entry)}});if(validEntries.length==0){craftConflict=!0} ... var errtxt=applyLang(\"The item already has a mod of this type\")"
+    question: When a magic item already has a mod of the mod group of an essence's mod, does the game refuse the essence, or does it replace that mod (or do something else)?
+    in_game_check: Make magic boots with a life prefix (Orb of Transmutation or Augmentation until one rolls) and use a Lesser Essence of the Body on them; write down whether the game refuses it and with what message, or what the item becomes.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {refused: true}

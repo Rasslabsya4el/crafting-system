@@ -1,9 +1,10 @@
 """The tier of a mod on a base, counted from the game data (copied from PoE1's `items/tiers.py`, reworked).
 
 The data has no tier field, so the tier is counted here. A tier ladder is the mods of one mod `type`, one generation type and one
-domain that can roll on the base (`Mod.can_roll_on` with the base's tags). Inside a ladder the tier of a mod is the best tier
-(`mod_tier.numbering`: tier 1) plus the number of mods of the ladder with a strictly higher required level, so tier 1 is the
-highest required level (`mod_tier.item_level_gate`: better tiers need higher levels). A tier does not depend on the item level.
+domain that can roll on the base (`Mod.can_roll_on` with the base's tags); `mod_tier.ladder_scope` names those fields. Inside a
+ladder the tier of a mod is the best tier (`mod_tier.numbering`: tier 1) plus the number of mods of the ladder with a strictly
+higher required level, so tier 1 is the highest required level (`mod_tier.item_level_gate`: better tiers need higher levels). A
+tier does not depend on the item level.
 
 A ladder is read on the base's own tags alone: Craft of Exile weighs some mods on bases whose tags refuse them (#1846: the tags of a
 socket-bound augment or the Genesis Tree), and those mods have no tier here, as they have no place in the pool (`pool.py`).
@@ -20,6 +21,8 @@ from crafting_system_poe2.rules import get_rule
 from .errors import TierError, UnknownBaseError, UnknownModError
 
 NUMBERING = get_rule("mod_tier.numbering")
+SCOPE = get_rule("mod_tier.ladder_scope")
+SCOPE_FIELDS = tuple(SCOPE.value["fields"])
 
 _TABLE_LIMIT = 32
 # (id(data), base_id) -> (data, table). Holding `data` keeps its id from being reused while cached. Not thread-safe: one planning
@@ -27,9 +30,9 @@ _TABLE_LIMIT = 32
 _TABLES: dict[tuple[int, str], tuple[GameData, Mapping[str, int]]] = {}
 
 
-def ladder_key(mod: Mod) -> tuple[str, str, str]:
-    """The ladder a mod is a rung of: its mod type, generation type and domain."""
-    return (mod.type, mod.generation_type, mod.domain)
+def ladder_key(mod: Mod) -> tuple[str, ...]:
+    """The ladder a mod is a rung of: the fields `mod_tier.ladder_scope` names (its mod type, generation type and domain)."""
+    return tuple(getattr(mod, name) for name in SCOPE_FIELDS)
 
 
 def tier_table(data: GameData, base_id: str) -> Mapping[str, int]:
@@ -49,7 +52,7 @@ def _compute_tier_table(data: GameData, base_id: str) -> Mapping[str, int]:
     base = data.base_items.get(base_id)
     if base is None:
         raise UnknownBaseError(f"base {base_id} is not in the game data")
-    ladders: dict[tuple[str, str, str], list[Mod]] = defaultdict(list)
+    ladders: dict[tuple[str, ...], list[Mod]] = defaultdict(list)
     for mod in data.mods.values():
         if mod.can_roll_on(base.tags):
             ladders[ladder_key(mod)].append(mod)

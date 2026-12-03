@@ -13,13 +13,14 @@ The PoE2 states:
 - a desecrated mod, unrevealed (`Item.unrevealed`, a slot of one side with no mod yet) or revealed (`ExplicitMod.desecrated`): at
   most `desecrated_limit` of both together (`mod_limits.desecrated_per_item`); a desecrated mod is not a crafted one
   (`mod_limits.desecrated_not_crafted`), so an item may hold one of each;
-- corrupted, sanctified (rare only: `omen.sanctification`), mirrored: marks the actions read; the model holds them, it forbids
-  nothing by them.
+- corrupted, sanctified (rare only: `omen.sanctification`), mirrored: marks the actions read (`item_mark.*`: each ends crafting);
+  the model holds them, it forbids nothing by them.
 
 Capacity comes from the claims (`affix_count.*`): magic 1 + 1, rare 3 + 3, rare jewel 2 + 2, normal none; a flask, charm or relic is
 never rare. The socket-bound augments that raise a limit (+1 suffix, +1 crafted mod) are the item's `LimitRaise`, an input of its
-limits: the number each augment adds is not in the rules registry yet (#1857), so whoever builds the item states the raise. The
-augment sockets themselves, runes and soul cores as enchantments are not modelled.
+limits; `limit_raise` reads it from the augments socketed in the item (`augment.raises_suffix`, `augment.raises_crafted`), and the
+raise holds on magic and rare items (`augment.raise_on_magic`), never on a normal one. The augment sockets themselves, runes and soul
+cores as enchantments are not modelled.
 
 An explicit mod is of the base's domain (`item` for equipment, `misc` for jewels), or of domain `desecrated` (marked desecrated).
 The marks are not tied to a domain the other way: an essence's crafted mod is a mod of the base's domain (the data names no essence
@@ -30,9 +31,9 @@ so they are refused. Its tier is not stored: `Item.tiers` reads it from the data
 
 Not enforced here, as they are rules of the actions: a mod's required level against the item level, whether a mod can roll on the
 base's tags (an essence or a reveal may add one the pool never draws), a magic item needing a mod and a rare four, what corruption,
-sanctification and mirroring forbid, the quality's maximum and which classes take a catalyst's quality type (no claim yet). The item
-level range 1..100 is the model's bound, not a claim. A normal item holds no mod, so its pool is empty: an action that makes it magic
-reads the pool of the magic item it makes. `on_side`, `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
+sanctification and mirroring forbid (`item_mark.*`), the quality's maximum and which classes take a catalyst's quality type (no
+claim yet). The item level range 1..100 is the model's bound, not a claim. A normal item holds no mod, so its pool is empty: an
+action that makes it magic reads the pool of the magic item it makes. `on_side`, `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
 strand or bench craft.
 """
 
@@ -72,6 +73,11 @@ NOT_DESECRATED = get_rule("fracturing_orb.not_desecrated")
 ONE_FRACTURE = get_rule("fracturing_orb.locks_mod")
 NO_BENCH = get_rule("absent_methods.no_bench_of_chosen_mods")
 SANCTIFICATION = get_rule("omen.sanctification")
+RAISES_SUFFIX = get_rule("augment.raises_suffix")
+RAISES_CRAFTED = get_rule("augment.raises_crafted")
+RAISE_ON = get_rule("augment.raise_on_magic")
+RAISES = (RAISES_SUFFIX, RAISES_CRAFTED)
+RAISED_RARITIES = frozenset(RAISE_ON.value["rarities"])
 
 MIN_ITEM_LEVEL = 1
 MAX_ITEM_LEVEL = 100
@@ -136,6 +142,28 @@ class Capacity:
         return self.prefix if side is Side.PREFIX else self.suffix
 
 
+def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
+    """What the augments `augment_ids`, socketed in one item, add to its limits, from the claims `augment.raises_suffix` and
+    `augment.raises_crafted` (each names its augment and what it adds); an augment no claim names adds nothing.
+
+    `StateError` for an id that is not an augment of the data, and for an augment socketed more times than its limit in the data
+    (both raising runes have limit 1).
+    """
+    ids = tuple(augment_ids)
+    raised = {"prefix": 0, "suffix": 0, "crafted": 0}
+    for augment_id, count in Counter(ids).items():
+        augment = data.augments.get(augment_id)
+        if augment is None:
+            raise StateError(f"augment {augment_id} is not in the game data")
+        if augment.limit is not None and count > int(augment.limit):
+            raise StateError(f"augment {augment_id} is socketed {count} times; an item takes at most {augment.limit} of it")
+        for rule in RAISES:
+            if rule.value["augment"] == augment_id:
+                for key in raised:
+                    raised[key] += rule.value.get(key, 0) * count
+    return LimitRaise(**raised)
+
+
 def base_of(data: GameData, base_id: str) -> BaseItem:
     """The base `base_id` of the data; `UnknownBaseError` when it is not there."""
     base = data.base_items.get(base_id)
@@ -155,8 +183,8 @@ def holds_rarity(data: GameData, base_id: str, rarity: Rarity) -> bool:
 def capacity(data: GameData, base_id: str, rarity: Rarity, raised: LimitRaise = LimitRaise()) -> Capacity:  # noqa: B008
     """The prefixes and suffixes an item of `rarity` on `base_id` can hold, from the claims, plus the raise of its augments.
 
-    Normal items hold none (and no raise gives them one); magic and rare items hold the same number on each side, except rare
-    items of the jewel item classes (`affix_count.rare_jewel_max_per_side`).
+    Normal items hold none; magic and rare items hold the same number on each side, except rare items of the jewel item classes
+    (`affix_count.rare_jewel_max_per_side`). The raise counts on the rarities `augment.raise_on_magic` names (magic and rare).
     """
     base = base_of(data, base_id)
     if rarity is Rarity.RARE and base.item_class in RARE_JEWEL.value["item_classes"]:
@@ -165,6 +193,8 @@ def capacity(data: GameData, base_id: str, rarity: Rarity, raised: LimitRaise = 
         per_side = MAX_PER_SIDE_BY_RARITY.value[rarity.value]
     if per_side == 0:
         return Capacity(0, 0)
+    if rarity.value not in RAISED_RARITIES:
+        return Capacity(per_side, per_side)
     return Capacity(per_side + raised.prefix, per_side + raised.suffix)
 
 
