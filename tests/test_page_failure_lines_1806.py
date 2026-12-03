@@ -113,3 +113,24 @@ def test_the_failure_line_as_printed_ends_with_the_line_that_takes_its_item():
     )  # fmt: skip
     (line,) = _View.failure_lines(fake, step, [lost])
     assert line.text == "Mine Damage T1 lost, this step again (≈0.6% of uses); line 3 of the list above takes it" and line.href == "#s4"
+
+
+def test_a_loss_with_several_ways_on_names_each_way_s_list_line_in_its_place():
+    """Crafter on R04 step 9: "...; then Essence (≈50%); then Benchcraft (≈0.18%); then Matron (≈0.0021%); lines 4, 5 and 6 take it" read
+    as line 4 for the Essence, which line 6 takes."""
+    from crafting_system.cli._route_view import Line
+
+    ways = [edge("failure", [LOST], lost=(1,), chance=share, to=to) for share, to in ((0.5, 5), (0.0018, 7), (0.000021, 11))]
+    step = SimpleNamespace(edges=tuple(ways), number=8)
+    tails = {id(ways[0]): "then Essence", id(ways[1]): "then Benchcraft", id(ways[2]): "then Matron"}
+    fake = SimpleNamespace(
+        phrases=lambda step, edges: [(f"Life T1 lost, {tails[id(each)]}", None) for each in edges], restarts=lambda edge: False,
+        edge_phrase=lambda step, edge: ("Life T1 lost", None), loss_share=lambda step, edge: f"{edge.chance:.2%} of uses",
+        failure_rows=lambda step, failing: {id(ways[0]): (6,), id(ways[1]): (4,), id(ways[2]): (5,)},
+        link=lambda text, to: Line(text, f"#s{to}", f"→ step {to}"),
+    )  # fmt: skip
+    (line,) = _View.failure_lines(fake, step, ways)
+    assert line.text == (
+        "Life T1 lost; the item then goes on: then Essence (50.00% of uses; line 6 of the list above takes it); then Benchcraft (0.18% of uses; "
+        "line 4 of the list above takes it); then Matron (0.00% of uses; line 5 of the list above takes it)"
+    )
