@@ -82,6 +82,7 @@ __all__ = [
     "expected_catalysts",
     "expected_catalysts_for",
     "gain_law",
+    "mean_gain",
     "scale_value",
     "scaled_values",
 ]
