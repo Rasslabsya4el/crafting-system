@@ -16,7 +16,7 @@ import inspect
 from fractions import Fraction
 
 import pytest
-from test_planner_entry import BOOTS, data  # noqa: F401 (data: the fixture)
+from test_planner_entry import BOOTS, PRICES, RUIN, RUIN_NAME, data, with_prices  # noqa: F401 (data: the fixture)
 from test_planner_rare import BASE, snapshot  # noqa: F401 (snapshot: the fixture)
 
 from crafting_system_poe2 import actions as actions_module
@@ -26,7 +26,8 @@ from crafting_system_poe2.items import ExplicitMod, Item, Rarity, Side
 from crafting_system_poe2.planner import offers_for, plan_target
 from crafting_system_poe2.planner.offers import Offer
 from crafting_system_poe2.planner.search import Search
-from crafting_system_poe2.targets import Requirement, Target, resolve_target
+from crafting_system_poe2.prices.price_file import load_price_file
+from crafting_system_poe2.targets import MOVEMENT_SPEED_BOOTS, Requirement, Target, resolve_target
 
 SMALL = Target(BOOTS, 1, Rarity.RARE, (Requirement(("MovementVelocity",)), Requirement(("FireResistance",))))
 FLOORS = (None, 35, 50)  # the Exalted and Chaos Orbs' floors: plain, Greater, Perfect
@@ -143,3 +144,40 @@ def test_every_action_of_actions_is_classed_and_no_essence_acts_on_a_rare(data):
     for essence_id in data.essences:
         with pytest.raises(ActionRefused):
             ApplyEssence(essence_id).outcomes(data, on_a_rare)
+
+
+def test_at_item_level_82_two_items_of_one_key_give_every_rare_orb_the_same_outcomes_by_key(data, snapshot):
+    """Item level 82, where the floors cut (35, 50: several tiers of a ladder, best tier stays) and IncreasedLife and IncreasedMana
+    are the one pair of junk prefix groups of equal weights on these boots (9000, 4000, 2000 under no floor, 35, 50). Movement
+    speed at the top tier wanted. Two rares that differ in which of the two they hold, in its tier, and in whether it is crafted (the
+    Greater Essence of the Mind's IncreasedMana7) are one key, and every Exalted and Chaos Orb (three tiers) and the Orb of Annulment
+    give them the same distribution over keys; holding the stun threshold instead (8800, 4800, 3200) is another key."""
+    target = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
+    key = search(data, snapshot, target=target).key
+    assert key.junk[("IncreasedLife",)] == key.junk[("IncreasedMana",)] == ((9000, 0), (4000, 0), (2000, 0))
+    first = rare(data, "MovementVelocity6", "IncreasedLife5", "ColdResist3", "ChaosResist2", item_level=82)
+    second = rare(data, "MovementVelocity6", ExplicitMod("IncreasedMana7", crafted=True), "ColdResist3", "ChaosResist2", item_level=82)
+    other = rare(data, "MovementVelocity6", "IncreasedLife5", "ColdResist3", "StunThreshold4", item_level=82)
+    assert key(first) == key(second) != key(other)
+
+    def by_key(item, action):
+        found = {}
+        for outcome in action.outcomes(data, item, key.meets):
+            found[key(outcome.item)] = found.get(key(outcome.item), 0) + outcome.probability
+        return found
+
+    orbs = (*(orb(tier) for orb in (Exalted, actions_module.Chaos) for tier in actions_module.OrbTier), actions_module.Annulment())
+    for orb in orbs:
+        assert by_key(first, orb) == by_key(second, orb), orb.name
+
+
+def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer_states(data):
+    """T1 of the hand count on #1896: rare Tasalian Greaves of item level 82 with movement speed at the top tier, every action of the
+    dated snapshot offered (its rare orbs and its base at 7.4 included) and Greater Essence of Ruin at 144 (`RUIN`). Before #1896 the
+    search went through 39,537 states (the `state_of` key; 410 s and 5.15 GB on the server) to a mean cost of 91.45391608510009
+    Exalted Orbs (measured on main 506b0de7); the smaller key gives the same plan over 8,095 states, the hand count's figure for it."""
+    prices = with_prices(load_price_file(PRICES), {RUIN_NAME: float(RUIN)})
+    target = dataclasses.replace(MOVEMENT_SPEED_BOOTS, requirements=(Requirement(("MovementVelocity",)),))
+    plan = plan_target(target, prices, data)
+    assert plan.mean_cost == pytest.approx(91.45391608510009, rel=1e-9)
+    assert plan.states == 8095

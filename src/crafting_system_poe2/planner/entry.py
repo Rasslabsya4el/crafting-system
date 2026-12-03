@@ -155,11 +155,14 @@ def _unreachable(target: Target, base_name: str, search: Search, considered, unp
 
 def _described(item: Item) -> str:
     """The state of `item` in words: its mods stand for any mod of the same groups that meets the same requirements."""
-    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in item.mods)
+    marked = item.rarity is not Rarity.RARE  # a rare's state holds no crafted mark (`abstraction.Keying`, #1896)
+    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods)
     if not mods:
         return f"a {item.rarity} item with no mod"
     same = "another tier of the same groups that meets the same requirements"
     if item.rarity is Rarity.RARE:  # the search's key on a rare (`abstraction.Keying`, #1896)
-        same += "; a mod the target does not use may also be one of another group of the same side and pool weights"
+        same += (
+            "; crafted or not; a mod the target does not use may also be one of another group of the same side and pool weights"
+        )
     return f"a {item.rarity} item with {mods} (or {same})"
 
