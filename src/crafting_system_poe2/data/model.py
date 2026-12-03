@@ -238,7 +238,10 @@ class GameData:
         essence = self.essences.get(essence_id) or self.alloys.get(essence_id)
         if essence is None:
             raise KeyError(f"no essence or alloy {essence_id!r}")
-        return essence.mods_for(self.base_items[base_id].item_class)
+        base = self.base_items.get(base_id)
+        if base is None:
+            raise KeyError(f"no base item {base_id!r}")
+        return essence.mods_for(base.item_class)
 
 
 def conflicts(a: Mod, b: Mod) -> bool:

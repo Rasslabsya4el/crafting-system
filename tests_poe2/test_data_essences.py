@@ -95,6 +95,7 @@ def test_an_essence_mod_the_model_drops_is_refused_by_name():
         (lambda c: c["essences"]["entries"][0].update(type=9), "is not one of the 6 tiers"),
         (lambda c: c["essences"]["types"].append({"id": "Mythic"}), "unknown tiers \\['Mythic'\\]"),
         (lambda c: c["essences"]["entries"][0].update(item=999), "is not a repoe-fork base"),
+        (lambda c: c["essences"]["entries"][1].update(item=c["essences"]["entries"][0]["item"]), "already another essence"),
         (lambda c: c["essences"]["byessences"]["48"].update({"77": [449]}), "names no item class"),
         (lambda c: c["essences"]["byessences"]["48"].update({"23": "449"}), "a list of mod ids"),
     ],
