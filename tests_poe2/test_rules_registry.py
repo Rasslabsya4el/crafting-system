@@ -179,8 +179,30 @@ def test_an_assumed_claim_needs_its_question_and_its_check(tmp_path, field):
 def test_an_owner_claim_needs_a_quote_of_the_decision(tmp_path):
     owner = replaced(STATED, "confidence", "owner")
     assert load_text(tmp_path, owner)["demo.one"].confidence is Confidence.OWNER
-    with pytest.raises(RegistryError, match="a owner claim needs a quote"):
+    with pytest.raises(RegistryError, match="an owner claim needs a quote"):
         load_text(tmp_path, without(owner, "quote"))
+
+
+@pytest.mark.parametrize("value", ["{on: rare}", "{20: 5.0}", "[{yes: 1}]", "{a: {no: 2}}"])
+def test_a_value_with_a_key_that_is_not_a_string_is_refused(tmp_path, value):
+    """YAML 1.1 reads a bare `on`, `yes` or `no` as a boolean and `20` as a number: such a key would hide a typo in the data."""
+    with pytest.raises(RegistryError, match="every key must be a string"):
+        load_text(tmp_path, STATED + f"    value: {value}\n")
+
+
+def test_every_key_in_a_shipped_value_is_a_string():
+    def keys(value):
+        if hasattr(value, "items"):
+            for key, item in value.items():
+                yield key
+                yield from keys(item)
+        elif isinstance(value, tuple):
+            for item in value:
+                yield from keys(item)
+
+    for rule in load_registry().values():
+        assert all(isinstance(key, str) for key in keys(rule.value)), rule.id
+    assert get_rule("fracturing_orb.locks_mod").value["applies_to"] == "rare"
 
 
 def test_ids_files_and_folders_are_checked(tmp_path):

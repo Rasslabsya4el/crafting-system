@@ -221,7 +221,7 @@ def _check_by_confidence(entry: dict) -> str | None:
             return _check_text("quote", entry["quote"])
         return None
     if "quote" not in entry:
-        return f"a {confidence} claim needs a quote of its source"
+        return f"{'an' if confidence is Confidence.OWNER else 'a'} {confidence} claim needs a quote of its source"
     problem = _check_text("quote", entry["quote"])
     if problem is not None:
         return problem
@@ -231,6 +231,26 @@ def _check_by_confidence(entry: dict) -> str | None:
     word = _ASSUMED_WORDS.search(entry["statement"])
     if word is not None:
         return f"the statement says {word.group(0)!r} but the claim is {confidence}; mark it assumed, or reword the statement"
+    return None
+
+
+def _check_keys(value: object, field: str = "value") -> str | None:
+    """A mapping key that is not a string, anywhere in `value`, or None.
+
+    YAML 1.1 reads a bare `on`, `yes` or `no` key as a boolean and `20` as a number, so `{on: rare}` would silently hold `True`.
+    """
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                return f"{field} has the key {key!r} ({type(key).__name__}); every key must be a string (quote it, or rename it)"
+            problem = _check_keys(item, field)
+            if problem is not None:
+                return problem
+    if isinstance(value, list):
+        for item in value:
+            problem = _check_keys(item, field)
+            if problem is not None:
+                return problem
     return None
 
 
@@ -305,6 +325,13 @@ def _parse_entry(entry: object, number: int, file_name: str, seen: set[str]) -> 
                 break
     if problem is None:
         problem = _check_by_confidence(entry)
+    if problem is None:
+        problem = _check_keys(entry.get("value"))
+    if problem is None:
+        for number, item in enumerate(entry.get("history") or [], start=1):
+            problem = _check_keys(item.get("value") if isinstance(item, dict) else None, f"history entry #{number} value")
+            if problem is not None:
+                break
     if problem is not None:
         raise fail(problem)
     if entry["id"] in seen:

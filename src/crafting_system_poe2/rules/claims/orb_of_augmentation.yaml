@@ -7,4 +7,4 @@ rules:
     quote: "Orb of Augmentation || Only usable on magic items || Adds an explicit modifier to a magic item, up to its modifier limit"
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {on: magic, adds: 1}
+    value: {applies_to: magic, adds: 1}

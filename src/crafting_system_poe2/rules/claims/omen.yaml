@@ -43,7 +43,7 @@ rules:
     quote: "At 20% quality, this omen multiplies the weight of the corresponding tagged modifiers by 5x. At 40% quality (e.g. Breach Ring), the multiplier is 7.5x. ... When combined with Omen of Greater Exaltation, both added modifiers are affected by this Omen."
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {20: 5.0, 40: 7.5}
+    value: [{quality: 20, multiplier: 5.0}, {quality: 40, multiplier: 7.5}]
 
   - id: omen.catalysing_exaltation_other_qualities
     statement: The Catalysing Exaltation multiplier is known only at 20% and 40% catalyst quality, so a plan uses the omen only at exactly those qualities; Greater and Perfect Exalted Orbs are taken to get the same multiplier as a plain one.
@@ -66,7 +66,7 @@ rules:
     date_read: 2026-12-03
 
   - id: omen.sinistral_alchemy
-    statement: "Omen of Sinistral Alchemy: while active, the next Orb of Alchemy gives the most prefixes it can. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Sinistral Alchemy: while active, the next Orb of Alchemy gives the most prefixes it can. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Orb of Alchemy will result in the maximum number of prefix modifiers (drop enabled: 0)"
@@ -75,7 +75,7 @@ rules:
     value: {item: Omen of Sinistral Alchemy, acts_on: Orb of Alchemy, drop_enabled: false, effect: {prefixes: max}}
 
   - id: omen.dextral_alchemy
-    statement: "Omen of Dextral Alchemy: while active, the next Orb of Alchemy gives the most suffixes it can. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Dextral Alchemy: while active, the next Orb of Alchemy gives the most suffixes it can. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Orb of Alchemy will result in the maximum number of suffix modifiers (drop enabled: 0)"
@@ -84,7 +84,7 @@ rules:
     value: {item: Omen of Dextral Alchemy, acts_on: Orb of Alchemy, drop_enabled: false, effect: {suffixes: max}}
 
   - id: omen.sinistral_coronation
-    statement: "Omen of Sinistral Coronation: while active, the next Regal Orb adds a prefix. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Sinistral Coronation: while active, the next Regal Orb adds a prefix. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Regal Orb will add only prefix modifiers (drop enabled: 0)"
@@ -93,7 +93,7 @@ rules:
     value: {item: Omen of Sinistral Coronation, acts_on: Regal Orb, drop_enabled: false, effect: {adds_side: prefix}}
 
   - id: omen.dextral_coronation
-    statement: "Omen of Dextral Coronation: while active, the next Regal Orb adds a suffix. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Dextral Coronation: while active, the next Regal Orb adds a suffix. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Regal Orb will add only suffix modifiers (drop enabled: 0)"
@@ -102,7 +102,7 @@ rules:
     value: {item: Omen of Dextral Coronation, acts_on: Regal Orb, drop_enabled: false, effect: {adds_side: suffix}}
 
   - id: omen.homogenising_coronation
-    statement: "Omen of Homogenising Coronation: while active, the next Regal Orb adds a mod of the same type as one already on the item. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Homogenising Coronation: while active, the next Regal Orb adds a mod of the same type as one already on the item. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Regal Orb will add a Modifier of the same type as an existing Modifier on the Item (drop enabled: 0)"
@@ -138,7 +138,7 @@ rules:
     value: {item: Omen of Dextral Exaltation, acts_on: Exalted Orb, drop_enabled: true, effect: {adds_side: suffix}}
 
   - id: omen.homogenising_exaltation
-    statement: "Omen of Homogenising Exaltation: while active, the next Exalted Orb adds a mod of the same type as one already on the item. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Homogenising Exaltation: while active, the next Exalted Orb adds a mod of the same type as one already on the item. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Exalted Orb will add a Modifier of the same type as an existing Modifier on the Item (drop enabled: 0)"
@@ -201,7 +201,7 @@ rules:
     value: {item: Omen of Dextral Annulment, acts_on: Orb of Annulment, drop_enabled: true, effect: {removes_side: suffix}}
 
   - id: omen.greater_annulment
-    statement: "Omen of Greater Annulment: while active, the next Orb of Annulment removes two mods. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Greater Annulment: while active, the next Orb of Annulment removes two mods. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Orb of Annulment will remove two modifiers (drop enabled: 0)"
@@ -234,7 +234,7 @@ rules:
     quote: "While this item is active in your inventory your next Divine Orb used on a Rare item will Sanctify it (drop enabled: 1)"
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {item: Omen of Sanctification, acts_on: Divine Orb, drop_enabled: true, effect: {on: rare, sanctifies: true}}
+    value: {item: Omen of Sanctification, acts_on: Divine Orb, drop_enabled: true, effect: {applies_to: rare, sanctifies: true}}
 
   - id: omen.sinistral_crystallisation
     statement: "Omen of Sinistral Crystallisation: while active, the next Perfect or Corrupted essence removes a prefix. It still drops."
@@ -318,7 +318,7 @@ rules:
     value: {item: Omen of Putrefaction, acts_on: Desecration, drop_enabled: true, effect: {replaces_all_mods: true, unrevealed_up_to: 6, corrupts: true}}
 
   - id: omen.corruption
-    statement: "Omen of Corruption: while active, the next Vaal Orb always changes the item. It is drop-disabled: it no longer drops (it may still trade, omen.drop_disabled_still_trade)."
+    statement: "Omen of Corruption: while active, the next Vaal Orb always changes the item. It is drop-disabled: it no longer drops (whether it can still be bought is omen.drop_disabled_still_trade)."
     confidence: stated
     source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
     quote: "While this item is active in your inventory your next Vaal Orb will always result in change (drop enabled: 0)"

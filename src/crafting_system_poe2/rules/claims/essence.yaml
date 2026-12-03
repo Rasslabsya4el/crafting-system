@@ -17,7 +17,7 @@ rules:
     quote: "Perfect/Corrupted Essences, Alloys, Liquid Emotions || Only usable on rare items || Removes an explicit modifier from a rare item without affecting rarity, then adds an guaranteed crafted modifier"
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {tiers: [perfect, corrupted], on: rare, removes: 1, adds: 1}
+    value: {tiers: [perfect, corrupted], applies_to: rare, removes: 1, adds: 1}
 
   - id: essence.mod_is_fixed_and_crafted
     statement: The mod an essence adds is fixed (by the essence and the item's class), and it is a crafted mod, so it takes the item's one crafted slot (mod_limits.crafted_per_item).

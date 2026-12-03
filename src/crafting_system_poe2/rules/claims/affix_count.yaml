@@ -19,10 +19,19 @@ rules:
     value: {rare: 2, item_classes: [Jewel]}
 
   - id: affix_count.classes_never_rare
-    statement: Flasks, charms and relics are never rare, so they hold at most 1 prefix and 1 suffix, and no action that makes or needs a rare item applies to them (an Orb of Alchemy among them). The item classes are those of the repoe-fork PoE2 export 0.5.5.10 (`item_classes.json`), where charms are the class UtilityFlask.
+    statement: Flasks and charms are never rare, so they hold at most 1 prefix and 1 suffix, and no action that makes or needs a rare item applies to them (an Orb of Alchemy among them). The item classes are those of the repoe-fork PoE2 export 0.5.5.10 (`item_classes.json`), where charms are the class UtilityFlask.
     confidence: stated
     source: https://www.poe2wiki.net/wiki/Rarity
     quote: "Flasks and Charms cannot be of rare rarity."
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {item_classes: [LifeFlask, ManaFlask, UtilityFlask, Relic, SmallRelic, MediumRelic, LargeRelic, SanctumSpecialRelic]}
+    value: {item_classes: [LifeFlask, ManaFlask, UtilityFlask]}
+
+  - id: affix_count.relics_never_rare
+    statement: Non-unique relics are never rare either; they are capped at 2 mods (1 prefix and 1 suffix). The item classes are the relic classes of the repoe-fork PoE2 export 0.5.5.10 (`item_classes.json`).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Item_level
+    quote: "Items such as non-unique relics and flasks cannot be upgraded to rare as they are capped at 2 modifiers."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {item_classes: [Relic, SmallRelic, MediumRelic, LargeRelic, SanctumSpecialRelic]}

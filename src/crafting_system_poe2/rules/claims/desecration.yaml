@@ -4,7 +4,7 @@ rules:
   - id: desecration.bones_by_item_class
     statement: Each bone desecrates rare items of its kind only - a Jawbone a weapon or quiver, a Rib an armour, a Collarbone an amulet, ring or belt, a Cranium a jewel, a Vertebrae a waystone. The Preserved Vertebrae no longer drops.
     confidence: stated
-    source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22StackableCurrency%22%20AND%20items.name%20LIKE%20%22%25bone%25%22&limit=300&format=json
+    source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.metadata_id%20LIKE%20%22%25AbyssalBenchTicket%25%22&limit=100&format=json
     quote: "Ancient Jawbone | Desecrates a Rare Weapon or Quiver ... Preserved Rib | Desecrates a Rare Armour ... Preserved Collarbone | Desecrates a Rare Amulet, Ring or Belt ... Preserved Cranium | Desecrates a Rare Jewel ... Preserved Vertebrae | Desecrates a Rare Waystone (drop enabled: 0)"
     patch: "0.5.5h"
     date_read: 2026-12-03
@@ -16,17 +16,31 @@ rules:
       vertebrae: [waystone]
       drop_disabled: [Preserved Vertebrae]
 
-  - id: desecration.bone_tiers
-    statement: A Gnawed bone can be used only on an item of item level 64 or below; a Preserved bone has no such limit and no floor; an Ancient bone has a minimum modifier level of 40 (its effect on the reveal is desecration.ancient_floor_on_reveal).
+  - id: desecration.gnawed_item_level_max
+    statement: A Gnawed bone (Jawbone, Rib or Collarbone) can be used only on an item of item level 64 or below.
     confidence: stated
     source: https://www.poe2wiki.net/wiki/Gnawed_Jawbone
     quote: "This item can only be used on items of item level 64 or below."
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value:
-      gnawed: {item_level_max: 64}
-      preserved: {}
-      ancient: {mod_level_min: 40}
+    value: {item_level_max: 64}
+
+  - id: desecration.ancient_mod_level_min
+    statement: An Ancient bone (Jawbone, Rib or Collarbone) has a minimum modifier level of 40, the `crafting_mod_level_min` of its item data; what that floor does at the reveal is desecration.ancient_floor_on_reveal.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Ancient_Jawbone
+    quote: "|crafting_mod_level_min = 40"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {mod_level_min: 40}
+
+  - id: desecration.preserved_no_limit
+    statement: A Preserved bone carries neither an item-level limit nor a minimum modifier level in its item data, unlike the Gnawed and Ancient bones; its item text names only the item class it desecrates.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Preserved_Jawbone
+    quote: "|description = Desecrates a Rare Weapon or Quiver"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
 
   - id: desecration.ancient_floor_on_reveal
     statement: The floor of an Ancient bone (40) acts on the reveal as a Greater orb's floor does on an added mod - every one of the three options is at least level 40, except that the best tier of a mod type whose every tier is below 40 stays eligible.

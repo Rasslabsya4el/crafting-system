@@ -7,7 +7,7 @@ rules:
     quote: "Fracturing Orb || Only usable on rare items with at least 4 explicit modifiers || Fractures a random explicit modifier. Fractured mods cannot be removed, rerolled, or have its values changed."
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {on: rare, min_mods: 4}
+    value: {applies_to: rare, min_mods: 4}
 
   - id: fracturing_orb.not_desecrated
     statement: A desecrated mod is never the one fractured, but it counts toward the 4 mods a Fracturing Orb needs.

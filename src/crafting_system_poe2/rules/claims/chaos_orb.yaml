@@ -8,7 +8,7 @@ rules:
     quote: "Removes a random modifier and augments a Rare item with a new random modifier"
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {on: rare, removes: 1, adds: 1}
+    value: {applies_to: rare, removes: 1, adds: 1}
 
   - id: chaos_orb.removal_uniform
     statement: Without an omen, the mod a Chaos Orb removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, an unrevealed desecrated mod included).

@@ -7,7 +7,7 @@ rules:
     quote: "Orb of Annulment || Only usable on magic or rare items || Removes an explicit modifier from a magic or rare item without affecting rarity"
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {on: [magic, rare], removes: 1}
+    value: {applies_to: [magic, rare], removes: 1}
 
   - id: orb_of_annulment.removal_uniform
     statement: Without an omen, the mod an Orb of Annulment removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, a desecrated mod included).

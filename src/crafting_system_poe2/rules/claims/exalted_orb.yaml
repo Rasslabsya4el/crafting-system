@@ -7,4 +7,4 @@ rules:
     quote: "Augments a Rare item with a new random modifier ... Rare items can have up to six random modifiers."
     patch: "0.5.5h"
     date_read: 2026-12-03
-    value: {on: rare, adds: 1}
+    value: {applies_to: rare, adds: 1}
