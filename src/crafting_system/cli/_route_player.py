@@ -302,10 +302,47 @@ def usual_path(rows) -> str:
             parts.append(f"back to {number}")
     said = "Usual path: steps " + " → ".join(parts) + "."
     if parts and parts[-1].startswith("back to "):  # a loop of commonest results never ends by itself: say what leaves it (crafter on R17)
+        start = int(parts[-1].removeprefix("back to "))
+        loop = [by_number[int(part.split()[0])] for part in parts[[p.split()[0] for p in parts].index(str(start)):-1]]
         ends = [row.number for row in rows if row.final]
-        where = f": the item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}" if ends else ""
-        return said + f" The item goes round this loop until a rarer result of one of its steps leaves it{where}. (The arrows follow the commonest result of each step, so this is not the whole play.)"
+        last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
+        return said + f" The item goes round this loop until a rarer result of one of its steps leaves it{loop_exits(loop)}.{last} (The arrows follow the commonest result of each step, so this is not the whole play.)"
     return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+
+
+LOOP_EXITS_NAMED = 4  # the most ways out of a usual path's loop its line names one by one; the rest are "another step"
+LOOP_EXIT_SHARE = 0.01  # a way out under this share of the loop's exits is "another step"
+
+
+def loop_exits(loop) -> str:
+    """Where the rarer results of a usual path's loop send the item (crafter on R17: the loop named only the step that finishes the item,
+    where almost every exit went to the imprint steps): each step a result outside the loop goes to, by its share of the loop's exits (a
+    result's share of its step's uses times the step's expected uses in a run), commonest first. "" where the loop's rows show no way out."""
+    inside = {row.number for row in loop}
+    weights: dict[str, float] = {}
+    for row in loop:
+        for outcome in row.outcomes:
+            if outcome.place == "use it again" or outcome.to in inside:
+                continue
+            where = f"step {outcome.to}" if outcome.to is not None else (FINISHED if outcome.final or outcome.place == "done" else None)
+            if where is not None:
+                weights[where] = weights.get(where, 0.0) + outcome.chance * (row.uses if row.uses else 1.0)
+    whole = math.fsum(weights.values())
+    if whole <= 0:
+        return ""
+    ranked = sorted(weights.items(), key=lambda item: -item[1])
+    named = [(where, weight / whole) for rank, (where, weight) in enumerate(ranked[:LOOP_EXITS_NAMED]) if rank == 0 or weight / whole >= LOOP_EXIT_SHARE]
+    left = ranked[len(named):]
+    if len(left) == 1:  # one way out left: named, whatever its share
+        named.append((left[0][0], left[0][1] / whole))
+    elif left:
+        named.append(("another step", math.fsum(weight for _, weight in left) / whole))
+    texts = [f"{'< 1%' if share < 0.01 else f'≈{share:.0%}'} {'end with the item finished' if where == FINISHED else f'to {where}'}" for where, share in named]
+    texts[0] = texts[0].replace(" end with", " of the times it leaves end with", 1) if named[0][0] == FINISHED else texts[0].replace(" to ", " of the times it leaves go to ", 1)
+    return ": " + (texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} and {texts[-1]}")
+
+
+FINISHED = "finished"  # a way out of a loop that ends the craft (`loop_exits`)
 
 
 def _steps_of(view, rows) -> dict[str, list[int]]:

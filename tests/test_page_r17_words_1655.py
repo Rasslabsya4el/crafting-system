@@ -22,7 +22,7 @@ def view(limit=1):
 def test_an_item_of_one_imprint_says_no_slot_number():
     fake, (_, _, replacing, restore) = view()
     assert _View.imprint_title(fake, replacing.label(), replacing.imprint_move()) == "Imprint with the Fenumal Plagued Arachnid, replacing the imprint the item holds"
-    assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore the item to its imprint (made at steps 4, 9 and 10)"
+    assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore the item to its imprint (the one you last made, at step 4, 9 or 10)"
 
 
 def test_an_item_of_several_imprints_keeps_their_numbers():
@@ -34,3 +34,18 @@ def test_the_block_against_the_guide_counts_a_restore_as_one_kind_whatever_steps
     from crafting_system.cli._route_view import spend_kind
 
     assert spend_kind("Restore the item to its imprint (made at steps 4, 9 and 10)") == spend_kind("Restore the item to its imprint (made at steps 5 and 11)")
+
+
+def test_a_restore_of_an_imprint_one_step_makes_names_that_step():
+    fake, (_, _, _, restore) = view()
+    fake.flow.steps = [fake.flow.steps[0], fake.flow.steps[3]]
+    assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore the item to its imprint (made at step 4)"
+    from crafting_system.cli._route_view import spend_kind
+
+    assert spend_kind("Restore the item to its imprint (made at step 4)") == spend_kind("Restore the item to its imprint (the one you last made, at step 4, 9 or 10)")
+
+
+def test_an_item_of_one_imprint_rests_on_no_claim_of_several_imprints():
+    # crafter on R17: the note "an item can carry several imprints of different states" contradicted a plan whose item holds one
+    assert "imprint.several_per_item" not in Imprint("rare_talisman", limit=1, replaces=0).claims()
+    assert "imprint.several_per_item" in Imprint("rare_talisman", limit=2).claims()
