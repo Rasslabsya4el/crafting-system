@@ -426,8 +426,8 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
        blocked tags (a kept Attack/Caster metamod), the largest.
     2. g is drawn at most once (its family is then on the item), and only at a draw that lands on side T, of which there are at most
        J = min(D, k_T). Given the history and that the j-th of them lands on T, it is of g with chance at most s_j = F / (F + O_j): F the
-       whole weight of g at its most (times f when f > 1 and the item may hold a family of g: n > 0, or a fractured mod's family is one of
-       g's), O_j the weight of the other families of side T at its least: the earlier draws took out at most
+       whole weight of g at its most (times f when f > 1 and the item may hold a family of g: n > 0; a fractured mod's family takes g out of
+       the bare pool, so only a held non-fractured mod boosts it), O_j the weight of the other families of side T at its least: the earlier draws took out at most
        r_j = (j - 1) m(T, T) + min(k_other, D - j) m(other, T) of them (at most j - 1 earlier draws on T, at most D - j on the other side,
        since the j-th draw on T is at most the D-th draw; each takes out at most m(S, T) families of side T, `Holdable.most`, #1489), the
        heaviest; when f < 1 the held mods' families are divided by 10, at most q = counts[P] m(P, T) + counts[S] m(S, T) of them, the
@@ -449,7 +449,6 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
     n = counts[P_] + counts[S_]
     draws = max(f0 + n, NEVER_FEWER_MODS.value["floor"]) - f0
     pool = build_pool(data, bare, tag_filter=False)
-    fractured_families = frozenset(name for entry in bare.mods for name in data.mods[entry.mod_id].families)
     out = {}
     for leaf in leaves:
         wanted = ab.goal.leaves[leaf]
@@ -467,8 +466,7 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
                 if a == 0:
                     continue
                 share = max(share, a / (a + b) if uniform else (a * hi) / (a * hi + b * min(lo, ONE)))
-            boosted = n > 0 or any(fractured_families & set(m.mod.families) for m in g.mods)
-            F = sum((m.weight for m in g.mods), ZERO) * (hi if boosted else ONE)
+            F = sum((m.weight for m in g.mods), ZERO) * (hi if n > 0 else ONE)
             other = S_ if g.side is P_ else P_
             others = [m for h in pool if h.side == g.side for m in h.mods if g.family not in m.mod.families]
             names = frozenset(name for m in others for name in m.mod.families)
