@@ -388,7 +388,7 @@ def room_of(net: Net | None) -> Room | None:
 def keeps(net: Net | None) -> float:
     """The part of its share the search keeps whatever the build takes (`SEARCH_KEEPS`, #1944): a search with a plan in hand on the clock;
     0 otherwise (no plan in hand: the build keeps its quarter, `SEARCH_PER_BUILD`; a run counted in states: its search keeps its states)."""
-    if net is None or not (net.held or net.walked) or net.seconds is None or net.pieces is not None:
+    if net is None or not (net.held or net.walked) or net.seconds is None or net.pieces is not None or not net.search_after:
         return 0.0
     return SEARCH_KEEPS
 
@@ -586,8 +586,10 @@ def search_seconds(net: Net, used: float) -> float:
     """The seconds of the search after its bound's build and problem took `used` of its share `net.seconds`: what they left, and at least
     `SEARCH_KEEPS` of the share for a search with a plan in hand on the clock (`keeps`, #1944), so a build that took its whole share no longer
     leaves the search 0 s. The search on a build cut at its net is the one it was before, on the same cut bound (a lower figure of what the
-    build finished, `_pattern_bound`): it only has time now."""
-    return max(net.seconds - used, keeps(net) * net.seconds, 0.0)
+    build finished, `_pattern_bound`): it only has time now. Never past the round's room, `1 + late` shares (OR-40): a build that overshot its
+    net between two polls, or the closed solve after a cut one, leaves the search what is left of that room, which is at least the minimum
+    for a build that kept to its net (`build_net`)."""
+    return max(min(max(net.seconds - used, keeps(net) * net.seconds), (1.0 + net.late) * net.seconds - used), 0.0)
 
 
 def _envelope_run(

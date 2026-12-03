@@ -1663,14 +1663,17 @@ def _one_offer_per_model(monkeypatch):
     monkeypatch.setattr(_offer_floor.OfferFloors, "initial", lambda self: real_initial(self)[:1])
 
 
-@pytest.mark.parametrize("keeps", [0.5, 0.0])
-def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its_search_half_of_it(data, target, monkeypatch, keeps):
+@pytest.mark.parametrize(("keeps", "over"), [(0.5, 0.0), (0.0, 0.0), (0.5, 500.0)])
+def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its_search_half_of_it(data, target, monkeypatch, keeps, over):
     # #1944 (R24's Exalted round at load 15: a build that took its whole share of 108 s, a search of 0 s, and the round's plan of about 14,490 c
     # never made). The rounds of the test above, on a clock (`Budget(seconds=600)`): round 1 (the Exalted Orb alone) closes at 16e/3 + 2S;
     # round 2 (the fillers) begins with that plan in hand. Its bound's build completes, and then the clock is set forward by the round's whole
     # share, as if the build had taken it all. With the search's minimum (`SEARCH_KEEPS` 1/2) the search has half the share, makes the
     # fillers' plan, 3(c + e) + 2S, and the round closes on it. With none (the rule before) the search has 0 s: the round stops with no
     # plan and the answer keeps round 1's. The clock is real time plus the figure set here; no time a machine takes decides anything.
+    # With `over` (`_rounds.NEXT_KEEPS`, through `RoundCall.floor` and `_plan.search_net`): round 1 (no plan in hand, its share 600 s over
+    # the 2 rounds left, 300 s) takes 500 s, 200 s past its share; round 2's share is then not the 100 s left over the rounds left but at
+    # least half the share it would have had, and its search half of that.
     import time as time_module
 
     from crafting_system.budget import Budget
@@ -1684,17 +1687,21 @@ def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its
         fillers = tuple(i for i in head.positions if i not in asked)
         return (_rounds.Group(asked, (), frozenset()), _rounds.Group(fillers, ("bench-craft",), head.features), *rest)
 
-    ahead, shares, searches = [0.0], [], []
+    ahead, nets, built, searches = [0.0], [], [], []
 
     def net(clock, *args, **kwargs):
         made = real_net(clock, *args, **kwargs)
-        shares.append(None if made is None or not made.held else made.seconds)
+        nets.append(made)
         return made
 
     def slow(*args, **kwargs):
         bound = real_bound(*args, **kwargs)
-        if shares and shares[-1] is not None:  # a round with a plan in hand: its build took its whole share
-            ahead[0] += shares[-1]
+        made = nets[-1]  # the net of the round whose bound this is (a floors call builds no bound)
+        built.append(made)
+        if made.held:  # a round with a plan in hand: its build took all its net allows (its whole share, or less what its search keeps)
+            ahead[0] += _envelope_plan.build_net(made)
+        elif over and len(built) == 1:  # round 1: it ran `over` seconds
+            ahead[0] += over
         return bound
 
     real_search = _envelope_plan.Search
@@ -1714,7 +1721,12 @@ def test_through_the_entry_a_bound_that_takes_its_round_s_whole_share_leaves_its
     plan = plan_target(data, target, prices, PlanSettings(recipe_starts=False, start_price=S, solver="envelope", budget=Budget(seconds=600.0, aim_seconds=None)))
     first, second = _rounds_of(plan)[:2]
     assert first.status == "closed" and first.upper == pytest.approx(16 * E / 3 + 2 * S, rel=1e-9)
-    share = shares[1]
+    share = built[1].seconds
+    if over:  # round 1 ran 200 s past its share of 300 s: round 2 keeps half its would-be 300 s, more than the 100 s left: all of them,
+        # with no room past it; its build takes half and its search the other half
+        assert share == pytest.approx(100.0, abs=2.0) and built[1].late == 0.0 and searches[1].seconds == pytest.approx(share / 2, rel=1e-2)
+        assert second.status == "closed" and plan.mean_remaining == pytest.approx(3 * (C + E) + 2 * S, rel=1e-9)
+        return
     assert share is not None and 200.0 < share < 300.0  # the 600 s less round 1's over the 2 rounds left
     if keeps:
         assert searches[1].seconds == pytest.approx(share / 2, rel=1e-3)

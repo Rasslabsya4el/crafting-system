@@ -1175,6 +1175,8 @@ def _make_plan(
         net = search_net(clock, round_call.searches, states=round_call.states, held=True)
         if net is not None and net.seconds is not None and round_call.seconds is not None:
             net = replace(net, seconds=min(net.seconds, round_call.seconds))
+        if net is not None:
+            net = replace(net, search_after=False)  # no search follows: the build keeps its whole net, as before #1944
         raise _rounds.Floor(offers_floor(abstraction, start, priced, target.start_item, build_stop(net, time.perf_counter()), None if net is None else net.pieces))
     finish = None
     if target.sockets is not None and solve_it:  # the finish is solved on its own and added to every goal state (ticket #231, ADR-0045)
