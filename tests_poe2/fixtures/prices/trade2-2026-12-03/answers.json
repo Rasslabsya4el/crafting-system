@@ -1,0 +1,238 @@
+{
+ "note": "Recorded 2026-12-03 from pathofexile.com/api/trade2 (Runes of Aldur, normal Tasalian Greaves, item level 82, securable, price asc): the search answer (result ids cut to 12) and the fetch of its 10 cheapest, with only the price, listing time and item fields kept; no seller, account or stash.",
+ "search": {
+  "status": 200,
+  "headers": {
+   "date": "Thu, 03 Dec 2026 14:15:59 GMT",
+   "content-type": "application/json",
+   "x-rate-limit-policy": "trade-search-request-limit",
+   "x-rate-limit-rules": "Ip",
+   "x-rate-limit-ip": "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+   "x-rate-limit-ip-state": "1:10:0,1:60:0,1:300:0,4:21600:0"
+  },
+  "body": {
+   "id": "H4sIAAAAAAAAA3WMsQrDMAxEf6XcnKlTyQ_0B7oXNaggkO0gKaEh-N9rZ0qH3nInce92eFAsjnFHmUNKxgjnaTF6KaMOiG3m9nuQkwrly92YVnYMeIsG24H20vN0n6KRSWw_-7lYIkWtbT6JT39I0VW7J2nQ7dq69Omhdn0BHoNWS7kAAAA",
+   "complexity": 8,
+   "total": 186,
+   "result": [
+    "3c26785787fe969a291cae547a4dd5f63f8ccff202e26ff165e84bde0adaca06",
+    "374955a78d24480d53e99a42325a52b641f7a7d24fe3585bce41c84099d6c0a2",
+    "57f2d874a1f02e34bf97f0c1847c7ef7aaca804c2b144764ca9586f972d6d6a4",
+    "cd2633e1853fc7a3702914edafa1083c77a635a3ab7a9a930c0048a9911cd74f",
+    "78e3c8ab7d1b9c9fd7e2956d77ca75e82f0517626d0209ec3534e11ccc4fda2d",
+    "ca452f28fc3e467f0c82b5e707a7f71ad9ce269a072cf186f001c4e18ce41eed",
+    "c6d97c3713444c4881ed71aa912df846540425053242f9e4dccac01adba4a754",
+    "91241487efef286fe19608fc97a5ca8ab1cc03a4c97f892318295d377c2470ee",
+    "b839b4ff928c8f61f88067d2b7f9bdf396c5401ece9a3799316db0901a331ca5",
+    "6c49147113838fac278c178a9a31d02197e90746c2daf66406d17520a2347c39",
+    "b523cb858921dfebe984a19d6b45ada04295aff4af344a5801b2486db4692ad1",
+    "323640e7958ff6ea5ab499764d8d03b7d8b3ffa038e5ca522f8da43e69f78a01"
+   ]
+  }
+ },
+ "fetch": {
+  "status": 200,
+  "headers": {
+   "date": "Thu, 03 Dec 2026 14:16:06 GMT",
+   "content-type": "application/json",
+   "x-rate-limit-policy": "trade-fetch-request-limit",
+   "x-rate-limit-rules": "Ip",
+   "x-rate-limit-ip": "12:4:10,16:12:300,50:300:300,1000:21600:1800",
+   "x-rate-limit-ip-state": "1:4:0,1:12:0,1:300:0,2:21600:0"
+  },
+  "body": {
+   "result": [
+    {
+     "id": "3c26785787fe969a291cae547a4dd5f63f8ccff202e26ff165e84bde0adaca06",
+     "listing": {
+      "indexed": "2026-11-24T21:45:10Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 3,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Exceptional Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "374955a78d24480d53e99a42325a52b641f7a7d24fe3585bce41c84099d6c0a2",
+     "listing": {
+      "indexed": "2026-11-06T16:50:52Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 7,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "57f2d874a1f02e34bf97f0c1847c7ef7aaca804c2b144764ca9586f972d6d6a4",
+     "listing": {
+      "indexed": "2026-11-25T17:05:53Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 8,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "cd2633e1853fc7a3702914edafa1083c77a635a3ab7a9a930c0048a9911cd74f",
+     "listing": {
+      "indexed": "2026-08-05T14:18:11Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 9,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "78e3c8ab7d1b9c9fd7e2956d77ca75e82f0517626d0209ec3534e11ccc4fda2d",
+     "listing": {
+      "indexed": "2026-10-23T21:15:15Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 10,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Exceptional Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "ca452f28fc3e467f0c82b5e707a7f71ad9ce269a072cf186f001c4e18ce41eed",
+     "listing": {
+      "indexed": "2026-06-28T12:28:36Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 10,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "c6d97c3713444c4881ed71aa912df846540425053242f9e4dccac01adba4a754",
+     "listing": {
+      "indexed": "2026-08-16T04:08:53Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 10,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Exceptional Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "91241487efef286fe19608fc97a5ca8ab1cc03a4c97f892318295d377c2470ee",
+     "listing": {
+      "indexed": "2026-07-26T15:32:26Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 10,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "b839b4ff928c8f61f88067d2b7f9bdf396c5401ece9a3799316db0901a331ca5",
+     "listing": {
+      "indexed": "2026-07-13T16:16:28Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 10,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    },
+    {
+     "id": "6c49147113838fac278c178a9a31d02197e90746c2daf66406d17520a2347c39",
+     "listing": {
+      "indexed": "2026-06-06T14:22:36Z",
+      "price": {
+       "type": "~b/o",
+       "amount": 10,
+       "currency": "exalted"
+      }
+     },
+     "item": {
+      "rarity": "Normal",
+      "ilvl": 82,
+      "typeLine": "Tasalian Greaves",
+      "baseType": "Tasalian Greaves",
+      "name": "",
+      "identified": true
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,12 +1,17 @@
 """`python -m crafting_system_poe2.prices`: fetch a dated PoE2 snapshot from poe.ninja, or build a price file from saved answers.
 
-    fetch --out prices.json [--raw-dir DIR] [--league NAME]
+    fetch --out prices.json [--raw-dir DIR] [--league NAME] [--base "NAME@ITEM_LEVEL" ...] [--trade-cache FILE]
         Without --league, the league is the one poe.ninja indexes (its index-state). Each raw answer is saved in DIR as <type>.json.
+        Then the normal bases plans start from (`trade_bases.START_BASES`, plus each --base) are searched on the trade site
+        (`trade2.py`, #1892), within its rate limits; the searches are saved in DIR as trade-bases.json, and in --trade-cache
+        FILE, whose searches younger than an hour (by poe.ninja's time) are reused instead of sent again.
     build RAW_DIR --league NAME --fetched-at 2026-12-03T09:36:30Z --out prices.json [--trade-bases FILE]
         The same price file from answers saved earlier (every <type>.json of OVERVIEW_TYPES in RAW_DIR).
 
-Both take --trade-bases FILE: recorded trade-site searches for normal bases (`trade_bases.py`; the league must be the file's), whose
-prices go into the file's `bases`. Nothing fetches bases yet (#1892).
+--trade-bases FILE (both): recorded trade-site searches for normal bases (`trade_bases.py`; the league must be the file's), whose
+prices go into the file's `bases`; with it, fetch sends no trade search. --previous FILE (both): an earlier price file of the
+league, whose base prices read while the market had enough stand in for a thin search, marked old (OR-8). A trade-site refusal
+(a login asked, a 429, a wait over two minutes) stops the command with nothing written.
 
 Both print the priced goods per kind and the craft goods with no price.
 """
@@ -28,9 +33,35 @@ from .poe_ninja import (
     HttpOpener,
     indexed_league,
 )
-from .price_file import PriceFile, counts_by_kind, write_price_file
+from .price_file import PriceFile, counts_by_kind, load_price_file, write_price_file
 from .price_names import CRAFT_GOODS, KINDS
-from .trade_bases import load_trade_searches, unpriced_searches, with_trade_bases
+from .trade2 import RateLimiter, RequestBudget, Trade2Client, TradeError, urllib_transport
+from .trade_bases import (
+    START_BASES,
+    TradeSearch,
+    load_trade_searches,
+    search_bases,
+    trade_searches_from_document,
+    unpriced_searches,
+    with_trade_bases,
+)
+
+MAX_TRADE_REQUESTS = 60  # one run's budget: two requests per base
+
+
+def _ninja_opener() -> HttpOpener:
+    return HttpOpener()
+
+
+def _trade_client() -> Trade2Client:
+    return Trade2Client(urllib_transport(), RateLimiter(time.monotonic, time.sleep), RequestBudget(MAX_TRADE_REQUESTS))
+
+
+def _base_argument(text: str) -> tuple[str, int]:
+    name, at, level = text.rpartition("@")
+    if not at or not name.strip() or not level.isdigit() or not 1 <= int(level) <= 100:
+        raise argparse.ArgumentTypeError(f"{text!r}: write a base as NAME@ITEM_LEVEL, e.g. 'Tasalian Greaves@82'")
+    return name.strip(), int(level)
 
 
 def summary(price_file: PriceFile) -> str:
@@ -44,7 +75,11 @@ def summary(price_file: PriceFile) -> str:
     lines += [f"  {kind}: {name} ({reason})" for kind, name, reason in missing]
     lines.append(f"unobtainable, never priced: {sum(name in price_file.absent for name in CRAFT_GOODS.unobtainable)}")
     lines.append(f"normal bases: {len(price_file.bases)}")
-    lines += [f"  {base.name}, item level {base.item_level}: {base.exalted:.6g} exalted" for base in price_file.bases.values()]
+    lines += [
+        f"  {base.name}, item level {base.item_level}: {base.exalted:.6g} exalted, mean of {base.counted} of {base.listed} listings"
+        + (", thin market" if base.thin else f", old price read {base.observed_at:%Y-%m-%d}" if base.old else "")
+        for base in price_file.bases.values()
+    ]
     return "\n".join(lines)
 
 
@@ -60,17 +95,21 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("--raw-dir", type=Path)
     fetch.add_argument("--league")
     fetch.add_argument("--trade-bases", type=Path)
+    fetch.add_argument("--base", type=_base_argument, action="append", default=[])
+    fetch.add_argument("--trade-cache", type=Path)
+    fetch.add_argument("--previous", type=Path)
     build = commands.add_parser("build", help="build the price file from answers saved by an earlier fetch")
     build.add_argument("raw_dir", type=Path)
     build.add_argument("--league", required=True)
     build.add_argument("--fetched-at", required=True)
     build.add_argument("--out", type=Path, required=True)
     build.add_argument("--trade-bases", type=Path)
+    build.add_argument("--previous", type=Path)
     args = parser.parse_args(argv)
 
     try:
         if args.command == "fetch":
-            opener = HttpOpener()
+            opener = _ninja_opener()
             league = args.league or indexed_league(opener(INDEX_STATE_URL))
             answers = fetch_overviews(league, opener, time.sleep)
             fetched_at = opener.last_date  # the server's time of the last answer: nothing here reads the local clock
@@ -90,12 +129,29 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("--fetched-at must be an ISO timestamp with a time zone, e.g. 2026-12-03T09:36:30Z")
             answers = _read_answers(args.raw_dir)
         price_file = build_price_file(answers, league, fetched_at)
-        dropped: list[str] = []
+        previous = load_price_file(args.previous) if args.previous is not None else None
+        if previous is not None and previous.league != price_file.league:  # refused before any trade search is sent
+            raise ValueError(f"--previous is a price file of {previous.league!r}, not {price_file.league!r}: one league's prices only")
+        searches: tuple[TradeSearch, ...] = ()
+        source = ""
         if args.trade_bases is not None:
             source, searches = load_trade_searches(args.trade_bases, price_file.league)
-            dropped = unpriced_searches(price_file, source, searches)
-            price_file = with_trade_bases(price_file, source, searches)
-    except (SourceError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
+        elif args.command == "fetch":
+            cached: tuple[TradeSearch, ...] = ()
+            if args.trade_cache is not None and args.trade_cache.exists():
+                cache = json.loads(args.trade_cache.read_text(encoding="utf-8"))
+                if isinstance(cache, dict) and cache.get("league") == price_file.league:  # a cache of another league is simply not used
+                    cached = load_trade_searches(args.trade_cache, price_file.league)[1]
+            document = search_bases(_trade_client(), price_file.league, (*START_BASES, *args.base), cached=cached, now=fetched_at)
+            source, searches = trade_searches_from_document(document, price_file.league, "the trade site's answers")
+            text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+            for keep in (args.trade_cache, args.raw_dir / "trade-bases.json" if args.raw_dir is not None else None):
+                if keep is not None:
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    keep.write_text(text, encoding="utf-8")
+        dropped = unpriced_searches(price_file, source, searches, previous)
+        price_file = with_trade_bases(price_file, source, searches, previous)
+    except (SourceError, TradeError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
         print(f"error: {error}", file=sys.stderr)
         return 1
     write_price_file(args.out, price_file)
