@@ -38,6 +38,13 @@ def tiny(lines: list[dict], items: list[dict] | None = None, primary: str = "div
     return {"core": {"primary": primary, "rates": {"exalted": 500, "chaos": 10}}, "items": items, "lines": lines}
 
 
+def units(*lines: dict, items: tuple[dict, ...] = ()) -> dict:
+    """A Currency answer with the Exalted and Divine Orbs priced, plus `lines` and their `items`."""
+    unit_lines = [{"id": "exalted", "primaryValue": 0.002}, {"id": "divine", "primaryValue": 1}]
+    unit_items = [{"id": "exalted", "name": "Exalted Orb"}, {"id": "divine", "name": "Divine Orb"}]
+    return tiny(unit_lines + list(lines), unit_items + list(items))
+
+
 # --- the recorded snapshot --------------------------------------------------------------------
 
 
@@ -57,8 +64,10 @@ def test_recorded_currency_answer_parses_with_its_rates():
 def test_a_price_is_the_divine_value_times_the_rate_and_the_exalted_orb_is_one():
     built = build_price_file({"Currency": tiny([
         {"id": "exalted", "primaryValue": 0.002014, "volumePrimaryValue": 3},
+        {"id": "divine", "primaryValue": 1},
         {"id": "regal", "primaryValue": 0.1},
-    ], [{"id": "exalted", "name": "Exalted Orb"}, {"id": "regal", "name": "Regal Orb"}])}, LEAGUE, FETCHED_AT)  # fmt: skip
+    ], [{"id": "exalted", "name": "Exalted Orb"}, {"id": "divine", "name": "Divine Orb"},
+        {"id": "regal", "name": "Regal Orb"}])}, LEAGUE, FETCHED_AT)  # fmt: skip
     assert built.prices["Exalted Orb"].exalted == 1
     assert built.prices["Exalted Orb"].volume == 3
     assert built.prices["Regal Orb"].exalted == 50
@@ -72,18 +81,18 @@ def test_a_price_is_the_divine_value_times_the_rate_and_the_exalted_orb_is_one()
 @pytest.mark.parametrize("value", [None, 0])
 def test_a_line_with_no_price_makes_the_good_absent_never_zero(value):
     line = {"id": "x"} if value is None else {"id": "x", "primaryValue": value}
-    built = build_price_file({"Essences": tiny([line], [{"id": "x", "name": "Essence of Ruin"}])}, LEAGUE, FETCHED_AT)
+    answers = {"Currency": units(), "Essences": tiny([line], [{"id": "x", "name": "Essence of Ruin"}])}
+    built = build_price_file(answers, LEAGUE, FETCHED_AT)
     assert "Essence of Ruin" not in built.prices
     assert built.absent["Essence of Ruin"].kind == "essence"
     assert "with no price" in built.absent["Essence of Ruin"].reason
 
 
 def test_every_craft_good_not_listed_is_absent_with_its_kind_and_reason():
-    built = build_price_file({"Currency": tiny([{"id": "exalted", "primaryValue": 0.002}], [
-        {"id": "exalted", "name": "Exalted Orb"}])}, LEAGUE, FETCHED_AT)  # fmt: skip
-    assert set(built.prices) == {"Exalted Orb"}
+    built = build_price_file({"Currency": units()}, LEAGUE, FETCHED_AT)
+    assert set(built.prices) == {"Exalted Orb", "Divine Orb"}
     for name in CRAFT_GOODS.names():
-        if name != "Exalted Orb":
+        if name not in built.prices:
             assert built.absent[name].kind == CRAFT_GOODS.kind_of(name)
             assert built.absent[name].reason == "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
     for name, reason in CRAFT_GOODS.unobtainable.items():
@@ -130,6 +139,23 @@ def test_missing_rates_or_shape_is_refused():
         parse_overview(answer, "Currency")
     with pytest.raises(SourceError, match="'items' and 'lines' lists"):
         parse_overview({"core": {}}, "Currency")
+
+
+@pytest.mark.parametrize("unit", ["Exalted Orb", "Divine Orb"])
+def test_an_answer_set_without_a_unit_price_is_refused(unit):
+    answer = units(items=())
+    answer["lines"] = [line for line in answer["lines"] if line["id"] != unit.split()[0].lower()]
+    with pytest.raises(SourceError, match=f"no price for {unit} in 'Runes of Aldur'"):
+        build_price_file({"Currency": answer}, LEAGUE, FETCHED_AT)
+    with pytest.raises(SourceError, match="no price for Exalted Orb or Divine Orb"):
+        build_price_file({"Currency": tiny([])}, LEAGUE, FETCHED_AT)
+
+
+def test_a_price_of_an_unobtainable_good_is_kept():
+    item = {"id": "rec", "name": "Omen of Recombination"}
+    built = build_price_file({"Currency": units(), "Ritual": tiny([{"id": "rec", "primaryValue": 2}], [item])}, LEAGUE, FETCHED_AT)
+    assert built.prices["Omen of Recombination"].exalted == 1000
+    assert "Omen of Recombination" not in built.absent
 
 
 def test_a_name_in_two_overviews_is_refused():
@@ -183,3 +209,23 @@ def test_the_build_command_writes_the_snapshot_and_names_the_goods_with_no_price
     assert "craft goods with no price: 57" in printed
     assert "  bone: Gnawed Rib (not listed by poe.ninja (Runes of Aldur, 2026-12-03))" in printed
     assert "unobtainable, never priced: 10" in printed
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["build", "MISSING", "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z"], "error: "),
+        (["build", str(RECORDED), "--league", LEAGUE, "--fetched-at", "garbage"], "--fetched-at must be an ISO timestamp"),
+    ],
+)
+def test_the_build_command_reports_bad_input_without_a_traceback(tmp_path, capsys, args, message):
+    from crafting_system_poe2.prices.__main__ import main  # noqa: PLC0415
+
+    args = [str(tmp_path / "missing") if a == "MISSING" else a for a in args] + ["--out", str(tmp_path / "p.json")]
+    try:
+        code = main(args)
+    except SystemExit as exit_:  # argparse's error
+        code = exit_.code
+    assert code != 0
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "p.json").exists()

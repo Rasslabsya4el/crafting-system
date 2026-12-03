@@ -63,20 +63,23 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "fetch":
             league = args.league or indexed_league(http_get_json(INDEX_STATE_URL))
-            fetched_at = datetime.now(UTC).replace(microsecond=0)
             answers = fetch_overviews(league, http_get_json, time.sleep)
+            fetched_at = datetime.now(UTC).replace(microsecond=0)  # when the last answer came
             if args.raw_dir is not None:
                 args.raw_dir.mkdir(parents=True, exist_ok=True)
                 for overview_type, answer in answers.items():
                     (args.raw_dir / f"{overview_type}.json").write_text(json.dumps(answer), encoding="utf-8")
         else:
             league = args.league
-            fetched_at = datetime.fromisoformat(args.fetched_at)
-            if fetched_at.tzinfo is None:
-                parser.error("--fetched-at needs a time zone, e.g. 2026-12-03T09:36:30Z")
+            try:
+                fetched_at = datetime.fromisoformat(args.fetched_at)
+            except ValueError:
+                fetched_at = None
+            if fetched_at is None or fetched_at.tzinfo is None:
+                parser.error("--fetched-at must be an ISO timestamp with a time zone, e.g. 2026-12-03T09:36:30Z")
             answers = _read_answers(args.raw_dir)
         price_file = build_price_file(answers, league, fetched_at)
-    except SourceError as error:
+    except (SourceError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
         print(f"error: {error}", file=sys.stderr)
         return 1
     write_price_file(args.out, price_file)

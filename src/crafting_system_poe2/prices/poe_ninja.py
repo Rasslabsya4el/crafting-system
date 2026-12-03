@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .price_file import AbsentGood, PriceEntry, PriceFile, is_price
-from .price_names import CRAFT_GOODS, EXALTED_ORB, CraftGoods
+from .price_names import CRAFT_GOODS, DIVINE_ORB, EXALTED_ORB, CraftGoods
 
 BASE_URL = "https://poe.ninja/poe2/api"
 OVERVIEW_TYPES = (
@@ -170,7 +170,9 @@ def build_price_file(
 
     Prices are poe.ninja's Divine values times the snapshot's Exalted-per-Divine rate, kept to `SIGNIFICANT_DIGITS`; the Exalted
     Orb is 1. The rates are the Currency overview's (the first answer's when there is none). A name in two overviews is a
-    `SourceError`. Every craft good without a price, and every listed line without one, is in `absent` with its reason.
+    `SourceError` (deliberate: two prices of one name cannot both be right), and so is a set with no price for the Exalted Orb or
+    the Divine Orb (an empty answer, or a league with no market). Every craft good without a price, and every listed line without
+    one, is in `absent` with its reason.
     """
     if not answers:
         raise SourceError("no overview answer to build a price file from")
@@ -201,6 +203,9 @@ def build_price_file(
     for name, reason in goods.unobtainable.items():
         if name not in prices:
             absent[name] = AbsentGood(reason)
+    unpriced_units = [name for name in (EXALTED_ORB, DIVINE_ORB) if name not in prices]
+    if unpriced_units:
+        raise SourceError(f"no price for {' or '.join(unpriced_units)} in {league!r}: an empty or wrong-league answer")
     return PriceFile(
         league, fetched_at.astimezone(UTC).replace(microsecond=0), exalted_per_divine, exalted_per_chaos, prices, absent
     )

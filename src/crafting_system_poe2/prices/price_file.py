@@ -2,8 +2,10 @@
 
 PoE2's market counts in Exalted and Divine Orbs, so every price here is in Exalted Orbs and the Exalted Orb is 1; the snapshot's
 Divine and Chaos rates (Exalted Orbs per Divine Orb and per Chaos Orb) are recorded beside the prices. A file in another unit is
-refused. A good the source gave no price for is never priced at zero: it stands in `absent` with the reason. Nothing here reads
-the clock.
+refused. A good the source gave no price for is never priced at zero: it stands in `absent` with the reason. A price is kept
+with the source's latest-day volume and is not judged here: on a thin line (poe.ninja shows floors such as 1 Exalted Orb on a
+volume of 0.001 Divine) the price may not be a market price; the rule for such lines is open (see the PR of #1838). Nothing here
+reads the clock.
 """
 
 import json
