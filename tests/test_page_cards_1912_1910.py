@@ -135,6 +135,11 @@ def test_two_results_of_one_card_going_different_ways_name_the_sign_on_the_card(
     assert named[0].prefixes[0] == card.prefixes[0] and named[0].prefixes[2] == ANY_MOD  # one slot names it; the rest stay
     assert named[1].prefixes[1].text == "Mana"  # the other result's own sign, held by every one of its items and by none of the first's
     assert named[2] is card
+    # more than two mods: the slot names the row's list by reference, one sign, never "A, B or C" (the owner's rule of 2026-12-02)
+    junk["a3"] = {("prefix", "~3")}
+    names["~3"] = "Armour"
+    many = _View.named_cards(view, [(card, 3, ["a1", "a2", "a3"], "two unwanted prefixes, one of them being Flask Effect, Chaos Damage or Armour"), (card, 4, ["b1"], rows[1])])
+    assert many[0].prefixes[1].text == "one of the 3 unwanted prefixes this result's row names"
     # the same card going the same way, or another card: nothing to tell apart
     assert _View.named_cards(view, [(card, 3, ["a1"], rows[0]), (card, 3, ["b1"], rows[1])]) == [card, card]
     # a row that does not name the mods its items alone hold ("anything else") keeps its card

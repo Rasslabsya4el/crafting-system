@@ -261,6 +261,7 @@ class Look:
 
 LOOK_VALUE_TOL = 0.01  # two kinds of item are one when their costs to finish are within 1% (the board's V_TOL)
 LOOK_SHARE_TOL = 0.01  # and the shares of their next results within 1 point (the board's P_TOL)
+NAMED_ON_CARD = 2  # the most mods a result card names in one slot as its sign (`named_cards`); more are the row's list, by reference
 LOOK_SHOWN = 0.05  # a kind under 5% of its result's uses is drawn folded (the board draws classes at 5% of an action's uses or more)
 
 
@@ -3242,7 +3243,10 @@ class _View:
                 free = next((n for n, slot in enumerate(slots) if slot.text == ANY_MOD.text), None)
                 if not names or free is None or not all(name in words for name in names):
                     continue
-                slots[free] = Slot(_or_names(names), "any", (), f"the unwanted {side} this result turns on")
+                # one sign on the card (the owner's rule of 2026-12-02): the mod itself, or for more than two the row's list by reference,
+                # never a slot of "A, B, ... or G" that reads as several mods (checker)
+                said = _or_names(names) if len(names) <= NAMED_ON_CARD else f"one of the {len(names)} unwanted {side}es this result's row names"
+                slots[free] = Slot(said, "any", (), f"the unwanted {side} this result turns on")
                 card = replace(card, **{field: tuple(slots)})
             found[at] = card
         return found
@@ -3465,7 +3469,8 @@ class _View:
     def _read_below(self, step: Step) -> tuple[int, ...]:
         """The columns of `step`'s table a row of its list reads ("no lower tier of Life", "an unwanted suffix"): items that differ on one are
         two kinds even where the plan goes on with them alike, or their joined card draws an item the list sends to another row (the board's
-        rule: a count merges only where nothing depends on it; readers of R09 step 3 and R04 step 4, #1725)."""
+        rule: a count merges only where nothing depends on it; readers of R09 step 3 and R04 step 4, #1725). Where every kind of a result goes
+        one way and the plan goes on with them alike, the split it makes is undone (`looks`, #1910): the row already sends them all one way."""
         rows = self.decisions(step)
         if not rows:
             return ()
