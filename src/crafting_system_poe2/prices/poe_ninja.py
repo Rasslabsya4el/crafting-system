@@ -1,0 +1,218 @@
+"""poe.ninja's PoE2 exchange overviews, read into a PoE2 price file (copied from PoE1's `poe_ninja.py`, not imported).
+
+One overview per type (`OVERVIEW_TYPES`): `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=<name>&type=<type>`.
+Each answers `core` (the primary currency, Divine Orb, and `rates`: Exalted and Chaos Orbs per Divine Orb), `items` (id, name)
+and `lines` (id, `primaryValue` in Divine Orbs, `volumePrimaryValue`). poe.ninja has no documented API and no SLA, so the shape is
+checked line by line: a malformed line refuses the overview with its type and id named, a line without a price makes its good
+absent with a reason, never a price of zero. The transport is an argument (`Opener`), so tests read recorded answers; the real one
+is `http_get_json`. The pause between two requests is an argument too; nothing here reads the clock.
+"""
+
+import http.client
+import json
+import math
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from .price_file import AbsentGood, PriceEntry, PriceFile, is_price
+from .price_names import CRAFT_GOODS, EXALTED_ORB, CraftGoods
+
+BASE_URL = "https://poe.ninja/poe2/api"
+OVERVIEW_TYPES = (
+    "Currency", "Fragments", "Essences", "Runes", "SoulCores", "Idols", "Ritual", "Expedition", "Abyss", "Delirium",
+    "UncutGems", "Breach", "Verisium",
+)  # fmt: skip
+SOURCE = "poe.ninja"
+PRIMARY = "divine"
+USER_AGENT = "price-fetcher/1.0"  # a generic client name: nothing about the owner or the project goes out (#1838)
+TIMEOUT_SECONDS = 30
+PAUSE_SECONDS = 1.0  # between two requests, to go easy on the site
+SIGNIFICANT_DIGITS = 6
+
+Opener = Callable[[str], Any]  # url -> parsed JSON
+
+
+class SourceError(Exception):
+    """The source failed or answered something this module does not read: HTTP or network error, bad JSON, a changed shape."""
+
+
+def http_get_json(url: str, timeout: float = TIMEOUT_SECONDS) -> Any:
+    """The real opener: one GET, decoded as JSON; every failure is a `SourceError`."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read()
+    except urllib.error.HTTPError as error:
+        raise SourceError(f"HTTP {error.code} from {url}") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise SourceError(f"cannot reach {url}: {error}") from error
+    try:
+        return json.loads(body.decode("utf-8"))
+    except ValueError as error:
+        raise SourceError(f"invalid JSON from {url}: {error}") from error
+
+
+def overview_url(league: str, overview_type: str) -> str:
+    query = urllib.parse.urlencode({"league": league, "type": overview_type}, quote_via=urllib.parse.quote)
+    return f"{BASE_URL}/economy/exchange/current/overview?{query}"
+
+
+INDEX_STATE_URL = f"{BASE_URL}/data/index-state"
+
+
+def indexed_league(index_state: Any) -> str:
+    """The one softcore economy league poe.ninja indexes, from its `index-state` answer."""
+    leagues = index_state.get("economyLeagues") if isinstance(index_state, dict) else None
+    if not isinstance(leagues, list):
+        raise SourceError("index-state: no 'economyLeagues' list")
+    indexed = [
+        league["name"]
+        for league in leagues
+        if isinstance(league, dict) and league.get("indexed") is True and league.get("hardcore") is False
+        and _is_text(league.get("name"))
+    ]  # fmt: skip
+    if len(indexed) != 1:
+        raise SourceError(f"index-state: expected one indexed softcore league, found {indexed!r}")
+    return indexed[0]
+
+
+# --- one overview -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class NinjaLine:
+    name: str
+    divine: float | None  # None: listed with no price
+    volume: float | None  # Divine Orbs traded on the latest day; None when the line gives none
+
+
+@dataclass(frozen=True)
+class Overview:
+    overview_type: str
+    lines: tuple[NinjaLine, ...]
+    exalted_per_divine: float
+    chaos_per_divine: float
+
+
+def parse_overview(data: Any, overview_type: str) -> Overview:
+    """One overview answer; a changed shape, a wrong unit or a malformed line is a `SourceError` naming the type and the line."""
+    where = f"poe.ninja {overview_type}"
+    if not isinstance(data, dict):
+        raise SourceError(f"{where}: the answer is not an object")
+    core, items, lines = data.get("core"), data.get("items"), data.get("lines")
+    if not isinstance(core, dict) or not isinstance(items, list) or not isinstance(lines, list):
+        raise SourceError(f"{where}: the answer needs a 'core' object and 'items' and 'lines' lists")
+    if core.get("primary") != PRIMARY:
+        raise SourceError(f"{where}: prices must be in {PRIMARY} (core.primary), not {core.get('primary')!r}")
+    rates = core.get("rates")
+    if not isinstance(rates, dict) or not is_price(rates.get("exalted")) or not is_price(rates.get("chaos")):
+        raise SourceError(f"{where}: core.rates must give exalted and chaos per {PRIMARY} above zero, got {rates!r}")
+
+    names: dict[str, str] = {}
+    for position, item in enumerate(items):
+        if not isinstance(item, dict) or not _is_text(item.get("id")) or not _is_text(item.get("name")):
+            raise SourceError(f"{where}: item {position} must have a text id and name, got {item!r}")
+        if item["id"] in names:
+            raise SourceError(f"{where}: item id {item['id']!r} is listed twice")
+        names[item["id"]] = item["name"]
+
+    parsed = []
+    seen = set()
+    for position, line in enumerate(lines):
+        if not isinstance(line, dict) or not _is_text(line.get("id")):
+            raise SourceError(f"{where}: line {position} must be an object with a text id, got {line!r}")
+        line_id = line["id"]
+        row = f"{where}: line {line_id!r}"
+        if line_id not in names:
+            raise SourceError(f"{row} has no item")
+        if line_id in seen:
+            raise SourceError(f"{row} is listed twice")
+        seen.add(line_id)
+        value = line.get("primaryValue")
+        if value is not None and not (_is_number(value) and value >= 0):
+            raise SourceError(f"{row}: primaryValue must be a number, zero or more, got {value!r}")
+        volume = line.get("volumePrimaryValue")
+        if volume is not None and not (_is_number(volume) and volume >= 0):
+            raise SourceError(f"{row}: volumePrimaryValue must be a number, zero or more, got {volume!r}")
+        divine = float(value) if value else None  # 0 or missing: listed with no price
+        parsed.append(NinjaLine(names[line_id], divine, None if volume is None else float(volume)))
+    return Overview(overview_type, tuple(parsed), float(rates["exalted"]), float(rates["chaos"]))
+
+
+# --- the fetch ----------------------------------------------------------------------------------
+
+
+def fetch_overviews(
+    league: str,
+    opener: Opener,
+    sleep: Callable[[float], None],
+    types: Iterable[str] = OVERVIEW_TYPES,
+    pause: float = PAUSE_SECONDS,
+) -> dict[str, Any]:
+    """The raw answer of each overview type, fetched one after another with `pause` seconds between two."""
+    answers: dict[str, Any] = {}
+    for position, overview_type in enumerate(types):
+        if position:
+            sleep(pause)
+        answers[overview_type] = opener(overview_url(league, overview_type))
+    return answers
+
+
+def build_price_file(
+    answers: Mapping[str, Any], league: str, fetched_at: datetime, goods: CraftGoods = CRAFT_GOODS
+) -> PriceFile:
+    """The price file of a set of raw overview answers (type -> answer).
+
+    Prices are poe.ninja's Divine values times the snapshot's Exalted-per-Divine rate, kept to `SIGNIFICANT_DIGITS`; the Exalted
+    Orb is 1. The rates are the Currency overview's (the first answer's when there is none). A name in two overviews is a
+    `SourceError`. Every craft good without a price, and every listed line without one, is in `absent` with its reason.
+    """
+    if not answers:
+        raise SourceError("no overview answer to build a price file from")
+    overviews = [parse_overview(data, overview_type) for overview_type, data in answers.items()]
+    rated = next((o for o in overviews if o.overview_type == "Currency"), overviews[0])
+    exalted_per_divine = rated.exalted_per_divine
+    exalted_per_chaos = _significant(rated.exalted_per_divine / rated.chaos_per_divine)
+    day = fetched_at.astimezone(UTC).date().isoformat()
+
+    prices: dict[str, PriceEntry] = {}
+    absent: dict[str, AbsentGood] = {}
+    where_listed: dict[str, str] = {}
+    for overview in overviews:
+        for line in overview.lines:
+            if line.name in where_listed:
+                raise SourceError(f"{line.name!r} is listed in both {where_listed[line.name]} and {overview.overview_type}")
+            where_listed[line.name] = overview.overview_type
+            if line.divine is None:
+                reason = f"listed by {SOURCE} ({overview.overview_type}, {league}, {day}) with no price"
+                absent[line.name] = AbsentGood(reason, goods.kind_of(line.name))
+                continue
+            exalted = 1.0 if line.name == EXALTED_ORB else _significant(line.divine * exalted_per_divine)
+            prices[line.name] = PriceEntry(exalted, SOURCE, overview.overview_type, line.volume)
+    for name in goods.names():
+        if name not in where_listed:
+            reason = f"not listed by {SOURCE} ({league}, {day})"
+            absent[name] = AbsentGood(reason, goods.kind_of(name))
+    for name, reason in goods.unobtainable.items():
+        if name not in prices:
+            absent[name] = AbsentGood(reason)
+    return PriceFile(
+        league, fetched_at.astimezone(UTC).replace(microsecond=0), exalted_per_divine, exalted_per_chaos, prices, absent
+    )
+
+
+def _significant(value: float) -> float:
+    return float(f"{value:.{SIGNIFICANT_DIGITS}g}")
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())

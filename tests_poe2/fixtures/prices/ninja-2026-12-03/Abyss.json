@@ -1,0 +1,104 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "altered-collarbone",
+   "name": "Altered Collarbone"
+  },
+  {
+   "id": "ancient-collarbone",
+   "name": "Ancient Collarbone"
+  },
+  {
+   "id": "ancient-jawbone",
+   "name": "Ancient Jawbone"
+  },
+  {
+   "id": "ancient-rib",
+   "name": "Ancient Rib"
+  },
+  {
+   "id": "preserved-cranium",
+   "name": "Preserved Cranium"
+  },
+  {
+   "id": "preserved-jawbone",
+   "name": "Preserved Jawbone"
+  },
+  {
+   "id": "tecrods-gaze",
+   "name": "Tecrod's Gaze"
+  },
+  {
+   "id": "gnawed-jawbone",
+   "name": "Gnawed Jawbone"
+  },
+  {
+   "id": "preserved-collarbone",
+   "name": "Preserved Collarbone"
+  },
+  {
+   "id": "preserved-rib",
+   "name": "Preserved Rib"
+  }
+ ],
+ "lines": [
+  {
+   "id": "altered-collarbone",
+   "primaryValue": 6.42,
+   "volumePrimaryValue": 51.33
+  },
+  {
+   "id": "ancient-collarbone",
+   "primaryValue": 3.37,
+   "volumePrimaryValue": 21.33
+  },
+  {
+   "id": "ancient-jawbone",
+   "primaryValue": 4.35,
+   "volumePrimaryValue": 76.83
+  },
+  {
+   "id": "ancient-rib",
+   "primaryValue": 3.01,
+   "volumePrimaryValue": 53.67
+  },
+  {
+   "id": "preserved-cranium",
+   "primaryValue": 10.39,
+   "volumePrimaryValue": 194.0
+  },
+  {
+   "id": "preserved-jawbone",
+   "primaryValue": 0.03423,
+   "volumePrimaryValue": 0.08558
+  },
+  {
+   "id": "tecrods-gaze",
+   "primaryValue": 1.75,
+   "volumePrimaryValue": 1.17
+  },
+  {
+   "id": "gnawed-jawbone",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.001007
+  },
+  {
+   "id": "preserved-collarbone",
+   "primaryValue": 0.008055,
+   "volumePrimaryValue": 0.06309
+  },
+  {
+   "id": "preserved-rib",
+   "primaryValue": 0.003118,
+   "volumePrimaryValue": 0.3648
+  }
+ ]
+}

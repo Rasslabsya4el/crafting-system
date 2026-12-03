@@ -1,0 +1,428 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "alch",
+   "name": "Orb of Alchemy"
+  },
+  {
+   "id": "exalted",
+   "name": "Exalted Orb"
+  },
+  {
+   "id": "ancient-infuser",
+   "name": "Ancient Infuser"
+  },
+  {
+   "id": "chaos",
+   "name": "Chaos Orb"
+  },
+  {
+   "id": "divine",
+   "name": "Divine Orb"
+  },
+  {
+   "id": "annul",
+   "name": "Orb of Annulment"
+  },
+  {
+   "id": "architects-orb",
+   "name": "Architect's Orb"
+  },
+  {
+   "id": "artificers",
+   "name": "Artificer's Orb"
+  },
+  {
+   "id": "aug",
+   "name": "Orb of Augmentation"
+  },
+  {
+   "id": "chance",
+   "name": "Orb of Chance"
+  },
+  {
+   "id": "fracturing-orb",
+   "name": "Fracturing Orb"
+  },
+  {
+   "id": "greater-regal-orb",
+   "name": "Greater Regal Orb"
+  },
+  {
+   "id": "perfect-chaos-orb",
+   "name": "Perfect Chaos Orb"
+  },
+  {
+   "id": "perfect-exalted-orb",
+   "name": "Perfect Exalted Orb"
+  },
+  {
+   "id": "perfect-jewellers-orb",
+   "name": "Perfect Jeweller's Orb"
+  },
+  {
+   "id": "regal",
+   "name": "Regal Orb"
+  },
+  {
+   "id": "scrap",
+   "name": "Armourer's Scrap"
+  },
+  {
+   "id": "vaal-armourers-infuser",
+   "name": "Vaal Armourer's Infuser"
+  },
+  {
+   "id": "vaal-blacksmiths-infuser",
+   "name": "Vaal Blacksmith's Infuser"
+  },
+  {
+   "id": "cryptic-key",
+   "name": "Cryptic Key"
+  },
+  {
+   "id": "bauble",
+   "name": "Glassblower's Bauble"
+  },
+  {
+   "id": "core-destabiliser",
+   "name": "Core Destabiliser"
+  },
+  {
+   "id": "crystallised-corruption",
+   "name": "Crystallised Corruption"
+  },
+  {
+   "id": "etcher",
+   "name": "Arcanist's Etcher"
+  },
+  {
+   "id": "hinekoras-lock",
+   "name": "Hinekora's Lock"
+  },
+  {
+   "id": "kopecs-orb-of-sacrifice",
+   "name": "Kopec's Orb of Sacrifice"
+  },
+  {
+   "id": "perfect-regal-orb",
+   "name": "Perfect Regal Orb"
+  },
+  {
+   "id": "vaal-arcanists-infuser",
+   "name": "Vaal Arcanist's Infuser"
+  },
+  {
+   "id": "lesser-jewellers-orb",
+   "name": "Lesser Jeweller's Orb"
+  },
+  {
+   "id": "gcp",
+   "name": "Gemcutter's Prism"
+  },
+  {
+   "id": "greater-chaos-orb",
+   "name": "Greater Chaos Orb"
+  },
+  {
+   "id": "greater-exalted-orb",
+   "name": "Greater Exalted Orb"
+  },
+  {
+   "id": "greater-jewellers-orb",
+   "name": "Greater Jeweller's Orb"
+  },
+  {
+   "id": "greater-orb-of-augmentation",
+   "name": "Greater Orb of Augmentation"
+  },
+  {
+   "id": "greater-orb-of-transmutation",
+   "name": "Greater Orb of Transmutation"
+  },
+  {
+   "id": "kamasas-orb-of-sacrifice",
+   "name": "Kamasa's Orb of Sacrifice"
+  },
+  {
+   "id": "mirror",
+   "name": "Mirror of Kalandra"
+  },
+  {
+   "id": "orb-of-extraction",
+   "name": "Orb of Extraction"
+  },
+  {
+   "id": "perfect-orb-of-augmentation",
+   "name": "Perfect Orb of Augmentation"
+  },
+  {
+   "id": "perfect-orb-of-transmutation",
+   "name": "Perfect Orb of Transmutation"
+  },
+  {
+   "id": "transmute",
+   "name": "Orb of Transmutation"
+  },
+  {
+   "id": "vaal-catalysing-infuser",
+   "name": "Vaal Catalysing Infuser"
+  },
+  {
+   "id": "vaal",
+   "name": "Vaal Orb"
+  },
+  {
+   "id": "vaal-cultivation-orb",
+   "name": "Vaal Cultivation Orb"
+  },
+  {
+   "id": "whetstone",
+   "name": "Blacksmith's Whetstone"
+  },
+  {
+   "id": "wisdom",
+   "name": "Scroll of Wisdom"
+  }
+ ],
+ "lines": [
+  {
+   "id": "alch",
+   "primaryValue": 0.004608,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "exalted",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 37.17
+  },
+  {
+   "id": "ancient-infuser",
+   "primaryValue": 0.3333,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "chaos",
+   "primaryValue": 0.1333,
+   "volumePrimaryValue": 659.3
+  },
+  {
+   "id": "divine",
+   "primaryValue": 1,
+   "volumePrimaryValue": 659.3
+  },
+  {
+   "id": "annul",
+   "primaryValue": 0.4056,
+   "volumePrimaryValue": 74.5
+  },
+  {
+   "id": "architects-orb",
+   "primaryValue": 8.44,
+   "volumePrimaryValue": 98.5
+  },
+  {
+   "id": "artificers",
+   "primaryValue": 0.1,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "aug",
+   "primaryValue": 0.008801,
+   "volumePrimaryValue": 4.83
+  },
+  {
+   "id": "chance",
+   "primaryValue": 0.009269,
+   "volumePrimaryValue": 0.8219
+  },
+  {
+   "id": "fracturing-orb",
+   "primaryValue": 7.33,
+   "volumePrimaryValue": 138.0
+  },
+  {
+   "id": "greater-regal-orb",
+   "primaryValue": 0.01765,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "perfect-chaos-orb",
+   "primaryValue": 5.67,
+   "volumePrimaryValue": 371.5
+  },
+  {
+   "id": "perfect-exalted-orb",
+   "primaryValue": 2.51,
+   "volumePrimaryValue": 78.17
+  },
+  {
+   "id": "perfect-jewellers-orb",
+   "primaryValue": 1.01,
+   "volumePrimaryValue": 46.83
+  },
+  {
+   "id": "regal",
+   "primaryValue": 0.005,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "scrap",
+   "primaryValue": 0.003396,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "vaal-armourers-infuser",
+   "primaryValue": 0.8039,
+   "volumePrimaryValue": 6.83
+  },
+  {
+   "id": "vaal-blacksmiths-infuser",
+   "primaryValue": 0.7788,
+   "volumePrimaryValue": 14.67
+  },
+  {
+   "id": "cryptic-key",
+   "primaryValue": 0.1289,
+   "volumePrimaryValue": 0.1074
+  },
+  {
+   "id": "bauble",
+   "primaryValue": 0.01898,
+   "volumePrimaryValue": 0.3638
+  },
+  {
+   "id": "core-destabiliser",
+   "primaryValue": 0.8182,
+   "volumePrimaryValue": 7.5
+  },
+  {
+   "id": "crystallised-corruption",
+   "primaryValue": 3.71,
+   "volumePrimaryValue": 8.67
+  },
+  {
+   "id": "etcher",
+   "primaryValue": 0.01854,
+   "volumePrimaryValue": 0.6397
+  },
+  {
+   "id": "hinekoras-lock",
+   "primaryValue": 2119,
+   "volumePrimaryValue": 1766
+  },
+  {
+   "id": "kopecs-orb-of-sacrifice",
+   "primaryValue": 2.8,
+   "volumePrimaryValue": 2.33
+  },
+  {
+   "id": "perfect-regal-orb",
+   "primaryValue": 0.25,
+   "volumePrimaryValue": 1.83
+  },
+  {
+   "id": "vaal-arcanists-infuser",
+   "primaryValue": 0.1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "lesser-jewellers-orb",
+   "primaryValue": 0.0001119,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "gcp",
+   "primaryValue": 0.049,
+   "volumePrimaryValue": 8.17
+  },
+  {
+   "id": "greater-chaos-orb",
+   "primaryValue": 0.3529,
+   "volumePrimaryValue": 21.24
+  },
+  {
+   "id": "greater-exalted-orb",
+   "primaryValue": 0.1008,
+   "volumePrimaryValue": 4.0
+  },
+  {
+   "id": "greater-jewellers-orb",
+   "primaryValue": 0.07758,
+   "volumePrimaryValue": 0.5172
+  },
+  {
+   "id": "greater-orb-of-augmentation",
+   "primaryValue": 0.0002014,
+   "volumePrimaryValue": 0.006041
+  },
+  {
+   "id": "greater-orb-of-transmutation",
+   "primaryValue": 0.001007,
+   "volumePrimaryValue": 0.02148
+  },
+  {
+   "id": "kamasas-orb-of-sacrifice",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "mirror",
+   "primaryValue": 6550,
+   "volumePrimaryValue": 3275
+  },
+  {
+   "id": "orb-of-extraction",
+   "primaryValue": 1.88,
+   "volumePrimaryValue": 2.5
+  },
+  {
+   "id": "perfect-orb-of-augmentation",
+   "primaryValue": 0.06009,
+   "volumePrimaryValue": 4.67
+  },
+  {
+   "id": "perfect-orb-of-transmutation",
+   "primaryValue": 0.02304,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "transmute",
+   "primaryValue": 1.144e-05,
+   "volumePrimaryValue": 0.006712
+  },
+  {
+   "id": "vaal-catalysing-infuser",
+   "primaryValue": 10,
+   "volumePrimaryValue": 23.33
+  },
+  {
+   "id": "vaal",
+   "primaryValue": 0.01073,
+   "volumePrimaryValue": 3.5
+  },
+  {
+   "id": "vaal-cultivation-orb",
+   "primaryValue": 1.58,
+   "volumePrimaryValue": 14.5
+  },
+  {
+   "id": "whetstone",
+   "primaryValue": 0.005968,
+   "volumePrimaryValue": 0.5511
+  },
+  {
+   "id": "wisdom",
+   "primaryValue": 5.662e-07,
+   "volumePrimaryValue": 0.001342
+  }
+ ]
+}

@@ -1,0 +1,545 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "aldurs-legacy",
+   "name": "Aldur's Legacy"
+  },
+  {
+   "id": "astrids-creativity",
+   "name": "Astrid's Creativity"
+  },
+  {
+   "id": "betrayal-of-aldur",
+   "name": "Betrayal of Aldur"
+  },
+  {
+   "id": "breath-of-aldur",
+   "name": "Breath of Aldur"
+  },
+  {
+   "id": "cadigans-epiphany",
+   "name": "Cadigan's Epiphany"
+  },
+  {
+   "id": "farruls-rune-of-the-hunt",
+   "name": "Farrul's Rune of the Hunt"
+  },
+  {
+   "id": "fenumus-rune-of-spinning",
+   "name": "Fenumus' Rune of Spinning"
+  },
+  {
+   "id": "greater-resolve-rune",
+   "name": "Greater Resolve Rune"
+  },
+  {
+   "id": "greater-robust-rune",
+   "name": "Greater Robust Rune"
+  },
+  {
+   "id": "lesser-inspiration-rune",
+   "name": "Lesser Inspiration Rune"
+  },
+  {
+   "id": "masterwork-rune",
+   "name": "Masterwork Rune"
+  },
+  {
+   "id": "warding-rune-of-heart",
+   "name": "Warding Rune of Heart"
+  },
+  {
+   "id": "countess-seskes-rune-of-archery",
+   "name": "Countess Seske's Rune of Archery"
+  },
+  {
+   "id": "courtesan-mannans-rune-of-cruelty",
+   "name": "Courtesan Mannan's Rune of Cruelty"
+  },
+  {
+   "id": "craiceanns-rune-of-warding",
+   "name": "Craiceann's Rune of Warding"
+  },
+  {
+   "id": "emergent-possibility",
+   "name": "Emergent Possibility"
+  },
+  {
+   "id": "fenumus-rune-of-agony",
+   "name": "Fenumus' Rune of Agony"
+  },
+  {
+   "id": "glacial-rune",
+   "name": "Glacial Rune"
+  },
+  {
+   "id": "greater-adept-rune",
+   "name": "Greater Adept Rune"
+  },
+  {
+   "id": "greater-rune-of-leadership",
+   "name": "Greater Rune of Leadership"
+  },
+  {
+   "id": "kolrs-hunt",
+   "name": "Kolr's Hunt"
+  },
+  {
+   "id": "medveds-tending",
+   "name": "Medved's Tending"
+  },
+  {
+   "id": "perfect-charging-rune",
+   "name": "Perfect Charging Rune"
+  },
+  {
+   "id": "perfect-mind-rune",
+   "name": "Perfect Mind Rune"
+  },
+  {
+   "id": "rune-of-the-blossom",
+   "name": "Rune of the Blossom"
+  },
+  {
+   "id": "saqawals-rune-of-the-sky",
+   "name": "Saqawal's Rune of the Sky"
+  },
+  {
+   "id": "serles-triumph",
+   "name": "Serle's Triumph"
+  },
+  {
+   "id": "uhtreds-sidereus",
+   "name": "Uhtred's Sidereus"
+  },
+  {
+   "id": "warding-rune-of-equinox",
+   "name": "Warding Rune of Equinox"
+  },
+  {
+   "id": "warding-rune-of-reinforcement",
+   "name": "Warding Rune of Reinforcement"
+  },
+  {
+   "id": "emergent-protection",
+   "name": "Emergent Protection"
+  },
+  {
+   "id": "craiceanns-rune-of-recovery",
+   "name": "Craiceann's Rune of Recovery"
+  },
+  {
+   "id": "greater-desert-rune",
+   "name": "Greater Desert Rune"
+  },
+  {
+   "id": "lesser-desert-rune",
+   "name": "Lesser Desert Rune"
+  },
+  {
+   "id": "thane-girts-rune-of-wildness",
+   "name": "Thane Girt's Rune of Wildness"
+  },
+  {
+   "id": "farruls-rune-of-grace",
+   "name": "Farrul's Rune of Grace"
+  },
+  {
+   "id": "farruls-rune-of-the-chase",
+   "name": "Farrul's Rune of the Chase"
+  },
+  {
+   "id": "greater-body-rune",
+   "name": "Greater Body Rune"
+  },
+  {
+   "id": "greater-glacial-rune",
+   "name": "Greater Glacial Rune"
+  },
+  {
+   "id": "greater-iron-rune",
+   "name": "Greater Iron Rune"
+  },
+  {
+   "id": "greater-mind-rune",
+   "name": "Greater Mind Rune"
+  },
+  {
+   "id": "greater-storm-rune",
+   "name": "Greater Storm Rune"
+  },
+  {
+   "id": "greater-vision-rune",
+   "name": "Greater Vision Rune"
+  },
+  {
+   "id": "hedgewitch-assandras-rune-of-wisdom",
+   "name": "Hedgewitch Assandra's Rune of Wisdom"
+  },
+  {
+   "id": "katlas-gloom",
+   "name": "Katla's Gloom"
+  },
+  {
+   "id": "lady-hestras-rune-of-winter",
+   "name": "Lady Hestra's Rune of Winter"
+  },
+  {
+   "id": "lesser-glacial-rune",
+   "name": "Lesser Glacial Rune"
+  },
+  {
+   "id": "mind-rune",
+   "name": "Mind Rune"
+  },
+  {
+   "id": "perfect-iron-rune",
+   "name": "Perfect Iron Rune"
+  },
+  {
+   "id": "perfect-robust-rune",
+   "name": "Perfect Robust Rune"
+  },
+  {
+   "id": "perfect-storm-rune",
+   "name": "Perfect Storm Rune"
+  },
+  {
+   "id": "rune-of-culmination",
+   "name": "Rune of Culmination"
+  },
+  {
+   "id": "rune-of-foundations",
+   "name": "Rune of Foundations"
+  },
+  {
+   "id": "rune-of-reach",
+   "name": "Rune of Reach"
+  },
+  {
+   "id": "rune-of-the-prism",
+   "name": "Rune of the Prism"
+  },
+  {
+   "id": "rune-of-vitality",
+   "name": "Rune of Vitality"
+  },
+  {
+   "id": "thane-grannells-rune-of-mastery",
+   "name": "Thane Grannell's Rune of Mastery"
+  },
+  {
+   "id": "the-greatwolfs-rune-of-claws",
+   "name": "The Greatwolf's Rune of Claws"
+  },
+  {
+   "id": "thruds-might",
+   "name": "Thrud's Might"
+  }
+ ],
+ "lines": [
+  {
+   "id": "aldurs-legacy",
+   "primaryValue": 450,
+   "volumePrimaryValue": 225.0
+  },
+  {
+   "id": "astrids-creativity",
+   "primaryValue": 6.15,
+   "volumePrimaryValue": 13.33
+  },
+  {
+   "id": "betrayal-of-aldur",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "breath-of-aldur",
+   "primaryValue": 0.2,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "cadigans-epiphany",
+   "primaryValue": 3,
+   "volumePrimaryValue": 2.0
+  },
+  {
+   "id": "farruls-rune-of-the-hunt",
+   "primaryValue": 0.1333,
+   "volumePrimaryValue": 0.02221
+  },
+  {
+   "id": "fenumus-rune-of-spinning",
+   "primaryValue": 0.1208,
+   "volumePrimaryValue": 0.02014
+  },
+  {
+   "id": "greater-resolve-rune",
+   "primaryValue": 0.9329,
+   "volumePrimaryValue": 0.4665
+  },
+  {
+   "id": "greater-robust-rune",
+   "primaryValue": 0.25,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "lesser-inspiration-rune",
+   "primaryValue": 0.2665,
+   "volumePrimaryValue": 0.08885
+  },
+  {
+   "id": "masterwork-rune",
+   "primaryValue": 0.961,
+   "volumePrimaryValue": 24.67
+  },
+  {
+   "id": "warding-rune-of-heart",
+   "primaryValue": 0.6664,
+   "volumePrimaryValue": 0.1111
+  },
+  {
+   "id": "countess-seskes-rune-of-archery",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "courtesan-mannans-rune-of-cruelty",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "craiceanns-rune-of-warding",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "emergent-possibility",
+   "primaryValue": 51,
+   "volumePrimaryValue": 8.5
+  },
+  {
+   "id": "fenumus-rune-of-agony",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "glacial-rune",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "greater-adept-rune",
+   "primaryValue": 0.1667,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "greater-rune-of-leadership",
+   "primaryValue": 6.67,
+   "volumePrimaryValue": 3.33
+  },
+  {
+   "id": "kolrs-hunt",
+   "primaryValue": 0.2121,
+   "volumePrimaryValue": 2.33
+  },
+  {
+   "id": "medveds-tending",
+   "primaryValue": 0.02014,
+   "volumePrimaryValue": 0.006712
+  },
+  {
+   "id": "perfect-charging-rune",
+   "primaryValue": 6,
+   "volumePrimaryValue": 2.0
+  },
+  {
+   "id": "perfect-mind-rune",
+   "primaryValue": 10,
+   "volumePrimaryValue": 1.67
+  },
+  {
+   "id": "rune-of-the-blossom",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "saqawals-rune-of-the-sky",
+   "primaryValue": 3.6,
+   "volumePrimaryValue": 3.0
+  },
+  {
+   "id": "serles-triumph",
+   "primaryValue": 3,
+   "volumePrimaryValue": 1.5
+  },
+  {
+   "id": "uhtreds-sidereus",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "warding-rune-of-equinox",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "warding-rune-of-reinforcement",
+   "primaryValue": 0.3333,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "emergent-protection",
+   "primaryValue": 8,
+   "volumePrimaryValue": 1.33
+  },
+  {
+   "id": "craiceanns-rune-of-recovery",
+   "primaryValue": 0.04027,
+   "volumePrimaryValue": 0.006712
+  },
+  {
+   "id": "greater-desert-rune",
+   "primaryValue": 0.001007,
+   "volumePrimaryValue": 0.001678
+  },
+  {
+   "id": "lesser-desert-rune",
+   "primaryValue": 0.02014,
+   "volumePrimaryValue": 0.01007
+  },
+  {
+   "id": "thane-girts-rune-of-wildness",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "farruls-rune-of-grace",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "farruls-rune-of-the-chase",
+   "primaryValue": 0.01007,
+   "volumePrimaryValue": 0.006712
+  },
+  {
+   "id": "greater-body-rune",
+   "primaryValue": 0.4665,
+   "volumePrimaryValue": 0.311
+  },
+  {
+   "id": "greater-glacial-rune",
+   "primaryValue": 0.002517,
+   "volumePrimaryValue": 0.005034
+  },
+  {
+   "id": "greater-iron-rune",
+   "primaryValue": 0.0629,
+   "volumePrimaryValue": 1.18
+  },
+  {
+   "id": "greater-mind-rune",
+   "primaryValue": 0.2,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "greater-storm-rune",
+   "primaryValue": 0.001247,
+   "volumePrimaryValue": 0.004363
+  },
+  {
+   "id": "greater-vision-rune",
+   "primaryValue": 0.0002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "hedgewitch-assandras-rune-of-wisdom",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "katlas-gloom",
+   "primaryValue": 0.1007,
+   "volumePrimaryValue": 0.03356
+  },
+  {
+   "id": "lady-hestras-rune-of-winter",
+   "primaryValue": 0.2665,
+   "volumePrimaryValue": 0.04442
+  },
+  {
+   "id": "lesser-glacial-rune",
+   "primaryValue": 3.5,
+   "volumePrimaryValue": 1.17
+  },
+  {
+   "id": "mind-rune",
+   "primaryValue": 0.01342,
+   "volumePrimaryValue": 0.006712
+  },
+  {
+   "id": "perfect-iron-rune",
+   "primaryValue": 3.17,
+   "volumePrimaryValue": 3.17
+  },
+  {
+   "id": "perfect-robust-rune",
+   "primaryValue": 5,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "perfect-storm-rune",
+   "primaryValue": 3,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "rune-of-culmination",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "rune-of-foundations",
+   "primaryValue": 1.67,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "rune-of-reach",
+   "primaryValue": 0.5034,
+   "volumePrimaryValue": 0.0839
+  },
+  {
+   "id": "rune-of-the-prism",
+   "primaryValue": 0.4027,
+   "volumePrimaryValue": 0.06712
+  },
+  {
+   "id": "rune-of-vitality",
+   "primaryValue": 0.008055,
+   "volumePrimaryValue": 0.002685
+  },
+  {
+   "id": "thane-grannells-rune-of-mastery",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "the-greatwolfs-rune-of-claws",
+   "primaryValue": 0.01913,
+   "volumePrimaryValue": 0.01275
+  },
+  {
+   "id": "thruds-might",
+   "primaryValue": 1.0,
+   "volumePrimaryValue": 0.1675
+  }
+ ]
+}

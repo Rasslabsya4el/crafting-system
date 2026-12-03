@@ -1,0 +1,185 @@
+"""poe.ninja's PoE2 overviews into a price file (#1838): the recorded snapshot of 2026-12-03, the fetch with a fake opener, refusals."""
+
+import copy
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from crafting_system_poe2.prices.poe_ninja import (
+    INDEX_STATE_URL,
+    OVERVIEW_TYPES,
+    USER_AGENT,
+    SourceError,
+    build_price_file,
+    fetch_overviews,
+    indexed_league,
+    overview_url,
+    parse_overview,
+)
+from crafting_system_poe2.prices.price_file import price_file_to_json
+from crafting_system_poe2.prices.price_names import CRAFT_GOODS
+
+FIXTURES = Path(__file__).parent / "fixtures" / "prices"
+RECORDED = FIXTURES / "ninja-2026-12-03"  # the 13 answers of 2026-12-03, trimmed to the fields read (no images, no sparklines)
+SNAPSHOT = FIXTURES / "prices-2026-12-03.json"
+LEAGUE = "Runes of Aldur"
+FETCHED_AT = datetime(2026, 12, 3, 9, 36, 30, tzinfo=UTC)
+
+
+def recorded() -> dict[str, object]:
+    return {t: json.loads((RECORDED / f"{t}.json").read_text(encoding="utf-8")) for t in OVERVIEW_TYPES}
+
+
+def tiny(lines: list[dict], items: list[dict] | None = None, primary: str = "divine") -> dict:
+    """A hand-made overview answer: rates 500 exalted and 10 chaos per divine."""
+    items = items if items is not None else [{"id": line["id"], "name": line["id"].title()} for line in lines]
+    return {"core": {"primary": primary, "rates": {"exalted": 500, "chaos": 10}}, "items": items, "lines": lines}
+
+
+# --- the recorded snapshot --------------------------------------------------------------------
+
+
+def test_recorded_answers_build_the_committed_snapshot_byte_for_byte():
+    built = build_price_file(recorded(), LEAGUE, FETCHED_AT)
+    assert price_file_to_json(built) == SNAPSHOT.read_text(encoding="utf-8")
+
+
+def test_recorded_currency_answer_parses_with_its_rates():
+    overview = parse_overview(recorded()["Currency"], "Currency")
+    assert (overview.exalted_per_divine, overview.chaos_per_divine) == (496.6, 7.5)
+    by_name = {line.name: line for line in overview.lines}
+    assert by_name["Divine Orb"].divine == 1
+    assert by_name["Exalted Orb"].divine == pytest.approx(0.002014)
+
+
+def test_a_price_is_the_divine_value_times_the_rate_and_the_exalted_orb_is_one():
+    built = build_price_file({"Currency": tiny([
+        {"id": "exalted", "primaryValue": 0.002014, "volumePrimaryValue": 3},
+        {"id": "regal", "primaryValue": 0.1},
+    ], [{"id": "exalted", "name": "Exalted Orb"}, {"id": "regal", "name": "Regal Orb"}])}, LEAGUE, FETCHED_AT)  # fmt: skip
+    assert built.prices["Exalted Orb"].exalted == 1
+    assert built.prices["Exalted Orb"].volume == 3
+    assert built.prices["Regal Orb"].exalted == 50
+    assert built.prices["Regal Orb"].volume is None
+    assert (built.exalted_per_divine, built.exalted_per_chaos) == (500, 50)
+
+
+# --- goods with no price ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [None, 0])
+def test_a_line_with_no_price_makes_the_good_absent_never_zero(value):
+    line = {"id": "x"} if value is None else {"id": "x", "primaryValue": value}
+    built = build_price_file({"Essences": tiny([line], [{"id": "x", "name": "Essence of Ruin"}])}, LEAGUE, FETCHED_AT)
+    assert "Essence of Ruin" not in built.prices
+    assert built.absent["Essence of Ruin"].kind == "essence"
+    assert "with no price" in built.absent["Essence of Ruin"].reason
+
+
+def test_every_craft_good_not_listed_is_absent_with_its_kind_and_reason():
+    built = build_price_file({"Currency": tiny([{"id": "exalted", "primaryValue": 0.002}], [
+        {"id": "exalted", "name": "Exalted Orb"}])}, LEAGUE, FETCHED_AT)  # fmt: skip
+    assert set(built.prices) == {"Exalted Orb"}
+    for name in CRAFT_GOODS.names():
+        if name != "Exalted Orb":
+            assert built.absent[name].kind == CRAFT_GOODS.kind_of(name)
+            assert built.absent[name].reason == "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    for name, reason in CRAFT_GOODS.unobtainable.items():
+        assert built.absent[name].reason == reason
+
+
+# --- refusals of an answer ----------------------------------------------------------------------
+
+
+def test_an_answer_in_another_unit_is_refused():
+    with pytest.raises(SourceError, match=r"poe.ninja Currency: prices must be in divine.*'chaos'"):
+        parse_overview(tiny([{"id": "a", "primaryValue": 1}], primary="chaos"), "Currency")
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ({"id": "omen-of-light", "primaryValue": "12"}, r"line 'omen-of-light': primaryValue must be a number.*'12'"),
+        ({"id": "omen-of-light", "primaryValue": -1}, r"line 'omen-of-light': primaryValue must be a number.*-1"),
+        ({"id": "omen-of-light", "primaryValue": 1, "volumePrimaryValue": "x"}, r"line 'omen-of-light': volumePrimaryValue"),
+        ({"id": "omen-of-light", "primaryValue": True}, r"line 'omen-of-light': primaryValue"),
+    ],
+)
+def test_a_malformed_line_is_refused_with_the_overview_and_the_line_named(line, message):
+    with pytest.raises(SourceError, match=r"poe.ninja Ritual: " + message):
+        parse_overview(tiny([line]), "Ritual")
+
+
+def test_a_line_without_an_item_or_listed_twice_is_refused():
+    with pytest.raises(SourceError, match=r"poe.ninja Ritual: line 'b' has no item"):
+        parse_overview(tiny([{"id": "b", "primaryValue": 1}], [{"id": "a", "name": "A"}]), "Ritual")
+    with pytest.raises(SourceError, match=r"line 'a' is listed twice"):
+        parse_overview(tiny([{"id": "a", "primaryValue": 1}, {"id": "a", "primaryValue": 2}], [{"id": "a", "name": "A"}]), "Ritual")
+    with pytest.raises(SourceError, match=r"item id 'a' is listed twice"):
+        parse_overview(tiny([], [{"id": "a", "name": "A"}, {"id": "a", "name": "B"}]), "Ritual")
+    with pytest.raises(SourceError, match=r"poe.ninja Ritual: line 1 must be an object"):
+        parse_overview(tiny([{"id": "a"}, "b"], [{"id": "a", "name": "A"}]), "Ritual")
+
+
+def test_missing_rates_or_shape_is_refused():
+    answer = tiny([{"id": "a", "primaryValue": 1}])
+    del answer["core"]["rates"]["chaos"]
+    with pytest.raises(SourceError, match="core.rates"):
+        parse_overview(answer, "Currency")
+    with pytest.raises(SourceError, match="'items' and 'lines' lists"):
+        parse_overview({"core": {}}, "Currency")
+
+
+def test_a_name_in_two_overviews_is_refused():
+    answers = {"Currency": tiny([{"id": "a", "primaryValue": 1}]), "Ritual": tiny([{"id": "a", "primaryValue": 2}])}
+    with pytest.raises(SourceError, match=r"'A' is listed in both Currency and Ritual"):
+        build_price_file(answers, LEAGUE, FETCHED_AT)
+
+
+# --- the fetch ----------------------------------------------------------------------------------
+
+
+def test_fetch_reads_each_type_through_the_opener_with_a_pause_between_two():
+    answers = recorded()
+    asked, slept = [], []
+
+    def opener(url):
+        asked.append(url)
+        return copy.deepcopy(answers[url.rsplit("type=", 1)[1]])
+
+    fetched = fetch_overviews(LEAGUE, opener, slept.append)
+    assert asked == [overview_url(LEAGUE, t) for t in OVERVIEW_TYPES]
+    assert asked[0] == "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Runes%20of%20Aldur&type=Currency"
+    assert slept == [1.0] * (len(OVERVIEW_TYPES) - 1)
+    assert fetched == answers
+
+
+def test_the_indexed_league_comes_from_index_state():
+    state = {"economyLeagues": [
+        {"name": "Forbidden Rites", "indexed": False, "hardcore": False},
+        {"name": "Runes of Aldur", "indexed": True, "hardcore": False},
+        {"name": "HC Runes of Aldur", "indexed": True, "hardcore": True},
+    ]}  # fmt: skip
+    assert indexed_league(state) == "Runes of Aldur"
+    assert INDEX_STATE_URL == "https://poe.ninja/poe2/api/data/index-state"
+    with pytest.raises(SourceError, match="expected one indexed softcore league"):
+        indexed_league({"economyLeagues": []})
+
+
+def test_the_client_name_is_generic():
+    assert "crafting" not in USER_AGENT.lower() and "github" not in USER_AGENT.lower()
+
+
+def test_the_build_command_writes_the_snapshot_and_names_the_goods_with_no_price(tmp_path, capsys):
+    from crafting_system_poe2.prices.__main__ import main  # noqa: PLC0415
+
+    out = tmp_path / "prices.json"
+    assert main(["build", str(RECORDED), "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z", "--out", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == SNAPSHOT.read_text(encoding="utf-8")
+    printed = capsys.readouterr().out
+    assert "  essence: 32 of 82" in printed
+    assert "craft goods with no price: 57" in printed
+    assert "  bone: Gnawed Rib (not listed by poe.ninja (Runes of Aldur, 2026-12-03))" in printed
+    assert "unobtainable, never priced: 10" in printed
