@@ -18,7 +18,7 @@ from listing_support import prices, rare_toy
 
 from crafting_system.abstraction import Status
 from crafting_system.cli import make_plan
-from crafting_system.cli._route_card import card_of_states
+from crafting_system.cli._route_card import ANY_MOD, card_of_states
 from crafting_system.cli._route_flow import Edge
 from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_view import MAX_FOLDED, OPEN_NOTE, Page, _View, build_section, limit_line, route_input
@@ -80,8 +80,10 @@ def test_a_step_with_a_list_draws_the_target_and_a_card_to_each_row_of_its_list_
     seen = set()
     for (words, went, _, share), states, branch in zip(rows, items, listed, strict=True):
         assert branch.caption == toy_view.row_words(step, words, went, share)  # the row's own words, its place and its share
-        assert branch.card.prefixes == card_of_states(toy_view.ab, states, toy_view.reader).prefixes  # the items of that row alone
-        assert branch.card.suffixes == card_of_states(toy_view.ab, states, toy_view.reader).suffixes
+        # the items of that row alone; a slot that names the sign the row turns on is one of its "any mod" slots (#1910)
+        unnamed = lambda slots: tuple(ANY_MOD if slot.note.endswith(" this result turns on") else slot for slot in slots)
+        assert unnamed(branch.card.prefixes) == card_of_states(toy_view.ab, states, toy_view.reader).prefixes
+        assert unnamed(branch.card.suffixes) == card_of_states(toy_view.ab, states, toy_view.reader).suffixes
         assert not seen & set(states)  # no item is on two rows' cards
         seen |= set(states)
     landing = {state for edge in step.edges if edge.kind != "goal" and edge.to is not None for state in edge.states}
