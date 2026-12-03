@@ -1,7 +1,8 @@
 """The PoE2 search as a model of the shared solver (`crafting_system.solver`, ADR-0010): states, actions with prices, exact odds.
 
-A state is `abstraction.State`; the search keeps the first item it met in each state (`item_of`) and applies the actions to it, which
-is exact because no action and no goal check tells two items of one state apart (`abstraction/state.py`). An action of a state is
+A state is `abstraction.State`, keyed by the search's `abstraction.Keying` (on a rare item, the crafted mark and which junk mod
+stand behind a slot are dropped where no offered action reads them, #1896); the search keeps the first item it met in each state (`item_of`) and applies the actions to it, which
+is exact because no action and no goal check tells two items of one state apart (`abstraction/state.py`, `abstraction/keying.py`). An action of a state is
 each offered action that is legal on its item, at its price, its outcomes grouped by state with integer weights (the exact fractions
 of the pool brought to one denominator: the solver takes integer weights). The actions are asked to lump their draws by the
 requirements a mod meets (`actions.draw`: one outcome per side, groups and `meets`), which is what the state holds, so lumping
@@ -26,7 +27,7 @@ from fractions import Fraction
 from crafting_system.budget import STATES, Binding, Clock
 from crafting_system.solver import Action as SolverAction
 
-from crafting_system_poe2.abstraction import State, state_of
+from crafting_system_poe2.abstraction import Keying, State
 from crafting_system_poe2.actions import ActionRefused
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item
@@ -81,12 +82,13 @@ class Search:
         self._meets: dict[str, tuple[int, ...]] = {}
         self.lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
         self._constants = _constants(start_item)
+        self.key = Keying.of(data, start_item, self.meets, (offer.action for offer in offers))
         self.start = self.add(start_item)
 
     def add(self, item: Item) -> State:
         if _constants(item) != self._constants:
             raise RuntimeError(f"an action changed what a search holds constant (base, item level, implicits, raises): {item}")
-        state = state_of(item, self.data, self.meets)
+        state = self.key(item)
         self.item_of.setdefault(state, item)
         return state
 

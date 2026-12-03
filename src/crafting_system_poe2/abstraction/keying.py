@@ -1,0 +1,144 @@
+"""The key of one search's states: `state_of`'s state, made smaller on a rare item where no offered action can tell the difference (#1896).
+
+`Keying(data, start, meets, actions)` is built once per search, from its start item, its goal (`meets`, the requirements each mod
+meets) and the actions it offers. `keying(item)` is `state_of(item, data, meets)`, except on a rare item when every offered action
+reads of a rare item only what `items.pool` reads (`reads_only_the_pool_on_a_rare`):
+
+1. the crafted mark is dropped from every slot. No such action reads it on a rare: the lower essences act on magic items only
+   (`essence.lower_tiers_magic_to_rare`), a Chaos Orb and an Orb of Annulment remove a crafted mod with the same chance as any other
+   (`chaos_orb.removal_uniform`, `orb_of_annulment.removal_uniform`), an Exalted or Chaos Orb reads the item's groups and free sides,
+   and the goal check reads no mark. No action makes a rare item magic again, so the mark is never read later either.
+2. a junk slot is held only as its side and the pool weights it blocks (`Junk`). A mod group set is junk when no mod of it meets a
+   requirement and it is clean: every mod that can be on the item (the pool of the start made rare, and every essence's mod on the
+   base) whose groups meet it has exactly these groups, and every tier ladder of the pool (`floor.py`'s ladder: type, side, domain)
+   with a mod of it has only mods of it. Its weights are, for each floor an offered Exalted or Chaos Orb draws under (no floor for
+   the plain orb), the pool weight of its mods on each side after that floor's cut.
+
+Why part 2 is exact. Two rare items X and Y of one key hold the same explicit slots, the same unrevealed slots and the same multiset
+of `Junk` (so the same count of slots per side), and differ only in which clean junk group sets stand behind equal `Junk`. The
+actions that act on a rare item and read the item do it so:
+
+- a removal (Chaos, Annulment) is uniform over the removable slots; X and Y have as many, and removing a slot of one key from each
+  leaves items of one key again;
+- an add (Exalted, Chaos after its removal) draws from the pool: the mods of the base, item level and tags (constants of the search)
+  whose side is free (the same on X and Y) and whose groups meet none the item holds, cut by the orb's floor per ladder. A clean set's
+  mods are blocked exactly by holding that set and by nothing else, and its ladders hold only its mods, so the floor cuts them the
+  same whatever else the item holds. The pool of X is then the common part (the same on X and Y) plus the clean sets X does not hold;
+  the junk sets of one weight class that X does not hold are the class's sets less the ones X holds, as many as Y's and of the same
+  weights. Each draw lands in the key of its side and its `Junk` (or its explicit slot), with the same summed weight on X and Y;
+- the goal check reads only which mods meet which requirements, and no junk mod meets one.
+
+So every action gives X and Y the same distribution over keys, and the goal check the same verdict: the search may keep either.
+
+Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists, and only while every offered action is one: one other
+offered action (a Perfect essence that replaces a mod on a rare, #1866; an omen that reads a mod's tags) turns both off, and the
+search keys by `state_of` alone. A test fails when `actions` exports an action this module has not classed.
+"""
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
+
+from crafting_system_poe2.actions import (
+    Action,
+    Alchemy,
+    Annulment,
+    ApplyEssence,
+    Augmentation,
+    Chaos,
+    Exalted,
+    Regal,
+    Transmutation,
+    floor_of,
+    floored,
+)
+from crafting_system_poe2.actions.essence import FROM as ESSENCE_FROM
+from crafting_system_poe2.data import GameData
+from crafting_system_poe2.items import Item, Rarity, Side, pool
+
+from .state import Junk, State, state_of
+
+# The actions that read of a rare item only its rarity, its free sides, its mod groups and how many removable slots it has: the
+# magic orbs and the essences refuse a rare item (`ApplyEssence` is the lower essences' action, magic items only, and refuses a
+# Perfect or Corrupted essence: those replace a mod on a rare, `essence.perfect_and_corrupted_replace`, another action), Regal and
+# Alchemy make one from a magic or normal item, Exalted and Chaos add from the pool (Chaos after a uniform removal), Annulment
+# removes uniformly. A test checks that every essence of the data is refused on a rare, and that `actions` exports no action
+# this tuple leaves out.
+POOL_ONLY_ON_A_RARE: tuple[type, ...] = (Transmutation, Augmentation, ApplyEssence, Regal, Exalted, Chaos, Alchemy, Annulment)
+# The actions that draw on a rare item, by their key in `currency_tier.floors`: their floors are the floors `Junk` is weighed under.
+DRAWS_ON_A_RARE: dict[type, str] = {Exalted: "exalted_orb", Chaos: "chaos_orb"}
+
+
+def reads_only_the_pool_on_a_rare(data: GameData, action: Action) -> bool:  # noqa: ARG001 (data: for an action classed by its data)
+    """Whether `action` reads of a rare item only what the pool reads (see the module docstring)."""
+    if isinstance(action, ApplyEssence):
+        return ESSENCE_FROM is not Rarity.RARE
+    return isinstance(action, POOL_ONLY_ON_A_RARE)
+
+
+@dataclass(frozen=True)
+class Keying:
+    """The key of one search's states; see the module docstring. `reader` is the first offered action that reads more of a rare
+    than the pool (then the key is `state_of`'s), `floors` the floors the junk weights are taken under, `junk` the weights of each
+    clean junk group set (its sorted groups)."""
+
+    data: GameData
+    meets: Callable[[str], tuple[int, ...]]
+    reader: Action | None
+    floors: tuple[int | None, ...]
+    junk: dict[tuple[str, ...], tuple[tuple[int, int], ...]]
+
+    @classmethod
+    def of(cls, data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], actions: Iterable[Action]) -> "Keying":
+        actions = tuple(actions)
+        reader = next((action for action in actions if not reads_only_the_pool_on_a_rare(data, action)), None)
+        floors = {floor_of(DRAWS_ON_A_RARE[type(action)], action.tier) for action in actions if type(action) in DRAWS_ON_A_RARE}
+        ordered = tuple(sorted(floors, key=lambda floor: -1 if floor is None else floor))
+        junk = {} if reader is not None else _clean_junk(data, start, meets, ordered)
+        return cls(data, meets, reader, ordered, junk)
+
+    def __call__(self, item: Item) -> State:
+        state = state_of(item, self.data, self.meets)
+        if self.reader is not None or item.rarity is not Rarity.RARE:
+            return state
+        slots, junk = [], []
+        for slot in state.slots:
+            weights = None if slot.fractured or slot.desecrated else self.junk.get(slot.groups)
+            if weights is None:
+                slots.append(replace(slot, crafted=False))
+            else:
+                junk.append(Junk(slot.side, weights))
+        return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
+
+
+def _clean_junk(
+    data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], floors: tuple[int | None, ...]
+) -> dict[tuple[str, ...], tuple[tuple[int, int], ...]]:
+    """The weights of each clean junk group set of the search (see the module docstring)."""
+    found = pool(data, replace(start, rarity=Rarity.RARE, mods=(), unrevealed=()))
+    in_pool = {entry.mod_id for entry in found.entries}
+    essence_mods = {mod_id for essence_id in data.essences for mod_id in data.essence_mods(essence_id, start.base_id)}
+    on_item = in_pool | essence_mods
+    by_groups: dict[tuple[str, ...], set[str]] = {}
+    for mod_id in on_item:
+        by_groups.setdefault(tuple(sorted(data.mods[mod_id].groups)), set()).add(mod_id)
+
+    def ladder(mod_id: str) -> tuple[str, str, str]:
+        mod = data.mods[mod_id]
+        return (mod.type, mod.generation_type, mod.domain)
+
+    ladders: dict[tuple[str, str, str], set[str]] = {}
+    for mod_id in in_pool:
+        ladders.setdefault(ladder(mod_id), set()).add(mod_id)
+    cut = [floored(data, found, floor) for floor in floors]
+    junk = {}
+    for groups, mods in by_groups.items():
+        touching = {mod_id for mod_id in on_item if not set(groups).isdisjoint(data.mods[mod_id].groups)}
+        if touching != mods or any(meets(mod_id) for mod_id in mods):
+            continue
+        if any(not ladders[ladder(mod_id)] <= mods for mod_id in mods & in_pool):
+            continue
+        junk[groups] = tuple(
+            tuple(sum(entry.weight for entry in pool_cut.entries if entry.mod_id in mods and entry.side is side) for side in Side)
+            for pool_cut in cut
+        )
+    return junk
