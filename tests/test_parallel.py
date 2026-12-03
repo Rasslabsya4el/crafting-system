@@ -247,10 +247,11 @@ def sleeps(piece: int) -> int:
 def test_a_pool_past_the_memory_net_is_killed_and_says_so(monkeypatch):
     """#626 (OR-12): the workers hold memory the caller's net never saw; while a net is set, the wait on them reads the memory of the caller and its
     workers and kills them once it passes the limit, instead of letting the runner run out of memory."""
+    monkeypatch.setattr(parallel, "fork_room", lambda workers: workers)  # the fork's own question (#1813) left out: the memory passes the net after it
     monkeypatch.setattr(parallel, "held_mb", lambda under=None, paced=True: 12_000.0)
     with parallel.memory_net(10_000):
         with WorkerPool(make_base, (0,), workers=2) as pool:
-            with pytest.raises(parallel.MemoryNetReached, match="12,000 MB.*10,000 MB"):
+            with pytest.raises(parallel.MemoryNetReached, match="12,000 MB.*10,000 MB; the workers were stopped"):
                 pool.map(sleeps, [1, 2], chunk=1)
             assert pool._executor is None  # abandoned: the workers are gone
     assert parallel.active_memory_net() is None  # the net is the run's: it ends with the block

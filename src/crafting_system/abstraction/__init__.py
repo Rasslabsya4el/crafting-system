@@ -204,7 +204,9 @@ An Orb of Annulment reads the count of the junk and, through the sides, tags and
 its parts are fixed results and the removed mod's slot just disappears. A Fracturing Orb is a fixed result too:
 the slot of the fractured mod becomes a fractured mod. When an enabled action declares `Reads.fractures`, a
 fractured mod of a family told apart only by its family type is stored as that type's kind (`FracturedMod.mod_id`
-`"~3"`, not a mod id), which `compress` gives the concrete fractured mod too; the pilot count and the family-group
+`"~3"`, not a mod id), which `compress` gives the concrete fractured mod too. Only a type of the mod's own side: a fractured
+mod holds no side, so one whose kind is the type of its family's other side (an essence's mod off the pool's side) keeps its id
+(#1723). The pilot count and the family-group
 level refuse such a state. The tiers come from the pool of the item's influences (`actions.tiers_of`), so an
 influence mod has its own tier, and the family types are those of the pool with the influence tags: one context
 (tiers, kinds, labels) per set of influences, built when first needed; the family type numbers are shared, so one

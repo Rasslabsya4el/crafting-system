@@ -222,11 +222,15 @@ class KeysAhead:
         mark = time.perf_counter()
         try:
             futures = [self.pool.submit(_rows, tasks[at : at + step]) for at in range(0, len(tasks), step)]
+        except parallel.MemoryNetReached as reached:  # the net leaves no room for a worker's copy of this process (#1813): no pool again in this build
+            self._cut(str(reached), memory=True)
+            return False
         except Exception:  # noqa: BLE001  (the fork failed, no memory, or the pool broke: this process goes on alone, as with one worker)
             self._drop()
             return False
-        if not self.forked:  # the workers are forked at the first submit
+        if not self.forked:  # the workers are forked at the first submit (as many as the memory net leaves room for, `parallel.fork_room`)
             self.forked = True
+            self.count = self.pool.workers  # the workers forked: fewer than asked where the memory net had room for fewer
             self.fork = (time.perf_counter() - mark) / self.count
         self.pending.append((start, end, futures))
         self.next = end
