@@ -68,3 +68,54 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {refused: true}
+
+  - id: essence.several_mods_roll_on_base
+    statement: When an essence's table lists several mods for one item class, the essence gives on an item only the listed mods the base's tags let roll there (Essence of Enhancement the local defence mod of the base's defence type, Essence of the Infinite the attributes the base rolls); a listed mod that no spawn tag lets roll anywhere (Mark of the Abyssal Lord, the Perfect Essence of the Infinite's percent attributes) is kept whatever the base. Craft of Exile's PoE2 data does the same through its weights (0.5.5.5) - on Rawhide Boots it weighs only the evasion mod of the six, on Rough Greaves only the armour one - and its emulator adds a listed mod only when it has a tier on the item's base (its code, the copy of 2026-11-18). An essence whose table lists one mod is not filtered so.
+    confidence: assumed
+    source: https://poe2db.tw/us/Greater_Essence_of_Enhancement
+    quote: "Armour : (68 — 79) % increased Armour , Evasion and Energy Shield"
+    question: Does an essence whose text names several mods (Enhancement "increased Armour, Evasion and Energy Shield", the Infinite "+# to Strength, Dexterity or Intelligence") give only a mod the base can roll - the base's own defence type, an attribute the base rolls - or any of them?
+    in_game_check: Use 10 Lesser Essences of Enhancement on magic evasion boots (Rawhide Boots) and 10 Lesser Essences of the Infinite on magic one-hand maces; write down each mod given. Only increased Evasion on the boots and only Strength on the maces confirm the claim; an Armour or Energy Shield mod, or Dexterity or Intelligence on a mace, refutes it.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {only_when_several: true, keep_untagged: true}
+
+  - id: essence.several_mods_drawn_uniformly
+    statement: Of the mods an essence may give on an item (essence.several_mods_roll_on_base), those of a mod group the item already holds are left out, and one of the rest is drawn with equal chance; the essence is refused only when every one of them is left out. Craft of Exile's PoE2 emulator draws so (its code, the copy of 2026-11-18). On a ring a Greater Essence of the Infinite gives Strength, Dexterity or Intelligence, a third each, and on a ring that already has Strength, Dexterity or Intelligence, a half each.
+    confidence: assumed
+    source: "[COE]"
+    quote: "if(!modConflict){validEntries.push(entry)} ... let randomEntry=Math.floor(Math.random()*modEntries.length)"
+    question: When an essence can give several mods on an item (Essence of the Infinite on a ring), is the mod drawn with equal chance among them, and does a mod group already on the item only remove that mod from the draw rather than refuse the essence?
+    in_game_check: Use 30 Lesser Essences of the Infinite on magic rings with no attribute mod and write down the attribute each gives (about 10 each); then use 10 on magic rings with a Strength suffix and check that none is refused and each gives Dexterity or Intelligence.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {draw: uniform}
+
+  - id: essence.abyss_side_equal
+    statement: Essence of the Abyss adds Mark of the Abyssal Lord as a prefix or a suffix (EssenceAbyssPrefix, EssenceAbyssSuffix) with equal chance, whichever side its removal took from; a side that cannot take the mark is not drawn.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Essence_of_the_Abyss
+    quote: "The weighting appears to be equal regardless of whether a prefix or suffix was removed, unless if a prefix or suffix is blocked from being added by this essence."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {mods: [EssenceAbyssPrefix, EssenceAbyssSuffix], draw: uniform}
+
+  - id: essence.abyss_mark_excludes_desecrated
+    statement: Mark of the Abyssal Lord (the mod group EssenceAbyss) and a desecrated mod, revealed or not, are never on one item - Essence of the Abyss cannot add the mark to an item with a desecrated mod, and a bone replaces the mark with an unrevealed desecrated mod.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Essence_of_the_Abyss
+    quote: "This modifier is considered mutually exclusive with a desecrated modifier; it is not possible to add this affix to an item that already has a desecrated modifier."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {group: EssenceAbyss}
+
+  - id: essence.corrupted_tier_does_not_corrupt
+    statement: The six essences filed under the tier Corrupted (Hysteria, Delirium, Horror, Insanity, the Abyss, the Breach) do not corrupt the item they are used on; like a Perfect essence they remove a mod of a rare and add theirs (essence.perfect_and_corrupted_replace). The tier names where they come from (a Vaal Orb on an essence monster; Abyss and Breach essence monsters), and Craft of Exile's data marks no tier as corrupting (essences.types, corrupted false on all six, 0.5.5.5). An essence is told apart by its id, never by this tier.
+    confidence: assumed
+    source: https://poe2db.tw/us/Essence_of_Hysteria
+    quote: "Removes a random modifier and augments a Rare item with a new guaranteed modifier"
+    question: Does an Essence of Hysteria, Delirium, Horror, Insanity, the Abyss or the Breach corrupt the item it is used on, or does the item stay uncorrupted?
+    in_game_check: Use one Essence of Hysteria (or any of the six) on a rare item and look at the item; if it does not read "Corrupted" and a Chaos Orb can still be used on it, the claim holds.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {corrupts_item: false}

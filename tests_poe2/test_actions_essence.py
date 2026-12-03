@@ -1,6 +1,6 @@
 """A Lesser, normal or Greater essence on a magic item (#1863), on the committed excerpt `fixtures/actions/`. Its essences, with
 their mods on boots (Craft of Exile's essence table): Greater Essence of Ruin (ChaosResist4), Lesser Essence of the Body
-(IncreasedLife3), Greater Essence of the Infinite (Strength6, Dexterity6, Intelligence6: several, #1859), Greater Essence of Flames
+(IncreasedLife3), Greater Essence of the Infinite (Strength6, Dexterity6, Intelligence6: of which only Dexterity6 rolls on these dex boots, #1859), Greater Essence of Flames
 (none on boots), Essence of Hysteria (tier Corrupted, MovementVelocity5), Perfect Essence of Ruin (tier Perfect)."""
 
 from dataclasses import replace
@@ -59,7 +59,7 @@ def test_a_raised_crafted_limit_takes_a_second_crafted_mod(data):
         (HYSTERIA, Rarity.MAGIC, ("ChaosResist1",), "is of tier Corrupted"),
         (PERFECT_RUIN, Rarity.MAGIC, ("MovementVelocity5",), "is of tier Perfect"),
         (FLAMES, Rarity.MAGIC, ("MovementVelocity5",), "gives no mod on Boots"),
-        (INFINITE, Rarity.MAGIC, ("MovementVelocity5",), "lists 3 mods on Boots (Strength6, Dexterity6, Intelligence6)"),
+        (INFINITE, Rarity.MAGIC, ("Dexterity6",), "adds Dexterity6, and the item already has a mod of its group Dexterity"),
         (BODY, Rarity.MAGIC, ("IncreasedLife2",), "already has a mod of its group IncreasedLife (essence.taken_group_refused)"),
         (CURRENCY + "NoSuchEssence", Rarity.MAGIC, (), "not in the game data, not an essence"),
     ],
@@ -73,8 +73,12 @@ def test_refusals(data, essence, rarity, mods, words):
     assert str(raised.value) == reason
 
 
-def test_the_several_mods_refusal_names_its_issue(data):
-    assert "#1859" in ApplyEssence(INFINITE).refusal(data, boots(data, Rarity.MAGIC, "MovementVelocity5"))
+def test_the_infinite_on_dex_boots_gives_dexterity_only(data):
+    """#1859: of Strength6, Dexterity6 and Intelligence6 only Dexterity6 rolls on Rawhide Boots (`essence.several_mods_roll_on_base`)."""
+    magic = boots(data, Rarity.MAGIC, "MovementVelocity5")
+    (outcome,) = ApplyEssence(INFINITE).outcomes(data, magic)
+    assert outcome.probability == 1
+    assert ExplicitMod("Dexterity6", crafted=True) in outcome.item.mods
 
 
 def test_an_item_at_its_crafted_limit_is_refused(data):

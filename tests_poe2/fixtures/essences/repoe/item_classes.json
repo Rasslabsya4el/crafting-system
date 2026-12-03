@@ -1,0 +1,20 @@
+{
+ "Boots": {
+  "category": "Boots",
+  "category_id": "Boots",
+  "name": "Boots",
+  "influence_tags": null
+ },
+ "Ring": {
+  "category": "Ring",
+  "category_id": "Ring",
+  "name": "Rings",
+  "influence_tags": null
+ },
+ "StackableCurrency": {
+  "category": "Currency",
+  "category_id": "Currency",
+  "name": "Stackable Currency",
+  "influence_tags": null
+ }
+}

@@ -1,0 +1,1107 @@
+coedata={
+ "classes": {
+  "entries": [
+   {
+    "id": 9,
+    "label": 84,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_dex_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 10,
+    "label": 85,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_dexint",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 11,
+    "label": 86,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_int_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 12,
+    "label": 87,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_str_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 13,
+    "label": 88,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_strdex",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 14,
+    "label": 89,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_all",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 15,
+    "label": 90,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_strint",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 16,
+    "label": 91,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "boots",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 33,
+    "label": 124,
+    "group": 5,
+    "class": 5,
+    "category": 8,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "ring",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   }
+  ]
+ },
+ "items": {
+  "entries": [
+   {
+    "id": 2583,
+    "key": "Metadata/Items/Rings/FourRing1",
+    "label": 243,
+    "class": 33,
+    "drop": 1,
+    "implicits": [
+     1586
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     2,
+     0
+    ],
+    "image": "Art/2DItems/Rings/Basetypes/IronRing",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Iron Ring"
+   },
+   {
+    "id": 2449,
+    "key": "Metadata/Items/Armours/Boots/FourBootsStr1",
+    "label": 1483,
+    "class": 12,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": {
+     "armour": 22
+    },
+    "tags": [
+     38,
+     1082,
+     4,
+     7,
+     0
+    ],
+    "image": "Art/2DItems/Armours/Boots/Basetypes/BootsStr01",
+    "dim": [
+     2,
+     2
+    ],
+    "sockets": 1,
+    "wiki": "Rough Greaves"
+   },
+   {
+    "id": 2457,
+    "key": "Metadata/Items/Armours/Boots/FourBootsDex1",
+    "label": 1518,
+    "class": 9,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": {
+     "evasion": 15
+    },
+    "tags": [
+     39,
+     1082,
+     4,
+     7,
+     0
+    ],
+    "image": "Art/2DItems/Armours/Boots/Basetypes/BootsDex01",
+    "dim": [
+     2,
+     2
+    ],
+    "sockets": 1,
+    "wiki": "Rawhide Boots"
+   },
+   {
+    "id": 113,
+    "key": "Metadata/Items/Currency/CurrencyGreaterEssenceDefences",
+    "label": 2058,
+    "class": null,
+    "drop": 60,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/GreaterDefencesEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Greater Essence of Enhancement"
+   },
+   {
+    "id": 122,
+    "key": "Metadata/Items/Currency/CurrencyGreaterEssenceAttribute",
+    "label": 2067,
+    "class": null,
+    "drop": 60,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/GreaterAttributeEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Greater Essence of the Infinite"
+   },
+   {
+    "id": 139,
+    "key": "Metadata/Items/Currency/CurrencyCorruptedEssenceHysteria",
+    "label": 2080,
+    "class": null,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/CorruptedEssenceHysteria",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Essence of Hysteria"
+   },
+   {
+    "id": 143,
+    "key": "Metadata/Items/Currency/CurrencyCorruptedEssenceAbyss",
+    "label": 2088,
+    "class": null,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/AbyssalEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Essence of the Abyss"
+   },
+   {
+    "id": 144,
+    "key": "Metadata/Items/Currency/CurrencyCorruptedEssenceBreach",
+    "label": 2089,
+    "class": null,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/BreachEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Essence of the Breach"
+   }
+  ]
+ },
+ "mods": {
+  "entries": [
+   {
+    "id": 5,
+    "key": "Strength6",
+    "label": 2817,
+    "group": 48,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14,
+    "key": "Dexterity6",
+    "label": 2826,
+    "group": 49,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 570,
+      "label": 2821,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 23,
+    "key": "Intelligence6",
+    "label": 2905,
+    "group": 74,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 567,
+      "label": 2900,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 75,
+    "key": "ChaosResist4",
+    "label": 2946,
+    "group": 80,
+    "minlvl": 56,
+    "maxlvl": 100,
+    "power": 17.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       16,
+       19
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 80,
+    "key": "IncreasedLife3",
+    "label": 2952,
+    "group": 81,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       30,
+       39
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 81,
+    "key": "IncreasedLife4",
+    "label": 2953,
+    "group": 81,
+    "minlvl": 24,
+    "maxlvl": 100,
+    "power": 49.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       40,
+       59
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 904,
+    "key": "ManaRegeneration5",
+    "label": 2998,
+    "group": 89,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 54.5,
+    "stats": [
+     {
+      "index": 124,
+      "label": 2994,
+      "range": [
+       50,
+       59
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1111,
+    "key": "ItemFoundRarityIncrease2",
+    "label": 3003,
+    "group": 93,
+    "minlvl": 24,
+    "maxlvl": 100,
+    "power": 12.5,
+    "stats": [
+     {
+      "index": 148,
+      "label": 1990,
+      "range": [
+       11,
+       14
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14517,
+    "key": "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance",
+    "label": 2801,
+    "group": 112,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 15,
+    "stats": [
+     {
+      "index": 8124,
+      "label": 3043,
+      "range": [
+       13,
+       17
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 449,
+    "key": "MovementVelocity5",
+    "label": 3584,
+    "group": 331,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 30,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       30,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 233,
+    "key": "LocalIncreasedPhysicalDamageReductionRatingPercent5",
+    "label": 4081,
+    "group": 228,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 112,
+      "label": 3395,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 241,
+    "key": "LocalIncreasedEvasionRatingPercent5",
+    "label": 4475,
+    "group": 229,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 115,
+      "label": 3397,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 249,
+    "key": "LocalIncreasedEnergyShieldPercent5",
+    "label": 4494,
+    "group": 230,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 131,
+      "label": 3399,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 257,
+    "key": "LocalIncreasedArmourAndEvasion5",
+    "label": 4512,
+    "group": 231,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 762,
+      "label": 3401,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 265,
+    "key": "LocalIncreasedArmourAndEnergyShield5",
+    "label": 4531,
+    "group": 232,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 761,
+      "label": 3403,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 273,
+    "key": "LocalIncreasedEvasionAndEnergyShield5_",
+    "label": 4550,
+    "group": 233,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 73.5,
+    "stats": [
+     {
+      "index": 763,
+      "label": 3405,
+      "range": [
+       68,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 4590,
+    "key": "EssenceAbyssPrefix",
+    "label": 5044,
+    "group": 1142,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 1,
+    "stats": [
+     {
+      "index": 22807,
+      "label": 5045,
+      "range": [
+       1,
+       1
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": false
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 4591,
+    "key": "EssenceAbyssSuffix",
+    "label": 3747,
+    "group": 1143,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 1,
+    "stats": [
+     {
+      "index": 22807,
+      "label": 5045,
+      "range": [
+       1,
+       1
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": false
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 4592,
+    "key": "EssenceBreach",
+    "label": 5052,
+    "group": 1159,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 20,
+    "stats": [
+     {
+      "index": 11941,
+      "label": 5053,
+      "range": [
+       20,
+       20
+      ],
+      "scalable": false,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1586,
+    "key": "RingImplicitPhysicalDamage1",
+    "label": null,
+    "group": 1278,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 5,
+    "stats": [
+     {
+      "index": 30,
+      "label": 2981,
+      "range": [
+       1,
+       1
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 31,
+      "label": 2981,
+      "range": [
+       4,
+       4
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   }
+  ]
+ },
+ "classmods": {
+  "9": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "14": 1000,
+   "241": 1000
+  },
+  "10": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "14": 500,
+   "23": 500,
+   "273": 1000
+  },
+  "11": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "23": 1000,
+   "249": 1000
+  },
+  "12": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "5": 1000,
+   "233": 1000
+  },
+  "13": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "5": 500,
+   "14": 500,
+   "257": 1000
+  },
+  "14": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "5": 1000,
+   "14": 1000,
+   "23": 1000
+  },
+  "15": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1,
+   "5": 500,
+   "23": 500,
+   "265": 1000
+  },
+  "16": {
+   "80": 1000,
+   "81": 1000,
+   "449": 1000,
+   "1111": 1000,
+   "75": 250,
+   "14517": 1
+  },
+  "33": {
+   "5": 1000,
+   "14": 1000,
+   "23": 1000,
+   "75": 250,
+   "80": 1000,
+   "81": 1000,
+   "904": 1000,
+   "1111": 1000,
+   "14517": 1
+  }
+ },
+ "essences": {
+  "types": [
+   {
+    "id": "Lesser",
+    "label": 5341,
+    "corrupted": false
+   },
+   {
+    "id": "Normal",
+    "label": 5342,
+    "corrupted": false
+   },
+   {
+    "id": "Greater",
+    "label": 5343,
+    "corrupted": false
+   },
+   {
+    "id": "Perfect",
+    "label": 5344,
+    "corrupted": false
+   },
+   {
+    "id": "Corrupted",
+    "label": 5345,
+    "corrupted": false
+   },
+   {
+    "id": "Alloy",
+    "label": 5346,
+    "corrupted": false
+   }
+  ],
+  "entries": [
+   {
+    "id": 26,
+    "item": 113,
+    "label": 2058,
+    "level": null,
+    "restriction": null,
+    "type": 2
+   },
+   {
+    "id": 35,
+    "item": 122,
+    "label": 2067,
+    "level": null,
+    "restriction": null,
+    "type": 2
+   },
+   {
+    "id": 48,
+    "item": 139,
+    "label": 2080,
+    "level": null,
+    "restriction": null,
+    "type": 4
+   },
+   {
+    "id": 56,
+    "item": 143,
+    "label": 2088,
+    "level": null,
+    "restriction": null,
+    "type": 4
+   },
+   {
+    "id": 57,
+    "item": 144,
+    "label": 2089,
+    "level": null,
+    "restriction": null,
+    "type": 4
+   }
+  ],
+  "byessences": {
+   "26": {
+    "23": [
+     233,
+     241,
+     249,
+     257,
+     265,
+     273
+    ]
+   },
+   "35": {
+    "23": [
+     5,
+     14,
+     23
+    ],
+    "5": [
+     5,
+     14,
+     23
+    ]
+   },
+   "48": {
+    "23": [
+     449
+    ],
+    "5": [
+     904
+    ]
+   },
+   "56": {
+    "23": [
+     4590,
+     4591
+    ],
+    "5": [
+     4590,
+     4591
+    ]
+   },
+   "57": {
+    "5": [
+     4592
+    ]
+   }
+  }
+ }
+};
