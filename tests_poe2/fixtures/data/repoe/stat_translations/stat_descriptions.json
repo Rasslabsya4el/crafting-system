@@ -1,0 +1,830 @@
+[
+ {
+  "English": [
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": null,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     []
+    ],
+    "string": "{0}% increased Movement Speed",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": null,
+      "max": -1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     [
+      "negate"
+     ]
+    ],
+    "string": "{0}% reduced Movement Speed",
+    "reminder_text": null,
+    "is_markup": null
+   }
+  ],
+  "ids": [
+   "base_movement_velocity_+%"
+  ],
+  "trade_stats": [
+   {
+    "id": "crafted.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "crafted",
+    "option": null
+   },
+   {
+    "id": "desecrated.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "desecrated",
+    "option": null
+   },
+   {
+    "id": "enchant.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "enchant",
+    "option": null
+   },
+   {
+    "id": "explicit.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "explicit",
+    "option": null
+   },
+   {
+    "id": "fractured.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "fractured",
+    "option": null
+   },
+   {
+    "id": "implicit.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "implicit",
+    "option": null
+   },
+   {
+    "id": "pseudo.pseudo_increased_movement_speed",
+    "text": "#% increased Movement Speed",
+    "type": "pseudo",
+    "option": null
+   },
+   {
+    "id": "rune.stat_2250533757",
+    "text": "#% increased Movement Speed",
+    "type": "augment",
+    "option": null
+   },
+   {
+    "id": "sanctum.stat_1416455556",
+    "text": "#% increased Movement Speed",
+    "type": "sanctum",
+    "option": null
+   }
+  ],
+  "hidden": null,
+  "French": null,
+  "German": null,
+  "Japanese": null,
+  "Korean": null,
+  "Portuguese": null,
+  "Russian": null,
+  "Spanish": null,
+  "Thai": null,
+  "Traditional Chinese": null
+ },
+ {
+  "English": [
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": null,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     []
+    ],
+    "string": "{0}% increased [Evasion|Evasion] Rating",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": null,
+      "max": -1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     [
+      "negate"
+     ]
+    ],
+    "string": "{0}% reduced [Evasion|Evasion] Rating",
+    "reminder_text": null,
+    "is_markup": null
+   }
+  ],
+  "ids": [
+   "local_evasion_rating_+%"
+  ],
+  "trade_stats": [
+   {
+    "id": "crafted.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "crafted",
+    "option": null
+   },
+   {
+    "id": "desecrated.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "desecrated",
+    "option": null
+   },
+   {
+    "id": "enchant.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "enchant",
+    "option": null
+   },
+   {
+    "id": "explicit.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "explicit",
+    "option": null
+   },
+   {
+    "id": "fractured.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "fractured",
+    "option": null
+   },
+   {
+    "id": "sanctum.stat_3882471944",
+    "text": "#% increased Evasion Rating",
+    "type": "sanctum",
+    "option": null
+   }
+  ],
+  "hidden": null,
+  "French": null,
+  "German": null,
+  "Japanese": null,
+  "Korean": null,
+  "Portuguese": null,
+  "Russian": null,
+  "Spanish": null,
+  "Thai": null,
+  "Traditional Chinese": null
+ },
+ {
+  "English": [
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": null,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     []
+    ],
+    "string": "{0}% increased [Trap] Damage",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": null,
+      "max": -1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     [
+      "negate"
+     ]
+    ],
+    "string": "{0}% reduced [Trap] Damage",
+    "reminder_text": null,
+    "is_markup": null
+   }
+  ],
+  "ids": [
+   "trap_damage_+%"
+  ],
+  "trade_stats": null,
+  "hidden": null,
+  "French": null,
+  "German": null,
+  "Japanese": null,
+  "Korean": null,
+  "Portuguese": null,
+  "Russian": null,
+  "Spanish": null,
+  "Thai": null,
+  "Traditional Chinese": null
+ },
+ {
+  "English": [
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": null,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     []
+    ],
+    "string": "{0}% increased [Evasion|Evasion Rating]",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": null,
+      "max": -1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#"
+    ],
+    "index_handlers": [
+     [
+      "negate"
+     ]
+    ],
+    "string": "{0}% reduced [Evasion|Evasion Rating]",
+    "reminder_text": null,
+    "is_markup": null
+   }
+  ],
+  "ids": [
+   "evasion_rating_+%"
+  ],
+  "trade_stats": [
+   {
+    "id": "crafted.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "crafted",
+    "option": null
+   },
+   {
+    "id": "desecrated.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "desecrated",
+    "option": null
+   },
+   {
+    "id": "enchant.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "enchant",
+    "option": null
+   },
+   {
+    "id": "explicit.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "explicit",
+    "option": null
+   },
+   {
+    "id": "fractured.stat_2106365538",
+    "text": "#% increased Evasion Rating",
+    "type": "fractured",
+    "option": null
+   },
+   {
+    "id": "sanctum.stat_3882471944",
+    "text": "#% increased Evasion Rating",
+    "type": "sanctum",
+    "option": null
+   }
+  ],
+  "hidden": null,
+  "French": null,
+  "German": null,
+  "Japanese": null,
+  "Korean": null,
+  "Portuguese": null,
+  "Russian": null,
+  "Spanish": null,
+  "Thai": null,
+  "Traditional Chinese": null
+ },
+ {
+  "English": [
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#",
+     "ignore",
+     "ignore"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     }
+    ],
+    "format": [
+     "ignore",
+     "#",
+     "ignore"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {1} Emerald Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "ignore",
+     "ignore",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {2} Sapphire Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#",
+     "#",
+     "ignore"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby and {1} Emerald Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#",
+     "ignore",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby and {2} Sapphire Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "ignore",
+     "#",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {1} Emerald and {2} Sapphire Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     },
+     {
+      "min": 1,
+      "max": 1,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#",
+     "#",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby, {1} Emerald, and {2} Sapphire Jewel in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#",
+     "ignore",
+     "ignore"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     }
+    ],
+    "format": [
+     "ignore",
+     "#",
+     "ignore"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {1} Emerald Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     }
+    ],
+    "format": [
+     "ignore",
+     "ignore",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {2} Sapphire Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     }
+    ],
+    "format": [
+     "#",
+     "#",
+     "ignore"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby and {1} Emerald Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     }
+    ],
+    "format": [
+     "#",
+     "ignore",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby and {2} Sapphire Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": null
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     }
+    ],
+    "format": [
+     "ignore",
+     "#",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {1} Emerald and {2} Sapphire Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   },
+   {
+    "condition": [
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     },
+     {
+      "min": 0,
+      "max": 0,
+      "negated": true
+     }
+    ],
+    "format": [
+     "#",
+     "#",
+     "#"
+    ],
+    "index_handlers": [
+     [],
+     [],
+     []
+    ],
+    "string": "You can only Socket {0} Ruby, {1} Emerald, and {2} Sapphire Jewels in this item",
+    "reminder_text": null,
+    "is_markup": null
+   }
+  ],
+  "ids": [
+   "local_can_socket_x_ruby_jewels_exclude_disallowed_types",
+   "local_can_socket_x_emerald_jewels_exclude_disallowed_types",
+   "local_can_socket_x_sapphire_jewels_exclude_disallowed_types"
+  ],
+  "trade_stats": [
+   {
+    "id": "explicit.stat_853326030",
+    "text": "You can only Socket # Ruby Jewel in this item",
+    "type": "explicit",
+    "option": null
+   }
+  ],
+  "hidden": null,
+  "French": null,
+  "German": null,
+  "Japanese": null,
+  "Korean": null,
+  "Portuguese": null,
+  "Russian": null,
+  "Spanish": null,
+  "Thai": null,
+  "Traditional Chinese": null
+ }
+]
