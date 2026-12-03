@@ -9,12 +9,12 @@ reads of a rare item only what `items.pool` reads (`reads_only_the_pool_on_a_rar
    (`chaos_orb.removal_uniform`, `orb_of_annulment.removal_uniform`), an Exalted or Chaos Orb reads the item's groups and free sides,
    and the goal check reads no mark. No action makes a rare item magic again, so the mark is never read later either.
 2. a junk slot is held only as its side and the pool weights it blocks (`Junk`). A mod group set is junk when no mod of it meets a
-   requirement and it is clean: every mod that can be on the item (the pool of the start made rare, and every essence's mod on the
-   base) whose groups meet it has exactly these groups, every tier ladder of the pool (`floor.py`'s ladder: type, side, domain)
-   with a mod of it has only mods of it, and the tags explicit mods add (`mod_weight.explicit_mods_add_tags`, #1988) leave it
-   alone: none of its mods adds a tag that changes whether a mod of the search rolls, and none is a mod whose rolling such a tag
-   changes (`_tag_touched`). Its weights are, for each floor an offered Exalted or Chaos Orb draws under (no floor for the plain
-   orb), the pool weight of its mods on each side after that floor's cut.
+   requirement and it is clean: every mod that can be on the item (the pool of the start made rare, the start's own mods and every
+   essence's mod on the base) whose groups meet it has exactly these groups, every tier ladder of the pool (`floor.py`'s ladder:
+   type, side, domain) with a mod of it has only mods of it, and the tags explicit mods add (`mod_weight.explicit_mods_add_tags`,
+   #1988) leave it alone: none of its mods adds a tag that changes whether a mod of the search rolls, and none is a mod whose
+   rolling such a tag changes (`_tag_touched`). Its weights are, for each floor an offered Exalted or Chaos Orb draws under (no
+   floor for the plain orb), the pool weight of its mods on each side after that floor's cut.
 
 Why part 2 is exact. Two rare items X and Y of one key hold the same explicit slots, the same unrevealed slots and the same multiset
 of `Junk` (so the same count of slots per side), and differ only in which clean junk group sets stand behind equal `Junk`. The
@@ -186,7 +186,7 @@ def _clean_junk(
     found = pool(data, replace(start, rarity=Rarity.RARE, mods=(), unrevealed=()))
     in_pool = {entry.mod_id for entry in found.entries}
     essence_mods = {mod_id for essence_id in data.essences for mod_id in data.essence_mods(essence_id, start.base_id)}
-    on_item = in_pool | essence_mods
+    on_item = in_pool | essence_mods | {mod.mod_id for mod in start.mods}  # the start's own mods too (#1988 checker)
     by_groups: dict[tuple[str, ...], set[str]] = {}
     for mod_id in on_item:
         by_groups.setdefault(tuple(sorted(data.mods[mod_id].groups)), set()).add(mod_id)
