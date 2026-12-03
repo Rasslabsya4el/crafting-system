@@ -20,7 +20,9 @@ The rule (PoE1's OR-8, kept for PoE2): while the search found at least `MARKET_L
 those read are usable, the price is the mean of the cheapest `CHEAPEST` usable ones; with fewer it is the mean of the usable ones
 there are, marked thin. OR-8's "last price read while the market had enough" needs a history of reads, which nothing keeps yet
 (#1892). A listing is usable when it is a normal item of the searched item level, priced in Exalted, Divine or Chaos Orbs, which the
-price file's rates turn into Exalted Orbs. A search with no usable listing gives no price: the base stays unpriced and the planner
+price file's rates turn into Exalted Orbs. An "Exceptional" listing (type line "Exceptional Tasalian Greaves") is the same base
+type, found by the same search on `type`, with more quality or sockets than a dropped one; it holds the same mods and is a base a
+player buys as readily, so it counts. A search with no usable listing gives no price: the base stays unpriced and the planner
 refuses or takes a stated price, never 0.
 """
 
@@ -79,7 +81,8 @@ def _usable(listing: Mapping[str, Any], search: TradeSearch, rates: PriceFile) -
     if not is_price(amount) or currency not in _KNOWN_CURRENCIES:
         return None
     per = {"exalted": 1.0, "divine": rates.exalted_per_divine, "chaos": rates.exalted_per_chaos}[currency]
-    return float(amount) * per
+    exalted = float(amount) * per
+    return exalted if is_price(exalted) else None  # an amount too large to count is not a price
 
 
 def load_trade_searches(path: Path, league: str) -> tuple[str, tuple[TradeSearch, ...]]:
@@ -133,15 +136,24 @@ def _search(raw: object, where: str) -> TradeSearch:
             raise ValueError
     except ValueError:
         raise ValueError(f"{where} ({name}): searched_at must be an ISO timestamp with a time zone") from None
-    return TradeSearch(name, item_level, stamp.astimezone(UTC), total, tuple(listings))
+    return TradeSearch(name, item_level, stamp.astimezone(UTC).replace(microsecond=0), total, tuple(listings))
 
 
 def _is_count(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+def unpriced_searches(price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...]) -> list[str]:
+    """The searches with no usable listing, in words, for the command line to name."""
+    return [
+        f"{search.name}, item level {search.item_level}: no usable listing of {search.total} found"
+        for search in searches
+        if base_price_of(search, price_file, source) is None
+    ]
+
+
 def with_trade_bases(price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...]) -> PriceFile:
-    """The price file with the bases the searches price; a search with no usable listing adds nothing."""
+    """The price file with the bases the searches price; a search with no usable listing adds nothing (`unpriced_searches`)."""
     bases = dict(price_file.bases)
     for search in searches:
         price = base_price_of(search, price_file, source)

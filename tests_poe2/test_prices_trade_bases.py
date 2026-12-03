@@ -28,6 +28,7 @@ from crafting_system_poe2.prices.trade_bases import (
     base_price_of,
     load_trade_searches,
     trade_searches_from_document,
+    unpriced_searches,
     with_trade_bases,
 )
 
@@ -75,6 +76,16 @@ def test_fewer_than_three_usable_listings_is_thin_however_many_were_found():
 def test_no_usable_listing_gives_no_price_never_zero():
     assert base_price_of(search([]), RATES) is None
     assert base_price_of(search([listing(1, "mirror")]), RATES) is None
+    assert base_price_of(search([listing(1e308, "divine")]), RATES) is None  # too large to count: not infinity
+
+
+def test_a_searched_at_with_fractions_of_a_second_round_trips(tmp_path):
+    document = recorded_document()
+    document["searches"][0]["searched_at"] = "2026-12-03T13:30:38.75+00:00"
+    _, searches = trade_searches_from_document(document, LEAGUE, "recorded")
+    built = with_trade_bases(RATES, TRADE_SOURCE, searches)
+    write_price_file(tmp_path / "p.json", built)
+    assert load_price_file(tmp_path / "p.json") == built
 
 
 # --- the recorded search of reference craft 1 -------------------------------------------------
@@ -142,9 +153,10 @@ def test_bases_round_trip_and_a_file_without_them_writes_none(tmp_path):
     assert "bases" not in json.loads(out.read_text(encoding="utf-8")) and load_price_file(out).bases == {}
 
 
-def test_a_search_with_no_usable_listing_adds_no_base():
+def test_a_search_with_no_usable_listing_adds_no_base_and_is_named():
     empty = TradeSearch("Tasalian Greaves", 82, SEARCHED_AT, 0, ())
     assert with_trade_bases(RATES, TRADE_SOURCE, (empty,)).bases == {}
+    assert unpriced_searches(RATES, TRADE_SOURCE, (empty,)) == ["Tasalian Greaves, item level 82: no usable listing of 0 found"]
 
 
 def snapshot_document():

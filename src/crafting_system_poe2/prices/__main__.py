@@ -30,7 +30,7 @@ from .poe_ninja import (
 )
 from .price_file import PriceFile, counts_by_kind, write_price_file
 from .price_names import CRAFT_GOODS, KINDS
-from .trade_bases import load_trade_searches, with_trade_bases
+from .trade_bases import load_trade_searches, unpriced_searches, with_trade_bases
 
 
 def summary(price_file: PriceFile) -> str:
@@ -90,13 +90,18 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("--fetched-at must be an ISO timestamp with a time zone, e.g. 2026-12-03T09:36:30Z")
             answers = _read_answers(args.raw_dir)
         price_file = build_price_file(answers, league, fetched_at)
+        dropped: list[str] = []
         if args.trade_bases is not None:
-            price_file = with_trade_bases(price_file, *load_trade_searches(args.trade_bases, price_file.league))
+            source, searches = load_trade_searches(args.trade_bases, price_file.league)
+            dropped = unpriced_searches(price_file, source, searches)
+            price_file = with_trade_bases(price_file, source, searches)
     except (SourceError, OSError, ValueError) as error:  # a source failure, a missing or unreadable saved answer, bad JSON
         print(f"error: {error}", file=sys.stderr)
         return 1
     write_price_file(args.out, price_file)
     print(summary(price_file))
+    for line in dropped:
+        print(f"  base not priced: {line}")
     return 0
 
 
