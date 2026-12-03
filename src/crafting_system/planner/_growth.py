@@ -10,10 +10,7 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   passing the leaf (`finishes`), the declared bound or `reach_bound` for an erasing reroll, `add_bound` (or the declared draw's) for an
   addition, none for any other kind. And what it declares at the start item: that it fractures, makes or restores an imprint, needs a veiled
   placeholder or makes one, needs a crafted mod, adds crafted mods, adds no mod at all (a craft that only removes), and which metamods it adds
-  (a lock of a side, a tag kept out of the draws, more crafted mods). An addition the bare item refuses, or whose result there is no one-mod
-  pool draw (a Harvest craft that adds a mod of a tag and removes another: nothing to remove), has its chance read on its exact results at an
-  item of the shape where it acts: the shape's own item, else that item with one mod of its pool that no wanted mod needs (`_filled`), and
-  whether it fans out is read there too (#1883). Read at the bare item alone its chance was empty at every shape, so no role ever named it.
+  (a lock of a side, a tag kept out of the draws, more crafted mods).
 * **Round 0, the seed** (`seed`): per wanted mod not passing at the start, the `PER_ROLE` offers of least cost over chance (any kind, any shape).
 * **The diagnosis of a plan in hand** (`Grower.next`). Its steps are its actions by their cost share (expected uses times price, read on the
   plan's lumped chain, `step_shares`); the dearest step `D` not diagnosed yet is read at the states where it acts: `W`, the wanted mods not
@@ -153,7 +150,6 @@ The `PER_ROLE` count orders what is searched first; it cuts nothing (OR-12): eve
 
 from __future__ import annotations
 
-import itertools
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -238,7 +234,6 @@ class OfferTable:
     _finished: tuple | None = None  # `finished`, read once
     rebuy: float | None = None  # what buying the start item again costs; None when it is not bought (no reset closure)
     _reset: dict[frozenset[int], frozenset[int]] | None = None  # `reset_closure`, read once for each set of offers held back
-    _fills: dict | None = None  # `_filled`, read once per item
 
     def __init__(self, data: GameData, abstraction: Abstraction, start: CompressedState, item: Item, priced: Sequence[PricedOffer],
                  ask: Callable[[], None] | None = None, locking: Callable[[], Abstraction] | None = None, rebuy: float | None = None) -> None:  # fmt: skip
@@ -294,18 +289,10 @@ class OfferTable:
                     if not entry.fans:
                         entry.fans = self._fans_at(action, view)
                     declared = action.added_draw(data, view) is not None
-                    at_item: dict[int, Fraction] | None = None
                     for leaf in self.open:
-                        try:
-                            chance = (  # the order's figure (#1506): the held mods read per shape, not a bound, and no floor reads `entry.chance`
-                                declared_add_bound(abstraction, action, view, (leaf,), ranking=True) if declared else add_bound(abstraction, bare, action, (leaf,), held, ranking=True)
-                            )
-                        except (NotApplicableError, OutOfScopeError, ValueError):  # refused at the bare item: it says nothing of the items that hold more
-                            chance = None
-                        if chance is None and not declared:  # no figure at the bare item: read at the shape's own item, where it may act (#1883)
-                            if at_item is None:
-                                at_item = self._chance_at_item(abstraction, action, view)
-                            chance = at_item.get(leaf)
+                        chance = (  # the order's figure (#1506): the held mods read per shape, not a bound, and no floor reads `entry.chance`
+                            declared_add_bound(abstraction, action, view, (leaf,), ranking=True) if declared else add_bound(abstraction, bare, action, (leaf,), held, ranking=True)
+                        )
                         if chance is not None and chance > 0:
                             entry.chance[(rarity, leaf)] = chance
                 elif kind == REROLL:
@@ -330,63 +317,6 @@ class OfferTable:
                             continue
                     if bound is not None and bound > 0:
                         self.entries[position].chance[(rarity, leaf)] = bound
-
-    def _chance_at_item(self, abstraction: Abstraction, action, view: Item) -> dict[int, Fraction]:
-        """For an addition with no figure at the bare item of `view`'s shape (it refuses there: a Harvest add and remove craft has nothing to
-        remove; or its result is no one-mod pool draw), its chance on each wanted mod not passing at an item of the shape where it acts that
-        one use there makes it PASSING, summed over the action's exact results (#1883): the order's figure, never a bound. That item is
-        `view` itself when it takes the action, else `view` with one mod of its own pool that passes no wanted mod (`_filled`), one per side,
-        the best of them. Empty when none of them takes it, or its outcomes list no results."""
-        best: dict[int, Fraction] = {}
-        for item in itertools.chain((view,), lazily(lambda: self._filled(view))):
-            try:
-                before = abstraction.compress(item).status
-                results = getattr(action.outcomes(self.data, item), "results", None)
-            except (NotApplicableError, OutOfScopeError, ValueError):  # refused at this item too: the next one is read
-                continue
-            found: dict[int, Fraction] = {}
-            open_here = [leaf for leaf in self.open if before[leaf] is not Status.PASSING]
-            for chance, after in results or ():
-                try:
-                    status = abstraction.compress(after).status
-                except (NotApplicableError, OutOfScopeError, ValueError):  # a result out of the model's scope adds nothing to the figure
-                    continue
-                for leaf in open_here:
-                    if status[leaf] is Status.PASSING:
-                        found[leaf] = found.get(leaf, Fraction(0)) + Fraction(chance)
-            for leaf, chance in found.items():
-                best[leaf] = max(best.get(leaf, Fraction(0)), chance)
-            if item is view:
-                break  # the shape's own item takes it: its figure is read there, as an addition's is at the bare item
-        return best
-
-    def _filled(self, view: Item) -> list[Item]:
-        """`view` with one mod more, one item per side: the first mod (by id) of its own pool on that side that passes no wanted mod and
-        that it can hold. An item of the shape that holds a mod no wanted mod needs, where a craft that must remove a mod acts (#1883)."""
-        if self._fills is None:
-            self._fills = {}
-        cache = self._fills
-        if id(view) in cache:
-            return cache[id(view)][1]
-        data, wanted = self.data, {mod_id for leaf in self.goal.leaves for mod_id in leaf.mod_ids}
-        found: list[Item] = []
-        cache[id(view)] = (view, found)  # read once per item (the item is kept with it, so its id stays its own)
-        try:
-            pool = build_pool(data, view)
-        except (NotApplicableError, OutOfScopeError, ValueError):  # no pool read at this shape: no item to fill
-            return found
-        for side in sorted(_SIDES):
-            mods = sorted((each.mod for family in pool if family.side == side for each in family.mods), key=lambda mod: mod.id)
-            for mod in mods:
-                if mod.id in wanted:
-                    continue
-                try:
-                    if view.can_add(data, mod):
-                        found.append(view.add_mod(data, ExplicitMod(mod.id, tuple(stat.min for stat in mod.stats))))
-                        break
-                except (NotApplicableError, OutOfScopeError, ValueError):
-                    continue
-        return found
 
     def _read_declarations(self, entry: Entry, offer: PricedOffer, item: Item) -> None:
         data, action = self.data, offer.offer.action
@@ -423,21 +353,11 @@ class OfferTable:
         `view` lacks a mod `view` held that was not fractured (it removes a random mod as it adds one), or the draw it declares there
         (`Action.added_draw`) is over other mods than the item's own pool on the same sides (a pool of its own)."""
         data = self.data
-        # an item of the shape that holds a mod it may remove: `view` itself, or `view` filled with one mod (`_filled`), as its chance is read
-        # where the bare item refuses it (#1883): read at a bare `view` alone, a craft that removes a mod as it adds one was never held back
-        holds = any(not entry.fractured for entry in view.mods)
-        for item in ((view,) if holds else self._filled(view)):
-            held = {entry.mod_id for entry in item.mods if not entry.fractured}
-            try:
-                results = getattr(action.outcomes(data, item), "results", None)
-            except (NotApplicableError, OutOfScopeError, ValueError):  # refused at this item
-                if holds:
-                    return ""  # refused or out of the model's scope at the shape's own item: nothing read here, as before #1883
-                continue  # a filled item: the next one is read
+        held = {entry.mod_id for entry in view.mods if not entry.fractured}
+        try:
+            results = getattr(action.outcomes(data, view), "results", None) if held else None
             if results and any(held - {entry.mod_id for entry in after.mods} for _chance, after in results):
                 return REMOVES_AND_ADDS
-            break
-        try:
             draw = action.added_draw(data, view)
             if draw is None:
                 return ""
@@ -798,11 +718,6 @@ class OfferTable:
             if more <= found:
                 return found
             found |= more
-
-
-def lazily(make: Callable[[], Sequence]):
-    """The items `make()` gives, made only when the first is asked for."""
-    yield from make()
 
 
 def step_shares(plan) -> list[tuple[str, float, list[tuple[CompressedState, object, float]]]]:

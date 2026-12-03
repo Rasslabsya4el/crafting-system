@@ -12,7 +12,6 @@ holds the two together only in its closing round of every offer; the growth name
 import dataclasses
 import math
 from fractions import Fraction
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -483,12 +482,7 @@ def test_an_addition_fans_out_when_an_outcome_loses_a_mod_the_item_held_or_its_d
     assert table._fans_at(swap, view) == _growth.REMOVES_AND_ADDS
     assert table._fans_at(exalt, view) == "" and table._fans_at(same, view) == ""
     assert table._fans_at(own, view) == _growth.OWN_POOL
-    lone = SimpleNamespace(mods=(_mod("F", fractured=True),), rarity=RARE)
-    table._filled = lambda view: []  # no item of the shape holds a mod it may lose
-    assert table._fans_at(lone_fractured, lone) == ""
-    # #1883: an item of the shape filled with one mod (`_filled`) is read where the shape's own item holds nothing to lose
-    table._filled = lambda view: [SimpleNamespace(mods=(_mod("F", fractured=True), _mod("X")), rarity=RARE)]
-    assert table._fans_at(lone_fractured, lone) == _growth.REMOVES_AND_ADDS
+    assert table._fans_at(lone_fractured, SimpleNamespace(mods=(_mod("F", fractured=True),), rarity=RARE)) == ""
 
 
 def test_an_offer_that_makes_replaces_or_restores_an_imprint_copies_the_item():
@@ -912,7 +906,6 @@ def test_on_a_side_the_target_fills_an_exalted_orb_s_miss_is_undone_by_the_impri
     roomy = _full_table(*entries, room={RARE: (3, 3)}, held_back=(1, 2))
     assert _names(roomy, roomy.roles({A}, set(), frozenset({RARE}), False, frozenset(), frozenset())) == {"exalt"}
 
-
 def test_an_adder_a_later_round_names_on_a_target_that_fills_the_finished_item_brings_its_reroll_back_as_the_seed_s_does():
     # #1883 fault 1 (R17's Alteration): the reroll back was read in the seed alone. A plan made without it (the seed's alteration unused, so
     # not in its support) has a step at the magic shape waiting for A; the round it names holds the Augmentation, an adder whose miss fills the
@@ -947,47 +940,3 @@ def test_an_adder_a_later_round_names_on_a_target_that_fills_the_finished_item_b
     positions, why = grower.next()
     assert {"augment", "alteration", "base"} <= _names(full, positions) and why.startswith("the plan's dearest step not yet read, base")
 
-
-HARVEST_TARGET = """\
-base: Onyx Amulet
-item_level: 85
-requirements:
-  - family: GlobalDamageTypeGemLevel
-    mod: GlobalLightningGemLevel1
-    not_crafted: true
-start_item:
-  rarity: normal
-start: bought
-"""
-
-
-def test_an_addition_refused_on_the_bare_item_has_its_chance_read_at_an_item_of_the_shape_where_it_acts(tmp_path):
-    # #1883 fault 2 (R17's Harvest add and remove craft): the craft removes another mod, so the bare item of a shape refuses it ("nothing to
-    # remove") and its result is no one-mod pool draw. Read there alone its chance was empty at every shape, so no role ever ranked it on the
-    # mod it adds; read at the shape's own item (the rare item the Alchemy makes, which holds mods), it has a chance, and it is ranked.
-    from abstraction_support import real_game_data
-
-    from crafting_system.abstraction._goal import Goal
-    from crafting_system.planner._plan import cheapest_per_class, offers_for, price_offers, with_methods
-    from crafting_system.prices import load_price_file
-    from crafting_system.targets import load_target
-
-    data = real_game_data()
-    path = tmp_path / "amulet.yaml"
-    path.write_text(HARVEST_TARGET, encoding="utf-8")
-    aim = with_methods(load_target(path, data), ("harvest-add-remove", "transmutation-orb", "alchemy-orb", "regal-orb"))
-    goal = Goal.from_target(aim)
-    prices = load_price_file(Path(__file__).resolve().parent / "fixtures" / "prices" / "references-allflame-2026-07-31.json")
-    priced, _dropped = price_offers(offers_for(data, goal, aim.base_id, aim.start_item, aim.actions).offers, prices, "test")
-    priced, _same = cheapest_per_class(priced)
-    table = _growth.growth_table(data, goal, aim, priced, None)
-    craft = next(entry for entry in table.entries if entry.label == "Harvest Add Remove Lightning")
-    assert craft.kinds[RARE] == "add" and craft.fans == _growth.REMOVES_AND_ADDS
-    assert (RARE, 0) in craft.chance and 0 < craft.chance[(RARE, 0)] < 1
-    assert (MAGIC, 0) in craft.chance  # a magic item filled with a suffix takes it too (the Harvest craft works on a magic item)
-    assert (Rarity.NORMAL, 0) not in craft.chance  # the Normal item refuses it, and no item of that shape takes it
-    # it fans out, so the grower holds it back for its later group; once that group is read it is ranked among the adders of the mod at
-    # the rare shape, where before it was never
-    assert craft.position in Grower(table, ()).later_ones
-    table.held_back = frozenset()
-    assert craft.position in table.step_adders({0}, frozenset({RARE}), frozenset())
