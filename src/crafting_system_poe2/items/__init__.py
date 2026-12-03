@@ -17,6 +17,7 @@ from .errors import (
     TierError,
     UnknownBaseError,
     UnknownModError,
+    ValueRangeError,
 )
 from .model import (
     Capacity,
@@ -31,6 +32,7 @@ from .model import (
     desecrated_limit,
     holds_rarity,
     limit_raise,
+    quality_limit,
 )
 from .pool import Pool, PoolEntry, pool, weighted_but_refused
 from .tiers import ladder, mod_tier, tier_table, top_tier
@@ -57,6 +59,7 @@ __all__ = [
     "TierError",
     "UnknownBaseError",
     "UnknownModError",
+    "ValueRangeError",
     "capacity",
     "crafted_limit",
     "desecrated_limit",
@@ -65,6 +68,7 @@ __all__ = [
     "limit_raise",
     "mod_tier",
     "pool",
+    "quality_limit",
     "tier_table",
     "top_tier",
     "weighted_but_refused",
