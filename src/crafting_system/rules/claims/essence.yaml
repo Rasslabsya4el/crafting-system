@@ -20,6 +20,14 @@ rules:
     date_checked: 2026-10-31
     value: {Rune Dagger: Dagger, Warstaff: Staff}
 
+
+  - id: essence.dagger_staff_poedb
+    statement: "poedb's essence lists of the item classes Rune Dagger and Warstaff (datamined; patch 3.30.0E shown) equal the export's entries of Dagger and Staff in `essences.json` for all 105 essences of 3.29 (103 with the same text and level, 2 differing only by poedb's added 'Grants Level 20 ...' line), which is the value of essence.dagger_staff_take_class_mods (ticket #1856)."
+    source_kind: datamined
+    url: https://poedb.tw/us/Rune_Daggers
+    quote: 'Whispering Essence of Greed</a>","Level":"1","ModGenerationTypeID":"2","ModFamilyList":["LifeLeech"],"type":"essence"'
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-03
   - id: essence.normal_item_becomes_rare_like_alchemy
     statement: An essence used on a normal item makes a rare item with the forced mod and random mods drawn as an Orb of Alchemy does.
     source_kind: wiki

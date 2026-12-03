@@ -16,6 +16,7 @@ from crafting_system.data.elevated import (
     build_elevated,
     is_elevated,
     load_elevated,
+    load_poedb_pairs,
     parse_poec_data,
     render_elevated,
     template,
@@ -176,6 +177,82 @@ def test_the_file_is_read_from_a_javascript_assignment():
     assert parse_poec_data('poecd={"a": 1};\n') == {"a": 1}
 
 
+# --- poedb's pairs over the table (#1856) ------------------------------------------------------------------------------------
+
+# family E: Craft of Exile's table links the Elevated mod of an older mod of the family; family F: the table cannot tell its two
+# Elevated mods apart
+POEDB_MODS = {
+    **MODS,
+    "E1": raw_mod("Shaper's", "FamE", "prefix", 75, [(1, 1)], "E prevents #"),
+    "E_OLD_MAVEN": raw_mod("Elevated Shaper's", "FamE", "prefix", 85, [(1, 1)], "E takes reduced", weight=0),
+    "E_MAVEN": raw_mod("Elevated Shaper's", "FamE", "prefix", 85, [(2, 2)], "E prevents more", weight=0),
+    "F1": raw_mod("of Shaping", "FamF", "suffix", 82, [(1, 1)], "F is on"),
+    "F_MAVEN": raw_mod("of Elevated Shaping", "FamF", "suffix", 92, [(1, 1)], "F is on twice", weight=0),
+    "F_MAVEN_OLD": raw_mod("of Elevated Shaping", "FamF", "suffix", 92, [(1, 1)], "F is on twice, the old stat", weight=0),
+    "F_OTHER_SIDE": raw_mod("Elevated Shaper's", "FamF", "prefix", 92, [(1, 1)], "F is on as a prefix", weight=0),
+}
+POEDB_COE = {
+    **COE,
+    "modifiers": {
+        "seq": COE["modifiers"]["seq"]
+        + [
+            {"id_modifier": "14", "id_mgroup": "2", "modgroup": "FamE", "affix": "prefix", "name_modifier": "E prevents #"},
+            {"id_modifier": "15", "id_mgroup": "2", "modgroup": "FamF", "affix": "suffix", "name_modifier": "F is on"},
+        ]
+    },
+    "tiers": {**COE["tiers"], "14": {"52": [{"ilvl": "75", "nvalues": "[1]"}]}, "15": {"52": [{"ilvl": "82", "nvalues": "[1]"}]}},
+    "maeven": {
+        "bmods": {**COE["maeven"]["bmods"], "52-14": "6", "52-15": "7"},
+        "ind": {**COE["maeven"]["ind"], "6": entry("E takes reduced", 85, "[1]"), "7": entry("Nothing of the export", 1, "[9]")},
+    },
+}
+
+
+def poedb(*pairs):
+    return {"pairs": [{"ordinary": o, "elevated": e, "row": "row", "why": "why"} for o, e in pairs]}
+
+
+def test_a_poedb_pair_corrects_a_pair_of_the_table_and_links_what_the_table_could_not():
+    table_only = build_elevated(POEDB_COE, POEDB_MODS, repoe_version="1", poec_data_sha256="0")
+    assert table_only["elevated"]["E1"] == "E_OLD_MAVEN" and "F1" not in table_only["elevated"]
+    assert any(row["family"] == "FamF" for row in table_only["unresolved"])
+
+    both = build_elevated(POEDB_COE, POEDB_MODS, repoe_version="1", poec_data_sha256="0", poedb=poedb(("E1", "E_MAVEN"), ("F1", "F_MAVEN")))
+
+    assert both["elevated"]["E1"] == "E_MAVEN" and both["elevated"]["F1"] == "F_MAVEN"
+    assert not any(row["family"] == "FamF" for row in both["unresolved"])  # the pair settles the table's entry
+    assert {k: v for k, v in both["elevated"].items() if k not in ("E1", "F1")} == {k: v for k, v in table_only["elevated"].items() if k != "E1"}
+
+
+@pytest.mark.parametrize(
+    ("pair", "words"),
+    [
+        (("F1", "NOT_THERE"), "does not have"),
+        (("F1", "B1"), "ordinary mod to an Elevated one"),  # B1 is not an Elevated mod
+        (("F1", "F_OTHER_SIDE"), "another side or family"),
+        (("F1", "D_MAVEN"), "another side or family"),  # the Elevated mod of another family
+    ],
+)
+def test_a_poedb_pair_that_is_not_an_elevated_pair_stops_the_step(pair, words):
+    with pytest.raises(ElevatedError, match=words):
+        build_elevated(POEDB_COE, POEDB_MODS, repoe_version="1", poec_data_sha256="0", poedb=poedb(pair))
+
+
+def test_a_poedb_pair_whose_elevated_mod_is_of_another_tag_stops_the_step():
+    mods = {**POEDB_MODS, "F_MAVEN": {**POEDB_MODS["F_MAVEN"], "spawn_weights": [{"tag": "gloves_shaper", "weight": 0}]}}
+    with pytest.raises(ElevatedError, match="no tag"):
+        build_elevated(POEDB_COE, mods, repoe_version="1", poec_data_sha256="0", poedb=poedb(("F1", "F_MAVEN")))
+
+
+def test_the_committed_poedb_pairs_load_and_a_malformed_file_is_refused(tmp_path):
+    pairs = load_poedb_pairs()["pairs"]
+    assert pairs and all(pair["row"] and pair["why"] for pair in pairs)
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"pairs": [{"ordinary": "x", "elevated": ""}]}', encoding="utf-8")
+    with pytest.raises(ElevatedError):
+        load_poedb_pairs(bad)
+
+
 # --- the command ----------------------------------------------------------------------------------------------------------
 
 
@@ -201,18 +278,21 @@ def test_the_elevated_command_writes_the_file_from_a_folder_of_craft_of_exile_an
 ):
     main, folder, pin, opener = _elevated_command_setup(tmp_path, monkeypatch, capsys)
     # the fixture excerpt holds none of the toy's mods, so the toy's own document stands in for what the builder links
-    monkeypatch.setattr("crafting_system.data.__main__.build_elevated", lambda *args, **kwargs: document)
+    given = {}
+    monkeypatch.setattr("crafting_system.data.__main__.build_elevated", lambda *args, **kwargs: given.update(kwargs) or document)
     output = tmp_path / "elevated.json"
 
     code = main(["elevated", str(folder), "--output", str(output)], pin=pin, open_url=opener)
 
     assert code == 0 and "3 top-tier mods linked" in capsys.readouterr().out
+    assert given["poedb"] == load_poedb_pairs()  # the committed poedb pairs go over the table
     assert json.loads(output.read_text(encoding="utf-8")) == json.loads(json.dumps(document)) and b"\r" not in output.read_bytes()
     assert not (tmp_path / "elevated.json.partial").exists()
 
 
 def test_the_elevated_command_links_nothing_on_an_export_the_table_does_not_fit_and_writes_nothing(tmp_path, monkeypatch, capsys):
     main, folder, pin, opener = _elevated_command_setup(tmp_path, monkeypatch, capsys)
+    monkeypatch.setattr("crafting_system.data.__main__.load_poedb_pairs", lambda: {"pairs": []})  # their ids are not in the excerpt
     output = tmp_path / "elevated.json"
     output.write_text("kept", encoding="utf-8")
 

@@ -19,6 +19,12 @@ numbers changed between the two patches, the top tier of the entry (its level an
 the Elevated entry's level and ranges name the Elevated one; a family with one Elevated mod on that tag has no other
 candidate. What no step settles is kept in `unresolved` with the reason, and the Orb of Dominance treats such a mod as
 unknown (out of scope), never as a guess.
+
+Then the pairs of `elevated_poedb.json` are put over the table (ticket #1856): pairs of poedb's Elevated modifier List, a list
+datamined from the game (https://poedb.tw/us/Orb_of_Dominance), that correct a pair of Craft of Exile's table or link a mod the
+table could not. Each names its row of poedb's list and why it is there; each must link an ordinary mod to an Elevated mod of the
+same side and family that spawns on one of the ordinary mod's tags, or the step stops. A table entry that a poedb pair settles
+(same tag, family and side as the pair's ordinary mod) leaves `unresolved`.
 """
 
 import json
@@ -34,6 +40,7 @@ from .errors import DataError
 from .model import GameData, Mod
 
 ELEVATED_FILE = Path(__file__).with_name("elevated.json")
+POEDB_FILE = Path(__file__).with_name("elevated_poedb.json")  # poedb's pairs put over Craft of Exile's table (#1856)
 CLASS_OF_BASE_GROUP = {"2": "body_armour", "3": "boots", "4": "helmet", "5": "gloves"}  # Craft of Exile's base groups
 SIDES = ("prefix", "suffix")
 ELEVATED_WORD = "Elevated"  # every Elevated mod of the export has it in its name ("Elevated Shaper's", "of the Elevated Elder")
@@ -128,10 +135,31 @@ def _weight_on(mod: Mapping[str, Any], tag: str) -> int | None:
     return next((entry["weight"] for entry in mod["spawn_weights"] if entry["tag"] == tag), None)
 
 
-def build_elevated(coe: Mapping[str, Any], mods: Mapping[str, Any], *, repoe_version: str, poec_data_sha256: str) -> dict[str, Any]:
-    """The document of `elevated.json` from Craft of Exile's tables `coe` and the export's raw `mods`.
+def load_poedb_pairs(path: Path = POEDB_FILE) -> dict[str, Any]:
+    """The committed poedb pairs (`elevated_poedb.json`). Raises `ElevatedError` for a missing or malformed file."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for pair in document["pairs"]:
+            if not all(isinstance(pair[field], str) and pair[field] for field in ("ordinary", "elevated", "row", "why")):
+                raise ValueError(f"a pair needs ordinary, elevated, row and why as text: {pair!r}")
+        return document
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ElevatedError(f"{path} is not a valid list of poedb pairs: {error}") from error
 
-    Raises `ElevatedError` when a table the step reads is missing or the Elevated table is not of the shape the step reads.
+
+def build_elevated(
+    coe: Mapping[str, Any],
+    mods: Mapping[str, Any],
+    *,
+    repoe_version: str,
+    poec_data_sha256: str,
+    poedb: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The document of `elevated.json` from Craft of Exile's tables `coe` and the export's raw `mods`, with the pairs of `poedb`
+    (the document of `elevated_poedb.json`, none when None) put over the table.
+
+    Raises `ElevatedError` when a table the step reads is missing or the Elevated table is not of the shape the step reads, and
+    when a poedb pair does not link an ordinary mod to an Elevated mod of its side, family and tag in `mods`.
     """
     try:
         modifiers = {entry["id_modifier"]: entry for entry in coe["modifiers"]["seq"]}
@@ -188,6 +216,13 @@ def build_elevated(coe: Mapping[str, Any], mods: Mapping[str, Any], *, repoe_ver
             continue
         linked[ordinary[0]].add(elevated[0])
 
+    pairs = [(pair["ordinary"], pair["elevated"]) for pair in (poedb or {}).get("pairs", ())]
+    for ordinary_id, elevated_id in pairs:
+        linked[ordinary_id] = {elevated_id}  # poedb's datamined list over Craft of Exile's table
+        settled = _check_poedb_pair(mods, ordinary_id, elevated_id)
+        for key in [key for key in failures if (key[0], key[2]) in settled and key[1] in mods[ordinary_id]["groups"]]:
+            del failures[key]
+
     conflicts = {top_id for top_id, found in linked.items() if len(found) > 1}
     for top_id in sorted(conflicts):
         failures[("", "", "", top_id, "two Elevated mods for one ordinary mod")] += 1
@@ -199,13 +234,29 @@ def build_elevated(coe: Mapping[str, Any], mods: Mapping[str, Any], *, repoe_ver
     return {
         "source": (
             "Craft of Exile poec_data.json, tables maeven, modifiers, tiers, bases and mgroups, read against the pinned "
-            "repoe-fork mods.json by `python -m crafting_system.data elevated` (src/crafting_system/data/elevated.py)"
+            "repoe-fork mods.json by `python -m crafting_system.data elevated` (src/crafting_system/data/elevated.py), "
+            "with the poedb pairs of elevated_poedb.json put over the table"
         ),
         "repoe_version": repoe_version,
         "poec_data_sha256": poec_data_sha256,
         "elevated": mapping,
         "unresolved": unresolved,
     }
+
+
+def _check_poedb_pair(mods: Mapping[str, Any], ordinary_id: str, elevated_id: str) -> set[tuple[str, str]]:
+    """The (tag, side) pairs a poedb pair settles; raises `ElevatedError` when the two mods do not make an Elevated pair."""
+    ordinary, elevated = mods.get(ordinary_id), mods.get(elevated_id)
+    if ordinary is None or elevated is None:
+        raise ElevatedError(f"the poedb pair {ordinary_id} -> {elevated_id} names a mod the export does not have")
+    if ELEVATED_WORD in (ordinary.get("name") or "") or ELEVATED_WORD not in (elevated.get("name") or ""):
+        raise ElevatedError(f"the poedb pair {ordinary_id} -> {elevated_id} does not link an ordinary mod to an Elevated one")
+    if ordinary["generation_type"] != elevated["generation_type"] or not set(ordinary["groups"]) & set(elevated["groups"]):
+        raise ElevatedError(f"the poedb pair {ordinary_id} -> {elevated_id} links mods of another side or family")
+    tags = {entry["tag"] for entry in ordinary["spawn_weights"] if entry["weight"] > 0} & {entry["tag"] for entry in elevated["spawn_weights"]}
+    if not tags:
+        raise ElevatedError(f"the poedb pair {ordinary_id} -> {elevated_id} has no tag the ordinary mod spawns on and the Elevated mod names")
+    return {(tag, ordinary["generation_type"]) for tag in tags}
 
 
 def _narrow(mods: Mapping[str, Any], found: list[str], level: int, signature: Signature) -> list[str]:
