@@ -1,0 +1,58 @@
+{
+  "game": "poe2",
+  "repoe": {
+    "version": "0.5.5.10",
+    "commit": "1905f2adc28e07848cb925605c24e2c8bbf82197",
+    "base_url": "https://raw.githubusercontent.com/repoe-fork/poe2",
+    "files": [
+      {
+        "name": "mods.json",
+        "sha256": "6e720d269d0ca64907400422f0a352795a03def7c1f90838c5d7a1c8a6a8748b",
+        "size": 13579690
+      },
+      {
+        "name": "mods_by_base.json",
+        "sha256": "281b5258206d61aeeedb1f59d760fe5e5ea65587e9fb204dba95fde541c62880",
+        "size": 5615572
+      },
+      {
+        "name": "base_items.json",
+        "sha256": "da8c113624dde7c494e853a8d538a09aab4daa343434829b39f907e14f0d83a8",
+        "size": 8229009
+      },
+      {
+        "name": "tags.json",
+        "sha256": "d80ec3e84684f20f02cdf3429a23957580f68064ed90d528c8a254ad143c3cc1",
+        "size": 29102
+      },
+      {
+        "name": "item_classes.json",
+        "sha256": "c235f54b1801a84bc03c121072d2003615b8efd40be423cf498c9b6965d35d60",
+        "size": 15998
+      },
+      {
+        "name": "augments.json",
+        "sha256": "0084135db4971e7cca28e52530b60aef5b8f4eb7c87900dcd269092309c41fc0",
+        "size": 335680
+      },
+      {
+        "name": "stat_translations/stat_descriptions.json",
+        "sha256": "af043ebba365b4cc8b0c814205ff5d4dbf6ac1cb4e1fbe4486ca25e0a5ee500e",
+        "size": 10666743
+      }
+    ]
+  },
+  "weights": {
+    "source": "Craft of Exile",
+    "data_patch": "0.5.5.5",
+    "date": "2026-11-26",
+    "base_url": "https://beta.craftofexile.com/json/poe2",
+    "files": [
+      {
+        "name": "data.json",
+        "sha256": "7f8f2132f5aad7821df1b38ebd5b3a778f7c5160a921070a32867ba98471ae35",
+        "size": 3081419
+      }
+    ]
+  }
+}

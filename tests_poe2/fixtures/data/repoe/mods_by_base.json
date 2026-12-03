@@ -1,0 +1,152 @@
+{
+ "Stackable Currency": {
+  "quality_currency,currency,default": {
+   "bases": [
+    "Metadata/Items/Currency/CurrencyWeaponQuality"
+   ],
+   "mods": {},
+   "conditional_mods": null
+  }
+ },
+ "One Hand Swords": {
+  "sword,one_hand_weapon,onehand,weapon,default": {
+   "bases": [
+    "Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1Endgame"
+   ],
+   "mods": {
+    "suffix": {
+     "Strength": {
+      "Strength1": 1
+     }
+    }
+   },
+   "conditional_mods": null
+  }
+ },
+ "Boots": {
+  "str_armour,ezomyte_basetype,boots,armour,default": {
+   "bases": [
+    "Metadata/Items/Armours/Boots/FourBootsStr1"
+   ],
+   "mods": {
+    "suffix": {
+     "Strength": {
+      "Strength1": 1
+     },
+     "FireResistance": {
+      "FireResist1": 1
+     }
+    },
+    "prefix": {
+     "IncreasedLife": {
+      "IncreasedLife1": 1
+     },
+     "MovementVelocity": {
+      "MovementVelocity1": 1,
+      "MovementVelocity5": 65
+     }
+    }
+   },
+   "conditional_mods": null
+  },
+  "dex_armour,ezomyte_basetype,boots,armour,default": {
+   "bases": [
+    "Metadata/Items/Armours/Boots/FourBootsDex1",
+    "Metadata/Items/Armours/Boots/FourBootsDex2"
+   ],
+   "mods": {
+    "suffix": {
+     "FireResistance": {
+      "FireResist1": 1
+     }
+    },
+    "prefix": {
+     "IncreasedLife": {
+      "IncreasedLife1": 1
+     },
+     "MovementVelocity": {
+      "MovementVelocity1": 1,
+      "MovementVelocity5": 65
+     }
+    },
+    "corrupted": {
+     "LocalEvasionRatingIncreasePercent": {
+      "CorruptionLocalIncreasedEvasionRatingPercent1": 1
+     }
+    }
+   },
+   "conditional_mods": null
+  }
+ },
+ "Traps": {
+  "trap,twohand,default": {
+   "bases": [
+    "Metadata/Items/Weapons/TwoHandWeapons/Traps/FourTrap1"
+   ],
+   "mods": {
+    "prefix": {
+     "TrapDamageOnWeapon": {
+      "TrapDamageOnWeapon1": 2
+     }
+    }
+   },
+   "conditional_mods": [
+    "ChaosDamagePrefixOnWeapon1",
+    "ChaosDamagePrefixOnWeapon2",
+    "ChaosDamagePrefixOnWeapon3",
+    "ChaosDamagePrefixOnWeapon4",
+    "ChaosDamagePrefixOnWeapon5",
+    "ChaosDamagePrefixOnWeapon6",
+    "ChaosDamagePrefixOnWeapon7",
+    "ChaosDamagePrefixOnWeapon8",
+    "ColdDamagePrefixOnWeapon1",
+    "ColdDamagePrefixOnWeapon2",
+    "ColdDamagePrefixOnWeapon3_",
+    "ColdDamagePrefixOnWeapon4",
+    "ColdDamagePrefixOnWeapon5_",
+    "ColdDamagePrefixOnWeapon6",
+    "ColdDamagePrefixOnWeapon7",
+    "ColdDamagePrefixOnWeapon8",
+    "FireDamagePrefixOnWeapon1",
+    "FireDamagePrefixOnWeapon2",
+    "FireDamagePrefixOnWeapon3",
+    "FireDamagePrefixOnWeapon4",
+    "FireDamagePrefixOnWeapon5_",
+    "FireDamagePrefixOnWeapon6",
+    "FireDamagePrefixOnWeapon7_",
+    "FireDamagePrefixOnWeapon8_",
+    "FreezeDamageIncrease1",
+    "FreezeDamageIncrease2",
+    "FreezeDamageIncrease3",
+    "FreezeDamageIncrease4",
+    "FreezeDamageIncrease5",
+    "IgniteChanceIncrease1",
+    "IgniteChanceIncrease2",
+    "IgniteChanceIncrease3",
+    "IgniteChanceIncrease4",
+    "IgniteChanceIncrease5",
+    "LightningDamagePrefixOnWeapon1_",
+    "LightningDamagePrefixOnWeapon2",
+    "LightningDamagePrefixOnWeapon3",
+    "LightningDamagePrefixOnWeapon4",
+    "LightningDamagePrefixOnWeapon5",
+    "LightningDamagePrefixOnWeapon6",
+    "LightningDamagePrefixOnWeapon7",
+    "LightningDamagePrefixOnWeapon8",
+    "PhysicalDamagePrefixOnWeapon1",
+    "PhysicalDamagePrefixOnWeapon2",
+    "PhysicalDamagePrefixOnWeapon3",
+    "PhysicalDamagePrefixOnWeapon4",
+    "PhysicalDamagePrefixOnWeapon5",
+    "PhysicalDamagePrefixOnWeapon6",
+    "PhysicalDamagePrefixOnWeapon7",
+    "PhysicalDamagePrefixOnWeapon8",
+    "ShockChanceIncrease1",
+    "ShockChanceIncrease2",
+    "ShockChanceIncrease3",
+    "ShockChanceIncrease4",
+    "ShockChanceIncrease5"
+   ]
+  }
+ }
+}

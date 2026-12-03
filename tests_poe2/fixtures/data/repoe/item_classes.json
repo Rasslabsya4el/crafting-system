@@ -1,0 +1,26 @@
+{
+ "Boots": {
+  "category": "Boots",
+  "category_id": "Boots",
+  "name": "Boots",
+  "influence_tags": null
+ },
+ "TrapTool": {
+  "category": "[Trap]",
+  "category_id": "TrapTool",
+  "name": "Traps",
+  "influence_tags": null
+ },
+ "One Hand Sword": {
+  "category": "[Sword|One Hand Sword]",
+  "category_id": "One Hand Sword",
+  "name": "One Hand Swords",
+  "influence_tags": null
+ },
+ "StackableCurrency": {
+  "category": "Currency",
+  "category_id": "Currency",
+  "name": "Stackable Currency",
+  "influence_tags": null
+ }
+}
