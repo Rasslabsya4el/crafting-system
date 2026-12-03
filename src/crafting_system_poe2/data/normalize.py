@@ -226,9 +226,12 @@ def _requirements(record: Mapping, where: str) -> tuple[int, int, int, int]:
     return values  # type: ignore[return-value]
 
 
-def normalize_base_items(raw_bases: Any) -> Mapping[str, BaseItem]:
+def normalize_base_items(raw_bases: Any, raw_mods: Any = None) -> Mapping[str, BaseItem]:
+    """The bases; with `raw_mods` (the whole mods file, kept or not), each base's `implicit_tags` from its implicit mods' `adds_tags`.
+    An implicit that is not in `raw_mods` is refused: the tags it may add decide which mods can roll on the base."""
     bases = {}
     for base_id, where, record in records(raw_bases, BASE_ITEMS_FILE, "base item"):
+        implicits = str_tuple(record, "implicits", where)
         bases[base_id] = BaseItem(
             id=base_id,
             name=text(record, "name", where),
@@ -236,12 +239,25 @@ def normalize_base_items(raw_bases: Any) -> Mapping[str, BaseItem]:
             domain=text(record, "domain", where),
             drop_level=integer(record, "drop_level", where),
             tags=str_tuple(record, "tags", where),
-            implicits=str_tuple(record, "implicits", where),
+            implicits=implicits,
             release_state=text(record, "release_state", where),
             requirements=_requirements(record, where),
             inventory_size=(integer(record, "inventory_width", where), integer(record, "inventory_height", where)),
+            implicit_tags=() if raw_mods is None else _implicit_tags(raw_mods, implicits, where),
         )
     return MappingProxyType(bases)
+
+
+def _implicit_tags(raw_mods: Any, implicits: tuple[str, ...], where: str) -> tuple[str, ...]:
+    if not isinstance(raw_mods, dict):
+        raise RawFormatError(f"{MODS_FILE}: must be an object of mod id to mod, got {describe(raw_mods)}")
+    found: dict[str, None] = {}
+    for mod_id in implicits:
+        record = raw_mods.get(mod_id)
+        if not isinstance(record, dict):
+            raise RawFormatError(f"{where}: implicit {mod_id!r} is not a mod of {MODS_FILE}")
+        found.update(dict.fromkeys(str_tuple(record, "adds_tags", f"{MODS_FILE} mod {mod_id!r}")))
+    return tuple(found)
 
 
 def normalize_item_classes(raw_classes: Any) -> Mapping[str, ItemClass]:

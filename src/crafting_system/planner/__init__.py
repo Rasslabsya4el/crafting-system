@@ -14,6 +14,10 @@ their words, the words of a rule axis), and the pieces `cli` still needs to eval
 public while tests and tools still call them by name (issue #883 shrinks this list to the entry and the records). `cli` imports the
 planner only through these names, each by a `from crafting_system.planner import ...` (`tests/test_layering.py`).
 
+`recipe_beside(plan, draft)` gives the short recipe (`short_recipe`) or a `NoShortRecipe` with its reason of a finished plan beside it (#1816, the owner's «Короткий + полный» of 2026-11-30): the
+routing a draft names, priced exactly on its own reach, with its price of simplicity against the plan (`_recipe`, `_recipe_plan`); the
+search that finds a draft for any target is not built yet.
+
 `present_with` is the seam of issue #882: the page's maths still lives in `cli`, and a finished plan lists what the page cannot show.
 Importing `crafting_system.cli` names its page; a plan finished with no presenter named is a `RuntimeError` (`_presenter`).
 """
@@ -22,7 +26,7 @@ from ._approx import Approximation
 from ._axes import axis_name, axis_what, reading_pair, value_text
 from ._bought_starts import bought_base_starts
 from ._decide import BUDGET_SECONDS
-from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, guide_plan, plan_cost, plan_stage, plan_target, progress, request_budget, say_progress_to
+from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, guide_plan, plan_cost, plan_hint, plan_stage, plan_target, progress, request_budget, say_progress_to
 from ._envelope import Standing
 from ._finish_steps import QUALITY as FINISH_QUALITY
 from ._finish_steps import FinishChainMissing, FinishStep
@@ -80,6 +84,7 @@ from ._offers import (
 from ._packed import SOLVERS, PackedPolicy, PackedResult, Walked, lumped_policy, lumped_view
 from ._plan import (
     GIVEN_SOURCE,
+    SEARCH_KEPT,
     STRANDS_OFF,
     Plan,
     PlanError,
@@ -95,6 +100,35 @@ from ._plan import (
     strand_setting,
 )
 from ._presenter import present_with
+from ._recipe import AGAIN as RECIPE_AGAIN
+from ._recipe import START_OVER as RECIPE_START_OVER
+from ._recipe import (
+    Arrival,
+    Catch,
+    DraftLine,
+    DraftStep,
+    FinderRow,
+    FinishLine,
+    Guarantee,
+    Look,
+    Otherwise,
+    PriceNote,
+    NoShortRecipe,
+    RecipeDraft,
+    RecipeRefused,
+    RecipeStep,
+    RecipeWorld,
+    RecordedWorld,
+    Refused,
+    ShortRecipe,
+    Sign,
+    StartItem,
+    WantedMod,
+    recipe_beside,
+    record_world,
+    short_recipe,
+)
+from ._recipe_plan import PlanWorld, plan_world
 from ._proof_words import BEST_FOUND as PROOF_BEST_FOUND
 from ._proof_words import NO_PLAN as PROOF_NO_PLAN
 from ._proof_words import NO_USABLE as PROOF_NO_USABLE
@@ -121,12 +155,15 @@ from ._no_plan import DETAIL_HEADING, NoPlanAnswer, answer_of, WantedOdds, chanc
 from ._plan import NotPlannedYet
 
 __all__ = [
+    "RECIPE_AGAIN", "RECIPE_START_OVER", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
+    "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
+    "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
     "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
     "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "LIMIT_DISPLAY", "LIMIT_SOLVE",
     "BUDGET_SECONDS",
-    "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_stage",
+    "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_hint", "plan_stage",
     "GIVEN_SOURCE",
     "HEADING",
     "NOT_COMPUTED",
@@ -143,6 +180,7 @@ __all__ = [
     "STEPS",
     "STRANDS",
     "STRANDS_OFF",
+    "SEARCH_KEPT",
     "UNPRICED",
     "UNRESOLVED",
     "guide_plan",

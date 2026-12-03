@@ -3,7 +3,7 @@ start base's price comes from (#1893).
 
 #1905: a run under a time net answers by the net plus `AFTER_NET` (5%) of it, or is refused with the reason: the walk stops at
 `limits.WALK_SHARE` (90%) of the net, one state's build asks the clock between two actions, every `search.KEY_ASK` outcomes and inside an
-action's making (`budget.asking`), and the solve after the walk is stopped `AFTER_NET` past the net (`solve_packed_model(late=...)`).
+action's making (`budget.asking`), and the solve after the walk is stopped `AFTER_NET` past the net (`solve_packed(late=...)`).
 The target whose one state takes seconds is `test_planner_entry.py`'s first proof with one more action offered (`Slow`): legal on any
 item that is not normal, its making reports a piece of work every millisecond and never ends by itself.
 
@@ -102,9 +102,9 @@ class Slow:
 def with_slow(monkeypatch, slow: Slow = Slow(), price: float = 1.0) -> None:
     offered = entry.offers_for
 
-    def offers_for(data, base_id, prices):
-        found = offered(data, base_id, prices)
-        return Offers((*found.offered, Offer(slow, price)), found.unpriced)
+    def offers_for(data, base_id, prices, **options):
+        found = offered(data, base_id, prices, **options)
+        return Offers((*found.offered, Offer(slow, price)), found.unpriced, found.not_offered)
 
     monkeypatch.setattr(entry, "offers_for", offers_for)
 
@@ -146,6 +146,7 @@ def test_a_cut_inside_a_state_keeps_the_actions_built_before_it_and_drops_what_t
     assert cut.stopped is not None and cut.stopped.limit == TIME
     assert kept == every[:1] and len(every) > 1
     assert set(cut.item_of) == {cut.start}.union(*(states for _, states in kept))
+    assert list(cut._known) == list(cut.item_of)  # the states met, to their first object (#1914): cut from both
     assert list(cut.actions(cut.start)) == []  # stopped: a later build keeps nothing (the start has no "start again")
 
 
@@ -164,13 +165,13 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
     monkeypatch.setattr(Search, "over", over)
     monkeypatch.setattr(Clock, "elapsed", lambda self: 54.5 if len(built) > 20 else 1.0)
     late = []
-    solve = entry.solve_packed_model
+    solve = entry.solve_packed
 
-    def solve_packed_model(model, starts, **kwargs):
+    def solve_packed(graph, **kwargs):
         late.append(kwargs["late"])
-        return solve(model, starts, **kwargs)
+        return solve(graph, **kwargs)
 
-    monkeypatch.setattr(entry, "solve_packed_model", solve_packed_model)
+    monkeypatch.setattr(entry, "solve_packed", solve_packed)
     plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0))
     assert plan.stopped.limit == TIME and plan.stopped.reached == 54.5
     assert plan.lines()[1].startswith(
@@ -178,7 +179,7 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
     )
     assert late[0]() is False  # 54.5 s is not 63 s
     unlimited = []
-    monkeypatch.setattr(entry, "solve_packed_model", lambda model, starts, **kwargs: unlimited.append(kwargs["late"]) or solve(model, starts))
+    monkeypatch.setattr(entry, "solve_packed", lambda graph, **kwargs: unlimited.append(kwargs["late"]) or solve(graph))
     plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
     assert unlimited == [None]  # no time net: the solve is never stopped
 
@@ -228,11 +229,10 @@ def test_a_cut_inside_a_state_still_gives_the_plan_found_with_its_exact_mean(dat
     ],
 )
 def test_a_solve_that_fails_is_refused_with_the_reason(data, ruin_priced, monkeypatch, error, words):
-    def solve_packed_model(model, starts, **kwargs):
-        list(model.actions(model.start))  # the walk's first state, as the real solve would begin
+    def solve_packed(graph, **kwargs):  # after the walk
         raise error
 
-    monkeypatch.setattr(entry, "solve_packed_model", solve_packed_model)
+    monkeypatch.setattr(entry, "solve_packed", solve_packed)
     with pytest.raises(PlanRefused, match=f"^{words}; the search started from a normal {BOOTS_NAME} of item level 82, ") as refused:
         plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0))
     assert refused.value.__cause__ is error and "Offered: Orb of Transmutation" in str(refused.value)

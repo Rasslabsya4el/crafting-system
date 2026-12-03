@@ -2,10 +2,16 @@
 
 Offered: the Orb of Transmutation and the Orb of Augmentation in their three tiers (#1863), the Regal, Exalted and Chaos Orbs in
 their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), and every essence of the data that names a mod on the base's
-item class (`GameData.essence_mods`); an essence that names none can act on no item of the base and
-is not listed. An action is priced by its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of
-Transmutation", an essence by its English name); one with no price there is not offered and stands in `unpriced` with the price
-file's reason, never at zero (ADR-0007).
+item class (`GameData.essence_mods`), a Lesser, normal or Greater one as `ApplyEssence`, a Perfect or Corrupted one as
+`ReplaceWithEssence` (#1920), the latter only when the caller asks (`replacing_essences`): offered, they keep the crafted mark in
+the rare key and grow the search 3 to 4 times on the reference boots (#1936), so they are off by default until that is settled. An
+essence that names no mod on the class can act on no item of the base and is not listed. An action is priced by
+its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
+name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
+A price that is not a market price is offered at its figure and marked (OR-8, #1947): a thin line (`PriceEntry.thin`, fewer trades
+than a market), an old one (`PriceEntry.old`, the league's last market price), or one never judged (a file written before #1842)
+carries `PriceEntry.words` in `Offer.marked` (in `Unpriced.marked` for a priced good offered only when asked), and the plan's line
+that names it says it.
 
 The start is a bought normal base, and every retry buys a new one at that price (`start_price`, the one place that says where it
 comes from): the price file's normal base of the target's item level, read on the trade site (`PriceFile.bases`, #1876; `python -m
@@ -27,58 +33,81 @@ from crafting_system_poe2.actions import (
     Exalted,
     OrbTier,
     Regal,
+    ReplaceWithEssence,
     Transmutation,
 )
+from crafting_system_poe2.actions.essence import REPLACING
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.prices.price_file import PriceFile, base_price, is_price
+from crafting_system_poe2.prices.price_file import PriceEntry, PriceFile, base_price, is_price
 
 NO_BASE_PRICE_ISSUE = "#1876"
+NOT_BY_DEFAULT_ISSUE = "#1936"
 
 
 @dataclass(frozen=True, slots=True)
 class Offer:
-    """An action the plan may use and its price in Exalted Orbs."""
+    """An action the plan may use and its price in Exalted Orbs; `marked`, the price's words when it is not a market price."""
 
     action: Action
     price: float
+    marked: str | None = None  # `price_words`: a thin, an old or an unjudged price in words (OR-8); None for a market price
 
 
 @dataclass(frozen=True, slots=True)
 class Unpriced:
-    """An action left out because the price file has no price for it."""
+    """An action left out: because the price file has no price for it (`Offers.unpriced`), or, priced, because it is offered only
+    when asked (`Offers.not_offered`); `marked`, then, its price's words when it is not a market price (`price_words`)."""
 
     name: str
     reason: str
+    marked: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Offers:
     offered: tuple[Offer, ...]
     unpriced: tuple[Unpriced, ...]
+    not_offered: tuple[Unpriced, ...] = ()  # priced, but left out unless the caller asks (the Perfect and Corrupted essences, #1936)
 
 
-def offers_for(data: GameData, base_id: str, prices: PriceFile) -> Offers:
-    """The actions a plan on `base_id` may use at `prices`, in a fixed order: orbs by tier, then essences by name."""
+def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_essences: bool = False) -> Offers:
+    """The actions a plan on `base_id` may use at `prices`, in a fixed order: orbs by tier, then essences by name. A Perfect or
+    Corrupted essence only with `replacing_essences` (see the module docstring)."""
     orbs: list[Action] = [orb(tier) for orb in (Transmutation, Augmentation, Regal, Exalted, Chaos) for tier in OrbTier]
     orbs += [Alchemy(), Annulment()]
     actions: list[tuple[Action, str]] = [(orb, orb.name) for orb in orbs]
     essences = sorted(
         (essence.name, essence_id) for essence_id, essence in data.essences.items() if data.essence_mods(essence_id, base_id)
     )
-    actions += [(ApplyEssence(essence_id), name) for name, essence_id in essences]
-    offered, unpriced = [], []
+    actions += [(_essence_action(data, essence_id), name) for name, essence_id in essences]
+    offered, unpriced, not_offered = [], [], []
     for action, name in actions:
         entry = prices.prices.get(name)
-        if entry is not None:
-            offered.append(Offer(action, entry.exalted))
-        else:
+        if entry is None:
             unpriced.append(Unpriced(name, _why_unpriced(prices, name)))
-    return Offers(tuple(offered), tuple(unpriced))
+        elif isinstance(action, ReplaceWithEssence) and not replacing_essences:
+            why = f"{name} replaces a mod on a rare and is offered only when asked ({NOT_BY_DEFAULT_ISSUE})"
+            not_offered.append(Unpriced(name, why, price_words(entry, prices)))
+        else:
+            offered.append(Offer(action, entry.exalted, price_words(entry, prices)))
+    return Offers(tuple(offered), tuple(unpriced), tuple(not_offered))
+
+
+def _essence_action(data: GameData, essence_id: str) -> Action:
+    """A Perfect or Corrupted essence replaces a mod on a rare (`ReplaceWithEssence`, #1920), a lower one makes a magic item rare."""
+    return ReplaceWithEssence(essence_id) if data.essences[essence_id].tier.lower() in REPLACING else ApplyEssence(essence_id)
+
+
+def price_words(entry: PriceEntry, prices: PriceFile) -> str | None:
+    """`entry.words` when the price is not a market price (thin, old, or not judged: `thin` None), else None (OR-8, #1947)."""
+    if entry.old or entry.thin is not False:
+        return entry.words(prices)
+    return None
 
 
 def action_name(data: GameData, action: Action) -> str:
     """What a plan calls an action: an essence by its English name, an orb by its own name."""
-    if isinstance(action, ApplyEssence):
+    if isinstance(action, ApplyEssence | ReplaceWithEssence):
         return data.essences[action.essence_id].name
     return action.name
 
@@ -104,16 +133,17 @@ class NoStartPrice(ValueError):
 def start_price(
     data: GameData, base_id: str, prices: PriceFile, stated: StatedPrice | None, item_level: int
 ) -> tuple[float, str | None]:
-    """The price of a normal `base_id` of `item_level` in Exalted Orbs, and the words of where it comes from (None for a line of the
-    price file by name). In order: the price file's base of that item level (`price_file.base_price`, its `BasePrice.words`), the price
-    file's line by the base's name, the stated price; without any, `NoStartPrice`, which says how a base is priced."""
+    """The price of a normal `base_id` of `item_level` in Exalted Orbs, and the words of where it comes from (for a line of the
+    price file by name, `price_words`: None for a market price). In order: the price file's base of that item level
+    (`price_file.base_price`, its `BasePrice.words`), the price file's line by the base's name, the stated price;
+    without any, `NoStartPrice`, which says how a base is priced."""
     name = data.base_items[base_id].name
     bought = base_price(prices, name, item_level)
     if bought is not None:
         return bought.exalted, bought.words(prices.league)
     entry = prices.prices.get(name)
     if entry is not None:
-        return entry.exalted, None
+        return entry.exalted, price_words(entry, prices)
     if stated is not None:
         return stated.exalted, f"{_why_unpriced(prices, name)}; stated by the caller: {stated.source} ({NO_BASE_PRICE_ISSUE})"
     raise NoStartPrice(

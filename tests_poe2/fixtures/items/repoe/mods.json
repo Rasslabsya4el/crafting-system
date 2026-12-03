@@ -3183,5 +3183,33 @@
   "type": "SpellDamage",
   "gold_value": null,
   "grants_skill_gems": []
+ },
+ "AmuletImplicitDexterity1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Dexterity"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 10,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "additional_dexterity",
+    "max": 15,
+    "min": 10
+   }
+  ],
+  "text": "+(10-15) to [Dexterity|Dexterity]",
+  "type": "Dexterity",
+  "gold_value": null,
+  "grants_skill_gems": []
  }
 }

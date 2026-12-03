@@ -39,7 +39,9 @@ item holds no mod, so its pool is empty: an action that makes it magic reads the
 `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod,
 imprint, memory strand or bench craft.
 
-Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data; the
+Checked here (#1861): a mod's rolled values (`ExplicitMod.values`, when given) against the ranges of its stats in the data, or, on
+a sanctified item, against what sanctification makes of them (#1923, `values.py`: each mod not fractured scaled by one factor from
+0.78 to 1.22, so a value may leave its range; `Item.sanctify` makes such an item); the
 quality by the claims `quality.*`: none on a quiver or a belt (`quality.classes_without_quality`), and a catalyst type only on a
 ring, an amulet or a jewel, one of the 13 types (`quality.catalyst_types`). Plain quality on a ring, amulet or jewel is not
 refused (an Exceptional ring may drop with it).
@@ -47,7 +49,7 @@ refused (an Exceptional ring may drop with it).
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Self
@@ -70,6 +72,7 @@ from .errors import (
     ValueRangeError,
 )
 from .tiers import tier_table
+from .values import FACTORS, KEEPS_FRACTURED, SANCTIFY, sanctified_factors, sanctified_range, sanctified_value
 
 MAX_PER_SIDE_BY_RARITY = get_rule("affix_count.max_per_side_by_rarity")
 RARE_JEWEL = get_rule("affix_count.rare_jewel_max_per_side")
@@ -86,6 +89,8 @@ RAISES_SUFFIX = get_rule("augment.raises_suffix")
 RAISES_CRAFTED = get_rule("augment.raises_crafted")
 RAISE_ON = get_rule("augment.raise_on_magic")
 RAISES = (RAISES_SUFFIX, RAISES_CRAFTED)
+WARPING = get_rule("augment.warping_adds_tag")
+WARPING_TAGS = frozenset(WARPING.value.values())
 QUALITY_MAX = get_rule("quality.default_max")
 QUALITY_RAISED = get_rule("quality.raised_maximum")
 QUALITY_KEPT = get_rule("quality.kept_when_maximum_drops")
@@ -120,10 +125,9 @@ class ExplicitMod:
     """One explicit mod on an item: its id, its marks and, when known, its rolled values. A mod is never both fractured and
     desecrated.
 
-    `values` holds one rolled integer per stat of the mod, in the order of `Mod.stats`, each within that stat's range (checked by
-    `Item.validate`); None (the default) is a mod whose values are not tracked, as every action of the planner makes it today. A
-    value scaled past its range (sanctification's x0.78 to 1.22, `omen.sanctification`) is refused until an action makes one
-    (#1923).
+    `values` holds one rolled integer per stat of the mod, in the order of `Mod.stats`, each within that stat's range, or on a
+    sanctified item within what sanctification makes of that range (checked by `Item.validate`, #1923); None (the default) is a mod
+    whose values are not tracked, as every action of the planner makes it today.
     """
 
     mod_id: str
@@ -149,15 +153,22 @@ class Quality:
 
 @dataclass(frozen=True, slots=True)
 class LimitRaise:
-    """What socket-bound augments add to the item's limits: more prefixes, more suffixes, more crafted mods. Zero by default."""
+    """What the augments socketed in the item add to it: more prefixes, more suffixes, more crafted mods, and the spawn tags of its
+    warping runes (`augment.warping_adds_tag`), which let mods roll that the base's tags refuse (`mod_weight.can_roll_by_item_tags`).
+    Nothing by default."""
 
     prefix: int = 0
     suffix: int = 0
     crafted: int = 0
+    tags: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if min(self.prefix, self.suffix, self.crafted) < 0:
             raise StateError(f"a limit raise cannot be negative: {self}")
+        object.__setattr__(self, "tags", frozenset(self.tags))
+        unknown = self.tags - WARPING_TAGS
+        if unknown:
+            raise StateError(f"tags {sorted(unknown)} are added by no warping rune ({WARPING.id}: {sorted(WARPING_TAGS)})")
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,8 +183,9 @@ class Capacity:
 
 
 def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
-    """What the augments `augment_ids`, socketed in one item, add to its limits, from the claims `augment.raises_suffix` and
-    `augment.raises_crafted` (each names its augment and what it adds); an augment no claim names adds nothing.
+    """What the augments `augment_ids`, socketed in one item, add to it, from the claims `augment.raises_suffix`,
+    `augment.raises_crafted` (each names its augment and what it adds) and `augment.warping_adds_tag` (a warping rune's tag); an
+    augment no claim names adds nothing. Whether the item's class takes the rune is not checked here (no action sockets one yet).
 
     `StateError` for an id that is not an augment of the data, and for an augment socketed more times than its limit in the data
     (both raising runes have limit 1).
@@ -190,7 +202,16 @@ def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
             if rule.value["augment"] == augment_id:
                 for key in raised:
                     raised[key] += rule.value.get(key, 0) * count
-    return LimitRaise(**raised)
+    tags = frozenset(WARPING.value[augment_id] for augment_id in ids if augment_id in WARPING.value)
+    return LimitRaise(**raised, tags=tags)
+
+
+def item_tags(data: GameData, base_id: str, raised: LimitRaise = LimitRaise()) -> frozenset[str]:  # noqa: B008
+    """The tags a mod's spawn tags are read on (`mod_weight.can_roll_by_item_tags`): the base's tags, the tags its implicit mods
+    add (`BaseItem.implicit_tags`) and those of the warping runes in `raised`. An item holds its base's implicits (no action of the
+    planner removes one), so the base's implicit tags are the item's."""
+    base = base_of(data, base_id)
+    return frozenset(base.tags).union(base.implicit_tags, raised.tags)
 
 
 def base_of(data: GameData, base_id: str) -> BaseItem:
@@ -324,9 +345,9 @@ class Item:
         return frozenset(group for mod in self.mods for group in data.mods[mod.mod_id].groups)
 
     def tiers(self, data: GameData) -> Mapping[str, int | None]:
-        """The tier of each explicit mod on the base, from the data (`tiers.py`); None for a mod the base's tags refuse (an essence's
+        """The tier of each explicit mod on the base, from the data (`tiers.py`); None for a mod the item's tags refuse (an essence's
         or a reveal's mod the pool does not draw), which has no tier ladder there."""
-        table = tier_table(data, self.base_id)
+        table = tier_table(data, self.base_id, self.raised.tags)
         return MappingProxyType({mod.mod_id: table.get(mod.mod_id) for mod in self.mods})
 
     def validate(self, data: GameData) -> None:
@@ -339,6 +360,7 @@ class Item:
             raise StateError(f"implicit {unknown[0]} is not an implicit of base {self.base_id}")
         for mod in self.mods:
             self._check_slot(data, base.domain, mod)
+            self._check_values(data, mod)
         self._check_quality(base)
         cap = self.capacity(data)
         for side in Side:
@@ -382,13 +404,68 @@ class Item:
             raise ModSlotError(f"mod {mod.mod_id} is of domain {DESECRATED_DOMAIN} and must be marked desecrated")
         if found.domain not in (base_domain, DESECRATED_DOMAIN):
             raise ModSlotError(f"mod {mod.mod_id} is of domain {found.domain}; a base of domain {base_domain} does not take it")
-        if mod.values is not None:
-            if len(mod.values) != len(found.stats):
-                raise ValueRangeError(f"mod {mod.mod_id} has {len(found.stats)} stat(s), and {len(mod.values)} rolled value(s) were given")
-            for stat, value in zip(found.stats, mod.values, strict=True):
-                low, high = sorted((stat.min, stat.max))
-                if not low <= value <= high:
-                    raise ValueRangeError(f"mod {mod.mod_id}: {stat.id} rolled {value}, outside its range {low}..{high}")
+
+    def _check_values(self, data: GameData, mod: ExplicitMod) -> None:
+        """The rolled values against the stats of the mod: within each range, or, on a sanctified item and a mod not fractured
+        (`divine_orb.sanctify_keeps_fractured`), what one sanctification factor makes of some roll of each stat (`values.py`)."""
+        if mod.values is None:
+            return
+        found = data.mods[mod.mod_id]
+        if len(mod.values) != len(found.stats):
+            raise ValueRangeError(f"mod {mod.mod_id} has {len(found.stats)} stat(s), and {len(mod.values)} rolled value(s) were given")
+        scaled = self.sanctified and not mod.fractured
+        for stat, value in zip(found.stats, mod.values, strict=True):
+            low, high = sorted((stat.min, stat.max))
+            if scaled:
+                least, most = sanctified_range(low, high)
+                if not least <= value <= most:
+                    raise ValueRangeError(
+                        f"mod {mod.mod_id}: {stat.id} holds {value}, outside {least}..{most}, "
+                        f"what sanctifying its range {low}..{high} makes ({SANCTIFY.id})"
+                    )
+            elif not low <= value <= high:
+                kept = f"; a fractured mod keeps its values when sanctified ({KEEPS_FRACTURED.id})" if self.sanctified else ""
+                raise ValueRangeError(f"mod {mod.mod_id}: {stat.id} rolled {value}, outside its range {low}..{high}{kept}")
+        if scaled and not sanctified_factors(found, mod.values):
+            raise ValueRangeError(
+                f"mod {mod.mod_id}: no one sanctification factor from {FACTORS[0]}% to {FACTORS[-1]}% makes {mod.values} "
+                f"of its rolls; a mod's values share one factor (divine_orb.sanctify_factor_per_mod)"
+            )
+
+    def sanctify(self, data: GameData, factors: Mapping[str, int]) -> Self:
+        """The item a Divine Orb with an Omen of Sanctification makes of this one, given the factor drawn for each mod, in percent
+        (78 is x0.78, `divine_orb.sanctify_factor_per_mod`): each value of a mod not fractured is multiplied by its mod's factor and
+        rounded (`values.sanctified_value`), and the item is marked sanctified. A fractured mod keeps its values
+        (`divine_orb.sanctify_keeps_fractured`); a mod whose values are not tracked stays untracked.
+
+        `factors` names every mod with tracked values that is not fractured, and no other. An item sanctified already is refused (its
+        values would be scaled twice); whether the orb may be used on the item otherwise (a rare, not corrupted or mirrored) is the
+        action's rule; the item must be valid before (`validate`), and the
+        result is validated: a sanctified item must be rare (`omen.sanctification`).
+        """
+        self.validate(data)
+        if self.sanctified:
+            raise StateError(f"the item is sanctified already; sanctifying it again would scale its values twice ({SANCTIFY.id})")
+        scaled = {mod.mod_id for mod in self.mods if mod.values is not None and not mod.fractured}
+        if set(factors) != scaled:
+            raise StateError(
+                "sanctify needs a factor for each mod with tracked values that is not fractured "
+                f"({', '.join(sorted(scaled)) or 'none'}), got {', '.join(sorted(factors)) or 'none'}"
+            )
+        wrong = sorted(f"{mod_id}: {factor}" for mod_id, factor in factors.items() if factor not in FACTORS)
+        if wrong:
+            raise StateError(
+                f"a sanctification factor is a whole percent from {FACTORS[0]} to {FACTORS[-1]} ({SANCTIFY.id}), got {wrong[0]}"
+            )
+        mods = tuple(
+            replace(mod, values=tuple(sanctified_value(value, factors[mod.mod_id]) for value in mod.values))
+            if mod.mod_id in scaled
+            else mod
+            for mod in self.mods
+        )
+        item = replace(self, mods=mods, sanctified=True)
+        item.validate(data)
+        return item
 
     def _check_quality(self, base: BaseItem) -> None:
         quality = self.quality

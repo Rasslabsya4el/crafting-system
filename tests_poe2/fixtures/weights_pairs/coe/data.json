@@ -1,0 +1,443 @@
+coedata={
+ "classes": {
+  "entries": [
+   {
+    "id": 105,
+    "label": 83,
+    "group": 1,
+    "class": 24,
+    "category": 22,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "armour",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 9,
+    "label": 84,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_dex_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 34,
+    "label": 125,
+    "group": 5,
+    "class": 4,
+    "category": 7,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "amulet",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   }
+  ]
+ },
+ "items": {
+  "entries": [
+   {
+    "id": 2457,
+    "key": "Metadata/Items/Armours/Boots/FourBootsDex1",
+    "label": 1518,
+    "class": 9,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": {
+     "evasion": 15
+    },
+    "tags": [
+     39,
+     1082,
+     4,
+     7,
+     0
+    ],
+    "image": "Art/2DItems/Armours/Boots/Basetypes/BootsDex01",
+    "dim": [
+     2,
+     2
+    ],
+    "sockets": 1,
+    "wiki": "Rawhide Boots"
+   },
+   {
+    "id": 2567,
+    "key": "Metadata/Items/Amulets/FourAmulet4",
+    "label": 1929,
+    "class": 34,
+    "drop": 8,
+    "implicits": [
+     1567
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     3,
+     0
+    ],
+    "image": "Art/2DItems/Amulets/Basetypes/JadeAmulet",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Jade Amulet"
+   },
+   {
+    "id": 2668,
+    "key": "Metadata/Items/Armours/BodyArmours/FourBodyStrDexInt3",
+    "label": 83,
+    "class": 105,
+    "drop": 65,
+    "implicits": [
+     15299,
+     15300
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": {
+     "strength": 41,
+     "dexterity": 41,
+     "intelligence": 41
+    },
+    "props": {
+     "armour": 182,
+     "evasion": 165,
+     "energyshield": 50,
+     "increasedmovementspeed": -400
+    },
+    "tags": [
+     44,
+     16,
+     7,
+     0,
+     2
+    ],
+    "image": "Art/2DItems/Armours/BodyArmours/Basetypes/BodyStrDexInt03",
+    "dim": [
+     2,
+     3
+    ],
+    "sockets": 2,
+    "wiki": "Grasping Mail"
+   }
+  ]
+ },
+ "mods": {
+  "entries": [
+   {
+    "id": 0,
+    "key": "Strength1",
+    "label": 2811,
+    "group": 48,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 6.5,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       5,
+       8
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 27,
+    "key": "AllAttributes1",
+    "label": 2908,
+    "group": 75,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 3,
+    "stats": [
+     {
+      "index": 594,
+      "label": 2909,
+      "range": [
+       2,
+       4
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14517,
+    "key": "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance",
+    "label": 2801,
+    "group": 112,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 15,
+    "stats": [
+     {
+      "index": 8124,
+      "label": 3043,
+      "range": [
+       13,
+       17
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16231,
+    "key": "MinionDamage1",
+    "label": 3071,
+    "group": 135,
+    "minlvl": 13,
+    "maxlvl": 100,
+    "power": 8,
+    "stats": [
+     {
+      "index": 478,
+      "label": 3072,
+      "range": [
+       7,
+       9
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16299,
+    "key": "SpellDamageRing1",
+    "label": 3113,
+    "group": 141,
+    "minlvl": 9,
+    "maxlvl": 100,
+    "power": 7.5,
+    "stats": [
+     {
+      "index": 25,
+      "label": 3114,
+      "range": [
+       6,
+       9
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 445,
+    "key": "MovementVelocity1",
+    "label": 3579,
+    "group": 331,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 10,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       10,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16437,
+    "key": "TimeInfluenceMovementSpeed1",
+    "label": 3614,
+    "group": 348,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 37.5,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       24,
+       26
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 18326,
+      "label": 3606,
+      "range": [
+       10,
+       15
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 11613,
+    "key": "ChaosNonAilmentDamageOverTimeMultiplierUber1",
+    "label": 3641,
+    "group": 375,
+    "minlvl": 68,
+    "maxlvl": 100,
+    "power": 13,
+    "stats": [
+     {
+      "index": 9506,
+      "label": 3642,
+      "range": [
+       11,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 664,
+    "key": "FireDamagePrefixOnWeapon1",
+    "label": 4297,
+    "group": 762,
+    "minlvl": 2,
+    "maxlvl": 100,
+    "power": 29.5,
+    "stats": [
+     {
+      "index": 42,
+      "label": 3012,
+      "range": [
+       25,
+       34
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 15411,
+    "key": "GenesisTreeAmuletAnaemiaOnHit",
+    "label": 4711,
+    "group": 904,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 2.5,
+    "stats": [
+     {
+      "index": 25819,
+      "label": 4712,
+      "range": [
+       2,
+       3
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   }
+  ]
+ },
+ "classmods": {
+  "9": {
+   "445": 1000,
+   "14517": 1,
+   "16437": 1000
+  },
+  "34": {
+   "0": 1000,
+   "27": 800,
+   "14517": 1,
+   "16231": 1,
+   "16299": 1,
+   "15411": 1000,
+   "11613": 1
+  },
+  "105": {
+   "0": 1000,
+   "27": 400,
+   "14517": 1,
+   "16231": 1,
+   "16299": 1
+  }
+ },
+ "essences": {
+  "types": [],
+  "entries": [],
+  "byessences": {}
+ }
+};
