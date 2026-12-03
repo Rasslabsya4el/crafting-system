@@ -12,7 +12,7 @@ import argparse
 import json
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ from .poe_ninja import (
     SourceError,
     build_price_file,
     fetch_overviews,
-    http_get_json,
+    HttpOpener,
     indexed_league,
 )
 from .price_file import PriceFile, counts_by_kind, write_price_file
@@ -62,9 +62,12 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "fetch":
-            league = args.league or indexed_league(http_get_json(INDEX_STATE_URL))
-            answers = fetch_overviews(league, http_get_json, time.sleep)
-            fetched_at = datetime.now(UTC).replace(microsecond=0)  # when the last answer came
+            opener = HttpOpener()
+            league = args.league or indexed_league(opener(INDEX_STATE_URL))
+            answers = fetch_overviews(league, opener, time.sleep)
+            fetched_at = opener.last_date  # the server's time of the last answer: nothing here reads the local clock
+            if fetched_at is None:
+                raise SourceError("the last answer carried no HTTP Date header to stamp the snapshot with")
             if args.raw_dir is not None:
                 args.raw_dir.mkdir(parents=True, exist_ok=True)
                 for overview_type, answer in answers.items():

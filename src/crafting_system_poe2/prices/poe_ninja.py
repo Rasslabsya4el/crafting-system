@@ -5,9 +5,10 @@ Each answers `core` (the primary currency, Divine Orb, and `rates`: Exalted and 
 and `lines` (id, `primaryValue` in Divine Orbs, `volumePrimaryValue`). poe.ninja has no documented API and no SLA, so the shape is
 checked line by line: a malformed line refuses the overview with its type and id named, a line without a price makes its good
 absent with a reason, never a price of zero. The transport is an argument (`Opener`), so tests read recorded answers; the real one
-is `http_get_json`. The pause between two requests is an argument too; nothing here reads the clock.
+is `HttpOpener`. The pause between two requests is an argument too; nothing here reads the clock.
 """
 
+import email.utils
 import http.client
 import json
 import math
@@ -41,20 +42,35 @@ class SourceError(Exception):
     """The source failed or answered something this module does not read: HTTP or network error, bad JSON, a changed shape."""
 
 
-def http_get_json(url: str, timeout: float = TIMEOUT_SECONDS) -> Any:
-    """The real opener: one GET, decoded as JSON; every failure is a `SourceError`."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            body = response.read()
-    except urllib.error.HTTPError as error:
-        raise SourceError(f"HTTP {error.code} from {url}") from error
-    except (OSError, http.client.HTTPException) as error:
-        raise SourceError(f"cannot reach {url}: {error}") from error
-    try:
-        return json.loads(body.decode("utf-8"))
-    except ValueError as error:
-        raise SourceError(f"invalid JSON from {url}: {error}") from error
+class HttpOpener:
+    """The real opener: one GET per call, decoded as JSON; every failure is a `SourceError`.
+
+    It keeps the HTTP `Date` of the last answer (`last_date`), so a fetch is stamped with the server's time and nothing here reads
+    the local clock.
+    """
+
+    def __init__(self, timeout: float = TIMEOUT_SECONDS) -> None:
+        self.timeout = timeout
+        self.last_date: datetime | None = None
+
+    def __call__(self, url: str) -> Any:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                body = response.read()
+                stamp = response.headers.get("Date")
+        except urllib.error.HTTPError as error:
+            raise SourceError(f"HTTP {error.code} from {url}") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise SourceError(f"cannot reach {url}: {error}") from error
+        try:
+            self.last_date = email.utils.parsedate_to_datetime(stamp).astimezone(UTC) if stamp else None
+        except (TypeError, ValueError):
+            self.last_date = None
+        try:
+            return json.loads(body.decode("utf-8"))
+        except ValueError as error:
+            raise SourceError(f"invalid JSON from {url}: {error}") from error
 
 
 def overview_url(league: str, overview_type: str) -> str:

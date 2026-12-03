@@ -229,3 +229,47 @@ def test_the_build_command_reports_bad_input_without_a_traceback(tmp_path, capsy
     assert code != 0
     assert message in capsys.readouterr().err
     assert not (tmp_path / "p.json").exists()
+
+
+class _Answer:
+    def __init__(self, body: bytes, date: str | None):
+        self.body, self.headers = body, ({"Date": date} if date else {})
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def test_the_real_opener_sends_the_generic_name_and_keeps_the_server_date(monkeypatch):
+    import urllib.error  # noqa: PLC0415
+
+    from crafting_system_poe2.prices import poe_ninja  # noqa: PLC0415
+
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append((request.get_header("User-agent"), timeout))
+        return _Answer(b'{"a": 1}', "Thu, 03 Dec 2026 09:36:30 GMT")
+
+    monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", urlopen)
+    opener = poe_ninja.HttpOpener()
+    assert opener("https://example.invalid/x") == {"a": 1}
+    assert sent == [(USER_AGENT, poe_ninja.TIMEOUT_SECONDS)]
+    assert opener.last_date == FETCHED_AT
+
+    monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", lambda request, timeout: _Answer(b"<html>", None))
+    with pytest.raises(SourceError, match="invalid JSON"):
+        opener("https://example.invalid/x")
+    assert opener.last_date is None
+
+    def refused(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", refused)
+    with pytest.raises(SourceError, match="HTTP 403"):
+        opener("https://example.invalid/x")
