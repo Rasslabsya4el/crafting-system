@@ -155,8 +155,11 @@ def save_plan(path: Path, plan: Any, target: Any, data: GameData, target_name: s
     return path
 
 
-def load_plan(path: Path, data: GameData) -> SavedPlan:
-    """The plan, target and target name `save_plan` wrote to `path`, read against `data` (the same game data they were planned on)."""
+def load_plan(path: Path, data: GameData, check_code: bool = True) -> SavedPlan:
+    """The plan, target and target name `save_plan` wrote to `path`, read against `data` (the same game data they were planned on).
+
+    `check_code=False` reads a plan of older plan-making code, as the board pipeline reads its plans (#1816's `recipe` command): the classes
+    it holds must still load; the Python and the game data are checked all the same."""
     with path.open("rb") as file:
         try:
             header = _HeaderReader(file).load()
@@ -171,7 +174,7 @@ def load_plan(path: Path, data: GameData) -> SavedPlan:
             raise PlanFileError(f"{path} is not a plan this code can read: its code stamp names modules of no planner")
         if identity != _identity(data):
             raise PlanFileError(f"{path} was planned on other game data ({identity}) than this one ({_identity(data)})")
-        if changed := [module for module, digest in _code_stamp(stamp).items() if digest != stamp[module]]:
+        if check_code and (changed := [module for module, digest in _code_stamp(stamp).items() if digest != stamp[module]]):
             raise PlanFileError(f"{path} was planned by other code than this one ({', '.join(changed)} changed since): plan again")
         limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(limit, 100_000))
