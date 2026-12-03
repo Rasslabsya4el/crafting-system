@@ -146,6 +146,7 @@ def test_a_cut_inside_a_state_keeps_the_actions_built_before_it_and_drops_what_t
     assert cut.stopped is not None and cut.stopped.limit == TIME
     assert kept == every[:1] and len(every) > 1
     assert set(cut.item_of) == {cut.start}.union(*(states for _, states in kept))
+    assert list(cut._known) == list(cut.item_of)  # the states met, to their first object (#1914): cut from both
     assert list(cut.actions(cut.start)) == []  # stopped: a later build keeps nothing (the start has no "start again")
 
 

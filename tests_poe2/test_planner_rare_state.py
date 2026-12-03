@@ -294,3 +294,22 @@ def test_a_read_group_set_of_weights_another_junk_set_shares_stays_explicit_even
     shared, own, zero = ((10, 0), (5, 0)), ((7, 0), (5, 0)), ((0, 0), (0, 0))
     junk = {("A",): shared, ("B",): shared, ("C",): own, ("D",): zero, ("E",): zero}
     assert keying_module._read_free(junk, frozenset({("A",), ("C",), ("D",)})) == {("C",), ("D",)}
+
+
+def test_every_outcome_of_the_search_holds_the_state_object_first_met_for_its_key(data, snapshot):
+    """#1914: the solver keeps every outcome of every action until the solve, so an outcome holds the one `State` object the search
+    first met for its key (the key of `item_of`), never an equal copy of its own: a copy per outcome was 61% of a rare search's
+    memory. Walked over the small target with every action of the snapshot offered."""
+    found = search(data, snapshot)
+    seen, queue, outcomes = {found.start}, [found.start], 0
+    while queue:
+        built = list(found.actions(queue.pop()))
+        held = {id(state) for state in found.item_of}
+        for action in built:
+            for outcome in action.outcomes:
+                outcomes += 1
+                assert id(outcome.state) in held, outcome.state
+                if outcome.state not in seen:
+                    seen.add(outcome.state)
+                    queue.append(outcome.state)
+    assert outcomes > len(seen) > 100
