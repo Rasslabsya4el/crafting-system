@@ -80,16 +80,24 @@ rules:
     date_checked: 2026-11-01
 
   - id: dominance.elevated_mapping_is_coe_table
-    statement: "Which Elevated mod a top-tier mod becomes is read from Craft of Exile's table `poecd.maeven.bmods` (key `<base id>-<mod id>`, 1,661 entries, helmet, gloves, boots and body armour bases only), made into data by the elevated step of the data layer; the export has no link field. A top-tier mod the table does not link in the pinned export (the table is older than the export, so some mods changed) has no admitted Elevated version, and an Orb of Dominance on an item that could upgrade it is out of scope."
+    statement: "Which Elevated mod a top-tier mod becomes is read from Craft of Exile's table `poecd.maeven.bmods` (key `<base id>-<mod id>`, 1,661 entries, helmet, gloves, boots and body armour bases only), made into data by the elevated step of the data layer, with the pairs of poedb's datamined list that correct or add to it put over the table (dominance.elevated_mapping_poedb); the export has no link field. A top-tier mod neither links in the pinned export (the table is older than the export, so some mods changed) has no admitted Elevated version, and an Orb of Dominance on an item that could upgrade it is out of scope."
     source_kind: coe
     url: https://www.craftofexile.com/packages/package.js
     quote: "useaffixes[aug].maven=poecd.maeven.bmods[usebase+\"-\"+useaffixes[aug].id]"
     patch_verified: "3.29.0.3"
-    date_checked: 2026-11-01
+    date_checked: 2026-12-03
     approximate: true
-    approximate_reason: "Only Craft of Exile's table links a top-tier mod to its Elevated version; the export has no link field."
-    page_statement: "Which Elevated mod a top-tier mod becomes is read from Craft of Exile's table, for helmets, gloves, boots and body armour only."
-    page_source: "Craft of Exile's table; the game data has no such link"
+    approximate_reason: "The export has no link field; the pairs are Craft of Exile's table of 3.29.0.3 checked against poedb's datamined list, which shows 3.30 text and is linked to the 3.29.3.3 ids by influence, level and text."
+    page_statement: "Which Elevated mod a top-tier mod becomes is read from Craft of Exile's table, checked against poedb's list, for helmets, gloves, boots and body armour only."
+    page_source: "Craft of Exile's table and poedb's list taken from the game files; the game data itself has no such link"
+
+  - id: dominance.elevated_mapping_poedb
+    statement: "poedb's Elevated modifier List (481 rows of influence, level, mod text and upgraded text, datamined from the game; patch 3.30.0E shown) agrees with 202 of the 206 pairs Craft of Exile's table gave and corrects 4: the 'prevent +100% of Reflected Elemental/Physical Damage' body armour mods of Redeemer, Warlord, Shaper and Elder become the 'prevent' Elevated mods (ElementalDamageCannotBeReflectedPercentInfluenceMaven, ...UberMaven, PhysicalDamageCannotBeReflectedPercentInfluenceMaven, ...UberMaven), not the Elevated mods of the older 'take 100% reduced Reflected Damage' mods. It also links the Hunter body armour mod AdditionalCurseOnEnemiesInfluence1 to AdditionalCurseOnEnemiesInfluenceMavenV2___ (of the two export mods with that text, the one of type AdditionalCurseOnEnemiesMaven; the other is typed OLD...). The 3.30.0 notes touch none of these mods. Its 'Crusader's' row for 15% increased Maximum total Energy Shield Recovery per second from Leech is the prefix of that text, which no base rolls in 3.29.3.3, so the Crusader glove suffix of the same text stays unlinked (the export has no Elevated suffix of the family). The pairs are `src/crafting_system/data/elevated_poedb.json`, each with its row (ticket #1856)."
+    source_kind: datamined
+    url: https://poedb.tw/us/Orb_of_Dominance
+    quote: "Redeemer's | 75 | You and your Minions prevent +100% of Reflected Elemental Damage | You and your Minions prevent +100% of Reflected Elemental Damage (3—5)% reduced Elemental Damage taken"
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-03
 
   - id: dominance.refused_on_corrupted
     statement: "A corrupted item takes no Orb of Dominance."

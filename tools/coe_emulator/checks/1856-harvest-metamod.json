@@ -1,0 +1,17 @@
+[
+ {
+  "id": "1856-harvest-phys-under-no-caster",
+  "note": "#1856 item 4: Harvest Reforge Physical on a wand whose suffixes are locked and hold Cannot roll Caster Modifiers: are caster-tagged prefixes drawn (guaranteed slot or fill)?",
+  "base": "Metadata/Items/Weapons/OneHandWeapons/Wands/Wand13",
+  "item_level": 86,
+  "rarity": "rare",
+  "influences": [],
+  "mods": [
+   "DexMasterItemGenerationCannotChangeSuffixes",
+   "StrIntMasterItemGenerationCanHaveMultipleCraftedMods",
+   "StrDexMasterItemGenerationCannotRollCasterAffixes"
+  ],
+  "actions": ["Harvest Reforge Physical", "Harvest Reforge Caster"],
+  "repeats": 1500
+ }
+]
