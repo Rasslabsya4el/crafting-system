@@ -84,19 +84,16 @@ def _to(to, here: int) -> str:
 
 def _start(recipe: ShortRecipe) -> str:
     s = recipe.start
-    parts = [s.base]
-    if s.as_listed:
-        parts.append("bought as listed; the recipe does not look at what it came with")
-    elif s.rarity == "normal" and not s.fractured:
-        parts.append("Normal, no mods")
-    else:
-        parts.append(s.rarity.capitalize())
+    plain = s.rarity == "normal" and not s.fractured and not s.as_listed
+    parts = [s.base, "Normal, no mods" if plain else s.rarity.capitalize()]
     if s.item_level:
         parts.append(f"item level {s.item_level} or more")
     if s.influences:
         parts.append(" and ".join(i.capitalize() for i in s.influences) + " influence")
     parts += [f"fractured {f}" for f in s.fractured]
-    if not s.as_listed and (s.rarity != "normal" or s.fractured):
+    if s.as_listed:
+        parts.append("as listed (the recipe does not look at what else the listing holds)")
+    elif s.rarity != "normal" or s.fractured:
         parts.append("no other mods" if s.other_mods == "none" else s.other_mods)
     return f"Buy: {', '.join(parts)}. Price {s.price:,.2f} c."
 
@@ -173,7 +170,10 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
         lines.append((c.chance, f"if {_signs(recipe, c.signs)} -> {_to(c.to, s.number)}"))
     if s.otherwise is not None:
         seen = [sign_words(recipe, x) for x in s.otherwise.seen]
-        seen += [" or ".join(f"not {sign_words(recipe, x)}" for x in grp) for grp in s.otherwise.not_all]
+        if s.otherwise.not_all:  # no one sign says what is left: say what every such item holds
+            seen += [sign_words(recipe, x) for x in s.otherwise.common] or [
+                " or ".join(sign_words(recipe, n) if (n := x.negation()) is not None else f"not {sign_words(recipe, x)}" for x in grp)
+                for grp in s.otherwise.not_all]
         lines.append((s.otherwise.chance, "otherwise" + (f" ({'; '.join(seen)})" if seen and s.catches else "") + f" -> {_to(s.otherwise.to, s.number)}"))
     rare = [x for x in lines if x[0] < RARE_CHANCE]
     for ch, text in lines:

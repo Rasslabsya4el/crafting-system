@@ -406,6 +406,7 @@ class Otherwise:
     chance: float  # a use
     seen: tuple[Sign, ...]  # what the player sees on an item that matched no catch (rule 3)
     not_all: tuple[tuple[Sign, ...], ...] = ()  # groups of signs not all true on it, where no one sign says it
+    common: tuple[Sign, ...] = ()  # what every item that takes this line holds (on the recipe's reach), beyond the step's own items
 
 
 @dataclass(frozen=True)
@@ -977,7 +978,10 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         ow = None
         if st.otherwise is not None:
             seen, not_all = known_after([c.signs for c in st.catches])
-            ow = Otherwise(to_of(st.otherwise, j), line_flow[("otherwise", j)] / u if u else 0.0, seen, not_all)
+            made = signs_of_looks(list({w.looks[t] for t, _, _ in w.outcomes(j)}))  # true on everything the action makes: not news
+            took = signs_of_looks(list({w.looks[t] for t, _, key in w.outcomes(j) if key == ("otherwise", j)}))
+            common = tuple(g for g in took if g not in made and not implied(g, seen))
+            ow = Otherwise(to_of(st.otherwise, j), line_flow[("otherwise", j)] / u if u else 0.0, seen, not_all, common)
         rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j])
         arr = []
         for a, f in sorted(arrivals[j].items(), key=lambda kv: -kv[1]):

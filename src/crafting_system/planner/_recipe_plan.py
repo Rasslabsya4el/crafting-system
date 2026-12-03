@@ -223,7 +223,7 @@ class PlanWorld:
         pf = self.plan.prices
         by: dict = {}
         out: dict = {}
-        for o in self.plan.offers:
+        for o in tuple(self.plan.offers) + tuple(f.priced for f in self.plan.finish_steps):
             for resource, count, chaos, source in o.parts:
                 if resource in out:
                     by.setdefault(str(o.label), []).append(out[resource])
