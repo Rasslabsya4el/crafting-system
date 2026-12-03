@@ -923,18 +923,25 @@ def test_an_adder_a_later_round_names_on_a_target_that_fills_the_finished_item_b
         _entry("dear alteration", 5.0, kind="reroll", chance={A: Fraction(1, 10)}, leads={MAGIC: frozenset({MAGIC})}),
         _entry("base", 2.0, kind="reroll", chance={A: Fraction(1, 100)}, leads={MAGIC: frozenset({Rarity.NORMAL})}),  # leaves the shape
     )
-    full = _full_table(*entries, room={MAGIC: (1, 1)})
+    full = _full_table(*entries, room={RARE: (1, 1), MAGIC: (1, 1)})  # the finished shape is the rare one
     named = _names(full, full.roles({A}, set(), frozenset({MAGIC}), False, frozenset({3}), frozenset({3})))
     assert {"augment", "alteration"} <= named and "dear alteration" not in named
     # a round that already holds a reroll back to that shape needs none more
     assert "alteration" not in _names(full, full.roles({A}, set(), frozenset({MAGIC}), False, frozenset({3}), frozenset({2, 3})))
     # with room for more than the target's mods a miss can stay on the item: no reroll back
-    roomy = _full_table(*entries, room={MAGIC: (2, 2)})
+    roomy = _full_table(*entries, room={RARE: (2, 2), MAGIC: (1, 1)})
     assert "alteration" not in _names(roomy, roomy.roles({A}, set(), frozenset({MAGIC}), False, frozenset({3}), frozenset({3})))
+    # an adder a later round names at the finished shape brings no reroll of the finished item: its miss is undone by the imprint
+    rare = _full_table(
+        _entry("exalt", 1.0, at=RARE, chance={A: Fraction(1, 4)}),
+        _entry("chaos", 0.5, kind="reroll", at=RARE, chance={A: Fraction(1, 10)}, leads={RARE: frozenset({RARE})}),
+        room={RARE: (1, 1), MAGIC: (1, 1)},
+    )
+    assert _names(rare, rare.roles({A}, set(), frozenset({RARE}), False, frozenset(), frozenset())) == {"exalt"}
     # through the grower: the plan in hand uses the base alone at the magic shape, made by a round that held the base alone
     start, goal = _State("start", (Status.ABSENT, Status.PASSING)), _State("goal", (Status.PASSING, Status.PASSING))
     plan = _Plan(start=start, packed=SimpleNamespace(view={start: Action("base", 2.0, (Outcome(goal, 1), Outcome(start, 99)))}, risk_policy=None, risk_start=None))
-    full = _full_table(*entries, room={MAGIC: (1, 1)})
+    full = _full_table(*entries, room={RARE: (1, 1), MAGIC: (1, 1)})  # the finished shape is the rare one
     grower = Grower(full, ())
     grower.ran((3,), plan, True)
     positions, why = grower.next()

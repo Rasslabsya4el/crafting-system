@@ -112,10 +112,13 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   a side of it is full when the target asks as many mods of that side as it has room for. On a full side a miss takes a slot the target
   needs, so a player plans how a miss is undone, and two rules read that from the table:
   - **the reroll back** (`rerolls_for`): on a target that fills both sides, an addition among the seed's `PER_ROLE` best on a wanted mod
-    at a shape (an Orb of Augmentation on a magic item), and every adder the roles name in a later round, brings the cheapest reroll that
-    keeps that shape and can make the same mod (the Orb of Alteration: alt-aug; at the rare shape, a reroll of the rare item such as the
-    Chaos Orb), with the moves to its shape, when no offer of the round rerolls the item back there already. Read in the seed alone
-    (#1883), a reroll the first plan did not use was in no later round: R17's third round named the Augmentation without it. Ranked by its own figure the
+    at a shape (an Orb of Augmentation on a magic item), and every adder the roles name in a later round at a shape before the finished
+    one, brings the cheapest reroll that keeps that shape and can make the same mod (the Orb of Alteration: alt-aug; in the seed, at the
+    rare shape, a reroll of the rare item such as the Chaos Orb), with the moves to its shape, when no offer of the round rerolls the item
+    back there already. Read in the seed alone (#1883), a reroll the first plan did not use was in no later round: R17's third round named
+    the Augmentation without it. A later round's adder at the finished shape (an Exalted Orb on R17's rare Talisman) brings none: its miss
+    is undone by the imprint (below), and on R17 its reroll back was an essence that rerolls the rare item, in every round that named the
+    Exalted Orb (the Shrieking Essence carried the most new keys of the round that did not build at 24 GB, #1665's E3). Ranked by its own figure the
     Orb of Transmutation, a reroll that does not keep the magic shape, beat the Alteration on R17's Talisman, and the Alteration never
     entered (#1567 fault 2). On a target with room left a miss can stay on the item, and the seed is the ranking alone (the listing of
     the 13 reference crafts: only R17 and R04 fill both sides);
@@ -577,8 +580,11 @@ class OfferTable:
             named.add(position)
             if at is not None and at not in shapes:
                 named.update(self.moves(shapes, at))
-        # the reroll back of an adder on a target that fills the finished item, in every round as in the seed (module text, the full item; #1883)
-        named |= self.rerolls_for([(leaf, position) for leaf, position, _at in adders], current | named, shapes)
+        # the reroll back of an adder on a target that fills the finished item, in every round as in the seed, at a shape before the finished
+        # one: a miss at the finished shape is undone by the imprint named below, never by a reroll of the finished item (module text, the
+        # full item; #1883)
+        finished = self.finished()[0]
+        named |= self.rerolls_for([(leaf, position) for leaf, position, at in adders if at != finished], current | named, shapes)
         wait_sides = {self.side_of(leaf) for leaf in waits}
         for leaf in sorted(risks):
             if not fractured:
