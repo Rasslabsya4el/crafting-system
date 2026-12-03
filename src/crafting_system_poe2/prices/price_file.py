@@ -1,0 +1,210 @@
+"""The PoE2 price file: one dated snapshot of a league's prices, in Exalted Orbs (ADR-0007, copied from PoE1's, not imported).
+
+PoE2's market counts in Exalted and Divine Orbs, so every price here is in Exalted Orbs and the Exalted Orb is 1; the snapshot's
+Divine and Chaos rates (Exalted Orbs per Divine Orb and per Chaos Orb) are recorded beside the prices. A file in another unit is
+refused. A good the source gave no price for is never priced at zero: it stands in `absent` with the reason. A price is kept
+with the source's latest-day volume and is not judged here: on a thin line (poe.ninja shows floors such as 1 Exalted Orb on a
+volume of 0.001 Divine) the price may not be a market price; the rule for such lines is open (see the PR of #1838). Nothing here
+reads the clock.
+"""
+
+import json
+import math
+import os
+import tempfile
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from .price_names import EXALTED_ORB
+
+UNIT = "exalted"
+_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+_KEYS = ("unit", "league", "fetched_at", "exalted_per_divine", "exalted_per_chaos", "prices")
+
+
+@dataclass(frozen=True)
+class PriceEntry:
+    exalted: float
+    source: str  # "poe.ninja"
+    overview: str | None = None  # the poe.ninja overview type the price came from ("Currency", "Ritual", ...)
+    volume: float | None = None  # the source's traded volume on the latest day, in Divine Orbs; None when it gave none
+
+
+@dataclass(frozen=True)
+class AbsentGood:
+    reason: str  # why the good has no price: "not listed by poe.ninja ...", "drop-disabled since 0.3.0"
+    kind: str | None = None  # the craft-good kind, when it is one
+
+
+@dataclass(frozen=True)
+class PriceFile:
+    league: str
+    fetched_at: datetime  # timezone-aware, whole seconds
+    exalted_per_divine: float
+    exalted_per_chaos: float
+    prices: dict[str, PriceEntry] = field(default_factory=dict)
+    absent: dict[str, AbsentGood] = field(default_factory=dict)
+
+    def to_divine(self, exalted: float) -> float:
+        """An Exalted amount as Divine Orbs, for reports."""
+        return exalted / self.exalted_per_divine
+
+
+def is_price(value: object) -> bool:
+    """A real number above zero that is not infinite (a bool is not a number here)."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
+def missing_prices(wanted_names: Iterable[str], price_file: PriceFile) -> list[str]:
+    """The wanted names that have no price, sorted and listed once."""
+    return sorted({name for name in wanted_names if name not in price_file.prices})
+
+
+# --- the file on disk -------------------------------------------------------------------------
+
+
+def price_file_to_json(price_file: PriceFile) -> str:
+    """The file's text: sorted, indented JSON with a final newline."""
+    document: dict[str, Any] = {
+        "unit": UNIT,
+        "league": price_file.league,
+        "fetched_at": price_file.fetched_at.astimezone(UTC).strftime(_TIMESTAMP_FORMAT),
+        "exalted_per_divine": price_file.exalted_per_divine,
+        "exalted_per_chaos": price_file.exalted_per_chaos,
+        "prices": {name: _entry_to_json(entry) for name, entry in price_file.prices.items()},
+        "absent": {name: _absent_to_json(good) for name, good in price_file.absent.items()},
+    }
+    return json.dumps(document, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+
+
+def write_price_file(path: Path, price_file: PriceFile) -> None:
+    """Write the file; the old one is replaced in one step."""
+    text = price_file_to_json(price_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        os.replace(temp_name, path)
+    except BaseException:
+        Path(temp_name).unlink(missing_ok=True)
+        raise
+
+
+def _entry_to_json(entry: PriceEntry) -> dict[str, Any]:
+    return {
+        "exalted": entry.exalted,
+        "source": entry.source,
+        **({"overview": entry.overview} if entry.overview is not None else {}),
+        **({"volume": entry.volume} if entry.volume is not None else {}),
+    }
+
+
+def _absent_to_json(good: AbsentGood) -> dict[str, Any]:
+    return {"reason": good.reason, **({"kind": good.kind} if good.kind is not None else {})}
+
+
+def load_price_file(path: Path) -> PriceFile:
+    """Read and check a price file; a bad file is a `ValueError` naming the file and, for a bad row, the row."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path}: not a UTF-8 text file: {error}") from error
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}: not valid JSON: {error}") from error
+    return price_file_from_document(document, str(path))
+
+
+def price_file_from_document(document: object, where: str) -> PriceFile:
+    """The price file of a parsed document; `where` names it in errors."""
+    if not isinstance(document, dict):
+        raise ValueError(f"{where}: the price file must be a JSON object")
+    for key in _KEYS:
+        if key not in document:
+            raise ValueError(f"{where}: missing key {key!r}")
+    if document["unit"] != UNIT:
+        raise ValueError(f"{where}: unit must be {UNIT!r} (Exalted Orbs), not {document['unit']!r}")
+    league = document["league"]
+    if not isinstance(league, str) or not league.strip():
+        raise ValueError(f"{where}: league must be a non-empty string")
+    fetched_at = _parse_timestamp(document["fetched_at"], where)
+    for key in ("exalted_per_divine", "exalted_per_chaos"):
+        if not is_price(document[key]):
+            raise ValueError(f"{where}: {key} must be a number above zero")
+    raw_prices = document["prices"]
+    if not isinstance(raw_prices, dict):
+        raise ValueError(f"{where}: prices must be an object of name -> price entry")
+    prices = {name: _entry_from_json(raw, f"{where}: price {name!r}") for name, raw in raw_prices.items()}
+    if EXALTED_ORB in prices and prices[EXALTED_ORB].exalted != 1:
+        raise ValueError(f"{where}: price {EXALTED_ORB!r}: the unit is always 1, not {prices[EXALTED_ORB].exalted!r}")
+    raw_absent = document.get("absent", {})
+    if not isinstance(raw_absent, dict):
+        raise ValueError(f"{where}: absent must be an object of name -> reason")
+    absent = {name: _absent_from_json(raw, f"{where}: absent {name!r}") for name, raw in raw_absent.items()}
+    both = sorted(set(prices) & set(absent))
+    if both:
+        raise ValueError(f"{where}: price {both[0]!r} is also listed as absent")
+    return PriceFile(
+        league, fetched_at, float(document["exalted_per_divine"]), float(document["exalted_per_chaos"]), prices, absent
+    )
+
+
+def _entry_from_json(raw: object, where: str) -> PriceEntry:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where} must be an object")
+    unknown = sorted(set(raw) - {"exalted", "source", "overview", "volume"})
+    if unknown:
+        raise ValueError(f"{where}: unknown key {unknown[0]!r}")
+    if not is_price(raw.get("exalted")):
+        raise ValueError(f"{where}: exalted must be a number above zero, not {raw.get('exalted')!r}")
+    source = raw.get("source")
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError(f"{where}: source must be a non-empty string")
+    overview = raw.get("overview")
+    if overview is not None and (not isinstance(overview, str) or not overview.strip()):
+        raise ValueError(f"{where}: overview must be a non-empty string")
+    volume = raw.get("volume")
+    if volume is not None and not (_is_number(volume) and volume >= 0):
+        raise ValueError(f"{where}: volume must be a number, zero or more")
+    return PriceEntry(float(raw["exalted"]), source, overview, None if volume is None else float(volume))
+
+
+def _absent_from_json(raw: object, where: str) -> AbsentGood:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where} must be an object")
+    reason, kind = raw.get("reason"), raw.get("kind")
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError(f"{where}: reason must be a non-empty string")
+    if kind is not None and (not isinstance(kind, str) or not kind.strip()):
+        raise ValueError(f"{where}: kind must be a non-empty string")
+    return AbsentGood(reason, kind)
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _parse_timestamp(value: object, where: str) -> datetime:
+    try:
+        if not isinstance(value, str):
+            raise ValueError
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"{where}: fetched_at must be an ISO timestamp with a time zone, got {value!r}") from None
+    return parsed.astimezone(UTC)
+
+
+def counts_by_kind(price_file: PriceFile, kind_of: Callable[[str], str | None]) -> dict[str, int]:
+    """Priced goods per kind: `kind_of` gives a name's craft-good kind, or None; such a name counts under its overview type."""
+    counts: dict[str, int] = {}
+    for name, entry in price_file.prices.items():
+        kind = kind_of(name) or f"other ({entry.overview or entry.source})"
+        counts[kind] = counts.get(kind, 0) + 1
+    return counts

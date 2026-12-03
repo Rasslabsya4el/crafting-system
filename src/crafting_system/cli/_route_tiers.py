@@ -22,11 +22,11 @@ for as many distributions as it has pools.
 """
 
 import math
-from collections.abc import Hashable, Sequence
-from dataclasses import dataclass
+from collections.abc import Hashable, Mapping, Sequence
+from dataclasses import dataclass, field
 from fractions import Fraction
 
-from crafting_system.abstraction import Abstraction, CompressedState
+from crafting_system.abstraction import Abstraction, CompressedState, Status
 from crafting_system.actions import Action
 from crafting_system.items import Influence
 from crafting_system.items.words import mod_text
@@ -42,6 +42,7 @@ class TierShare:
     tier: int
     chance: float
     wanted: bool
+    rolled: float | None = None  # a tier the target takes only at a high enough roll: the chance a use adds it at that roll (#1696)
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class _Family:
     ladder: dict[str, int]  # mod id -> table tier, for every mod of the ladder that can spawn on the base
     wanted: frozenset[int]
     tiered: bool = True  # False on a base with no tiers (#963)
+    meets: Mapping[str, Fraction] = field(default_factory=dict)  # a mod the target takes only at some rolls: the chance its roll meets it
 
 
 def wanted_families(ab: Abstraction, influences: frozenset[Influence] = frozenset()) -> list[_Family]:
@@ -74,6 +76,8 @@ def wanted_families(ab: Abstraction, influences: frozenset[Influence] = frozense
     tiers = page_tiers(data, ab.base_id, influences)
     found: dict[tuple, dict[str, int]] = {}
     accepted: dict[tuple, set[int]] = {}
+    meets: dict[tuple, dict[str, Fraction]] = {}
+    taken_at_any_roll: set[str] = set()  # a mod some leaf takes at its low roll: no roll is asked of it, whatever another leaf asks
     for index, leaf in enumerate(ab.goal.leaves):
         for mod_id in sorted(leaf.mod_ids):
             mod = data.mods.get(mod_id)
@@ -85,6 +89,15 @@ def wanted_families(ab: Abstraction, influences: frozenset[Influence] = frozense
             accepted.setdefault(key, set())
             if ab.passes(mod, index):
                 accepted[key].add(tiers[mod_id])
+                taken_at_any_roll.add(mod_id)
+                continue
+            # a tier the leaf takes only at a high enough roll (R06's Attributes T1, roll 12 or more): its low roll fails, so it is
+            # wanted with the chance its roll meets the leaf; without this the step that aims at it showed no line of it (#1696)
+            met = sum((Fraction(chance) for cell, chance in ab._law(mod, influences) if cell[index] == int(Status.PASSING)), Fraction(0))
+            if met > 0:
+                accepted[key].add(tiers[mod_id])
+                held = meets.setdefault(key, {})
+                held[mod_id] = max(held.get(mod_id, Fraction(0)), met)  # two leaves on one mod: the widest roll (checker)
     # the lower tiers of a leaf named by its top mod alone (OR-1; R20's Trap and Mine Damage, Uber3 of Uber1 to Uber3, #1442): the mods of the
     # base's table with the same type, side, domain, families and stats as a leaf's mod are its ladder too, so a draw of them is said by its
     # tier and not folded into "none"; a mod of the family with other stats (a gem level of another skill) stays out
@@ -105,7 +118,8 @@ def wanted_families(ab: Abstraction, influences: frozenset[Influence] = frozense
         text = mod_text(data.mods[best])
         if tiered and len({_FIGURE.sub("#", _hashes(mod_text(data.mods[mod_id]))) for mod_id in ladder}) == 1 and len({_hashes(mod_text(data.mods[mod_id])) for mod_id in ladder}) > 1:
             text = _FIGURE.sub("#", _hashes(text))  # tiers that differ in a fixed figure too ("Level 20" of T1, "Level 18" of T2, R20): the line names none
-        families.append(_Family(_hashes(text) if tiered else text, ladder, frozenset(accepted[key]), tiered))
+        rolled = {mod_id: met for mod_id, met in meets.get(key, {}).items() if mod_id not in taken_at_any_roll}
+        families.append(_Family(_hashes(text) if tiered else text, ladder, frozenset(accepted[key]), tiered, rolled))
     return families
 
 
@@ -173,6 +187,7 @@ def tier_lines(
         return []  # a restore puts back the mods of an imprint, rolled before: it rolls no tier (crafter on R17's restore, #1597)
     total = math.fsum(weights)
     sums: list[dict[int, list[float]]] = [{} for _ in families]
+    rolled: list[dict[int, list[float]]] = [{} for _ in families]  # the part of each tier's chance whose roll meets the target
     seen: dict[Hashable, dict[str, Fraction]] = {}
     always: set[str] | None = None  # the mods the action forces at every state taken so far (None: no state yet)
     for state, weight in zip(states, weights, strict=True):
@@ -197,8 +212,10 @@ def tier_lines(
             for mod_id, tier in family.ladder.items():
                 if mod_id in chance:
                     sums[k].setdefault(tier, []).append(weight * float(chance[mod_id]))
+                    if mod_id in family.meets:
+                        rolled[k].setdefault(tier, []).append(weight * float(chance[mod_id] * family.meets[mod_id]))
     lines = []
-    for family, per_tier in zip(families, sums, strict=True):
+    for family, per_tier, per_roll in zip(families, sums, rolled, strict=True):
         if not per_tier or (always and not always.isdisjoint(family.ladder)):
             continue
         shares = {tier: math.fsum(each) / total for tier, each in per_tier.items()}
@@ -206,7 +223,10 @@ def tier_lines(
         lines.append(
             TierLine(
                 family.text,
-                tuple(TierShare(tier, shares.get(tier, 0.0), tier in family.wanted) for tier in shown),
+                tuple(
+                    TierShare(tier, shares.get(tier, 0.0), tier in family.wanted, math.fsum(per_roll[tier]) / total if tier in per_roll else None)
+                    for tier in shown
+                ),
                 max(0.0, 1.0 - math.fsum(shares.values())),
                 family.tiered,
             )

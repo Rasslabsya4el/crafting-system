@@ -44,6 +44,26 @@ coedata={
     "id": 999999,
     "key": "Metadata/Items/HandWritten/BaseNotInRepoe",
     "class": 9
+   },
+   {
+    "id": 91,
+    "key": "Metadata/Items/Currency/CurrencyLesserEssenceFire",
+    "class": null
+   },
+   {
+    "id": 139,
+    "key": "Metadata/Items/Currency/CurrencyCorruptedEssenceHysteria",
+    "class": null
+   },
+   {
+    "id": 143,
+    "key": "Metadata/Items/Currency/CurrencyCorruptedEssenceAbyss",
+    "class": null
+   },
+   {
+    "id": 5076,
+    "key": "Metadata/Items/Currency/CurrencyVerisiumAlloy8",
+    "class": null
    }
   ]
  },
@@ -80,6 +100,18 @@ coedata={
    {
     "id": 2162,
     "key": "CorruptionLocalIncreasedEvasionRatingPercent1"
+   },
+   {
+    "id": 4590,
+    "key": "EssenceAbyssPrefix"
+   },
+   {
+    "id": 4591,
+    "key": "EssenceAbyssSuffix"
+   },
+   {
+    "id": 15513,
+    "key": "AlloySpiritOnBoots1"
    }
   ]
  },
@@ -102,6 +134,69 @@ coedata={
   },
   "92": {
    "5228": 1
+  }
+ },
+ "essences": {
+  "types": [
+   {
+    "id": "Lesser"
+   },
+   {
+    "id": "Normal"
+   },
+   {
+    "id": "Greater"
+   },
+   {
+    "id": "Perfect"
+   },
+   {
+    "id": "Corrupted"
+   },
+   {
+    "id": "Alloy"
+   }
+  ],
+  "entries": [
+   {
+    "id": 4,
+    "item": 91,
+    "type": 0
+   },
+   {
+    "id": 48,
+    "item": 139,
+    "type": 4
+   },
+   {
+    "id": 56,
+    "item": 143,
+    "type": 4
+   },
+   {
+    "id": 89,
+    "item": 5076,
+    "type": 5
+   }
+  ],
+  "byessences": {
+   "4": {},
+   "48": {
+    "23": [
+     449
+    ]
+   },
+   "56": {
+    "23": [
+     4590,
+     4591
+    ]
+   },
+   "89": {
+    "23": [
+     15513
+    ]
+   }
   }
  }
 };

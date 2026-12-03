@@ -17,7 +17,8 @@
 #      this file's hand pick, about the mean of one orb, 41.84: the Remembrance count is N(35, 25) kept in
 #      10..100 and rounded, ADR-0043, so 50.7% of orbs give 40 or more and the mean number of orbs is 1.97.
 #      The solver finds its own threshold; the benchmark compares the two.)
-#   1. Spam Orbs of Alteration on the magic belt until it holds tier-1 life and a tier-1 resistance.
+#   1. Spam Orbs of Alteration (and Augmentation on a belt of one wanted mod, #1803) on the magic belt until it holds tier-1 life and a
+#      tier-1 resistance.
 #   2. Regal Orb for the second tier-1 resistance; restart (buy the belt again) if the Regal gives anything else.
 #   3. Craft the damage modifier at the bench.
 # Steps 1 and 2 spend strands (Transmutation, Alteration, Augmentation up to 8 each; Regal up to 16; ADR-0041)
@@ -35,9 +36,10 @@
 # item that holds strands turns them on by itself.
 
 name: S11, test route, R13 on a Remembrance-rolled belt
+skip_refused: true
 
 rules:
-  # R13's rules as they stand since #1289 (the multimod, then the two crafts).
+  # R13's rules as they stand since #1289 (the multimod, then the two crafts) and #1803 (the Augmentation).
   # Step 3, after the multimod: the two damage crafts the target names exactly (OR-2), in the two free prefixes.
   - when:
       rarity: rare
@@ -121,6 +123,33 @@ rules:
         - family: LightningResistance
           status: passing
     do: Regal Orb
+
+  # Step 1 (#1803): tier-1 life or a tier-1 resistance alone on the magic belt: Augmentation; on a belt of two mods the game refuses it,
+  # and skip_refused passes to the Alteration below.
+  - when:
+      rarity: magic
+      requirements:
+        - family: IncreasedLife
+          status: passing
+    do: Orb of Augmentation
+  - when:
+      rarity: magic
+      requirements:
+        - family: FireResistance
+          status: passing
+    do: Orb of Augmentation
+  - when:
+      rarity: magic
+      requirements:
+        - family: ColdResistance
+          status: passing
+    do: Orb of Augmentation
+  - when:
+      rarity: magic
+      requirements:
+        - family: LightningResistance
+          status: passing
+    do: Orb of Augmentation
 
   # Step 1: the magic belt lacks them: Alteration again.
   - when:

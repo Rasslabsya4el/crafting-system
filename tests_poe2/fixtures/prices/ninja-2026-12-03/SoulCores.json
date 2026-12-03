@@ -1,0 +1,212 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "atmohuas-soul-core-of-retreat",
+   "name": "Atmohua's Soul Core of Retreat"
+  },
+  {
+   "id": "soul-core-of-citaqualotl",
+   "name": "Soul Core of Citaqualotl"
+  },
+  {
+   "id": "soul-core-of-tacati",
+   "name": "Soul Core of Tacati"
+  },
+  {
+   "id": "atziris-soul-core-of-devotion",
+   "name": "Atziri's Soul Core of Devotion"
+  },
+  {
+   "id": "atziris-soul-core-of-vitality",
+   "name": "Atziri's Soul Core of Vitality"
+  },
+  {
+   "id": "guatelitzis-soul-core-of-endurance",
+   "name": "Guatelitzi's Soul Core of Endurance"
+  },
+  {
+   "id": "jiquanis-soul-core-of-quaking",
+   "name": "Jiquani's Soul Core of Quaking"
+  },
+  {
+   "id": "quipolatls-soul-core-of-flow",
+   "name": "Quipolatl's Soul Core of Flow"
+  },
+  {
+   "id": "soul-core-of-azcapa",
+   "name": "Soul Core of Azcapa"
+  },
+  {
+   "id": "soul-core-of-jiquani",
+   "name": "Soul Core of Jiquani"
+  },
+  {
+   "id": "topotantes-soul-core-of-dampening",
+   "name": "Topotante's Soul Core of Dampening"
+  },
+  {
+   "id": "xipocados-soul-core-of-dominion",
+   "name": "Xipocado's Soul Core of Dominion"
+  },
+  {
+   "id": "estazuntis-soul-core-of-convalescence",
+   "name": "Estazunti's Soul Core of Convalescence"
+  },
+  {
+   "id": "soul-core-of-topotante",
+   "name": "Soul Core of Topotante"
+  },
+  {
+   "id": "jiquanis-soul-core-of-rippling",
+   "name": "Jiquani's Soul Core of Rippling"
+  },
+  {
+   "id": "jiquanis-soul-core-of-squalls",
+   "name": "Jiquani's Soul Core of Squalls"
+  },
+  {
+   "id": "raven-touched-shard",
+   "name": "Raven-Touched Shard"
+  },
+  {
+   "id": "soul-core-of-puhuarte",
+   "name": "Soul Core of Puhuarte"
+  },
+  {
+   "id": "soul-core-of-quipolatl",
+   "name": "Soul Core of Quipolatl"
+  },
+  {
+   "id": "soul-core-of-zalatl",
+   "name": "Soul Core of Zalatl"
+  },
+  {
+   "id": "tzamotos-soul-core-of-ferocity",
+   "name": "Tzamoto's Soul Core of Ferocity"
+  },
+  {
+   "id": "zalatls-soul-core-of-insulation",
+   "name": "Zalatl's Soul Core of Insulation"
+  }
+ ],
+ "lines": [
+  {
+   "id": "atmohuas-soul-core-of-retreat",
+   "primaryValue": 7,
+   "volumePrimaryValue": 1.17
+  },
+  {
+   "id": "soul-core-of-citaqualotl",
+   "primaryValue": 1.4,
+   "volumePrimaryValue": 2.33
+  },
+  {
+   "id": "soul-core-of-tacati",
+   "primaryValue": 0.25,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "atziris-soul-core-of-devotion",
+   "primaryValue": 20.8,
+   "volumePrimaryValue": 17.33
+  },
+  {
+   "id": "atziris-soul-core-of-vitality",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "guatelitzis-soul-core-of-endurance",
+   "primaryValue": 25,
+   "volumePrimaryValue": 8.33
+  },
+  {
+   "id": "jiquanis-soul-core-of-quaking",
+   "primaryValue": 19,
+   "volumePrimaryValue": 3.17
+  },
+  {
+   "id": "quipolatls-soul-core-of-flow",
+   "primaryValue": 15,
+   "volumePrimaryValue": 2.5
+  },
+  {
+   "id": "soul-core-of-azcapa",
+   "primaryValue": 2.67,
+   "volumePrimaryValue": 1.33
+  },
+  {
+   "id": "soul-core-of-jiquani",
+   "primaryValue": 8.67,
+   "volumePrimaryValue": 4.33
+  },
+  {
+   "id": "topotantes-soul-core-of-dampening",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "xipocados-soul-core-of-dominion",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "estazuntis-soul-core-of-convalescence",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "soul-core-of-topotante",
+   "primaryValue": 0.0302,
+   "volumePrimaryValue": 0.01007
+  },
+  {
+   "id": "jiquanis-soul-core-of-rippling",
+   "primaryValue": 3,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "jiquanis-soul-core-of-squalls",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "raven-touched-shard",
+   "primaryValue": 125.7,
+   "volumePrimaryValue": 62.83
+  },
+  {
+   "id": "soul-core-of-puhuarte",
+   "primaryValue": 0.1007,
+   "volumePrimaryValue": 0.01678
+  },
+  {
+   "id": "soul-core-of-quipolatl",
+   "primaryValue": 2.75,
+   "volumePrimaryValue": 1.83
+  },
+  {
+   "id": "soul-core-of-zalatl",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "tzamotos-soul-core-of-ferocity",
+   "primaryValue": 0.6667,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "zalatls-soul-core-of-insulation",
+   "primaryValue": 0.2,
+   "volumePrimaryValue": 0.1667
+  }
+ ]
+}

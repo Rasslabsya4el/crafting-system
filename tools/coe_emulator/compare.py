@@ -149,8 +149,9 @@ class Coe:
                         self._ours[level].setdefault(key, []).append(mod.id)
         return self._ours
 
-    def coe_mod(self, coe_base: str, mod_id: str, among: set[str] | None = None) -> tuple[str, int]:
-        """The (aid, tindex) of our mod on a CoE base (an aid of `among` when several fit)."""
+    def coe_mod(self, coe_base: str, mod_id: str, among: set[str] | None = None, influences: frozenset[str] = frozenset()) -> tuple[str, int]:
+        """The (aid, tindex) of our mod on a CoE base (an aid of `among` when several fit; of the item's influences when an influenced
+        mod fits several, as Hunter's and Elder's "#% increased Attributes" on a belt, #1696)."""
         mod = self.data.mods[mod_id]
         for level, (index, key) in enumerate(zip(self._coe_index(coe_base), self._our_keys(mod))):
             hits = sorted(set(index.get(key, [])))
@@ -160,6 +161,8 @@ class Coe:
                 hits = [hit for hit in hits if hit[0] in among] or hits
             if len(hits) > 1:
                 hits = [hit for hit in hits if coe_text(self.modifiers[hit[0]]) == mod_text(mod)] or hits
+            if len(hits) > 1 and influences:
+                hits = [hit for hit in hits if INFLUENCE_GROUP.get(self.modifiers[hit[0]]["id_mgroup"]) in influences] or hits
             if len(hits) > 1:
                 hits = [hit for hit in hits if self.modifiers[hit[0]]["id_mgroup"] == "1"] or hits  # not an essence's twin
             if len(hits) == 1:
@@ -192,7 +195,7 @@ class Coe:
         base = self.base_of(bitem)
         mods = []
         for entry in item.mods:
-            aid, tindex = self.coe_mod(base, entry.mod_id)
+            aid, tindex = self.coe_mod(base, entry.mod_id, influences=frozenset(i.value for i in item.influences))
             mods.append({"aid": aid, "tindex": tindex, "bench": int(entry.crafted), "frac": int(entry.mod_id in fractured)})
         spec = {"bitem": bitem, "ilvl": item.item_level, "rarity": item.rarity.value, "mods": mods,
                 "influences": sorted(i.value for i in item.influences)}

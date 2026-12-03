@@ -41,7 +41,7 @@ from pathlib import Path
 
 from .candidate import MANIFEST_NAME, candidate_pin
 from .diff import diff_game_data
-from .elevated import ELEVATED_FILE, build_elevated, parse_poec_data, render_elevated
+from .elevated import ELEVATED_FILE, build_elevated, load_poedb_pairs, parse_poec_data, render_elevated
 from .errors import DataError, FetchError, RawFormatError
 from .fetch import OpenUrl, fetch, read_verified_files, verify_cache, version_folder
 from .impact import compute_impact, find_repo_root, render_impact
@@ -243,7 +243,11 @@ def _elevated(coe_folder: Path, output: Path, pin: RepoePin) -> None:
         raise DataError(f"cannot read poec_data.json in {coe_folder}: {error}") from error
     mods = json.loads(read_verified_files(pin)[MODS_FILE])
     document = build_elevated(
-        parse_poec_data(raw.decode("utf-8")), mods, repoe_version=pin.version, poec_data_sha256=hashlib.sha256(raw).hexdigest()
+        parse_poec_data(raw.decode("utf-8")),
+        mods,
+        repoe_version=pin.version,
+        poec_data_sha256=hashlib.sha256(raw).hexdigest(),
+        poedb=load_poedb_pairs(),
     )
     entries = sum(row["entries"] for row in document["unresolved"])
     if not document["elevated"]:

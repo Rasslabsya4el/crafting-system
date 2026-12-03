@@ -1,0 +1,320 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "an-audience-with-the-king",
+   "name": "An Audience with the King"
+  },
+  {
+   "id": "omen-of-abyssal-echoes",
+   "name": "Omen of Abyssal Echoes"
+  },
+  {
+   "id": "omen-of-chaotic-quantity",
+   "name": "Omen of Chaotic Quantity"
+  },
+  {
+   "id": "omen-of-dextral-annulment",
+   "name": "Omen of Dextral Annulment"
+  },
+  {
+   "id": "omen-of-dextral-crystallisation",
+   "name": "Omen of Dextral Crystallisation"
+  },
+  {
+   "id": "omen-of-dextral-erasure",
+   "name": "Omen of Dextral Erasure"
+  },
+  {
+   "id": "omen-of-light",
+   "name": "Omen of Light"
+  },
+  {
+   "id": "omen-of-sinistral-crystallisation",
+   "name": "Omen of Sinistral Crystallisation"
+  },
+  {
+   "id": "omen-of-chance",
+   "name": "Omen of Chance"
+  },
+  {
+   "id": "omen-of-greater-exaltation",
+   "name": "Omen of Greater Exaltation"
+  },
+  {
+   "id": "omen-of-refreshment",
+   "name": "Omen of Refreshment"
+  },
+  {
+   "id": "omen-of-secret-compartments",
+   "name": "Omen of Secret Compartments"
+  },
+  {
+   "id": "omen-of-sinistral-annulment",
+   "name": "Omen of Sinistral Annulment"
+  },
+  {
+   "id": "omen-of-sinistral-exaltation",
+   "name": "Omen of Sinistral Exaltation"
+  },
+  {
+   "id": "omen-of-sinistral-necromancy",
+   "name": "Omen of Sinistral Necromancy"
+  },
+  {
+   "id": "head-of-the-king",
+   "name": "Head of the King"
+  },
+  {
+   "id": "omen-of-amelioration",
+   "name": "Omen of Amelioration"
+  },
+  {
+   "id": "omen-of-bartering",
+   "name": "Omen of Bartering"
+  },
+  {
+   "id": "omen-of-catalysing-exaltation",
+   "name": "Omen of Catalysing Exaltation"
+  },
+  {
+   "id": "omen-of-chaotic-effectiveness",
+   "name": "Omen of Chaotic Effectiveness"
+  },
+  {
+   "id": "omen-of-chaotic-monsters",
+   "name": "Omen of Chaotic Monsters"
+  },
+  {
+   "id": "omen-of-chaotic-rarity",
+   "name": "Omen of Chaotic Rarity"
+  },
+  {
+   "id": "omen-of-dextral-exaltation",
+   "name": "Omen of Dextral Exaltation"
+  },
+  {
+   "id": "omen-of-dextral-necromancy",
+   "name": "Omen of Dextral Necromancy"
+  },
+  {
+   "id": "omen-of-putrefaction",
+   "name": "Omen of Putrefaction"
+  },
+  {
+   "id": "omen-of-resurgence",
+   "name": "Omen of Resurgence"
+  },
+  {
+   "id": "omen-of-sanctification",
+   "name": "Omen of Sanctification"
+  },
+  {
+   "id": "omen-of-sinistral-erasure",
+   "name": "Omen of Sinistral Erasure"
+  },
+  {
+   "id": "omen-of-the-ancients",
+   "name": "Omen of the Ancients"
+  },
+  {
+   "id": "omen-of-the-blackblooded",
+   "name": "Omen of the Blackblooded"
+  },
+  {
+   "id": "omen-of-the-blessed",
+   "name": "Omen of the Blessed"
+  },
+  {
+   "id": "omen-of-the-liege",
+   "name": "Omen of the Liege"
+  },
+  {
+   "id": "omen-of-the-sovereign",
+   "name": "Omen of the Sovereign"
+  },
+  {
+   "id": "omen-of-whittling",
+   "name": "Omen of Whittling"
+  }
+ ],
+ "lines": [
+  {
+   "id": "an-audience-with-the-king",
+   "primaryValue": 0.6726,
+   "volumePrimaryValue": 12.67
+  },
+  {
+   "id": "omen-of-abyssal-echoes",
+   "primaryValue": 0.123,
+   "volumePrimaryValue": 9.17
+  },
+  {
+   "id": "omen-of-chaotic-quantity",
+   "primaryValue": 0.2243,
+   "volumePrimaryValue": 28.33
+  },
+  {
+   "id": "omen-of-dextral-annulment",
+   "primaryValue": 11.47,
+   "volumePrimaryValue": 36.33
+  },
+  {
+   "id": "omen-of-dextral-crystallisation",
+   "primaryValue": 0.08407,
+   "volumePrimaryValue": 0.1681
+  },
+  {
+   "id": "omen-of-dextral-erasure",
+   "primaryValue": 16.12,
+   "volumePrimaryValue": 88.67
+  },
+  {
+   "id": "omen-of-light",
+   "primaryValue": 11.13,
+   "volumePrimaryValue": 786.5
+  },
+  {
+   "id": "omen-of-sinistral-crystallisation",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 1.33
+  },
+  {
+   "id": "omen-of-chance",
+   "primaryValue": 12.6,
+   "volumePrimaryValue": 63.0
+  },
+  {
+   "id": "omen-of-greater-exaltation",
+   "primaryValue": 0.06846,
+   "volumePrimaryValue": 0.1141
+  },
+  {
+   "id": "omen-of-refreshment",
+   "primaryValue": 0.07143,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "omen-of-secret-compartments",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "omen-of-sinistral-annulment",
+   "primaryValue": 27.57,
+   "volumePrimaryValue": 689.2
+  },
+  {
+   "id": "omen-of-sinistral-exaltation",
+   "primaryValue": 0.1667,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "omen-of-sinistral-necromancy",
+   "primaryValue": 0.01309,
+   "volumePrimaryValue": 0.01309
+  },
+  {
+   "id": "head-of-the-king",
+   "primaryValue": 1.9,
+   "volumePrimaryValue": 15.5
+  },
+  {
+   "id": "omen-of-amelioration",
+   "primaryValue": 0.1504,
+   "volumePrimaryValue": 2.83
+  },
+  {
+   "id": "omen-of-bartering",
+   "primaryValue": 0.1347,
+   "volumePrimaryValue": 13.83
+  },
+  {
+   "id": "omen-of-catalysing-exaltation",
+   "primaryValue": 0.2,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "omen-of-chaotic-effectiveness",
+   "primaryValue": 0.1415,
+   "volumePrimaryValue": 4.83
+  },
+  {
+   "id": "omen-of-chaotic-monsters",
+   "primaryValue": 0.1832,
+   "volumePrimaryValue": 5.83
+  },
+  {
+   "id": "omen-of-chaotic-rarity",
+   "primaryValue": 0.1859,
+   "volumePrimaryValue": 18.83
+  },
+  {
+   "id": "omen-of-dextral-exaltation",
+   "primaryValue": 0.06041,
+   "volumePrimaryValue": 0.01007
+  },
+  {
+   "id": "omen-of-dextral-necromancy",
+   "primaryValue": 0.01754,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "omen-of-putrefaction",
+   "primaryValue": 0.0004146,
+   "volumePrimaryValue": 0.007048
+  },
+  {
+   "id": "omen-of-resurgence",
+   "primaryValue": 0.03292,
+   "volumePrimaryValue": 0.1262
+  },
+  {
+   "id": "omen-of-sanctification",
+   "primaryValue": 1.71,
+   "volumePrimaryValue": 4.0
+  },
+  {
+   "id": "omen-of-sinistral-erasure",
+   "primaryValue": 29.75,
+   "volumePrimaryValue": 322.3
+  },
+  {
+   "id": "omen-of-the-ancients",
+   "primaryValue": 0.02804,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "omen-of-the-blackblooded",
+   "primaryValue": 0.08885,
+   "volumePrimaryValue": 0.04442
+  },
+  {
+   "id": "omen-of-the-blessed",
+   "primaryValue": 0.4167,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "omen-of-the-liege",
+   "primaryValue": 0.0003356,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "omen-of-the-sovereign",
+   "primaryValue": 0.0002014,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "omen-of-whittling",
+   "primaryValue": 14.23,
+   "volumePrimaryValue": 1018
+  }
+ ]
+}
