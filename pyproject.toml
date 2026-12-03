@@ -20,8 +20,12 @@ web = [
 requires = ["uv_build>=0.13.6,<0.14"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# Two packages: PoE1's planner and the parallel Path of Exile 2 package (ADR-0066).
+module-name = ["crafting_system", "crafting_system_poe2"]
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests"]  # PoE1 only: `tests_poe2/` runs as its own CI job, `pytest tests_poe2` (ADR-0066)
 addopts = "-ra --strict-markers"
 
 [dependency-groups]

@@ -1,6 +1,6 @@
 # Crafting route planner
 
-A planner for Path of Exile 1 item crafting: for a target item it finds the crafting policy with the lowest mean cost, with exact odds. Decisions behind these terms live in `docs/adr/`.
+A planner for Path of Exile 1 item crafting: for a target item it finds the crafting policy with the lowest mean cost, with exact odds. A Path of Exile 2 planner is built beside it in a package of its own (**PoE2 package**). Decisions behind these terms live in `docs/adr/`.
 
 ## Items and modifiers
 
@@ -561,8 +561,12 @@ An admitted rule whose only support is Craft of Exile or a fit to a sample, mark
 _Avoid_: guess, assumption
 
 **Ruleset**:
-The one game patch and mode that all data and rules are pinned to; now PoE 1 3.29.3.3, ordinary.
+The one game patch and mode that all data and rules of one package are pinned to; now PoE 1 3.29.3.3, ordinary, for `crafting_system`. The PoE 2 package will pin its own (ADR-0017, ADR-0066).
 _Avoid_: league, version
+
+**PoE2 package**:
+`crafting_system_poe2` (`src/crafting_system_poe2/`, tests in `tests_poe2/`): the Path of Exile 2 planner, developed beside the PoE1 package `crafting_system`. It imports from `crafting_system` only the neutral modules `solver`, `risk`, `budget`, `parallel` and `config`, and `crafting_system` never imports it (ADR-0066).
+_Avoid_: PoE2 mode, PoE2 ruleset switch
 
 ## Sockets and quality
 

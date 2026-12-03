@@ -5,7 +5,7 @@ name: CI
 # A `pull_request` run is Ubuntu only (8 jobs): it is feedback for the PR's own session, and no PR lands on it. Windows
 # runs in the integration run (ticket #321), a `workflow_dispatch` of this file on the integration branch: both
 # systems, 16 jobs (ticket #165). Dispatch it on any branch to get Windows feedback early.
-# `CI summary` is the one check to wait for: green only when every shard of every system that ran passed.
+# `CI summary` is the one check to wait for: green only when every shard of every system that ran passed, and the PoE2 job too.
 
 on:
   pull_request:
@@ -75,9 +75,33 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           python3 .github/scripts/golden_changes.py --base "$BASE_SHA" --summary
 
+  # The Path of Exile 2 package's own tests (ADR-0066): `tests_poe2/` is outside PoE1's `testpaths`, so the shards above never run it and
+  # PoE1's test time does not change. One job per system, like the shards (Ubuntu on a PR push, Ubuntu and Windows on a dispatch); it needs
+  # no game data while the package holds none. Its result is part of `CI summary`.
+  poe2:
+    name: PoE2 tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest","windows-latest"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Run tests_poe2
+        run: uv run --no-sync pytest tests_poe2 -p no:cacheprovider -q
+
   summary:
     name: CI summary
-    needs: test
+    needs: [test, poe2]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -99,3 +123,8 @@ jobs:
           overwrite: true
           path: merged/shard_durations.json
           if-no-files-found: ignore
+      - name: The PoE2 tests passed
+        if: always()
+        run: |
+          echo "PoE2 tests: ${{ needs.poe2.result }}" >> "$GITHUB_STEP_SUMMARY"
+          test "${{ needs.poe2.result }}" = success

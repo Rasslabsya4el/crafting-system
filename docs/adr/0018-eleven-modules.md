@@ -56,3 +56,7 @@ draws, from the page's own rows and flow solve, which are `cli`'s (`_route_card`
 comes after `cli` and reads them only through the public names `cli` gives for it (`tests/test_layering.py`, as for `web`). Its input is a
 `Plan` as `planner.plan_target` returns it, or as a saved plan gives it back (`cli.load_plan`); its command is `python -m
 crafting_system.board PLAN_FILE`.
+
+## Note: the PoE2 package reads only the neutral modules ([#1833](https://github.com/Rasslabsya4el/crafting-system/issues/1833), ADR-0066)
+
+The fourteen modules above are `crafting_system`, the PoE1 package. The PoE2 package `crafting_system_poe2` has its own `data`, `rules`, `items`, `actions`, `abstraction`, `prices`, `targets` and `planner`, in this order, and imports from `crafting_system` only the game-neutral modules `solver`, `risk`, `budget`, `parallel` and `config`, by their public names; nothing in `crafting_system` imports it. `tests_poe2/test_layering_poe2.py` checks both ways.

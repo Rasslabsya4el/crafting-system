@@ -5,3 +5,7 @@ The planner supports one ruleset: the current PoE 1 patch in ordinary mode, now 
 Out of scope: Ruthless, PoE 2, and several rulesets side by side (map [Crafting system v1](https://github.com/Rasslabsya4el/crafting-system/issues/1), "Out of scope", citing Q17).
 
 Origin: [Design grill round 2: data, batches, repo](https://github.com/Rasslabsya4el/crafting-system/issues/3) Q17.
+
+## Amendment: Path of Exile 2 in a package of its own ([#1833](https://github.com/Rasslabsya4el/crafting-system/issues/1833), ADR-0066)
+
+PoE 2 is no longer out of scope: on the owner's direction of 2026-12-03 it is developed in parallel, in the package `crafting_system_poe2` beside `crafting_system`. The rule of this ADR holds inside each package: each is pinned to one ruleset, and no planner serves two. Ruthless and several patches side by side stay out of scope.
