@@ -17,7 +17,15 @@
 #      guarantee Maximum Life and Increased Damage with Bow Skills as your remaining prefix modifiers". Step 7 as written has no condition on the
 #      prefixes. Left so, (a) makes the route cycle: craft the metamod (372.2 Chaos) on a quiver whose prefixes are full, remove it by (a), craft it
 #      again, for ever (a mean of infinity). So step 7 here also asks a free prefix, which is what "the remaining prefix modifiers" of step 8 need,
-#      and with the prefixes full the quiver is rerolled by step 5's essence (the second rule marked (b)).
+#      and with the prefixes full the quiver is rerolled by step 5's essence (the last rule marked (b)).
+#      Since #1925 "a free prefix" is read as step 8 reads it: the craft is for a quiver whose two prefixes besides the fractured Pierce will be
+#      the target's Life and Bow damage. So the metamod is crafted with two prefixes free, or with one free and the other already holding the
+#      target's top-tier Life or top-tier Bow damage (three rules). With one prefix free and the other holding any other prefix (a junk mod, or a
+#      Life or Bow damage below the top tier), step 8 cannot finish: one Exalted Orb fills the prefixes, (a) takes the craft off and step 5
+#      rerolls, so the 176.6 Chaos craft is wasted; no player crafts it there, and such a quiver goes straight to step 5's essence. Until #1925
+#      the rule asked one free prefix only, and the guide figure was 96,329.85 Chaos in place of 90,102.08 (64.27 metamods a run in place of
+#      29.34; the week-one price file, start included). Two free prefixes only, as step 8 reads to the letter, would also throw away a quiver
+#      whose one rolled prefix is already the target's: 159,804.64 Chaos, not what a player does.
 #   c. The last rule `restart` (buy the quiver again) catches what is left: a state with no fractured Pierce that the guide's steps 2 to 4 do
 #      not cover. The completion never reaches it with a fractured Pierce on the quiver, where it would throw the Pierce away.
 # Before #599 this file had the last rule only: every gap bought a new quiver and lost a fractured Pierce (1,041 Chaos of Fracturing Orbs at
@@ -113,7 +121,21 @@ rules:
       crafted_mods: true
     do: Remove Crafted Mods
 
-  # Step 7: a suffix is free for the metamod, the Strength and the arrow are there. NOT IN THE GUIDE (b): and a prefix is free for the Exalted Orbs of step 8.
+  # Step 7: a suffix is free for the metamod, the Strength and the arrow are there. NOT IN THE GUIDE (b): and the prefixes can still become the
+  # target's Life and Bow damage by step 8's Exalted Orbs: two prefixes free (the first rule), or one free and the other already the target's
+  # top-tier Life (the second) or top-tier Bow damage (the third; a rule asks all of its conditions, so one rule each, #1925).
+  - when:
+      rarity: rare
+      fractured: [{family: Pierce}]
+      crafted_mods: false
+      open_prefixes: 2
+      open_suffixes: 1
+      requirements:
+        - family: Strength
+          status: passing
+        - family: AdditionalArrows
+          status: passing
+    do: Bench craft Cannot roll Attack Modifiers
   - when:
       rarity: rare
       fractured: [{family: Pierce}]
@@ -125,9 +147,26 @@ rules:
           status: passing
         - family: AdditionalArrows
           status: passing
+        - family: IncreasedLife
+          status: passing
+    do: Bench craft Cannot roll Attack Modifiers
+  - when:
+      rarity: rare
+      fractured: [{family: Pierce}]
+      crafted_mods: false
+      open_prefixes: 1
+      open_suffixes: 1
+      requirements:
+        - family: Strength
+          status: passing
+        - family: AdditionalArrows
+          status: passing
+        - family: DamageWithWeaponTypeSkill
+          status: passing
     do: Bench craft Cannot roll Attack Modifiers
 
-  # NOT IN THE GUIDE (b): a suffix is free, the Strength and the arrow are there, but no prefix is: the metamod would be wasted, reroll with the essence.
+  # NOT IN THE GUIDE (b): a suffix is free, the Strength and the arrow are there, but the prefixes cannot become the target's two (none free, or
+  # one free and the other a prefix that is not the target's top-tier Life or Bow damage): the metamod would be wasted, reroll with the essence.
   - when:
       rarity: rare
       fractured: [{family: Pierce}]
