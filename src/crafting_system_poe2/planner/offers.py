@@ -35,6 +35,7 @@ from crafting_system_poe2.data import GameData
 from crafting_system_poe2.prices.price_file import PriceFile, is_price
 
 NO_BASE_PRICE_ISSUE = "#1876"
+NOT_BY_DEFAULT_ISSUE = "#1936"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,7 @@ class Unpriced:
 class Offers:
     offered: tuple[Offer, ...]
     unpriced: tuple[Unpriced, ...]
+    not_offered: tuple[Unpriced, ...] = ()  # priced, but left out unless the caller asks (the Perfect and Corrupted essences, #1936)
 
 
 def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_essences: bool = False) -> Offers:
@@ -66,19 +68,19 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_ess
     orbs += [Alchemy(), Annulment()]
     actions: list[tuple[Action, str]] = [(orb, orb.name) for orb in orbs]
     essences = sorted(
-        (essence.name, essence_id)
-        for essence_id, essence in data.essences.items()
-        if data.essence_mods(essence_id, base_id) and (replacing_essences or essence.tier.lower() not in REPLACING)
+        (essence.name, essence_id) for essence_id, essence in data.essences.items() if data.essence_mods(essence_id, base_id)
     )
     actions += [(_essence_action(data, essence_id), name) for name, essence_id in essences]
-    offered, unpriced = [], []
+    offered, unpriced, not_offered = [], [], []
     for action, name in actions:
         entry = prices.prices.get(name)
-        if entry is not None:
-            offered.append(Offer(action, entry.exalted))
-        else:
+        if entry is None:
             unpriced.append(Unpriced(name, _why_unpriced(prices, name)))
-    return Offers(tuple(offered), tuple(unpriced))
+        elif isinstance(action, ReplaceWithEssence) and not replacing_essences:
+            not_offered.append(Unpriced(name, f"{name} replaces a mod on a rare and is offered only when asked ({NOT_BY_DEFAULT_ISSUE})"))
+        else:
+            offered.append(Offer(action, entry.exalted))
+    return Offers(tuple(offered), tuple(unpriced), tuple(not_offered))
 
 
 def _essence_action(data: GameData, essence_id: str) -> Action:
