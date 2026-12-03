@@ -202,3 +202,9 @@ def test_only_a_rare_is_sanctified(data):
     magic = ring(data, life(39), sanctified=False, rarity=Rarity.MAGIC)
     with pytest.raises(StateError, match=r"a magic item cannot be sanctified; only a rare is \(omen.sanctification\)"):
         magic.sanctify(data, {"IncreasedLife3": 100})
+
+
+def test_a_sanctified_item_is_not_sanctified_again(data):
+    once = ring(data, life(39), sanctified=False).sanctify(data, {"IncreasedLife3": 100})
+    with pytest.raises(StateError, match="sanctified already; sanctifying it again would scale its values twice"):
+        once.sanctify(data, {"IncreasedLife3": 122})

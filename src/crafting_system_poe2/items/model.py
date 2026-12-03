@@ -419,11 +419,14 @@ class Item:
         rounded (`values.sanctified_value`), and the item is marked sanctified. A fractured mod keeps its values
         (`divine_orb.sanctify_keeps_fractured`); a mod whose values are not tracked stays untracked.
 
-        `factors` names every mod with tracked values that is not fractured, and no other. Whether the orb may be used on the item
-        (a rare, not corrupted, mirrored or sanctified yet) is the action's rule; the item must be valid before (`validate`), and the
+        `factors` names every mod with tracked values that is not fractured, and no other. An item sanctified already is refused (its
+        values would be scaled twice); whether the orb may be used on the item otherwise (a rare, not corrupted or mirrored) is the
+        action's rule; the item must be valid before (`validate`), and the
         result is validated: a sanctified item must be rare (`omen.sanctification`).
         """
         self.validate(data)
+        if self.sanctified:
+            raise StateError(f"the item is sanctified already; sanctifying it again would scale its values twice ({SANCTIFY.id})")
         scaled = {mod.mod_id for mod in self.mods if mod.values is not None and not mod.fractured}
         if set(factors) != scaled:
             raise StateError(
