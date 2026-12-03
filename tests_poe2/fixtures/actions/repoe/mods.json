@@ -1,0 +1,1562 @@
+{
+ "MovementVelocity1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Runner's",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 10,
+    "min": 10
+   }
+  ],
+  "text": "10% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MovementVelocity2": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Sprinter's",
+  "required_level": 16,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 15,
+    "min": 15
+   }
+  ],
+  "text": "15% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MovementVelocity3": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Stallion's",
+  "required_level": 33,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 20,
+    "min": 20
+   }
+  ],
+  "text": "20% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MovementVelocity4": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Gazelle's",
+  "required_level": 46,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 25,
+    "min": 25
+   }
+  ],
+  "text": "25% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MovementVelocity5": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Cheetah's",
+  "required_level": 65,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 30,
+    "min": 30
+   }
+  ],
+  "text": "30% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MovementVelocity6": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Hellion's",
+  "required_level": 82,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 35,
+    "min": 35
+   }
+  ],
+  "text": "35% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Hale",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 19,
+    "min": 10
+   }
+  ],
+  "text": "+(10-19) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife2": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Healthy",
+  "required_level": 6,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 29,
+    "min": 20
+   }
+  ],
+  "text": "+(20-29) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife3": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Sanguine",
+  "required_level": 16,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 39,
+    "min": 30
+   }
+  ],
+  "text": "+(30-39) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife4": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Stalwart",
+  "required_level": 24,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 59,
+    "min": 40
+   }
+  ],
+  "text": "+(40-59) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife5": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Stout",
+  "required_level": 33,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 69,
+    "min": 60
+   }
+  ],
+  "text": "+(60-69) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife6": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Robust",
+  "required_level": 38,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 84,
+    "min": 70
+   }
+  ],
+  "text": "+(70-84) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife7": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Rotund",
+  "required_level": 46,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 99,
+    "min": 85
+   }
+  ],
+  "text": "+(85-99) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife8": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Virile",
+  "required_level": 54,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 119,
+    "min": 100
+   }
+  ],
+  "text": "+(100-119) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "IncreasedLife9": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "IncreasedLife"
+  ],
+  "implicit_tags": [
+   "resource",
+   "life"
+  ],
+  "is_essence_only": false,
+  "name": "Athlete's",
+  "required_level": 60,
+  "spawn_weights": [
+   {
+    "tag": "body_armour",
+    "weight": 1
+   },
+   {
+    "tag": "shield",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_maximum_life",
+    "max": 149,
+    "min": 120
+   }
+  ],
+  "text": "+(120-149) to maximum Life",
+  "type": "IncreasedLife",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosResist1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ChaosResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of the Lost",
+  "required_level": 16,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_chaos_damage_resistance_%",
+    "max": 7,
+    "min": 4
+   }
+  ],
+  "text": "+(4-7)% to [Resistances|Chaos Resistance]",
+  "type": "ChaosResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosResist2": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ChaosResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of Banishment",
+  "required_level": 30,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_chaos_damage_resistance_%",
+    "max": 11,
+    "min": 8
+   }
+  ],
+  "text": "+(8-11)% to [Resistances|Chaos Resistance]",
+  "type": "ChaosResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosResist3": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ChaosResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of Eviction",
+  "required_level": 44,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_chaos_damage_resistance_%",
+    "max": 15,
+    "min": 12
+   }
+  ],
+  "text": "+(12-15)% to [Resistances|Chaos Resistance]",
+  "type": "ChaosResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosResist4": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ChaosResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of Expulsion",
+  "required_level": 56,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_chaos_damage_resistance_%",
+    "max": 19,
+    "min": 16
+   }
+  ],
+  "text": "+(16-19)% to [Resistances|Chaos Resistance]",
+  "type": "ChaosResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosResist5": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ChaosResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of Exile",
+  "required_level": 68,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_chaos_damage_resistance_%",
+    "max": 23,
+    "min": 20
+   }
+  ],
+  "text": "+(20-23)% to [Resistances|Chaos Resistance]",
+  "type": "ChaosResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosResist6": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ChaosResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of Bameth",
+  "required_level": 81,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_chaos_damage_resistance_%",
+    "max": 27,
+    "min": 24
+   }
+  ],
+  "text": "+(24-27)% to [Resistances|Chaos Resistance]",
+  "type": "ChaosResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ItemFoundRarityIncrease1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ItemFoundRarityIncrease"
+  ],
+  "implicit_tags": [
+   "drop"
+  ],
+  "is_essence_only": false,
+  "name": "of Plunder",
+  "required_level": 3,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_item_found_rarity_+%",
+    "max": 10,
+    "min": 6
+   }
+  ],
+  "text": "(6-10)% increased [ItemRarity|Rarity of Items] found",
+  "type": "ItemFoundRarityIncrease",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ItemFoundRarityIncrease2": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ItemFoundRarityIncrease"
+  ],
+  "implicit_tags": [
+   "drop"
+  ],
+  "is_essence_only": false,
+  "name": "of Raiding",
+  "required_level": 24,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_item_found_rarity_+%",
+    "max": 14,
+    "min": 11
+   }
+  ],
+  "text": "(11-14)% increased [ItemRarity|Rarity of Items] found",
+  "type": "ItemFoundRarityIncrease",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ItemFoundRarityIncrease3": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "ItemFoundRarityIncrease"
+  ],
+  "implicit_tags": [
+   "drop"
+  ],
+  "is_essence_only": false,
+  "name": "of Archaeology",
+  "required_level": 40,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_item_found_rarity_+%",
+    "max": 18,
+    "min": 15
+   }
+  ],
+  "text": "(15-18)% increased [ItemRarity|Rarity of Items] found",
+  "type": "ItemFoundRarityIncrease",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "Strength6": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Strength"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "of the Goliath",
+  "required_level": 55,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "str_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "mace",
+    "weight": 1
+   },
+   {
+    "tag": "axe",
+    "weight": 1
+   },
+   {
+    "tag": "sword",
+    "weight": 1
+   },
+   {
+    "tag": "spear",
+    "weight": 1
+   },
+   {
+    "tag": "flail",
+    "weight": 1
+   },
+   {
+    "tag": "crossbow",
+    "weight": 1
+   },
+   {
+    "tag": "sceptre",
+    "weight": 1
+   },
+   {
+    "tag": "talisman",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "additional_strength",
+    "max": 27,
+    "min": 25
+   }
+  ],
+  "text": "+(25-27) to [Strength|Strength]",
+  "type": "Strength",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "Dexterity6": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Dexterity"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "of the Leopard",
+  "required_level": 55,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "gloves",
+    "weight": 1
+   },
+   {
+    "tag": "quiver",
+    "weight": 1
+   },
+   {
+    "tag": "dex_armour",
+    "weight": 1
+   },
+   {
+    "tag": "dex_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "sword",
+    "weight": 1
+   },
+   {
+    "tag": "spear",
+    "weight": 1
+   },
+   {
+    "tag": "claw",
+    "weight": 1
+   },
+   {
+    "tag": "warstaff",
+    "weight": 1
+   },
+   {
+    "tag": "dagger",
+    "weight": 1
+   },
+   {
+    "tag": "bow",
+    "weight": 1
+   },
+   {
+    "tag": "crossbow",
+    "weight": 1
+   },
+   {
+    "tag": "trap",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "additional_dexterity",
+    "max": 27,
+    "min": 25
+   }
+  ],
+  "text": "+(25-27) to [Dexterity|Dexterity]",
+  "type": "Dexterity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "Intelligence6": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Intelligence"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "of the Sage",
+  "required_level": 55,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "helmet",
+    "weight": 1
+   },
+   {
+    "tag": "int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "dex_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "dagger",
+    "weight": 1
+   },
+   {
+    "tag": "warstaff",
+    "weight": 1
+   },
+   {
+    "tag": "flail",
+    "weight": 1
+   },
+   {
+    "tag": "wand",
+    "weight": 1
+   },
+   {
+    "tag": "staff",
+    "weight": 1
+   },
+   {
+    "tag": "sceptre",
+    "weight": 1
+   },
+   {
+    "tag": "trap",
+    "weight": 1
+   },
+   {
+    "tag": "talisman",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "additional_intelligence",
+    "max": 27,
+    "min": 25
+   }
+  ],
+  "text": "+(25-27) to [Intelligence|Intelligence]",
+  "type": "Intelligence",
+  "gold_value": null,
+  "grants_skill_gems": []
+ }
+}

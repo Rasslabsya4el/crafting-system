@@ -1,0 +1,1319 @@
+coedata={
+ "classes": {
+  "entries": [
+   {
+    "id": 9,
+    "label": 84,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_dex_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 10,
+    "label": 85,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_dexint",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 11,
+    "label": 86,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_int_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 12,
+    "label": 87,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_str_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 13,
+    "label": 88,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_strdex",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 14,
+    "label": 89,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_all",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 15,
+    "label": 90,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_strint",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 16,
+    "label": 91,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "boots",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   }
+  ]
+ },
+ "items": {
+  "entries": [
+   {
+    "id": 2457,
+    "key": "Metadata/Items/Armours/Boots/FourBootsDex1",
+    "label": 1518,
+    "class": 9,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": {
+     "evasion": 15
+    },
+    "tags": [
+     39,
+     1082,
+     4,
+     7,
+     0
+    ],
+    "image": "Art/2DItems/Armours/Boots/Basetypes/BootsDex01",
+    "dim": [
+     2,
+     2
+    ],
+    "sockets": 1,
+    "wiki": "Rawhide Boots"
+   },
+   {
+    "id": 87,
+    "key": "Metadata/Items/Currency/CurrencyLesserEssenceLife",
+    "label": 2032,
+    "class": null,
+    "drop": 25,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/LifeEssenceLesser",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Lesser Essence of the Body"
+   },
+   {
+    "id": 115,
+    "key": "Metadata/Items/Currency/CurrencyGreaterEssenceFire",
+    "label": 2060,
+    "class": null,
+    "drop": 60,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/GreaterFireEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Greater Essence of Flames"
+   },
+   {
+    "id": 118,
+    "key": "Metadata/Items/Currency/CurrencyGreaterEssenceChaos",
+    "label": 2063,
+    "class": null,
+    "drop": 60,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/GreaterChaosEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Greater Essence of Ruin"
+   },
+   {
+    "id": 122,
+    "key": "Metadata/Items/Currency/CurrencyGreaterEssenceAttribute",
+    "label": 2067,
+    "class": null,
+    "drop": 60,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/GreaterAttributeEssence",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Greater Essence of the Infinite"
+   },
+   {
+    "id": 130,
+    "key": "Metadata/Items/Currency/CurrencyPerfectEssenceChaos",
+    "label": 2075,
+    "class": null,
+    "drop": 72,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/ChaosEssencePerfect",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Perfect Essence of Ruin"
+   },
+   {
+    "id": 139,
+    "key": "Metadata/Items/Currency/CurrencyCorruptedEssenceHysteria",
+    "label": 2080,
+    "class": null,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 38,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     303,
+     151,
+     0
+    ],
+    "image": "Art/2DItems/Currency/Essence/CorruptedEssenceHysteria",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Essence of Hysteria"
+   }
+  ]
+ },
+ "mods": {
+  "entries": [
+   {
+    "id": 5,
+    "key": "Strength6",
+    "label": 2817,
+    "group": 48,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14,
+    "key": "Dexterity6",
+    "label": 2826,
+    "group": 49,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 570,
+      "label": 2821,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 23,
+    "key": "Intelligence6",
+    "label": 2905,
+    "group": 74,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 567,
+      "label": 2900,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 72,
+    "key": "ChaosResist1",
+    "label": 2943,
+    "group": 80,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 5.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       4,
+       7
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 73,
+    "key": "ChaosResist2",
+    "label": 2944,
+    "group": 80,
+    "minlvl": 30,
+    "maxlvl": 100,
+    "power": 9.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       8,
+       11
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 74,
+    "key": "ChaosResist3",
+    "label": 2945,
+    "group": 80,
+    "minlvl": 44,
+    "maxlvl": 100,
+    "power": 13.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       12,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 75,
+    "key": "ChaosResist4",
+    "label": 2946,
+    "group": 80,
+    "minlvl": 56,
+    "maxlvl": 100,
+    "power": 17.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       16,
+       19
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 76,
+    "key": "ChaosResist5",
+    "label": 2947,
+    "group": 80,
+    "minlvl": 68,
+    "maxlvl": 100,
+    "power": 21.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       20,
+       23
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 77,
+    "key": "ChaosResist6",
+    "label": 2948,
+    "group": 80,
+    "minlvl": 81,
+    "maxlvl": 100,
+    "power": 25.5,
+    "stats": [
+     {
+      "index": 145,
+      "label": 1988,
+      "range": [
+       24,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 78,
+    "key": "IncreasedLife1",
+    "label": 2949,
+    "group": 81,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 14.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       10,
+       19
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 79,
+    "key": "IncreasedLife2",
+    "label": 2951,
+    "group": 81,
+    "minlvl": 6,
+    "maxlvl": 100,
+    "power": 24.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       20,
+       29
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 80,
+    "key": "IncreasedLife3",
+    "label": 2952,
+    "group": 81,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       30,
+       39
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 81,
+    "key": "IncreasedLife4",
+    "label": 2953,
+    "group": 81,
+    "minlvl": 24,
+    "maxlvl": 100,
+    "power": 49.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       40,
+       59
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 82,
+    "key": "IncreasedLife5",
+    "label": 2954,
+    "group": 81,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 64.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       60,
+       69
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 83,
+    "key": "IncreasedLife6",
+    "label": 2955,
+    "group": 81,
+    "minlvl": 38,
+    "maxlvl": 100,
+    "power": 77,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       70,
+       84
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 84,
+    "key": "IncreasedLife7",
+    "label": 2956,
+    "group": 81,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 92,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       85,
+       99
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 85,
+    "key": "IncreasedLife8",
+    "label": 2957,
+    "group": 81,
+    "minlvl": 54,
+    "maxlvl": 100,
+    "power": 109.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       100,
+       119
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1110,
+    "key": "ItemFoundRarityIncrease1",
+    "label": 3002,
+    "group": 93,
+    "minlvl": 3,
+    "maxlvl": 100,
+    "power": 8,
+    "stats": [
+     {
+      "index": 148,
+      "label": 1990,
+      "range": [
+       6,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1111,
+    "key": "ItemFoundRarityIncrease2",
+    "label": 3003,
+    "group": 93,
+    "minlvl": 24,
+    "maxlvl": 100,
+    "power": 12.5,
+    "stats": [
+     {
+      "index": 148,
+      "label": 1990,
+      "range": [
+       11,
+       14
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1112,
+    "key": "ItemFoundRarityIncrease3",
+    "label": 3004,
+    "group": 93,
+    "minlvl": 40,
+    "maxlvl": 100,
+    "power": 16.5,
+    "stats": [
+     {
+      "index": 148,
+      "label": 1990,
+      "range": [
+       15,
+       18
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 86,
+    "key": "IncreasedLife9",
+    "label": 3194,
+    "group": 81,
+    "minlvl": 60,
+    "maxlvl": 100,
+    "power": 134.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       120,
+       149
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 445,
+    "key": "MovementVelocity1",
+    "label": 3579,
+    "group": 331,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 10,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       10,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 446,
+    "key": "MovementVelocity2",
+    "label": 3581,
+    "group": 331,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 15,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       15,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 447,
+    "key": "MovementVelocity3",
+    "label": 3582,
+    "group": 331,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 20,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       20,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 448,
+    "key": "MovementVelocity4",
+    "label": 3583,
+    "group": 331,
+    "minlvl": 46,
+    "maxlvl": 100,
+    "power": 25,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       25,
+       25
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 449,
+    "key": "MovementVelocity5",
+    "label": 3584,
+    "group": 331,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 30,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       30,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 450,
+    "key": "MovementVelocity6",
+    "label": 3585,
+    "group": 331,
+    "minlvl": 82,
+    "maxlvl": 100,
+    "power": 35,
+    "stats": [
+     {
+      "index": 172,
+      "label": 3580,
+      "range": [
+       35,
+       35
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   }
+  ]
+ },
+ "classmods": {
+  "9": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "14": 1000
+  },
+  "10": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "14": 500,
+   "23": 500
+  },
+  "11": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "23": 1000
+  },
+  "12": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "5": 1000
+  },
+  "13": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "5": 500,
+   "14": 500
+  },
+  "14": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "5": 1000,
+   "14": 1000,
+   "23": 1000
+  },
+  "15": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250,
+   "5": 500,
+   "23": 500
+  },
+  "16": {
+   "78": 1000,
+   "79": 1000,
+   "80": 1000,
+   "81": 1000,
+   "82": 1000,
+   "83": 1000,
+   "84": 1000,
+   "85": 1000,
+   "86": 1000,
+   "445": 1000,
+   "446": 1000,
+   "447": 1000,
+   "448": 1000,
+   "449": 1000,
+   "450": 1000,
+   "1110": 1000,
+   "1111": 1000,
+   "1112": 1000,
+   "72": 250,
+   "73": 250,
+   "74": 250,
+   "75": 250,
+   "76": 250,
+   "77": 250
+  }
+ },
+ "essences": {
+  "types": [
+   {
+    "id": "Lesser",
+    "label": 5341,
+    "corrupted": false
+   },
+   {
+    "id": "Normal",
+    "label": 5342,
+    "corrupted": false
+   },
+   {
+    "id": "Greater",
+    "label": 5343,
+    "corrupted": false
+   },
+   {
+    "id": "Perfect",
+    "label": 5344,
+    "corrupted": false
+   },
+   {
+    "id": "Corrupted",
+    "label": 5345,
+    "corrupted": false
+   },
+   {
+    "id": "Alloy",
+    "label": 5346,
+    "corrupted": false
+   }
+  ],
+  "entries": [
+   {
+    "id": 0,
+    "item": 87,
+    "label": 2032,
+    "level": null,
+    "restriction": null,
+    "type": 0
+   },
+   {
+    "id": 28,
+    "item": 115,
+    "label": 2060,
+    "level": null,
+    "restriction": null,
+    "type": 2
+   },
+   {
+    "id": 31,
+    "item": 118,
+    "label": 2063,
+    "level": null,
+    "restriction": null,
+    "type": 2
+   },
+   {
+    "id": 35,
+    "item": 122,
+    "label": 2067,
+    "level": null,
+    "restriction": null,
+    "type": 2
+   },
+   {
+    "id": 43,
+    "item": 130,
+    "label": 2075,
+    "level": null,
+    "restriction": null,
+    "type": 3
+   },
+   {
+    "id": 48,
+    "item": 139,
+    "label": 2080,
+    "level": null,
+    "restriction": null,
+    "type": 4
+   }
+  ],
+  "byessences": {
+   "0": {
+    "23": [
+     80
+    ]
+   },
+   "28": {},
+   "31": {
+    "23": [
+     75
+    ]
+   },
+   "35": {
+    "23": [
+     5,
+     14,
+     23
+    ]
+   },
+   "43": {},
+   "48": {
+    "23": [
+     449
+    ]
+   }
+  }
+ }
+};

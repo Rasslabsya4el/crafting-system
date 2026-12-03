@@ -1,0 +1,51 @@
+"""What every PoE2 action gives: an exact outcome distribution over items, or a refusal with its reason.
+
+An action is a frozen value (`Transmutation(OrbTier.PERFECT)`, `ApplyEssence(<essence id>)`) with:
+
+- `name`: what a plan prints for it;
+- `refusal(data, item)`: None when the action is legal on `item`, else the reason in words, naming the rule it rests on;
+- `outcomes(data, item)`: the items it can make, each with its exact probability (a `Fraction` of the pool weights), the
+  probabilities summing to 1; `ActionRefused` (with the same reason) when the action is not legal there.
+
+An item that is not valid on the data (`Item.validate` fails) is the caller's bug, not a refusal: both calls raise its `ItemError`.
+A refusal is about a valid item the action cannot be used on.
+
+Probabilities are exact fractions, not floats: the weights are Craft of Exile's integers, taken as exact (owner, 2026-12-03,
+`mod_weight.craft_of_exile_absolute`), so a distribution is checked to sum to exactly 1.
+"""
+
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Protocol
+
+from crafting_system_poe2.data import GameData
+from crafting_system_poe2.items import Item
+
+
+class ActionRefused(ValueError):
+    """The action is not legal on the item; the message is the reason."""
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """One item an action can make and its exact probability."""
+
+    item: Item
+    probability: Fraction
+
+
+class Action(Protocol):
+    """The shape every PoE2 action has; see the module docstring."""
+
+    @property
+    def name(self) -> str: ...
+
+    def refusal(self, data: GameData, item: Item) -> str | None: ...
+
+    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]: ...
+
+
+def distribution(weighted: list[tuple[Item, int]]) -> tuple[Outcome, ...]:
+    """Outcomes from (item, weight) pairs, each item's probability its weight over the total; items are distinct by construction."""
+    total = sum(weight for _, weight in weighted)
+    return tuple(Outcome(item, Fraction(weight, total)) for item, weight in weighted)

@@ -1,0 +1,99 @@
+"""A Lesser, normal or Greater essence on a magic item (#1863), on the committed excerpt `fixtures/actions/`. Its essences, with
+their mods on boots (Craft of Exile's essence table): Greater Essence of Ruin (ChaosResist4), Lesser Essence of the Body
+(IncreasedLife3), Greater Essence of the Infinite (Strength6, Dexterity6, Intelligence6: several, #1859), Greater Essence of Flames
+(none on boots), Essence of Hysteria (tier Corrupted, MovementVelocity5), Perfect Essence of Ruin (tier Perfect)."""
+
+from fractions import Fraction
+
+import pytest
+from test_actions_magic import BOOTS, boots, data  # noqa: F401  (pytest fixture)
+
+from crafting_system_poe2.actions import ActionRefused, ApplyEssence
+from crafting_system_poe2.items import ExplicitMod, Item, LimitRaise, Rarity
+
+CURRENCY = "Metadata/Items/Currency/"
+RUIN = CURRENCY + "CurrencyGreaterEssenceChaos"
+BODY = CURRENCY + "CurrencyLesserEssenceLife"
+INFINITE = CURRENCY + "CurrencyGreaterEssenceAttribute"
+FLAMES = CURRENCY + "CurrencyGreaterEssenceFire"
+HYSTERIA = CURRENCY + "CurrencyCorruptedEssenceHysteria"
+PERFECT_RUIN = CURRENCY + "CurrencyPerfectEssenceChaos"
+
+
+def test_greater_essence_of_ruin_makes_magic_boots_rare_with_its_crafted_mod_and_keeps_the_others(data):
+    magic = boots(data, Rarity.MAGIC, "MovementVelocity5", "ItemFoundRarityIncrease2")
+    (outcome,) = ApplyEssence(RUIN).outcomes(data, magic)
+    assert outcome.probability == Fraction(1)
+    assert outcome.item == Item.build(
+        data,
+        BOOTS,
+        82,
+        Rarity.RARE,
+        [ExplicitMod("MovementVelocity5"), ExplicitMod("ItemFoundRarityIncrease2"), ExplicitMod("ChaosResist4", crafted=True)],
+    )
+    assert ApplyEssence(RUIN).refusal(data, magic) is None
+
+
+def test_on_a_one_mod_magic_item(data):
+    magic = boots(data, Rarity.MAGIC, "MovementVelocity5")
+    (outcome,) = ApplyEssence(RUIN).outcomes(data, magic)
+    assert outcome.item.rarity is Rarity.RARE
+    assert outcome.item.mods == (ExplicitMod("ChaosResist4", crafted=True), ExplicitMod("MovementVelocity5"))
+
+
+def test_a_raised_crafted_limit_takes_a_second_crafted_mod(data):
+    """With an augment's +1 crafted mod (`LimitRaise.crafted`) a magic item holding a crafted mod still takes the essence's."""
+    magic = Item.build(data, BOOTS, 82, Rarity.MAGIC, [ExplicitMod("MovementVelocity5", crafted=True)], raised=LimitRaise(crafted=1))
+    (outcome,) = ApplyEssence(RUIN).outcomes(data, magic)
+    assert sum(mod.crafted for mod in outcome.item.mods) == 2
+
+
+@pytest.mark.parametrize(
+    ("essence", "rarity", "mods", "words"),
+    [
+        (RUIN, Rarity.NORMAL, (), "needs a magic item, this one is normal (essence.lower_tiers_magic_to_rare)"),
+        (RUIN, Rarity.RARE, ("MovementVelocity5",), "needs a magic item, this one is rare"),
+        (HYSTERIA, Rarity.MAGIC, ("ChaosResist1",), "is of tier Corrupted"),
+        (PERFECT_RUIN, Rarity.MAGIC, ("MovementVelocity5",), "is of tier Perfect"),
+        (FLAMES, Rarity.MAGIC, ("MovementVelocity5",), "gives no mod on Boots"),
+        (INFINITE, Rarity.MAGIC, ("MovementVelocity5",), "lists 3 mods on Boots (Strength6, Dexterity6, Intelligence6)"),
+        (BODY, Rarity.MAGIC, ("IncreasedLife2",), "would add IncreasedLife3, and the item it makes is not one"),
+        (CURRENCY + "NoSuchEssence", Rarity.MAGIC, (), "not in the game data, not an essence"),
+    ],
+)
+def test_refusals(data, essence, rarity, mods, words):
+    item = boots(data, rarity, *mods)
+    reason = ApplyEssence(essence).refusal(data, item)
+    assert reason is not None and words in reason
+    with pytest.raises(ActionRefused) as raised:
+        ApplyEssence(essence).outcomes(data, item)
+    assert str(raised.value) == reason
+
+
+def test_the_several_mods_refusal_names_its_issue(data):
+    assert "#1859" in ApplyEssence(INFINITE).refusal(data, boots(data, Rarity.MAGIC, "MovementVelocity5"))
+
+
+def test_an_item_at_its_crafted_limit_is_refused(data):
+    magic = Item.build(data, BOOTS, 82, Rarity.MAGIC, [ExplicitMod("MovementVelocity5", crafted=True)])
+    reason = ApplyEssence(RUIN).refusal(data, magic)
+    assert reason is not None and "mod_limits.crafted_per_item" in reason
+
+
+def test_a_lesser_essence_on_magic_boots(data):
+    """Lesser Essence of the Body gives IncreasedLife3 on boots, crafted; the suffix stays."""
+    magic = boots(data, Rarity.MAGIC, "ItemFoundRarityIncrease2")
+    (outcome,) = ApplyEssence(BODY).outcomes(data, magic)
+    assert outcome.item == Item.build(
+        data, BOOTS, 82, Rarity.RARE, [ExplicitMod("ItemFoundRarityIncrease2"), ExplicitMod("IncreasedLife3", crafted=True)]
+    )
+
+
+def test_an_item_already_holding_the_essences_own_mod_is_refused(data):
+    """#1877: magic boots with ChaosResist4 (from an Augmentation) and Greater Essence of Ruin, whose mod on boots is ChaosResist4:
+    a refusal with its reason, not a raised GroupConflictError."""
+    magic = boots(data, Rarity.MAGIC, "ChaosResist4")
+    reason = ApplyEssence(RUIN).refusal(data, magic)
+    assert reason is not None and "would add ChaosResist4, and the item it makes is not one" in reason
+    with pytest.raises(ActionRefused):
+        ApplyEssence(RUIN).outcomes(data, magic)
