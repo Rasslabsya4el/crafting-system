@@ -639,7 +639,11 @@ def offers_for(
 
     # the kinds a label of the run's methods names one action of: offered in part, never "not named" (#1983: R17's guide labels listed
     # Imprint, Restore, Bench crafts... as left out while the plan used them)
-    partly = frozenset(kind for action, kind in kind_of.items() if action.label(data) in label_names and kind not in (kind_names or ()))
+    # read off the actions offered, after every filter: a kind whose named action was dropped (unpriced, refused) is offered in no part (checker)
+    partly = frozenset(
+        kind_of[action] for actions in groups.values() for action in actions
+        if action in kind_of and action.label(data) in label_names and kind_of[action] not in (kind_names or ())
+    )  # fmt: skip
     limits = _kind_limits(kinds_named, kind_names, goal, start_item, listing_gaps, _kinds_unsaid(data, goal, start_item), partly)
     unlisted = (
         tuple(kind_title(entry.name) for entry in kinds(planner_only=True) if entry.corrupting and entry.name not in kind_names)
@@ -835,7 +839,7 @@ def _kind_limits(
         if in_part:
             found += (
                 Limit(
-                    _limits.NOT_NAMED,
+                    _limits.NAMED_IN_PART,
                     "Offered only as named",
                     PARTLY_NAMED,
                     labels=in_part,

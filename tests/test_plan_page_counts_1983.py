@@ -9,7 +9,7 @@ import math
 from types import SimpleNamespace
 
 from cli_support import R12, price_file
-from limits_support import of_kind, only
+from limits_support import only
 from targets_support import DATA
 
 from crafting_system.budget import Budget
@@ -24,13 +24,34 @@ STATES = Budget.in_states(100_000)
 def test_a_kind_one_action_of_which_the_methods_name_by_label_is_offered_in_part_not_listed_as_not_offered():
     plan = plan_target(DATA, load_target(R12, DATA), price_file(), PlanSettings(recipe_starts=False, budget=STATES, methods=("chaos-orb", "Exalted Orb")))
     exalted = kind_title("exalted-orb")
-    limits = of_kind(plan.limits, "kinds-not-named")
-    not_named = next(limit for limit in limits if limit.what == "Not offered")
-    in_part = next(limit for limit in limits if limit.what == "Offered only as named")
+    not_named = only(plan.limits, "kinds-not-named")
+    in_part = only(plan.limits, "kinds-named-in-part")
     assert exalted not in not_named.labels and kind_title("chaos-orb") not in not_named.labels
-    assert in_part.labels == (exalted,)
-    scouring = kind_title("scouring-orb")
-    assert scouring in not_named.labels  # what the restart's words read
+    assert in_part.labels == (exalted,) and in_part.what == "Offered only as named"
+    assert kind_title("scouring-orb") in not_named.labels  # what the restart's words read
+    # the player's page: the kind offered in part is not under "Not tried" (checker: same kind fell into it)
+    from crafting_system.cli._route_player import _NOT_TRIED
+
+    assert "kinds-named-in-part" not in _NOT_TRIED
+
+
+def test_a_run_that_names_the_scouring_orb_by_its_label_says_no_restart_left_it_out():
+    from crafting_system.cli._route_view import PLANNER_LABEL, _View
+
+    plan = plan_target(DATA, load_target(R12, DATA), price_file(), PlanSettings(recipe_starts=False, budget=STATES, methods=("chaos-orb", "Orb of Scouring")))
+    assert kind_title("scouring-orb") in only(plan.limits, "kinds-named-in-part").labels
+    fake = SimpleNamespace(inp=SimpleNamespace(label=PLANNER_LABEL), plan=plan)
+    assert _View.no_wipe_words(fake) == ""
+
+
+def test_a_deep_market_keeps_no_thin_mark_when_the_report_s_counts_could_not_be_solved(monkeypatch):
+    from crafting_system.cli import _price_marks
+
+    plan = plan_target(DATA, load_target(R12, DATA), price_file(), PlanSettings(recipe_starts=False, budget=STATES, methods=("chaos-orb",)))
+    before = {use.name: use.marks for use in _price_marks.price_uses(plan, plan.view_policy)}
+    monkeypatch.setattr(_price_marks, "expected_uses", lambda chain, labels: {label: math.inf for label in labels})
+    after = {use.name: use.marks for use in _price_marks.price_uses(plan, plan.view_policy, all_uses=True)}
+    assert after == before  # the count asked for the report alone changes no mark
 
 
 def test_a_run_of_whole_kinds_says_nothing_of_a_kind_offered_in_part():
