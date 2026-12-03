@@ -1,0 +1,107 @@
+coedata={
+ "classes": {
+  "entries": [
+   {
+    "id": 9,
+    "class": 23,
+    "icon": "attr_dex_v2"
+   },
+   {
+    "id": 12,
+    "class": 23,
+    "icon": "attr_str_v2"
+   },
+   {
+    "id": 92,
+    "class": 100000,
+    "icon": "twohandaxe"
+   }
+  ]
+ },
+ "items": {
+  "entries": [
+   {
+    "id": 100000,
+    "key": "Metadata/Chests/StrongBoxes/MartialStrongbox",
+    "class": 92
+   },
+   {
+    "id": 2449,
+    "key": "Metadata/Items/Armours/Boots/FourBootsStr1",
+    "class": 12
+   },
+   {
+    "id": 2457,
+    "key": "Metadata/Items/Armours/Boots/FourBootsDex1",
+    "class": 9
+   },
+   {
+    "id": 2458,
+    "key": "Metadata/Items/Armours/Boots/FourBootsDex2",
+    "class": 9
+   },
+   {
+    "id": 999999,
+    "key": "Metadata/Items/HandWritten/BaseNotInRepoe",
+    "class": 9
+   }
+  ]
+ },
+ "mods": {
+  "entries": [
+   {
+    "id": 5228,
+    "key": "StrongboxChestItemQuantity1"
+   },
+   {
+    "id": 0,
+    "key": "Strength1"
+   },
+   {
+    "id": 36,
+    "key": "FireResist1"
+   },
+   {
+    "id": 78,
+    "key": "IncreasedLife1"
+   },
+   {
+    "id": 14517,
+    "key": "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance"
+   },
+   {
+    "id": 445,
+    "key": "MovementVelocity1"
+   },
+   {
+    "id": 449,
+    "key": "MovementVelocity5"
+   },
+   {
+    "id": 2162,
+    "key": "CorruptionLocalIncreasedEvasionRatingPercent1"
+   }
+  ]
+ },
+ "classmods": {
+  "9": {
+   "78": 1000,
+   "445": 1000,
+   "449": 1000,
+   "36": 1000,
+   "14517": 1,
+   "2162": 1
+  },
+  "12": {
+   "78": 1000,
+   "445": 1000,
+   "449": 1000,
+   "36": 1000,
+   "14517": 1,
+   "0": 1000
+  },
+  "92": {
+   "5228": 1
+  }
+ }
+};
