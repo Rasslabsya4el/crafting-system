@@ -1,0 +1,32 @@
+{
+ "Boots": {
+  "category": "Boots",
+  "category_id": "Boots",
+  "name": "Boots",
+  "influence_tags": null
+ },
+ "Ring": {
+  "category": "Ring",
+  "category_id": "Ring",
+  "name": "Rings",
+  "influence_tags": null
+ },
+ "Belt": {
+  "category": "Belt",
+  "category_id": "Belt",
+  "name": "Belts",
+  "influence_tags": null
+ },
+ "Quiver": {
+  "category": "[Quiver]",
+  "category_id": "Quiver",
+  "name": "Quivers",
+  "influence_tags": null
+ },
+ "Jewel": {
+  "category": "[Jewel]",
+  "category_id": "Jewel",
+  "name": "Jewels",
+  "influence_tags": null
+ }
+}
