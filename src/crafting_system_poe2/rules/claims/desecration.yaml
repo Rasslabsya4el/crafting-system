@@ -56,8 +56,8 @@ rules:
   - id: desecration.adds_unrevealed
     statement: A bone used on a rare item adds one unrevealed desecrated mod, which already takes a prefix or a suffix slot. If the item's affixes are full, the bone first removes a random affix.
     confidence: stated
-    source: https://www.poe2wiki.net/wiki/Preserved_bone
-    quote: "can be used on specific classes of rare items to add a desecrated modifier. If the affixes of an item are full, it will remove a random affix first."
+    source: https://poe2db.tw/us/Keywords
+    quote: "Desecrating an item adds an Unrevealed Desecrated modifier. If modifiers are full then a random modifier is also removed. These modifiers can be revealed at the Well of Souls."
     patch: "0.5.5h"
     date_read: 2026-12-03
 
@@ -107,3 +107,29 @@ rules:
     in_game_check: Reveal 20 desecrated mods with an Omen of Abyssal Echoes, reroll each time, and write down how often a mod of the first three comes again among the second three.
     patch: "0.5.5h"
     date_read: 2026-12-03
+
+  - id: desecration.mark_of_abyssal_lord_replaced
+    statement: Desecrating an item that has the Mark of the Abyssal Lord (the mod an Essence of the Abyss adds) always removes that mark, not a random mod, and puts an unrevealed desecrated mod of a higher tier in its place.
+    confidence: stated
+    source: https://poe2db.tw/us/Keywords
+    quote: "Desecrating an item with the Mark of the Abyssal Lord modifier always removes that modifier, replacing it with an Unrevealed Desecrated modifier of a higher tier."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: desecration.exclusive_mod_level
+    statement: Every exclusive desecrated mod of equipment (the 198 listed by poe2db, Amanamu's, Kurgal's and Ulaman's) requires level 65; the desecrated mods of jewels require level 1.
+    confidence: stated
+    source: https://poe2db.tw/us/Desecrated_Modifiers
+    quote: "Desecrated Mods /198 Name Level Pre/Suf Description Amanamu's 65 Prefix Attacks with this Weapon Penetrate (15—25)% Fire Resistance"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {equipment_level: 65, jewel_level: 1}
+
+  - id: desecration.no_exclusive_prefixes_shields
+    statement: Shields and bucklers, like the armour pieces of desecration.no_exclusive_prefixes, have exclusive desecrated suffixes but no exclusive desecrated prefixes; foci have both. poe2db's class pages list them, and the site says it took these per-class lists from trade listings, so they are observed, not datamined.
+    confidence: measured
+    source: https://poe2db.tw/us/weightings
+    quote: "Desecrated Mods on different Item Class was queried from Trade."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {no_exclusive_prefixes: [shield, buckler]}
