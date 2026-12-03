@@ -45,17 +45,20 @@ def load_kept(state_dir: Path, league: str, found_at: datetime) -> PriceFile | N
     """The league's last good base prices, or None when none were kept yet or the kept file was bad: a file that is not the
     league's price file is set aside (renamed with `found_at`, the time of the run) with a warning (module docstring)."""
     path = kept_path(state_dir, league)
-    if not path.is_file():
+    if not path.exists():
         return None
     try:
+        if not path.is_file():
+            raise ValueError(f"{path}: not a file")
         kept = load_price_file(path)
         if kept.league != league:
             raise ValueError(f"{path}: a file of {kept.league!r} kept as {league!r}'s")
-    except ValueError as error:
-        aside = set_aside(path, found_at)
-        _log.warning(
-            "kept base prices %s cannot be read (%s): set aside as %s; this run has no earlier base price", path, error, aside.name
-        )
+    except (ValueError, RecursionError, OverflowError) as error:  # the last two: a hostile file (deep nesting, a huge number)
+        try:
+            aside = set_aside(path, found_at).name
+        except OSError as rename_error:  # a locked or read-only file: this run still goes on, and its write replaces the file
+            aside = f"nothing (it could not be renamed: {rename_error})"
+        _log.warning("kept base prices %s cannot be read (%s): set aside as %s; this run has no earlier base price", path, error, aside)
         return None
     return kept
 

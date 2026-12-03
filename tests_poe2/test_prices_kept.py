@@ -104,6 +104,27 @@ def test_a_kept_file_of_another_league_is_set_aside(tmp_path, caplog):
     assert load_kept(tmp_path, LEAGUE, LATER).bases == {GREAVES: base(6.0, LATER)}
 
 
+def test_a_folder_a_hostile_file_or_a_failed_rename_is_no_stop(tmp_path, caplog, monkeypatch):
+    path = kept_path(tmp_path, LEAGUE)
+    path.mkdir(parents=True)  # a folder where the file should be
+    assert load_kept(tmp_path, LEAGUE, LATER) is None and path.with_name(KEPT_FILE + ".bad-20261204T100000Z").is_dir()
+    assert update_kept(tmp_path, prices(base(6.0, LATER), at=LATER)) == path  # so the run's write is not refused either
+    path.write_text("[" * 100_000, encoding="utf-8")  # nesting too deep for the JSON reader
+    assert load_kept(tmp_path, LEAGUE, LATER) is None and not path.exists()
+    path.write_text("garbage", encoding="utf-8")
+
+    def refuse(self, target):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    with caplog.at_level(logging.WARNING):
+        assert load_kept(tmp_path, LEAGUE, LATER) is None
+    assert "set aside as nothing (it could not be renamed: locked)" in caplog.text
+    assert update_kept(tmp_path, prices(base(6.0, LATER), at=LATER)) == path  # written in one step over the bad file
+    monkeypatch.undo()
+    assert load_kept(tmp_path, LEAGUE, LATER).bases == {GREAVES: base(6.0, LATER)}
+
+
 # --- the fetch command, unattended, on recorded answers ------------------------------------------
 
 
