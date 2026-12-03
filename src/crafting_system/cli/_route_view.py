@@ -2655,7 +2655,25 @@ class _View:
             return f"Benchcraft: {self._mod(next(iter(adds.named)))}"
         if action.reads(self.data).needs_crafted:  # Remove Crafted Mods
             return f"Benchcraft: {offer.label}"
+        move = action.imprint_move()
+        if move is not None:
+            return self.imprint_title(offer.label, move)
         return fossil_name(offer.label)  # a fossil set by its fossils' game names (#1514)
+
+    def imprint_title(self, label: str, move) -> str:
+        """An imprint step in a player's words (#1655): where an item holds one imprint at most, no slot number ("replacing imprint 1",
+        "Restore imprint 1" are the planner's index): the imprint is the one the item holds, said by the steps that make it."""
+        moves = [priced.offer.action.imprint_move() for priced in self.plan.offers]
+        if {move.held for move in moves if move is not None and not move.restore} != {1}:
+            return label  # several imprints held: the number tells them apart (in the order the item keeps them)
+        made = sorted({step.number + 1 for step in self.flow.steps if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL)
+                       and (other := self.plan.offer_of(step.action).offer.action.imprint_move()) is not None and not other.restore})  # fmt: skip
+        # one imprint held: a later imprint replaces it, so a restore goes back to the one last made, at one of the steps that make one
+        # (crafter on R17: "made at steps 4, 9 and 10" read as three imprints)
+        where = (f"{IMPRINT_MADE}step {made[0]})" if len(made) == 1 else f"{IMPRINT_LAST}{', '.join(map(str, made[:-1]))} or {made[-1]})") if made else ""
+        if move.restore:
+            return f"Restore the item to its imprint{where}"
+        return re.sub(r", replacing imprint \d+$", IMPRINT_REPLACING, label)
 
     def trade_field(self) -> Field | None:
         if self.buy is None or self.first is not None or self.plan.start_price.made is not None:  # the buy spec describes the bought start item, not a recipe-made one
@@ -4440,13 +4458,16 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
     return lines
 
 
+IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
+IMPRINT_REPLACING = ", replacing the imprint the item holds"  # an imprint over the one held is the same purchase as the first (#1655 comment 1)
+IMPRINT_LAST = " (the one you last made, at step "  # the same where several steps make the one imprint the item holds
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
 
 
 def spend_kind(title: str) -> str:
     """The kind of step a row of `title` is in the block against the guide (`against_guide`): its title, without a finish step's goal and
     without the words that make an orb a start over's second (the orb's own kind, #1885)."""
-    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0]
+    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0].split(IMPRINT_MADE)[0].split(IMPRINT_LAST)[0].split(IMPRINT_REPLACING)[0]  # a restore by its action, not by the steps of one route (R17)
 OPEN_NOTE = (
     "the finished item may keep an open prefix or suffix: a further bench craft of the player's choice can fill it (guides often end so); "
     "the target asks for none, so the plan does not pay for one"

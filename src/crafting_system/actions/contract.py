@@ -80,7 +80,7 @@ import random
 import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Hashable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from fractions import Fraction
 from functools import cache
@@ -538,6 +538,9 @@ class ImprintMove:
 
     restore: bool = False
     index: int | None = None
+    # the most imprints an item holds under a making move (the setting `max_imprints`), None for a restore: what a page reads to say "the
+    # imprint the item holds" where it holds one (#1655); not part of the move's identity
+    held: int | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if self.restore and self.index is None:

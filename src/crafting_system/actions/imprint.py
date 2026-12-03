@@ -140,13 +140,16 @@ class Imprint(RareBeastFee, Action):
         return Reads(junk=True, families=frozenset(), imprints=True)
 
     def imprint_move(self) -> ImprintMove:
-        return ImprintMove(restore=False, index=self.replaces)
+        return ImprintMove(restore=False, index=self.replaces, held=self.limit)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
         return Adds(named=frozenset(), draws=False, imprints=True)
 
     def claims(self, data: GameData | None = None) -> frozenset[str]:
-        return frozenset({BEAST_RECIPES.id, RECIPE_BEASTS.id, RESTORES_STATE.id, REFUSED_ON_FRACTURED.id, REFUSED_ON_CORRUPTED.id, SEVERAL_PER_ITEM.id})
+        # several imprints of one item is a claim only an item allowed more than one rests on: with one held, a new imprint replaces it
+        # (crafter on R17: the note "an item can carry several imprints" contradicted a plan that holds one, #1655)
+        several = {SEVERAL_PER_ITEM.id} if self.limit > 1 else set()
+        return frozenset({BEAST_RECIPES.id, RECIPE_BEASTS.id, RESTORES_STATE.id, REFUSED_ON_FRACTURED.id, REFUSED_ON_CORRUPTED.id, *several})
 
     def outcomes(self, data: GameData, item: Item) -> Finite:
         """The item as it is, with a new imprint of it; `NotApplicableError` where the game or the cap refuses (see the module)."""

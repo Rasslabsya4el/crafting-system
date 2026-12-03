@@ -540,6 +540,10 @@ fixtures(
         "R24 step 9: the pick line names the step's own list": page(route(goal(), linked(1, "Unveil", "Pick from the offer", (PICKED + '"After each use"', None)).replace("</div></div></div><div class=\"cd\">", '</div><div class="k">After each use</div><div class="v ml"><div>1. anything else: done (100% of uses)</div></div></div></div><div class="cd">', 1))),
         "R20: the usual path follows step 2's caption to step 3, then step 3's link back": page(route(opening("Usual path: steps 2 → 3 → back to 2" + PATH_TAIL), goal(), shared, DRAW, LOOP)),
         "a path that ends where the card says done": page(route(opening("Usual path: steps 2 → 3 → done" + PATH_TAIL), goal(), shared, DRAW, LOOP)),
+        "a loop's line after the arrows says where its rarer results go (#1655)": page(route(opening(
+            "Usual path: steps 2 → 3 → back to 2. (The arrows follow the commonest result of each step, so this is not the whole play.) The item "
+            "goes round steps 2 and 3 until a result takes it out of them: ≈100% of the times it leaves end with the item finished."
+        ), goal(), shared, DRAW, LOOP)),
     },
 )
 

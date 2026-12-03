@@ -270,6 +270,11 @@ def onward_link(row) -> int | None:
     return None
 
 
+def _way(outcome) -> tuple:
+    """Where a result sends the item: its link, or its words where it has none ("done")."""
+    return (outcome.to, outcome.place if outcome.to is None else "")
+
+
 def usual_path(rows) -> str:
     """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
     "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps."""
@@ -291,7 +296,13 @@ def usual_path(rows) -> str:
             continue
         if not onward:
             break
-        best = max(onward, key=lambda outcome: outcome.chance)
+        # the commonest result is the way on most uses take, summed over the list lines that go there (crafter on R17: step 5 sent 53% of
+        # its uses to step 11 over many lines and 43% to step 8, yet its single largest line, to step 8, named the arrow)
+        ways: dict[tuple, float] = {}
+        for outcome in onward:
+            ways[_way(outcome)] = ways.get(_way(outcome), 0.0) + outcome.chance
+        way = max(ways, key=lambda key: ways[key])
+        best = next(outcome for outcome in onward if _way(outcome) == way)
         if best.to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
             if best.place == "done":
                 parts.append("done")
@@ -300,7 +311,52 @@ def usual_path(rows) -> str:
     else:
         if number in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
             parts.append(f"back to {number}")
-    return "Usual path: steps " + " → ".join(parts) + ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+    said = "Usual path: steps " + " → ".join(parts) + "."
+    if parts and parts[-1].startswith("back to "):  # a loop of commonest results never ends by itself: say what leaves it (crafter on R17)
+        start = int(parts[-1].removeprefix("back to "))
+        loop = [by_number[int(part.split()[0])] for part in parts[[p.split()[0] for p in parts].index(str(start)):-1]]
+        ends = [row.number for row in rows if row.final]
+        last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
+        # the arrow chain keeps its own sentence before "(The arrows", which the page lint reads (checker): the loop's words come after
+        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop)}.{last}"
+    return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+
+
+LOOP_EXITS_NAMED = 4  # the most ways out of a usual path's loop its line names one by one; the rest are "another step"
+LOOP_EXIT_SHARE = 0.01  # a way out under this share of the loop's exits is "another step"
+
+
+def loop_exits(loop) -> str:
+    """Where the rarer results of a usual path's loop send the item (crafter on R17: the loop named only the step that finishes the item,
+    where almost every exit went to the imprint steps): each step a result outside the loop goes to, by its share of the loop's exits (a
+    result's share of its step's uses times the step's expected uses in a run), commonest first. "" where the loop's rows show no way out."""
+    inside = {row.number for row in loop}
+    weights: dict[str, float] = {}
+    for row in loop:
+        for outcome in row.outcomes:
+            if outcome.place == "use it again" or outcome.to in inside:
+                continue
+            where = f"step {outcome.to}" if outcome.to is not None else (FINISHED if outcome.final or outcome.place == "done" else None)
+            if where is not None:
+                weights[where] = weights.get(where, 0.0) + outcome.chance * (row.uses if row.uses else 1.0)
+    whole = math.fsum(weights.values())
+    if whole <= 0:
+        return ""
+    ranked = sorted(weights.items(), key=lambda item: -item[1])
+    named = [(where, weight / whole) for rank, (where, weight) in enumerate(ranked[:LOOP_EXITS_NAMED]) if rank == 0 or weight / whole >= LOOP_EXIT_SHARE]
+    if FINISHED in weights and all(where != FINISHED for where, _ in named):  # the way out that ends the craft is always named (checker)
+        named.append((FINISHED, weights[FINISHED] / whole))
+    left = [(where, weight) for where, weight in ranked if all(where != kept for kept, _ in named)]
+    if len(left) == 1:  # one way out left: named, whatever its share
+        named.append((left[0][0], left[0][1] / whole))
+    elif left:
+        named.append(("another step", math.fsum(weight for _, weight in left) / whole))
+    texts = [f"{'< 1%' if share < 0.01 else f'≈{share:.0%}'} {'end with the item finished' if where == FINISHED else f'to {where}'}" for where, share in named]
+    texts[0] = texts[0].replace(" end with", " of the times it leaves end with", 1) if named[0][0] == FINISHED else texts[0].replace(" to ", " of the times it leaves go to ", 1)
+    return ": " + (texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} and {texts[-1]}")
+
+
+FINISHED = "finished"  # a way out of a loop that ends the craft (`loop_exits`)
 
 
 def _steps_of(view, rows) -> dict[str, list[int]]:
