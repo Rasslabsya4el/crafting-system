@@ -102,9 +102,9 @@ class Slow:
 def with_slow(monkeypatch, slow: Slow = Slow(), price: float = 1.0) -> None:
     offered = entry.offers_for
 
-    def offers_for(data, base_id, prices):
-        found = offered(data, base_id, prices)
-        return Offers((*found.offered, Offer(slow, price)), found.unpriced)
+    def offers_for(data, base_id, prices, **options):
+        found = offered(data, base_id, prices, **options)
+        return Offers((*found.offered, Offer(slow, price)), found.unpriced, found.not_offered)
 
     monkeypatch.setattr(entry, "offers_for", offers_for)
 
