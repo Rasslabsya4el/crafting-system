@@ -181,7 +181,12 @@ class ModWeights:
     dropped: Mapping[str, int]  # what of the source was not matched, by reason, with its count
 
     def weight(self, mod_id: str, base_id: str) -> int | None:
-        """The weight of `mod_id` on `base_id`, or None when the source gives none (the base or the mod is not in it)."""
+        """The weight of `mod_id` on `base_id`, or None when the source gives none (the base or the mod is not in it).
+
+        Not gated by `Mod.can_roll_on`: Craft of Exile also weighs mods that only an augment or the Genesis Tree lets roll
+        (spawn tags `destruction`, `marksman`, `genesis_tree_caster`, ...), which the base's own tags refuse. Which source decides
+        on such a pair is for the item model to say, not this lookup.
+        """
         class_id = self.class_of_base.get(base_id)
         if class_id is None:
             return None

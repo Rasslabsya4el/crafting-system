@@ -72,7 +72,11 @@ def normalize_weights(
 
     class_ids = []
     for where, entry in _entries(raw, "classes"):
-        class_ids.append(integer(entry, "id", where))
+        class_id = integer(entry, "id", where)
+        if class_id in class_ids:
+            raise RawFormatError(f"{where}: class id {class_id} is listed twice")
+        class_ids.append(class_id)
+    seen_bases: set[str] = set()
     bases_of: dict[int, list[str]] = {class_id: [] for class_id in class_ids}
     for where, entry in _entries(raw, "items"):
         key, class_id = text(entry, "key", where), entry.get("class")
@@ -81,6 +85,9 @@ def normalize_weights(
         if key not in base_items:
             dropped["bases unknown to repoe"] += 1
             continue
+        if key in seen_bases:
+            raise RawFormatError(f"{where}: base {key!r} is in two classes; a base must be in one")
+        seen_bases.add(key)
         bases_of[class_id].append(key)
 
     mod_key = {}

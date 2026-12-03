@@ -108,3 +108,25 @@ def test_a_class_spanning_two_item_classes_or_a_bad_weight_is_refused():
     coe["classmods"]["9"]["123456"] = 5
     with pytest.raises(RawFormatError, match="not in the mods table"):
         normalize_weights(coe, mods, bases, PROVENANCE)
+
+
+def test_a_base_in_two_classes_or_a_class_listed_twice_is_refused():
+    raw = raw_files()
+    mods, bases = normalize_mods(raw["mods.json"]), normalize_base_items(raw["base_items.json"])
+    coe = raw_coe()
+    coe["items"]["entries"].append({"id": 2, "key": BOOTS + "FourBootsDex1", "class": 12})
+    with pytest.raises(RawFormatError, match="two classes"):
+        normalize_weights(coe, mods, bases, PROVENANCE)
+    coe = raw_coe()
+    coe["classes"]["entries"].append(dict(coe["classes"]["entries"][0]))
+    with pytest.raises(RawFormatError, match="listed twice"):
+        normalize_weights(coe, mods, bases, PROVENANCE)
+
+
+def test_a_weight_is_returned_where_the_spawn_tags_refuse():
+    """Craft of Exile weighs mods only an augment lets roll; the lookup gives the number, coverage lists the pair apart."""
+    raw = raw_files()
+    raw["mods.json"]["FireResist1"]["spawn_weights"] = [{"tag": "boots", "weight": 0}, {"tag": "default", "weight": 0}]
+    data = normalize_game_data(raw, raw_coe(), version="0.5.5.10", weights_pin=WEIGHTS_PIN)
+    assert data.weights.weight("FireResist1", BOOTS + "FourBootsDex1") == 1000
+    assert ("FireResist1", BOOTS + "FourBootsDex1") in weight_coverage(data).weighted_not_rollable
