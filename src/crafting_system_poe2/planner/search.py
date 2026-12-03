@@ -16,7 +16,14 @@ with the start's outcomes copied in, which an Orb of Alchemy's thousands of outc
 
 The run's limits (`limits.py`, #1881): before it builds a state's actions the search asks the run's clock (time, memory) and counts
 the states it knows (a states net: reached once it knows more than the figure); once a limit is reached (`stopped`) every state it builds after keeps only "start again", so the
-walk ends with the states it knows and the solve gives the best plan over them.
+walk ends with the states it knows and the solve gives the best plan over them. The walk's time limit is `limits.WALK_SHARE` of the
+run's, the rest left to the solve after it (`limits.py`).
+
+One state's build asks the clock too (#1905; time and memory, not the states net, which stays a count of whole states): before each
+offered action after the first, every `KEY_ASK` outcomes it keys, and inside an action's making wherever the making asks
+(`budget.asking`: `actions.draw.draws` asks once per draw, so an Orb of Alchemy's thousands of draws are asked). A limit reached
+there ends the build: the actions built before it stay the state's (a subset of the legal actions, so the plan is still one the player
+can follow, its mean exact), the action being built is dropped with every state it alone had met, and the walk stops as above.
 """
 
 import math
@@ -24,7 +31,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 
-from crafting_system.budget import STATES, Binding, Clock
+from crafting_system.budget import STATES, TIME, Binding, Clock, NetReached, asking
 from crafting_system.solver import Action as SolverAction
 
 from crafting_system_poe2.abstraction import Keying, State
@@ -34,10 +41,12 @@ from crafting_system_poe2.items import Item
 from crafting_system_poe2.rules import get_rule
 from crafting_system_poe2.targets import Goal
 
-from .limits import STAGE
+from .limits import STAGE, WALK_SHARE
 from .offers import Offer, action_name
 
 NO_RESET = get_rule("absent_methods.no_reroll_orbs")
+KEY_ASK = 256  # one state's build asks the clock once every this many outcomes it keys (keying one is about 35 us, #1905)
+DRAW_ASK = 64  # ... and an action's making once every this many pieces it reports (`budget.asking`; a draw is about 0.4 ms)
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,29 +112,63 @@ class Search:
         return self.goal.check(self.item_of[state], self.data).met
 
     def moves(self, state: State) -> list[tuple[Move, float, dict[State, Fraction]]]:
-        """Each offered action legal in `state`: its label, its price and its outcomes by state."""
+        """Each offered action legal in `state`: its label, its price and its outcomes by state. A time or memory limit reached
+        during the build stops it (`stopped`) and keeps the actions built before it (see the module docstring)."""
         item = self.item_of[state]
         found = []
-        for offer in self.offers:
-            try:
-                outcomes = offer.action.outcomes(self.data, item, self.lump)
-            except ActionRefused:
-                continue
-            grouped: dict[State, Fraction] = {}
-            for outcome in outcomes:
-                key = self.add(outcome.item)
-                grouped[key] = grouped.get(key, Fraction(0)) + outcome.probability
-            found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
+        with asking(self._asked if self.clock is not None else None, every=DRAW_ASK):
+            for index, offer in enumerate(self.offers):
+                if index and self._late():
+                    break
+                known = len(self.item_of)
+                try:
+                    outcomes = offer.action.outcomes(self.data, item, self.lump)
+                    grouped: dict[State, Fraction] = {}
+                    for keyed, outcome in enumerate(outcomes, 1):
+                        key = self.add(outcome.item)
+                        grouped[key] = grouped.get(key, Fraction(0)) + outcome.probability
+                        if keyed % KEY_ASK == 0 and self._late():
+                            raise NetReached("")
+                except ActionRefused:
+                    continue
+                except NetReached:
+                    for met in list(self.item_of)[known:]:  # the states only this unfinished action had met
+                        del self.item_of[met]
+                    break
+                found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
         return found
 
+    def _clock_over(self) -> Binding | None:
+        """The time or memory limit reached now, if any: the walk's time limit is `WALK_SHARE` of the run's (`limits.py`)."""
+        if self.clock is None:
+            return None
+        seconds = self.clock.budget.seconds
+        if seconds is not None:
+            spent = self.clock.elapsed()
+            if spent >= WALK_SHARE * seconds:
+                return Binding(STAGE, TIME, seconds, spent)
+        return self.clock.over(STAGE)
+
+    def _late(self) -> bool:
+        """Whether a time or memory limit is reached now; the first one reached stops the walk (`stopped`)."""
+        if self.stopped is None:
+            reached = self._clock_over()
+            if reached is not None:
+                self.stopped = self.clock.bind(reached)  # type: ignore[union-attr]
+        return self.stopped is not None
+
+    def _asked(self) -> str | None:
+        """What an action's making asks (`budget.asking`): the reason once a limit is reached, else None."""
+        return self.stopped.words() if self._late() else None  # type: ignore[union-attr]
+
     def over(self) -> Binding | None:
-        """The limit reached now, if any: the states net (the states known, `item_of`), then the clock's time and memory nets."""
+        """The limit reached now, if any: the states net (the states known, `item_of`), then the time and memory nets."""
         if self.clock is None:
             return None
         states = self.clock.budget.states
         if states is not None and len(self.item_of) > states:
             return Binding(STAGE, STATES, states, len(self.item_of))
-        return self.clock.over(STAGE)
+        return self._clock_over()
 
     def actions(self, state: State) -> Iterator[SolverAction[State]]:
         if self.stopped is None:
