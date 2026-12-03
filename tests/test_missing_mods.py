@@ -263,7 +263,9 @@ def test_the_likelihood_reforge_has_its_law_and_is_no_cut():
     build.prepare()
     assert [d["cost"] for d in build.bounded] == [TOY_ACTIONS["likelihood"][1]]
     assert TOY_ACTIONS["likelihood"][1] not in [cost for _s, cost in build.cuts]
-    assert all(0 < u <= 1 for u in build.bounded[0]["u"].values())
+    (d,) = build.bounded
+    assert d["u"] and all(0 < u <= 1 for room in d["u"].values() for u in room.values())  # one u per room holding mods (#1812)
+    assert isinstance(d["law"], dict) and d["law"]  # the empty room's exact law
 
 
 def test_a_two_family_leaf_held_leaves_the_drawn_chance_at_least_the_items():

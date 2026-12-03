@@ -1,0 +1,9 @@
+# PoE2 mechanic family: augment (runes, soul cores, idols placed in augment sockets).
+rules:
+  - id: augment.socket_bound_permanent
+    statement: A socket-bound augment (Serle's Triumph, Astrid's Creativity and the other augments that change crafting) fills its augment socket for good - it can never be removed, replaced or extracted - so the extra suffix or crafted mod it allows stays allowed for the item's life. An Orb of Extraction returns only augments that are not socket-bound.
+    confidence: stated
+    source: https://poe2db.tw/us/Keywords
+    quote: "Socket-bound Augments permanently fill any Augment Socket they are placed into. Once Socketed, they cannot be removed, replaced or extracted by any means."
+    patch: "0.5.5h"
+    date_read: 2026-12-03

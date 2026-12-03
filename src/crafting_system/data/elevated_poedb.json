@@ -1,0 +1,116 @@
+{
+ "source": "https://poedb.tw/us/Orb_of_Dominance",
+ "read": "2026-12-03",
+ "patch_shown": "3.30.0E",
+ "note": "Pairs of poedb's Elevated modifier List (481 rows, datamined from the game) that correct or add to Craft of Exile's table. Each is linked to the ids of the pinned export by the influence name of the row, its level and its text, and none is touched by the 3.30.0 patch notes. The elevated step of the data layer applies them over the table (tickets #1856, #1867).",
+ "pairs": [
+  {
+   "ordinary": "ElementalDamageCannotBeReflectedPercentInfluence1",
+   "elevated": "ElementalDamageCannotBeReflectedPercentInfluenceMaven",
+   "row": "Redeemer's | 75 | You and your Minions prevent +100% of Reflected Elemental Damage | You and your Minions prevent +100% of Reflected Elemental Damage, (3—5)% reduced Elemental Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Elemental Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "ElementalDamageCannotBeReflectedPercentUber1",
+   "elevated": "ElementalDamageCannotBeReflectedPercentUberMaven",
+   "row": "The Shaper's | 68 | You and your Minions prevent +100% of Reflected Elemental Damage | You and your Minions prevent +100% of Reflected Elemental Damage, (3—5)% reduced Elemental Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Elemental Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "PhysicalDamageCannotBeReflectedPercentInfluence1",
+   "elevated": "PhysicalDamageCannotBeReflectedPercentInfluenceMaven",
+   "row": "Warlord's | 75 | You and your Minions prevent +100% of Reflected Physical Damage | You and your Minions prevent +100% of Reflected Physical Damage, (3—5)% reduced Physical Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Physical Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "PhysicalDamageCannotBeReflectedPercentUber1",
+   "elevated": "PhysicalDamageCannotBeReflectedPercentUberMaven",
+   "row": "The Elder's | 68 | You and your Minions prevent +100% of Reflected Physical Damage | You and your Minions prevent +100% of Reflected Physical Damage, (3—5)% reduced Physical Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Physical Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "AdditionalCurseOnEnemiesInfluence1",
+   "elevated": "AdditionalCurseOnEnemiesInfluenceMavenV2___",
+   "row": "Hunter's | 82 | You can apply an additional Curse | You can apply an additional Curse, 20% increased Mana Reservation Efficiency of Curse Aura Skills",
+   "why": "Two export mods have the row's Elevated text; the export types tell them apart: AdditionalCurseOnEnemiesInfluenceMavenV2___ is of type AdditionalCurseOnEnemiesMaven (the ordinary mod's type AdditionalCurseOnEnemies and Maven, as in every other pair) with the current stat, AdditionalCurseOnEnemiesInfluenceMaven_ of type OLDAdditionalCurseOnEnemiesMaven with an older stat."
+  },
+  {
+   "ordinary": "MineDamageUber3",
+   "elevated": "MineDamageUberMaven",
+   "row": "of Shaping | 80 | (31—35)% increased Mine Damage, Socketed Gems are Supported by Level 22 Blastchain Mine Support | (31—35)% increased Mine Damage, Socketed Gems are Supported by Level 25 Blastchain Mine Support",
+   "why": "The step's text match of Craft of Exile's entry found several Elevated mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "MineDamageTrapUber3",
+   "elevated": "MineDamageTrapUberMaven",
+   "row": "of Shaping | 80 | (31—35)% increased Mine Damage, Socketed Gems are Supported by Level 20 Trap and Mine Damage Support | (31—35)% increased Mine Damage, Socketed Gems are Supported by Level 25 Trap and Mine Damage Support",
+   "why": "The step's text match of Craft of Exile's entry found several Elevated mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "IncreasedChillEffectSupportedUber3",
+   "elevated": "IncreasedChillEffectSupportedUberMaven",
+   "row": "of Shaping | 80 | (17—20)% increased Effect of Cold Ailments, Socketed Gems are Supported by Level 20 Hypothermia Support | (17—20)% increased Effect of Cold Ailments, Socketed Gems are Supported by Level 25 Hypothermia Support",
+   "why": "The step's text match of Craft of Exile's entry found several ordinary mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "IncreasedShockEffectSupportedUber3_",
+   "elevated": "IncreasedShockEffectSupportedUberMaven",
+   "row": "of Shaping | 80 | (17—20)% increased Effect of Lightning Ailments, Socketed Gems are Supported by Level 20 Innervate Support | (17—20)% increased Effect of Lightning Ailments, Socketed Gems are Supported by Level 25 Innervate Support",
+   "why": "The step's text match of Craft of Exile's entry found several ordinary mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "TrapDamageUber3",
+   "elevated": "TrapDamageUberMaven_",
+   "row": "of Shaping | 80 | (31—35)% increased Trap Damage, Socketed Gems are Supported by Level 22 Trap Support | (31—35)% increased Trap Damage, Socketed Gems are Supported by Level 25 Trap Support",
+   "why": "The step's text match of Craft of Exile's entry found several Elevated mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "TrapDamageCooldownUber3_",
+   "elevated": "TrapDamageCooldownUberMaven",
+   "row": "of Shaping | 80 | (31—35)% increased Trap Damage, Socketed Gems are Supported by Level 20 Advanced Traps Support | (31—35)% increased Trap Damage, Socketed Gems are Supported by Level 25 Advanced Traps Support",
+   "why": "The step's text match of Craft of Exile's entry found several ordinary mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "TrapDamageMineUber3",
+   "elevated": "TrapDamageMineUberMaven",
+   "row": "of Shaping | 80 | (31—35)% increased Trap Damage, Socketed Gems are Supported by Level 20 Trap and Mine Damage Support | (31—35)% increased Trap Damage, Socketed Gems are Supported by Level 25 Trap and Mine Damage Support",
+   "why": "The step's text match of Craft of Exile's entry found several ordinary mods of the family (each support gem has its own); poedb's row names the gem, level and numbers, which equal the export's two mods."
+  },
+  {
+   "ordinary": "EnemyFireResistanceAuraInfluence1",
+   "elevated": "EnemyFireResistanceAuraInfluenceMaven",
+   "row": "of the Conquest | 85 | Enemies within 6 metres have -9% to Fire Resistance | Enemies within 6 metres have -12% to Fire Resistance",
+   "why": "Craft of Exile's table shows the mod's one displayed line ('Nearby Enemies ...'), while the export's mod also carries a second, hidden stat line, so the step's text match found no ordinary mod. poedb's row shows the 3.30 wording 'Enemies within 6 metres', which the 3.30.0 notes call purely a description change; the influence, level (85, Elevated 95) and numbers equal the export's two mods."
+  },
+  {
+   "ordinary": "EnemyColdResistanceAuraInfluence1__",
+   "elevated": "EnemyColdResistanceAuraInfluenceMaven",
+   "row": "of Redemption | 85 | Enemies within 6 metres have -9% to Cold Resistance | Enemies within 6 metres have -12% to Cold Resistance",
+   "why": "Craft of Exile's table shows the mod's one displayed line ('Nearby Enemies ...'), while the export's mod also carries a second, hidden stat line, so the step's text match found no ordinary mod. poedb's row shows the 3.30 wording 'Enemies within 6 metres', which the 3.30.0 notes call purely a description change; the influence, level (85, Elevated 95) and numbers equal the export's two mods."
+  },
+  {
+   "ordinary": "EnemyLightningResistanceAuraInfluence1_",
+   "elevated": "EnemyLightningResistanceAuraInfluenceMaven",
+   "row": "of the Crusade | 85 | Enemies within 6 metres have -9% to Lightning Resistance | Enemies within 6 metres have -12% to Lightning Resistance",
+   "why": "Craft of Exile's table shows the mod's one displayed line ('Nearby Enemies ...'), while the export's mod also carries a second, hidden stat line, so the step's text match found no ordinary mod. poedb's row shows the 3.30 wording 'Enemies within 6 metres', which the 3.30.0 notes call purely a description change; the influence, level (85, Elevated 95) and numbers equal the export's two mods."
+  },
+  {
+   "ordinary": "EnemyChaosResistanceAuraInfluence1_",
+   "elevated": "EnemyChaosResistanceAuraInfluenceMaven",
+   "row": "of the Hunt | 85 | Enemies within 6 metres have -9% to Chaos Resistance | Enemies within 6 metres have -12% to Chaos Resistance",
+   "why": "Craft of Exile's table shows the mod's one displayed line ('Nearby Enemies ...'), while the export's mod also carries a second, hidden stat line, so the step's text match found no ordinary mod. poedb's row shows the 3.30 wording 'Enemies within 6 metres', which the 3.30.0 notes call purely a description change; the influence, level (85, Elevated 95) and numbers equal the export's two mods."
+  },
+  {
+   "ordinary": "EnemyPhysicalDamageTakenAuraUber1_",
+   "elevated": "EnemyPhysicalDamageTakenAuraUberMaven",
+   "row": "of the Elder | 85 | Enemies within 6 metres take 9% increased Physical Damage | Enemies within 6 metres take 12% increased Physical Damage",
+   "why": "Craft of Exile's table shows the mod's one displayed line ('Nearby Enemies ...'), while the export's mod also carries a second, hidden stat line, so the step's text match found no ordinary mod. poedb's row shows the 3.30 wording 'Enemies within 6 metres', which the 3.30.0 notes call purely a description change; the influence, level (85, Elevated 95) and numbers equal the export's two mods."
+  },
+  {
+   "ordinary": "EnemyElementalDamageTakenAuraUber1",
+   "elevated": "EnemyElementalDamageTakenAuraUberMaven_",
+   "row": "of Shaping | 85 | Enemies within 6 metres take 6% increased Elemental Damage | Enemies within 6 metres take 9% increased Elemental Damage",
+   "why": "Craft of Exile's table shows the mod's one displayed line ('Nearby Enemies ...'), while the export's mod also carries a second, hidden stat line, so the step's text match found no ordinary mod. poedb's row shows the 3.30 wording 'Enemies within 6 metres', which the 3.30.0 notes call purely a description change; the influence, level (85, Elevated 95) and numbers equal the export's two mods."
+  }
+ ]
+}

@@ -161,6 +161,73 @@ def test_the_committed_mapping_is_for_the_pinned_export(data):
     assert len(elevated.of_top_tier) >= 200 and elevated.unresolved
 
 
+POEDB_PAIRS = {  # poedb's Orb of Dominance list against Craft of Exile's table (#1856)
+    "ElementalDamageCannotBeReflectedPercentInfluence1": "ElementalDamageCannotBeReflectedPercentInfluenceMaven",
+    "ElementalDamageCannotBeReflectedPercentUber1": "ElementalDamageCannotBeReflectedPercentUberMaven",
+    "PhysicalDamageCannotBeReflectedPercentInfluence1": "PhysicalDamageCannotBeReflectedPercentInfluenceMaven",
+    "PhysicalDamageCannotBeReflectedPercentUber1": "PhysicalDamageCannotBeReflectedPercentUberMaven",
+    "AdditionalCurseOnEnemiesInfluence1": "AdditionalCurseOnEnemiesInfluenceMavenV2___",
+}
+
+
+@pytest.mark.parametrize(("top", "elevated"), sorted(POEDB_PAIRS.items()))
+def test_poedb_corrects_and_adds_these_pairs(data, top, elevated):
+    raised = data.mods[elevated]
+    assert load_elevated().of_top_tier[top] == elevated
+    assert data.mods[top].text.splitlines()[0] == raised.text.splitlines()[0]  # "prevent" becomes "prevent", not "take reduced"
+    assert raised.type == data.mods[top].type + "Maven"  # the export's own type link, which the older Elevated mods do not share
+
+
+# poedb links these and Craft of Exile's table could not be matched to them (#1867): the step's text match found several mods of
+# the family (one per support gem), or the export's aura mod carries a second, hidden stat line the table does not show
+POEDB_ADDED_PAIRS = {
+    "MineDamageUber3": "MineDamageUberMaven",  # helmet_shaper
+    "MineDamageTrapUber3": "MineDamageTrapUberMaven",
+    "IncreasedChillEffectSupportedUber3": "IncreasedChillEffectSupportedUberMaven",
+    "IncreasedShockEffectSupportedUber3_": "IncreasedShockEffectSupportedUberMaven",
+    "TrapDamageUber3": "TrapDamageUberMaven_",  # gloves_shaper
+    "TrapDamageCooldownUber3_": "TrapDamageCooldownUberMaven",
+    "TrapDamageMineUber3": "TrapDamageMineUberMaven",
+    "EnemyFireResistanceAuraInfluence1": "EnemyFireResistanceAuraInfluenceMaven",  # helmet_adjudicator
+    "EnemyColdResistanceAuraInfluence1__": "EnemyColdResistanceAuraInfluenceMaven",  # helmet_eyrie
+    "EnemyLightningResistanceAuraInfluence1_": "EnemyLightningResistanceAuraInfluenceMaven",  # helmet_crusader
+    "EnemyChaosResistanceAuraInfluence1_": "EnemyChaosResistanceAuraInfluenceMaven",  # helmet_basilisk
+    "EnemyPhysicalDamageTakenAuraUber1_": "EnemyPhysicalDamageTakenAuraUberMaven",  # helmet_elder
+    "EnemyElementalDamageTakenAuraUber1": "EnemyElementalDamageTakenAuraUberMaven_",  # helmet_shaper
+}
+
+
+@pytest.mark.parametrize(("top", "elevated"), sorted(POEDB_ADDED_PAIRS.items()))
+def test_poedb_links_these_pairs_the_table_could_not(data, top, elevated):
+    ordinary, raised = data.mods[top], data.mods[elevated]
+    assert load_elevated().of_top_tier[top] == elevated
+    # one mod type and the same stats in the same order: the Elevated mod raises the gem level or the aura's number, nothing else
+    assert raised.type == ordinary.type and [s.id for s in raised.stats] == [s.id for s in ordinary.stats]
+    assert raised.required_level == ordinary.required_level + 10
+    tag = next(w.tag for w in ordinary.spawn_weights if w.weight > 0)
+    assert raised.spawn_weights[0].tag == tag
+
+
+def test_an_orb_of_dominance_on_a_shaper_helmet_upgrades_the_trap_and_mine_damage_suffix(data):
+    # R20's two suffixes on its Shaper/Elder helmet: before #1867 the Trap and Mine Damage suffix had no admitted Elevated version, so
+    # the orb was out of scope on such a helmet
+    item = rare(data, HELMET, "MineDamageTrapUber3", "IncreasedBurningDamageSupportedUber3", influences=frozenset({SHAPER, ELDER}))
+
+    outcomes = OrbOfDominance().outcomes(data, item)
+
+    assert {frozenset(entry.mod_id for entry in result.mods) for _, result in outcomes.results} == {
+        frozenset({"MineDamageTrapUberMaven"}),  # removed the Burning Damage suffix, upgraded the Trap and Mine Damage one
+        frozenset({"IncreasedBurningDamageSupportedUberMaven"}),
+    }
+
+
+def test_the_crusader_glove_suffix_of_energy_shield_leech_stays_unlinked(data):
+    # poedb's row is the Crusader's prefix of that text, which no base rolls; the only Elevated mod of the family is a prefix
+    suffix = "MaximumEnergyShieldLeechRateSuffixInfluence1"
+    assert data.mods[suffix].generation_type == "suffix" and data.mods["MaximumEnergyShieldLeechRateInfluenceMaven_"].generation_type == "prefix"
+    assert suffix not in load_elevated().of_top_tier
+
+
 def test_every_committed_pair_links_an_ordinary_mod_to_an_elevated_mod_of_its_family_and_tag(data):
     for top, elevated in load_elevated().of_top_tier.items():
         ordinary, raised = data.mods[top], data.mods[elevated]
