@@ -83,6 +83,26 @@ def test_coverage_lists_rollable_pairs_without_a_weight():
     assert coverage.weighted_not_rollable == ()
     assert coverage.unweighted_on_classed_bases(data) == ()
     assert coverage.mods_with_no_weight_anywhere(data) == ("TrapDamageOnWeapon1",)  # Strength1 has one on the strength boots
+    assert coverage.by_domain == {"item": (15, 13), "misc": (0, 0)}  # the excerpt has no jewel
+
+
+def test_coverage_counts_the_jewel_pairs_of_domain_misc():
+    """On the item-model excerpt (#1858), by hand: the Emerald (tags jewel, dexjewel) takes all six jewel affixes of the excerpt
+    (three prefixes, three suffixes, each with `dexjewel` 1), and Craft of Exile's class 71 weighs each of them 1: 6 pairs, all
+    weighted, counted under `misc`. No item-domain mod is counted on the jewel, nor a jewel mod on the boots or the amulet."""
+    from test_items_model import JEWEL, load_fixture
+
+    data = load_fixture()
+    coverage = weight_coverage(data)
+    assert coverage.by_domain["misc"] == (6, 6)
+    assert coverage.by_domain["item"] == (70, 70)
+    assert (coverage.rollable, coverage.weighted) == (76, 76)
+    jewel_mods = sorted(m.id for m in data.mods.values() if m.domain == "misc")
+    assert jewel_mods == sorted(
+        ["JewelAttackDamage", "JewelElementalDamage", "JewelEvasion", "JewelAttackSpeed", "JewelMovementSpeed", "JewelAttackCriticalChance"]
+    )
+    assert all(data.weights.weight(mod, JEWEL) == 1 for mod in jewel_mods)
+    assert data.weights.dropped["weights of mods not kept"] == 0  # the jewel weights were counted here before #1858
 
 
 def test_parse_coe_refuses_what_is_not_its_file():

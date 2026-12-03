@@ -63,13 +63,6 @@ def data():
     return load_fixture()
 
 
-@pytest.fixture
-def jewel_data(monkeypatch):
-    """The excerpt with the jewel affixes (domain misc) kept, which the data module drops today (#1858)."""
-    monkeypatch.setattr(normalize_module, "KEPT_DOMAINS", normalize_module.KEPT_DOMAINS | {"misc"})
-    return load_fixture()
-
-
 def mods(*ids: str, **marks: bool) -> list[ExplicitMod]:
     return [ExplicitMod(mod_id, **marks) for mod_id in ids]
 
@@ -77,13 +70,13 @@ def mods(*ids: str, **marks: bool) -> list[ExplicitMod]:
 # -- capacity from the claims ------------------------------------------------------------------------------------------------------
 
 
-def test_capacity_by_rarity_and_class_matches_the_claims(data, jewel_data):
+def test_capacity_by_rarity_and_class_matches_the_claims(data):
     assert capacity(data, BOOTS, Rarity.NORMAL) == Capacity(0, 0)
     assert capacity(data, BOOTS, Rarity.MAGIC) == Capacity(1, 1)
     assert capacity(data, BOOTS, Rarity.RARE) == Capacity(3, 3)
     assert capacity(data, AMULET, Rarity.RARE) == Capacity(3, 3)
-    assert capacity(jewel_data, JEWEL, Rarity.MAGIC) == Capacity(1, 1)
-    assert capacity(jewel_data, JEWEL, Rarity.RARE) == Capacity(2, 2)
+    assert capacity(data, JEWEL, Rarity.MAGIC) == Capacity(1, 1)
+    assert capacity(data, JEWEL, Rarity.RARE) == Capacity(2, 2)
     assert crafted_limit() == 1
     assert desecrated_limit() == 1
 
@@ -101,13 +94,13 @@ def test_limit_raises_add_to_magic_and_rare_but_never_to_normal(data):
 # -- refusals, each with its reason --------------------------------------------------------------------------------------------------
 
 
-def test_an_item_over_capacity_is_refused(data, jewel_data):
+def test_an_item_over_capacity_is_refused(data):
     with pytest.raises(CapacityError, match="2 prefixes on a magic Boots that holds 1"):
         Item.build(data, BOOTS, 30, Rarity.MAGIC, mods("IncreasedLife2", "MovementVelocity1"))
     with pytest.raises(CapacityError, match="4 suffixes on a rare Amulet that holds 3"):
         Item.build(data, AMULET, 30, Rarity.RARE, mods("FireResist1", "Dexterity1", "Strength1", "ChaosResist1"))
     with pytest.raises(CapacityError, match="3 prefixes on a rare Jewel that holds 2"):
-        Item.build(jewel_data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelElementalDamage", "JewelEvasion"))
+        Item.build(data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelElementalDamage", "JewelEvasion"))
     with pytest.raises(CapacityError, match="1 prefixes on a normal Boots that holds 0"):
         Item.build(data, BOOTS, 30, Rarity.NORMAL, mods("IncreasedLife2"))
 
@@ -165,7 +158,7 @@ def test_the_plus_one_suffix_and_plus_one_crafted_raises_change_what_is_refused(
         Item.build(data, BOOTS, 30, Rarity.RARE, [*two_crafted, ExplicitMod("Dexterity1", crafted=True)], raised=LimitRaise(crafted=1))
 
 
-def test_other_refusals(data, jewel_data):
+def test_other_refusals(data):
     with pytest.raises(RarityError, match="LifeFlask.*never rare"):
         Item.build(data, FLASK, 30, Rarity.RARE)
     Item.build(data, FLASK, 30, Rarity.MAGIC)
@@ -178,7 +171,7 @@ def test_other_refusals(data, jewel_data):
     with pytest.raises(ModSlotError, match="domain desecrated and must be marked desecrated"):
         Item.build(data, BOOTS, 70, Rarity.RARE, mods(DESECRATED))
     with pytest.raises(ModSlotError, match="domain misc; a base of domain item does not take it"):
-        Item.build(jewel_data, BOOTS, 30, Rarity.RARE, mods("JewelAttackSpeed"))
+        Item.build(data, BOOTS, 30, Rarity.RARE, mods("JewelAttackSpeed"))
     with pytest.raises(StateError, match="fractured and desecrated"):
         Item(BOOTS, 70, Rarity.RARE, [ExplicitMod(DESECRATED, fractured=True, desecrated=True)])
     with pytest.raises(StateError, match="crafted and desecrated"):
@@ -248,10 +241,10 @@ def test_the_tier_ladder_of_a_mod_family_matches_the_hand_count(data):
     assert top_tier(data, BOOTS, "ChaosResist1", 10) is None  # ChaosResist1 needs 16
 
 
-def test_an_item_reads_its_tiers_and_a_mod_its_tags_refuse_has_none(data, jewel_data):
+def test_an_item_reads_its_tiers_and_a_mod_its_tags_refuse_has_none(data):
     item = Item.build(data, AMULET, 30, Rarity.RARE, [ExplicitMod("IncreasedLife3", fractured=True), ExplicitMod("FireResist2")])
     assert dict(item.tiers(data)) == {"FireResist2": 7, "IncreasedLife3": 7}
     with pytest.raises(TierError, match="tags do not let it roll"):
         mod_tier(data, BOOTS, "TimeInfluenceMovementSpeed1")  # chronomancy: Craft of Exile weighs it on boots (#1846)
-    jewel = Item.build(jewel_data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelAttackSpeed"))
-    assert dict(jewel.tiers(jewel_data)) == {"JewelAttackDamage": 1, "JewelAttackSpeed": 1}  # regular jewels have no ladders
+    jewel = Item.build(data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelAttackSpeed"))
+    assert dict(jewel.tiers(data)) == {"JewelAttackDamage": 1, "JewelAttackSpeed": 1}  # regular jewels have no ladders
