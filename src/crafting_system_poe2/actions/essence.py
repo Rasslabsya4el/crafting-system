@@ -69,7 +69,9 @@ def essence_draw(data: GameData, essence_id: str, item: Item) -> EssenceDraw:
     See the module docstring for the rules, in their order; each one that leaves no mod is the refusal. Reads no mark, rarity or
     crafted limit: those are the action's.
     """
-    essence = data.essences.get(essence_id) or data.alloys[essence_id]
+    essence = data.essences.get(essence_id) or data.alloys.get(essence_id)
+    if essence is None:
+        raise KeyError(f"no essence or alloy {essence_id!r}")
     item_class = data.base_items[item.base_id].item_class
     listed = data.essence_mods(essence_id, item.base_id)
     if not listed:
@@ -170,11 +172,8 @@ class ApplyEssence:
         if ITEM_LEVEL.value["item_level_gate"]:
             reachable = [mod_id for mod_id, _ in draw.chances if data.mods[mod_id].required_level <= item.item_level]
             if not reachable:
-                mod = data.mods[draw.chances[0][0]]
-                return (
-                    f"{essence.name} adds {mod.id} of level {mod.required_level}, above the item level {item.item_level} "
-                    f"({ITEM_LEVEL.id})"
-                )
+                names = ", ".join(f"{mod_id} of level {data.mods[mod_id].required_level}" for mod_id, _ in draw.chances)
+                return f"{essence.name} adds {names}, above the item level {item.item_level} ({ITEM_LEVEL.id})"
             draw = EssenceDraw(tuple((mod_id, Fraction(1, len(reachable))) for mod_id in reachable))
         outcomes = []
         for mod_id, chance in draw.chances:

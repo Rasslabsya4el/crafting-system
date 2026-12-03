@@ -61,9 +61,13 @@ def given(outcomes, before):
 
 
 def test_the_claims_and_their_confidence():
-    assumed = ("essence.several_mods_roll_on_base", "essence.several_mods_drawn_uniformly", "essence.corrupted_tier_does_not_corrupt")
+    assumed = (
+        "essence.several_mods_roll_on_base",
+        "essence.several_mods_drawn_uniformly",
+        "essence.abyss_side_equal",
+        "essence.corrupted_tier_does_not_corrupt",
+    )
     assert all(get_rule(rule).confidence is Confidence.ASSUMED for rule in assumed)
-    assert get_rule("essence.abyss_side_equal").confidence is Confidence.STATED
     assert get_rule("essence.abyss_mark_excludes_desecrated").confidence is Confidence.STATED
     assert get_rule("essence.corrupted_tier_does_not_corrupt").value["corrupts_item"] is False
 
@@ -178,3 +182,21 @@ def test_no_essence_is_used_on_a_corrupted_item(data, essence):
     assert ApplyEssence(essence).refusal(data, corrupted) == (
         f"{essence.rsplit('/', 1)[-1]} cannot be used on a corrupted item (item_mark.corrupted_ends_crafting)"
     )
+
+
+def test_with_the_item_level_gate_a_draw_keeps_the_mods_the_item_level_reaches(data, monkeypatch):
+    """`essence.mod_ignores_item_level` flipped to a gate: a mod above the item level leaves the draw; none left is a refusal naming
+    each. The excerpt's attribute mods are all of level 55 (EssenceAbyss* of level 1), so the ring at 54 is refused and at 55 not."""
+    rule = get_rule("essence.mod_ignores_item_level")
+    monkeypatch.setattr(essence_module, "ITEM_LEVEL", replace(rule, value={"item_level_gate": True}))
+    low = Item.build(data, RING, 54, Rarity.MAGIC, [ExplicitMod("IncreasedLife3")])
+    assert ApplyEssence(INFINITE).refusal(data, low) == (
+        "Greater Essence of the Infinite adds Strength6 of level 55, Dexterity6 of level 55, Intelligence6 of level 55, above the "
+        "item level 54 (essence.mod_ignores_item_level)"
+    )
+    assert len(ApplyEssence(INFINITE).outcomes(data, replace(low, item_level=55))) == 3
+
+
+def test_an_unknown_essence_is_a_key_error_of_the_draw(data):
+    with pytest.raises(KeyError, match="no essence or alloy"):
+        essence_draw(data, CURRENCY + "NoSuchEssence", item(data, RING, Rarity.RARE))

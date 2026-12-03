@@ -92,16 +92,18 @@ rules:
     value: {draw: uniform}
 
   - id: essence.abyss_side_equal
-    statement: Essence of the Abyss adds Mark of the Abyssal Lord as a prefix or a suffix (EssenceAbyssPrefix, EssenceAbyssSuffix) with equal chance, whichever side its removal took from; a side that cannot take the mark is not drawn.
-    confidence: stated
+    statement: Essence of the Abyss is taken to add Mark of the Abyssal Lord as a prefix or a suffix (EssenceAbyssPrefix, EssenceAbyssSuffix) with equal chance, whichever side its removal took from; a side that cannot take the mark is not drawn. The wiki says the weighting "appears" equal (an observation, no test named); Craft of Exile's PoE2 emulator draws the form first with equal chance and then removes from that side when it is full (its code, the copy of 2026-11-18).
+    confidence: assumed
     source: https://www.poe2wiki.net/wiki/Essence_of_the_Abyss
     quote: "The weighting appears to be equal regardless of whether a prefix or suffix was removed, unless if a prefix or suffix is blocked from being added by this essence."
+    question: Does Essence of the Abyss add its mark as a prefix or a suffix with equal chance, and only on a side that can take it?
+    in_game_check: Use 30 Essences of the Abyss on rares with 2 prefixes and 2 suffixes (any base) and write down whether the mark came as a prefix ("Abyssal") or a suffix ("of the Abyss"); about 15 each confirms the equal draw.
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {mods: [EssenceAbyssPrefix, EssenceAbyssSuffix], draw: uniform}
 
   - id: essence.abyss_mark_excludes_desecrated
-    statement: Mark of the Abyssal Lord (the mod group EssenceAbyss) and a desecrated mod, revealed or not, are never on one item - Essence of the Abyss cannot add the mark to an item with a desecrated mod, and a bone replaces the mark with an unrevealed desecrated mod.
+    statement: Mark of the Abyssal Lord (the mod group EssenceAbyss) and a desecrated mod, revealed or not, are never on one item - Essence of the Abyss cannot add the mark to an item with a desecrated mod.
     confidence: stated
     source: https://www.poe2wiki.net/wiki/Essence_of_the_Abyss
     quote: "This modifier is considered mutually exclusive with a desecrated modifier; it is not possible to add this affix to an item that already has a desecrated modifier."
