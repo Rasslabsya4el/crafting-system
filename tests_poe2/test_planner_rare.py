@@ -18,9 +18,10 @@ import pytest
 from test_planner_entry import BASE, BOOTS, PRICES, data, done, mean_cost, retry, value  # noqa: F401 (data: the fixture)
 
 from crafting_system_poe2.abstraction import state_of
-from crafting_system_poe2.actions import ActionRefused
+from crafting_system_poe2.actions import ActionRefused, Alchemy, Regal
 from crafting_system_poe2.items import ExplicitMod, Item, Rarity, pool
 from crafting_system_poe2.planner import NOT_PROVED, offers_for, plan_target
+from crafting_system_poe2.planner.search import Meets
 from crafting_system_poe2.prices.price_file import PriceFile, load_price_file
 from crafting_system_poe2.targets import Requirement, Target, resolve_target
 
@@ -176,14 +177,10 @@ def _meets(goal):
     return lambda mod_id: tuple(index for index, accepted in enumerate(goal.accepted) if mod_id in accepted.tiers)
 
 
-
 def test_lumped_alchemy_and_regal_give_the_unlumped_distribution_over_states(data):
     """Item level 16 (a pool small enough to list every set of four mods unlumped): an Orb of Alchemy on a normal item and a Regal
     Orb on a magic one give the same distribution over the states of a movement speed and fire resistance goal, lumped by the
     search's key (`planner.search.Meets`) or not; and the Alchemy's refusal, which lumps by side and groups alone, says it is legal."""
-    from crafting_system_poe2.actions import Alchemy, Regal
-    from crafting_system_poe2.planner.search import Meets
-
     target = Target(BOOTS, 16, Rarity.RARE, (Requirement(("MovementVelocity",)), Requirement(("FireResistance",))))
     goal = resolve_target(target, data)
     lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
