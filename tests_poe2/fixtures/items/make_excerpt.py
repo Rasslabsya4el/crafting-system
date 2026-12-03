@@ -105,6 +105,7 @@ def main() -> None:
             str(class_id): {mod: weight for mod, weight in coe["classmods"][str(class_id)].items() if mod in kept}
             for class_id in class_ids
         },
+        "essences": {"types": [], "entries": [], "byessences": {}},  # the loader reads the essence table (#1855); none kept here
     }
     (HERE / "coe").mkdir(exist_ok=True)
     (HERE / "coe" / "data.json").write_text("coedata=" + json.dumps(excerpt, indent=1) + ";\n", encoding="utf-8")
