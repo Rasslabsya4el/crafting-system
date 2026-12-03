@@ -36,3 +36,18 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {rarities: [magic, rare]}
+
+  - id: augment.warping_adds_tag
+    statement: Six warping runes each let the item roll the mods of one spawn tag no base carries, while socketed - Vorana's Carnage (helmets) berserking, Katla's Gloom (gloves) decay, Kolr's Hunt (gloves) marksman, Medved's Tending (body armours) soul, Uhtred's Sidereus (boots) chronomancy, Thrud's Might (martial or caster weapons) destruction. Each is limited to one per item. The item model adds the rune's tag to the item's tags (mod_weight.can_roll_by_item_tags); which item class takes which rune is for the action that sockets it.
+    confidence: stated
+    source: "[REPOE]"
+    quote: "RuneWarpingBerserkerInfluence (Vorana's Carnage), category Helmet: stat_text \"Can roll Berserking modifiers\", stat warping_rune_add_item_tag_3, limit 1; RuneWarpingTimeInfluence (Uhtred's Sidereus), category Boots: \"Can roll Chronomancy modifiers\""
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value:
+      Metadata/Items/SoulCores/RuneWarpingBerserkerInfluence: berserking
+      Metadata/Items/SoulCores/RuneWarpingDecayInfluence: decay
+      Metadata/Items/SoulCores/RuneWarpingMarksmanInfluence: marksman
+      Metadata/Items/SoulCores/RuneWarpingSoulInfluence: soul
+      Metadata/Items/SoulCores/RuneWarpingTimeInfluence: chronomancy
+      Metadata/Items/SoulCores/RuneWarpingDestructionInfluence: destruction

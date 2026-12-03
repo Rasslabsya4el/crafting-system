@@ -21,7 +21,7 @@ WEIGHTS_PIN = WeightsPin("Craft of Exile", "0.5.5.5", "2026-11-26", "https://exa
 BOOTS = "Metadata/Items/Armours/Boots/"
 TRAP = "Metadata/Items/Weapons/TwoHandWeapons/Traps/FourTrap1"
 DNT_SWORD = "Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1Endgame"
-PROVENANCE = WeightProvenance("estimated", "Craft of Exile", "0.5.5.5", "2026-11-26")
+PROVENANCE = WeightProvenance("absolute", "Craft of Exile", "0.5.5.5", "2026-11-26")
 
 
 def raw_files() -> dict:
@@ -74,16 +74,16 @@ def test_a_mod_unknown_to_the_export_is_counted_apart():
 
 def test_coverage_lists_rollable_pairs_without_a_weight():
     """By hand: the three boots bases take 4 prefixes and suffixes each (life, two speeds, fire resistance) plus strength on
-    the strength boots: 13 pairs, all weighted. The [DNT] sword (strength) and the trap (trap damage) are in no class: 2
-    unweighted pairs. The desecrated mod has a weight but is not counted (not drawn by spawn tags)."""
+    the strength boots: 13 pairs, all weighted. The trap (trap damage) is in no class: 1 unweighted pair. The [DNT] sword is a
+    placeholder and not counted (#1847). The desecrated mod has a weight but is not counted (not drawn by spawn tags)."""
     data = fixture_data()
     coverage = weight_coverage(data)
-    assert (coverage.rollable, coverage.weighted) == (15, 13)
-    assert sorted(coverage.unweighted) == [("Strength1", DNT_SWORD), ("TrapDamageOnWeapon1", TRAP)]
+    assert (coverage.rollable, coverage.weighted) == (14, 13)
+    assert sorted(coverage.unweighted) == [("TrapDamageOnWeapon1", TRAP)]
     assert coverage.weighted_not_rollable == ()
     assert coverage.unweighted_on_classed_bases(data) == ()
-    assert coverage.mods_with_no_weight_anywhere(data) == ("TrapDamageOnWeapon1",)  # Strength1 has one on the strength boots
-    assert coverage.by_domain == {"item": (15, 13), "misc": (0, 0)}  # the excerpt has no jewel
+    assert coverage.mods_with_no_weight_anywhere(data) == ("TrapDamageOnWeapon1",)
+    assert coverage.by_domain == {"item": (14, 13), "misc": (0, 0)}  # the excerpt has no jewel
 
 
 def test_coverage_counts_the_jewel_pairs_of_domain_misc():

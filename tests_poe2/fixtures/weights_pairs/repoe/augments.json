@@ -1,0 +1,55 @@
+{
+ "Metadata/Items/SoulCores/RuneWarpingTimeInfluence": {
+  "categories": {
+   "Boots": {
+    "bonded_stat_text": [
+     "10% increased [CooldownRecovery|Cooldown Recovery Rate]"
+    ],
+    "bonded_stats": [
+     {
+      "id": "base_cooldown_speed_+%",
+      "local": false
+     }
+    ],
+    "stat_text": [
+     "Can roll Chronomancy modifiers"
+    ],
+    "stats": [
+     {
+      "id": "warping_rune_add_item_tag_1",
+      "local": true
+     }
+    ],
+    "target": [
+     "Boots"
+    ]
+   }
+  },
+  "limit": "1",
+  "type_id": "Rune",
+  "type_name": "[Rune|Rune]"
+ },
+ "Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix": {
+  "categories": {
+   "All": {
+    "stat_text": [
+     "+1 Suffix Modifier allowed"
+    ],
+    "stats": [
+     {
+      "id": "local_maximum_suffixes_allowed_+",
+      "local": true
+     },
+     {
+      "id": "local_maximum_mods_allowed_+",
+      "local": true
+     }
+    ],
+    "target": "All Equipment"
+   }
+  },
+  "limit": "1",
+  "type_id": "Rune",
+  "type_name": "[Rune|Rune]"
+ }
+}

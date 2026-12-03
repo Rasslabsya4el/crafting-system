@@ -1,0 +1,629 @@
+{
+ "TimeInfluenceMovementSpeed1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Uhtred's",
+  "required_level": 65,
+  "spawn_weights": [
+   {
+    "tag": "chronomancy",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 26,
+    "min": 24
+   },
+   {
+    "id": "base_slow_potency_+%",
+    "max": -10,
+    "min": -15
+   }
+  ],
+  "text": "(24-26)% increased Movement Speed\n(15-10)% reduced [Slow|Slowing] Potency of [Debuff|Debuffs] on You",
+  "type": "MovementVelocitySlowPotencyHybrid",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MovementVelocity1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MovementVelocity"
+  ],
+  "implicit_tags": [
+   "speed"
+  ],
+  "is_essence_only": false,
+  "name": "Runner's",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "boots",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "base_movement_velocity_+%",
+    "max": 10,
+    "min": 10
+   }
+  ],
+  "text": "10% increased Movement Speed",
+  "type": "MovementVelocity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "AllAttributes1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "AllAttributes"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "of the Clouds",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "additional_all_attributes",
+    "max": 4,
+    "min": 2
+   }
+  ],
+  "text": "+(2-4) to all [Attributes|Attributes]",
+  "type": "AllAttributes",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "SpellDamageRing1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "SpellDamage"
+  ],
+  "implicit_tags": [
+   "caster_damage",
+   "damage",
+   "caster"
+  ],
+  "is_essence_only": false,
+  "name": "Apprentice's",
+  "required_level": 9,
+  "spawn_weights": [
+   {
+    "tag": "belt",
+    "weight": 0
+   },
+   {
+    "tag": "genesis_tree_caster",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "spell_damage_+%",
+    "max": 9,
+    "min": 6
+   }
+  ],
+  "text": "(6-9)% increased [Spell] Damage",
+  "type": "SpellDamage",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ChaosNonAilmentDamageOverTimeMultiplierUber1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "DamageOverTimeMultiplier"
+  ],
+  "implicit_tags": [
+   "chaos_damage",
+   "dot_multi",
+   "damage",
+   "chaos"
+  ],
+  "is_essence_only": false,
+  "name": "of the Elder",
+  "required_level": 68,
+  "spawn_weights": [
+   {
+    "tag": "gloves_elder",
+    "weight": 1
+   },
+   {
+    "tag": "amulet_elder",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "chaos_dot_multiplier_+",
+    "max": 15,
+    "min": 11
+   }
+  ],
+  "text": "+(11-15)% to Chaos Damage over Time Multiplier",
+  "type": "ChaosDamageOverTimeMultiplier",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance": {
+  "adds_tags": [],
+  "domain": "desecrated",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "LightningAndChaosDamageResistance"
+  ],
+  "implicit_tags": [
+   "chaos_resistance",
+   "elemental_resistance",
+   "lightning_resistance",
+   "unveiled_mod",
+   "ulaman_mod",
+   "elemental",
+   "lightning",
+   "chaos",
+   "resistance"
+  ],
+  "is_essence_only": false,
+  "name": "of Ulaman",
+  "required_level": 65,
+  "spawn_weights": [
+   {
+    "tag": "armour",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   },
+   {
+    "tag": "ulaman_mod",
+    "weight": 1
+   }
+  ],
+  "stats": [
+   {
+    "id": "lightning_and_chaos_damage_resistance_%",
+    "max": 17,
+    "min": 13
+   }
+  ],
+  "text": "+(13-17)% to Lightning and Chaos Resistances",
+  "type": "LightningAndChaosDamageResistance",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "GenesisTreeAmuletAnaemiaOnHit": {
+  "adds_tags": [],
+  "domain": "desecrated",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "AnaemiaOnHit"
+  ],
+  "implicit_tags": [
+   "physical"
+  ],
+  "is_essence_only": false,
+  "name": "Uul-Netol's",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 0
+   },
+   {
+    "tag": "belt",
+    "weight": 0
+   },
+   {
+    "tag": "breach_desecration",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "apply_anaemia_magnitude_on_hit",
+    "max": 3,
+    "min": 2
+   }
+  ],
+  "text": "Inflict [Anaemia] on [Hit]\n[Anaemia] allows +(2-3) [CorruptedBlood|Corrupted Blood] debuffs to be inflicted on enemies",
+  "type": "AnaemiaOnHit",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "TrapDamageOnWeapon1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "WeaponCasterDamagePrefix"
+  ],
+  "implicit_tags": [
+   "damage"
+  ],
+  "is_essence_only": false,
+  "name": "Explosive",
+  "required_level": 2,
+  "spawn_weights": [
+   {
+    "tag": "trap",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "trap_damage_+%",
+    "max": 34,
+    "min": 25
+   }
+  ],
+  "text": "(25-34)% increased [Trap] Damage",
+  "type": "TrapDamageOnWeapon",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "FireDamagePrefixOnWeapon1": {
+  "adds_tags": [
+   "no_cold_spell_mods",
+   "no_lightning_spell_mods",
+   "no_chaos_spell_mods",
+   "no_physical_spell_mods"
+  ],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "WeaponDamageTypePrefix"
+  ],
+  "implicit_tags": [
+   "elemental_damage",
+   "damage",
+   "elemental",
+   "fire"
+  ],
+  "is_essence_only": false,
+  "name": "Searing",
+  "required_level": 2,
+  "spawn_weights": [
+   {
+    "tag": "focus",
+    "weight": 1
+   },
+   {
+    "tag": "no_fire_spell_mods",
+    "weight": 0
+   },
+   {
+    "tag": "wand",
+    "weight": 1
+   },
+   {
+    "tag": "trap",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "fire_damage_+%",
+    "max": 34,
+    "min": 25
+   }
+  ],
+  "text": "(25-34)% increased [Fire] Damage",
+  "type": "FireDamageWeaponPrefix",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "MinionDamage1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "prefix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "MinionDamage"
+  ],
+  "implicit_tags": [
+   "minion_damage",
+   "damage",
+   "minion"
+  ],
+  "is_essence_only": false,
+  "name": "Hustler's",
+  "required_level": 13,
+  "spawn_weights": [
+   {
+    "tag": "belt",
+    "weight": 0
+   },
+   {
+    "tag": "genesis_tree_minion",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "minion_damage_+%",
+    "max": 9,
+    "min": 7
+   }
+  ],
+  "text": "[Minion|Minions] deal (7-9)% increased Damage",
+  "type": "MinionDamage",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "Strength1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "suffix",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Strength"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "of the Brute",
+  "required_level": 1,
+  "spawn_weights": [
+   {
+    "tag": "ring",
+    "weight": 1
+   },
+   {
+    "tag": "amulet",
+    "weight": 1
+   },
+   {
+    "tag": "belt",
+    "weight": 1
+   },
+   {
+    "tag": "str_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "str_dex_int_armour",
+    "weight": 1
+   },
+   {
+    "tag": "mace",
+    "weight": 1
+   },
+   {
+    "tag": "axe",
+    "weight": 1
+   },
+   {
+    "tag": "sword",
+    "weight": 1
+   },
+   {
+    "tag": "spear",
+    "weight": 1
+   },
+   {
+    "tag": "flail",
+    "weight": 1
+   },
+   {
+    "tag": "crossbow",
+    "weight": 1
+   },
+   {
+    "tag": "sceptre",
+    "weight": 1
+   },
+   {
+    "tag": "talisman",
+    "weight": 1
+   },
+   {
+    "tag": "default",
+    "weight": 0
+   }
+  ],
+  "stats": [
+   {
+    "id": "additional_strength",
+    "max": 8,
+    "min": 5
+   }
+  ],
+  "text": "+(5-8) to [Strength|Strength]",
+  "type": "Strength",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ItemCanAlsoRollRingMods": {
+  "adds_tags": [
+   "ring",
+   "genesis_tree_caster",
+   "genesis_tree_minion"
+  ],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Nothing"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 1,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "display_item_can_also_roll_ring_mods",
+    "max": 1,
+    "min": 1
+   }
+  ],
+  "text": "Can roll Ring Modifiers",
+  "type": "ItemCanAlsoRollRingMods",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "ItemCanHaveBaseAndCatalystQuality": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Nothing"
+  ],
+  "implicit_tags": [],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 1,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "item_can_have_catalyst_quality_in_addition_to_base_quality",
+    "max": 1,
+    "min": 1
+   }
+  ],
+  "text": "Catalysts can be applied to this item",
+  "type": "ItemCanHaveBaseAndCatalystQuality",
+  "gold_value": null,
+  "grants_skill_gems": []
+ },
+ "AmuletImplicitDexterity1": {
+  "adds_tags": [],
+  "domain": "item",
+  "generation_type": "unique",
+  "generation_weights": [],
+  "grants_effects": [],
+  "groups": [
+   "Dexterity"
+  ],
+  "implicit_tags": [
+   "attribute"
+  ],
+  "is_essence_only": false,
+  "name": "",
+  "required_level": 10,
+  "spawn_weights": [],
+  "stats": [
+   {
+    "id": "additional_dexterity",
+    "max": 15,
+    "min": 10
+   }
+  ],
+  "text": "+(10-15) to [Dexterity|Dexterity]",
+  "type": "Dexterity",
+  "gold_value": null,
+  "grants_skill_gems": []
+ }
+}

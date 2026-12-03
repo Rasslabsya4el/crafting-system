@@ -89,6 +89,8 @@ RAISES_SUFFIX = get_rule("augment.raises_suffix")
 RAISES_CRAFTED = get_rule("augment.raises_crafted")
 RAISE_ON = get_rule("augment.raise_on_magic")
 RAISES = (RAISES_SUFFIX, RAISES_CRAFTED)
+WARPING = get_rule("augment.warping_adds_tag")
+WARPING_TAGS = frozenset(WARPING.value.values())
 QUALITY_MAX = get_rule("quality.default_max")
 QUALITY_RAISED = get_rule("quality.raised_maximum")
 QUALITY_KEPT = get_rule("quality.kept_when_maximum_drops")
@@ -151,15 +153,22 @@ class Quality:
 
 @dataclass(frozen=True, slots=True)
 class LimitRaise:
-    """What socket-bound augments add to the item's limits: more prefixes, more suffixes, more crafted mods. Zero by default."""
+    """What the augments socketed in the item add to it: more prefixes, more suffixes, more crafted mods, and the spawn tags of its
+    warping runes (`augment.warping_adds_tag`), which let mods roll that the base's tags refuse (`mod_weight.can_roll_by_item_tags`).
+    Nothing by default."""
 
     prefix: int = 0
     suffix: int = 0
     crafted: int = 0
+    tags: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if min(self.prefix, self.suffix, self.crafted) < 0:
             raise StateError(f"a limit raise cannot be negative: {self}")
+        object.__setattr__(self, "tags", frozenset(self.tags))
+        unknown = self.tags - WARPING_TAGS
+        if unknown:
+            raise StateError(f"tags {sorted(unknown)} are added by no warping rune ({WARPING.id}: {sorted(WARPING_TAGS)})")
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,8 +183,9 @@ class Capacity:
 
 
 def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
-    """What the augments `augment_ids`, socketed in one item, add to its limits, from the claims `augment.raises_suffix` and
-    `augment.raises_crafted` (each names its augment and what it adds); an augment no claim names adds nothing.
+    """What the augments `augment_ids`, socketed in one item, add to it, from the claims `augment.raises_suffix`,
+    `augment.raises_crafted` (each names its augment and what it adds) and `augment.warping_adds_tag` (a warping rune's tag); an
+    augment no claim names adds nothing. Whether the item's class takes the rune is not checked here (no action sockets one yet).
 
     `StateError` for an id that is not an augment of the data, and for an augment socketed more times than its limit in the data
     (both raising runes have limit 1).
@@ -192,7 +202,16 @@ def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
             if rule.value["augment"] == augment_id:
                 for key in raised:
                     raised[key] += rule.value.get(key, 0) * count
-    return LimitRaise(**raised)
+    tags = frozenset(WARPING.value[augment_id] for augment_id in ids if augment_id in WARPING.value)
+    return LimitRaise(**raised, tags=tags)
+
+
+def item_tags(data: GameData, base_id: str, raised: LimitRaise = LimitRaise()) -> frozenset[str]:  # noqa: B008
+    """The tags a mod's spawn tags are read on (`mod_weight.can_roll_by_item_tags`): the base's tags, the tags its implicit mods
+    add (`BaseItem.implicit_tags`) and those of the warping runes in `raised`. An item holds its base's implicits (no action of the
+    planner removes one), so the base's implicit tags are the item's."""
+    base = base_of(data, base_id)
+    return frozenset(base.tags).union(base.implicit_tags, raised.tags)
 
 
 def base_of(data: GameData, base_id: str) -> BaseItem:
@@ -326,9 +345,9 @@ class Item:
         return frozenset(group for mod in self.mods for group in data.mods[mod.mod_id].groups)
 
     def tiers(self, data: GameData) -> Mapping[str, int | None]:
-        """The tier of each explicit mod on the base, from the data (`tiers.py`); None for a mod the base's tags refuse (an essence's
+        """The tier of each explicit mod on the base, from the data (`tiers.py`); None for a mod the item's tags refuse (an essence's
         or a reveal's mod the pool does not draw), which has no tier ladder there."""
-        table = tier_table(data, self.base_id)
+        table = tier_table(data, self.base_id, self.raised.tags)
         return MappingProxyType({mod.mod_id: table.get(mod.mod_id) for mod in self.mods})
 
     def validate(self, data: GameData) -> None:

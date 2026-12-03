@@ -43,7 +43,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, Side, crafted_limit, holds_rarity
+from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, Side, crafted_limit, holds_rarity, item_tags
 from crafting_system_poe2.rules import get_rule
 
 from .draw import Lump
@@ -103,7 +103,7 @@ def essence_draw(data: GameData, essence_id: str, item: Item, sides: frozenset[S
         return EssenceDraw((), f"{essence.name} gives {missing[0]} on {item_class}, a mod that is not in the game data")
     candidates = list(listed)
     if len(listed) > 1 or not ROLLS_ON_BASE.value["only_when_several"]:
-        tags = data.base_items[item.base_id].tags
+        tags = item_tags(data, item.base_id, item.raised)  # mod_weight.can_roll_by_item_tags
         candidates = [mod_id for mod_id in candidates if _rolls_on(data, mod_id, tags)]
         if not candidates:
             base = data.base_items[item.base_id].name
@@ -153,8 +153,8 @@ def _gated(data: GameData, name: str, draw: EssenceDraw, item: Item) -> EssenceD
     return EssenceDraw(tuple((mod_id, Fraction(1, len(reachable))) for mod_id in reachable))
 
 
-def _rolls_on(data: GameData, mod_id: str, tags: tuple[str, ...]) -> bool:
-    """Whether a listed mod may be given on a base of `tags`: its spawn tags let it roll there, or no spawn tag lets it roll
+def _rolls_on(data: GameData, mod_id: str, tags: frozenset[str]) -> bool:
+    """Whether a listed mod may be given on an item of `tags`: its spawn tags let it roll there, or no spawn tag lets it roll
     anywhere (`essence.several_mods_roll_on_base`, `value.keep_untagged`)."""
     mod = data.mods[mod_id]
     untagged = not any(tag.can_roll for tag in mod.spawn_tags)

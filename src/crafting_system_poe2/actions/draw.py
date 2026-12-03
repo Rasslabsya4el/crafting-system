@@ -51,9 +51,10 @@ def kept(data: GameData, key: Hashable, compute: Callable[[], Any], *, limit: in
 
 
 def pool_of(data: GameData, item: Item, floor: int | None = None) -> Pool:
-    """`items.pool(data, item)` cut by `floor`, kept for items of one base, item level, groups and open sides (see the module
-    docstring)."""
-    key = ("pool", item.base_id, item.item_level, item.groups(data), tuple(side for side in Side if item.free(data, side) > 0), floor)
+    """`items.pool(data, item)` cut by `floor`, kept for items of one base, item level, warping tags, groups and open sides (see the
+    module docstring)."""
+    open_sides = tuple(side for side in Side if item.free(data, side) > 0)
+    key = ("pool", item.base_id, item.item_level, item.raised.tags, item.groups(data), open_sides, floor)
     return kept(data, key, lambda: floored(data, pool(data, item), floor))
 
 

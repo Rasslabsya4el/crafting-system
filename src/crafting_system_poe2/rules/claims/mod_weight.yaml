@@ -16,3 +16,28 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {source: Craft of Exile, data_patch: "0.5.5.5"}
+
+  - id: mod_weight.can_roll_by_item_tags
+    statement: Whether a mod can roll on an item is decided by the game's spawn tags alone (the repoe-fork export's 0 or 1, mod_weight.not_in_client), read on the item's tags - the base's tags, the tags its implicit mods add (Grasping Mail's "Can roll Ring Modifiers" adds ring, genesis_tree_caster and genesis_tree_minion), and the tags of its socketed warping runes (augment.warping_adds_tag). Craft of Exile's figure (mod_weight.craft_of_exile_absolute) is the weight of a mod those tags admit; it never makes a mod rollable. In the pinned data Craft of Exile weighs 39,590 pairs of an item mod and a released base that the base's own tags refuse - 2,040 are admitted by Grasping Mail's implicit, 28,969 need a warping rune, 6,765 a genesis_tree tag and 1,816 a Shaper or Elder tag that no base, implicit or augment of the export adds, so those 8,581 are never drawn.
+    confidence: stated
+    source: "[REPOE]"
+    quote: "ItemCanAlsoRollRingMods (implicit of Grasping Mail): text \"Can roll Ring Modifiers\", adds_tags [ring, genesis_tree_caster, genesis_tree_minion]; RuneWarpingDecayInfluence: stat_text \"Can roll Decay modifiers\"; AllAttributes1: spawn_weights amulet 1, ring 1, default 0"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: mod_weight.no_weight_not_drawn
+    statement: A mod the item's tags admit (mod_weight.can_roll_by_item_tags) but Craft of Exile does not weigh there - its base is in no class of the file, or the class has no row for the mod - is never drawn by a random add. This follows from mod_weight.craft_of_exile_absolute - Craft of Exile is the one weight source, so no stand-in weight is made up - and is not the owner's own word on this case. The pool lists such a mod apart, a draw left with nothing names it in its refusal, and an action that names its mod (an essence) needs no weight and may still add it. In the pinned data these are every random add on the 13 traps, the Fishing Rod and the Runemastered Venerable Defender (2,093 pairs; the 46 trap and fishing mods have no weight anywhere).
+    confidence: owner
+    source: https://github.com/Rasslabsya4el/crafting-system/issues/1837#issuecomment-7373972678
+    quote: "Craft of Exile's PoE2 weights are taken as absolute. ... the weight of a mod is the Craft of Exile figure of the pinned data patch; it is not an `assumed` claim and not an in-game check."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: mod_weight.desecrated_as_given
+    statement: Craft of Exile's weights of desecrated mods are taken as they are, like every weight (mod_weight.craft_of_exile_absolute) - 1 for each exclusive Abyss mod (Amanamu's, Kurgal's, Ulaman's) on the classes the file lists it for (1,210 rows), 1000 for the 36 Genesis Tree desecrated mods (52 rows). Whether one can roll is still the tags' (mod_weight.can_roll_by_item_tags) - the Genesis Tree mods' one admitting tag, breach_desecration, is on no base, implicit or augment, so they never roll here (the Altered Collarbone that places them is outside desecration's claims).
+    confidence: owner
+    source: https://github.com/Rasslabsya4el/crafting-system/issues/1837#issuecomment-7373972678
+    quote: "Craft of Exile's PoE2 weights are taken as absolute. ... the weight of a mod is the Craft of Exile figure of the pinned data patch; it is not an `assumed` claim and not an in-game check."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {exclusive_abyss: 1, genesis_tree: 1000}

@@ -60,7 +60,12 @@ class Mod:
 
 @dataclass(frozen=True, slots=True)
 class BaseItem:
-    """A base item type. `tags` keep their order; `implicits` are mod ids; `requirements` are level, str, dex, int (0 if none)."""
+    """A base item type. `tags` keep their order; `implicits` are mod ids; `requirements` are level, str, dex, int (0 if none).
+
+    `implicit_tags` are the tags its implicit mods add (their `adds_tags`, in order, each once): Grasping Mail's "Can roll Ring
+    Modifiers" adds `ring`, `genesis_tree_caster` and `genesis_tree_minion`. Which mods can roll on the base is read on `tags` and
+    these together (`mod_weight.can_roll_by_item_tags`).
+    """
 
     id: str
     name: str
@@ -72,6 +77,7 @@ class BaseItem:
     release_state: str
     requirements: tuple[int, int, int, int]
     inventory_size: tuple[int, int]  # width, height: the grid size, which caps augment sockets
+    implicit_tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +159,8 @@ class StatTranslation:
 
 @dataclass(frozen=True, slots=True)
 class WeightProvenance:
-    """Where weights come from: `kind` ("estimated" for Craft of Exile's), the source's name, its data patch and date."""
+    """Where weights come from: `kind` ("absolute" for Craft of Exile's: `mod_weight.craft_of_exile_absolute`), the source's name,
+    its data patch and date."""
 
     kind: str
     source: str
@@ -184,9 +191,10 @@ class ModWeights:
     def weight(self, mod_id: str, base_id: str) -> int | None:
         """The weight of `mod_id` on `base_id`, or None when the source gives none (the base or the mod is not in it).
 
-        Not gated by `Mod.can_roll_on`: Craft of Exile also weighs mods that only an augment or the Genesis Tree lets roll
-        (spawn tags `destruction`, `marksman`, `genesis_tree_caster`, ...), which the base's own tags refuse. Which source decides
-        on such a pair is for the item model to say, not this lookup.
+        Not gated by `Mod.can_roll_on`: Craft of Exile also weighs mods that only a warping rune, an implicit or the Genesis Tree
+        lets roll (spawn tags `destruction`, `ring`, `genesis_tree_caster`, ...), which the base's own tags refuse. The item model
+        decides: the tags say whether a mod can roll, this figure how often (`mod_weight.can_roll_by_item_tags`); None means it is
+        never drawn (`mod_weight.no_weight_not_drawn`).
         """
         class_id = self.class_of_base.get(base_id)
         if class_id is None:

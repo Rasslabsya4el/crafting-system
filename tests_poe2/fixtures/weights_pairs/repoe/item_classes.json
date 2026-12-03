@@ -1,0 +1,38 @@
+{
+ "Boots": {
+  "category": "Boots",
+  "category_id": "Boots",
+  "name": "Boots",
+  "influence_tags": null
+ },
+ "Body Armour": {
+  "category": "Body Armour",
+  "category_id": "Body Armour",
+  "name": "Body Armours",
+  "influence_tags": null
+ },
+ "Amulet": {
+  "category": "Amulet",
+  "category_id": "Amulet",
+  "name": "Amulets",
+  "influence_tags": null
+ },
+ "TrapTool": {
+  "category": "[Trap]",
+  "category_id": "TrapTool",
+  "name": "Traps",
+  "influence_tags": null
+ },
+ "One Hand Sword": {
+  "category": "[Sword|One Hand Sword]",
+  "category_id": "One Hand Sword",
+  "name": "One Hand Swords",
+  "influence_tags": null
+ },
+ "HiddenItem": {
+  "category": null,
+  "category_id": null,
+  "name": "Hidden Items",
+  "influence_tags": null
+ }
+}
