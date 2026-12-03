@@ -10,7 +10,7 @@ rules:
     value: {applies_to: [magic, rare], removes: 1}
 
   - id: orb_of_annulment.removal_uniform
-    statement: Without an omen, the mod an Orb of Annulment removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, a desecrated mod included).
+    statement: Without an omen, the mod an Orb of Annulment removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, a desecrated mod included). Craft of Exile's PoE2 emulator (https://www.craftofexile.com/?game=poe2, its code read 2026-12-03 in the copy of 2026-11-18) does the same; poec_simRemoveAffix gives every non-fractured mod the same weight, 1000, a crafted mod included.
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Orb_of_Annulment
     quote: "remove a random modifier from a magic or rare item."

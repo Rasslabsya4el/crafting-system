@@ -3,10 +3,12 @@
 A state is `abstraction.State`; the search keeps the first item it met in each state (`item_of`) and applies the actions to it, which
 is exact because no action and no goal check tells two items of one state apart (`abstraction/state.py`). An action of a state is
 each offered action that is legal on its item, at its price, its outcomes grouped by state with integer weights (the exact fractions
-of the pool brought to one denominator: the solver takes integer weights).
+of the pool brought to one denominator: the solver takes integer weights). The actions are asked to lump their draws by the
+requirements a mod meets (`actions.draw`: one outcome per side, groups and `meets`), which is what the state holds, so lumping
+loses nothing and keeps an Orb of Alchemy's thousands of item outcomes to one per state.
 
-A failed try restarts on a new base: no PoE2 orb resets an item (`absent_methods.no_reroll_orbs`), and the actions offered here
-remove no mod. So every state but the start also has, for each action legal on the start, "buy a new base, then that action": the
+A failed try may restart on a new base: no PoE2 orb resets an item (`absent_methods.no_reroll_orbs`); an Orb of Annulment or a
+Chaos Orb takes one mod off, but never makes the item normal again. So every state but the start also has, for each action legal on the start, "buy a new base, then that action": the
 base's price plus the action's, with the start's outcomes. That is exact (it is the two steps in one), and keeps every action's cost
 above zero when the base has no price (the solver refuses a free action).
 """
@@ -78,7 +80,7 @@ class Search:
         found = []
         for offer in self.offers:
             try:
-                outcomes = offer.action.outcomes(self.data, item)
+                outcomes = offer.action.outcomes(self.data, item, self.meets)
             except ActionRefused:
                 continue
             grouped: dict[State, Fraction] = {}

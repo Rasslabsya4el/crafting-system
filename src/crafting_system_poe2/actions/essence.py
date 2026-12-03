@@ -24,6 +24,7 @@ from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, crafted_limit, holds_rarity
 from crafting_system_poe2.rules import get_rule
 
+from .draw import Lump
 from .outcomes import ActionRefused, Outcome
 
 LOWER_TIERS = get_rule("essence.lower_tiers_magic_to_rare")
@@ -51,7 +52,7 @@ class ApplyEssence:
         found = self._refusal_or_result(data, item)
         return found if isinstance(found, str) else None
 
-    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]:
+    def outcomes(self, data: GameData, item: Item, lump: Lump | None = None) -> tuple[Outcome, ...]:  # noqa: ARG002 (one outcome)
         found = self._refusal_or_result(data, item)
         if isinstance(found, str):
             raise ActionRefused(found)

@@ -3,7 +3,9 @@ first actions (#1863) reach, checked against hand computations; the refusals; an
 
 Data: the committed excerpt `fixtures/planner/` (its `make_excerpt.py`: Tasalian Greaves with every mod its tags let roll, so the
 pool here is the full data's pool, and every essence's boots list). Prices: the dated snapshot `fixtures/prices/prices-2026-12-03.json`
-(#1838, poe.ninja, Runes of Aldur), unchanged unless a test says what it adds.
+(#1838, poe.ninja, Runes of Aldur), unchanged unless a test says what it adds, except that the rare-item orbs of #1891 (Regal,
+Exalted, Chaos, Alchemy, Annulment: `RARE_ORBS`) are taken out of it here, so these plans stay the plans over #1863's actions they
+were hand-worked for; the plans with those orbs are `test_planner_rare.py`'s.
 
 Two prices the snapshot does not have, each an explicit input here with its source:
 - the base. Neither the snapshot nor its second sources (`.claude/scratch/poe2/prices-2026-12-03/`: poe.ninja's overviews, poe2scout)
@@ -79,9 +81,18 @@ def data():
     return normalize_game_data(raw, parse_coe((FIXTURES / "coe" / "data.json").read_bytes()), version="0.5.5.10", weights_pin=WEIGHTS_PIN)
 
 
+RARE_ORBS = frozenset(
+    {f"{tier}{orb}" for tier in ("", "Greater ", "Perfect ") for orb in ("Regal Orb", "Exalted Orb", "Chaos Orb")}
+    | {"Orb of Alchemy", "Orb of Annulment"}
+)
+
+
 @pytest.fixture(scope="module")
 def snapshot() -> PriceFile:
-    return load_price_file(PRICES)
+    """The snapshot without `RARE_ORBS` (see the module docstring)."""
+    prices = load_price_file(PRICES)
+    assert RARE_ORBS <= set(prices.prices)
+    return dataclasses.replace(prices, prices={name: entry for name, entry in prices.prices.items() if name not in RARE_ORBS})
 
 
 def with_prices(prices: PriceFile, added: dict[str, float]) -> PriceFile:

@@ -1,7 +1,8 @@
 """The actions a PoE2 plan may use on a target's base, each with its price from the price file, and the start's price.
 
-Offered (#1863's actions): the Orb of Transmutation and the Orb of Augmentation in their three tiers, and every essence of the data
-that names a mod on the base's item class (`GameData.essence_mods`); an essence that names none can act on no item of the base and
+Offered: the Orb of Transmutation and the Orb of Augmentation in their three tiers (#1863), the Regal, Exalted and Chaos Orbs in
+their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), and every essence of the data that names a mod on the base's
+item class (`GameData.essence_mods`); an essence that names none can act on no item of the base and
 is not listed. An action is priced by its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of
 Transmutation", an essence by its English name); one with no price there is not offered and stands in `unpriced` with the price
 file's reason, never at zero (ADR-0007).
@@ -14,7 +15,18 @@ price is invented here.
 
 from dataclasses import dataclass
 
-from crafting_system_poe2.actions import Action, ApplyEssence, Augmentation, OrbTier, Transmutation
+from crafting_system_poe2.actions import (
+    Action,
+    Alchemy,
+    Annulment,
+    ApplyEssence,
+    Augmentation,
+    Chaos,
+    Exalted,
+    OrbTier,
+    Regal,
+    Transmutation,
+)
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.prices.price_file import PriceFile, is_price
 
@@ -45,8 +57,9 @@ class Offers:
 
 def offers_for(data: GameData, base_id: str, prices: PriceFile) -> Offers:
     """The actions a plan on `base_id` may use at `prices`, in a fixed order: orbs by tier, then essences by name."""
-    actions: list[tuple[Action, str]] = [(Transmutation(tier), Transmutation(tier).name) for tier in OrbTier]
-    actions += [(Augmentation(tier), Augmentation(tier).name) for tier in OrbTier]
+    orbs: list[Action] = [orb(tier) for orb in (Transmutation, Augmentation, Regal, Exalted, Chaos) for tier in OrbTier]
+    orbs += [Alchemy(), Annulment()]
+    actions: list[tuple[Action, str]] = [(orb, orb.name) for orb in orbs]
     essences = sorted(
         (essence.name, essence_id) for essence_id, essence in data.essences.items() if data.essence_mods(essence_id, base_id)
     )

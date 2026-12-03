@@ -4,8 +4,9 @@ An action is a frozen value (`Transmutation(OrbTier.PERFECT)`, `ApplyEssence(<es
 
 - `name`: what a plan prints for it;
 - `refusal(data, item)`: None when the action is legal on `item`, else the reason in words, naming the rule it rests on;
-- `outcomes(data, item)`: the items it can make, each with its exact probability (a `Fraction` of the pool weights), the
-  probabilities summing to 1; `ActionRefused` (with the same reason) when the action is not legal there.
+- `outcomes(data, item, lump=None)`: the items it can make, each with its exact probability (a `Fraction` of the pool weights),
+  the probabilities summing to 1; `ActionRefused` (with the same reason) when the action is not legal there. `lump` lets a caller
+  that tells mods apart only by side, groups and a key of its own get one outcome per such class of drawn mods (`draw.py`).
 
 An item that is not valid on the data (`Item.validate` fails) is the caller's bug, not a refusal: both calls raise its `ItemError`.
 A refusal is about a valid item the action cannot be used on.
@@ -16,10 +17,13 @@ Probabilities are exact fractions, not floats: the weights are Craft of Exile's 
 
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item
+
+if TYPE_CHECKING:
+    from .draw import Lump
 
 
 class ActionRefused(ValueError):
@@ -42,10 +46,17 @@ class Action(Protocol):
 
     def refusal(self, data: GameData, item: Item) -> str | None: ...
 
-    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]: ...
+    def outcomes(self, data: GameData, item: Item, lump: "Lump | None" = None) -> tuple[Outcome, ...]: ...
 
 
 def distribution(weighted: list[tuple[Item, int]]) -> tuple[Outcome, ...]:
     """Outcomes from (item, weight) pairs, each item's probability its weight over the total; items are distinct by construction."""
     total = sum(weight for _, weight in weighted)
     return tuple(Outcome(item, Fraction(weight, total)) for item, weight in weighted)
+
+
+def merged(parts: dict[Item, Fraction]) -> tuple[Outcome, ...]:
+    """Outcomes from item -> probability, the probabilities summing to 1 (several ways to one item already added up)."""
+    if sum(parts.values()) != 1:
+        raise AssertionError(f"probabilities sum to {sum(parts.values())}, not 1")
+    return tuple(Outcome(item, probability) for item, probability in parts.items())
