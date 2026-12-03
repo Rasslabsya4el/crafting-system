@@ -28,3 +28,9 @@ def test_an_item_of_one_imprint_says_no_slot_number():
 def test_an_item_of_several_imprints_keeps_their_numbers():
     fake, (_, _, replacing, restore) = view(limit=2)
     assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore imprint 1"
+
+
+def test_the_block_against_the_guide_counts_a_restore_as_one_kind_whatever_steps_made_its_imprint():
+    from crafting_system.cli._route_view import spend_kind
+
+    assert spend_kind("Restore the item to its imprint (made at steps 4, 9 and 10)") == spend_kind("Restore the item to its imprint (made at steps 5 and 11)")

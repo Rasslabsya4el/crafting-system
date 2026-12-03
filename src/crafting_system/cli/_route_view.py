@@ -2668,7 +2668,7 @@ class _View:
             return label  # several imprints held: the number tells them apart (in the order the item keeps them)
         made = sorted({step.number + 1 for step in self.flow.steps if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL)
                        and (other := self.plan.offer_of(step.action).offer.action.imprint_move()) is not None and not other.restore})  # fmt: skip
-        where = f" (made at {'step' if len(made) == 1 else 'steps'} {_steps_list(made)})" if made else ""
+        where = f"{IMPRINT_MADE}{'step' if len(made) == 1 else 'steps'} {_steps_list(made)})" if made else ""
         if move.restore:
             return f"Restore the item to its imprint{where}"
         return re.sub(r", replacing imprint \d+$", ", replacing the imprint the item holds", label)
@@ -4456,13 +4456,14 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
     return lines
 
 
+IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
 
 
 def spend_kind(title: str) -> str:
     """The kind of step a row of `title` is in the block against the guide (`against_guide`): its title, without a finish step's goal and
     without the words that make an orb a start over's second (the orb's own kind, #1885)."""
-    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0]
+    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0].split(IMPRINT_MADE)[0]  # a restore by its action, not by the steps of one route (R17)
 OPEN_NOTE = (
     "the finished item may keep an open prefix or suffix: a further bench craft of the player's choice can fill it (guides often end so); "
     "the target asks for none, so the plan does not pay for one"
