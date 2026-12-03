@@ -7,6 +7,7 @@ search of the next day is made by hand from them: 2 listings found, at 30 and 40
 
 import copy
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -64,11 +65,43 @@ def test_kept_prices_are_one_leagues(tmp_path):
         keep_good_bases(prices(base(7.4, READ)), prices(base(7.4, READ), league="Forbidden Rites"))
     update_kept(tmp_path, prices(base(7.4, READ)))
     assert kept_path(tmp_path, LEAGUE) == tmp_path / "Runes%20of%20Aldur" / KEPT_FILE
-    assert load_kept(tmp_path, LEAGUE).bases == {GREAVES: base(7.4, READ)}
-    assert load_kept(tmp_path, "Forbidden Rites") is None
+    assert load_kept(tmp_path, LEAGUE, READ).bases == {GREAVES: base(7.4, READ)}
+    assert load_kept(tmp_path, "Forbidden Rites", READ) is None
     for league in ("", ".", ".."):
         with pytest.raises(ValueError, match="not a league name"):
             kept_path(tmp_path, league)
+
+
+# --- a bad kept file is set aside, never a stop (#1917) ------------------------------------------
+
+
+def test_a_bad_kept_file_is_set_aside_with_its_time_and_a_warning(tmp_path, caplog):
+    path = kept_path(tmp_path, LEAGUE)
+    path.parent.mkdir(parents=True)
+    for text in ("{not json", '{"unit": "chaos"}'):
+        path.write_text(text, encoding="utf-8")
+        with caplog.at_level(logging.WARNING):
+            assert load_kept(tmp_path, LEAGUE, LATER) is None
+        assert not path.exists()
+    assert sorted(p.name for p in path.parent.iterdir()) == [
+        "last-good-bases.json.bad-20261204T100000Z",
+        "last-good-bases.json.bad-20261204T100000Z-2",
+    ]
+    assert (path.parent / "last-good-bases.json.bad-20261204T100000Z").read_text(encoding="utf-8") == "{not json"
+    assert "set aside as last-good-bases.json.bad-20261204T100000Z" in caplog.text
+    assert "this run has no earlier base price" in caplog.text
+
+
+def test_a_kept_file_of_another_league_is_set_aside(tmp_path, caplog):
+    update_kept(tmp_path, prices(base(7.4, READ), league="Forbidden Rites"))
+    kept_path(tmp_path, LEAGUE).parent.mkdir(parents=True)
+    kept_path(tmp_path, "Forbidden Rites").rename(kept_path(tmp_path, LEAGUE))  # another league's file in this league's folder
+    with caplog.at_level(logging.WARNING):
+        assert load_kept(tmp_path, LEAGUE, LATER) is None
+    assert "a file of 'Forbidden Rites' kept as 'Runes of Aldur'" in caplog.text
+    assert not kept_path(tmp_path, LEAGUE).exists()
+    assert update_kept(tmp_path, prices(base(6.0, LATER), at=LATER)) == kept_path(tmp_path, LEAGUE)  # a new file starts
+    assert load_kept(tmp_path, LEAGUE, LATER).bases == {GREAVES: base(6.0, LATER)}
 
 
 # --- the fetch command, unattended, on recorded answers ------------------------------------------
@@ -146,4 +179,34 @@ def test_build_keeps_nothing_without_a_state_dir_and_reads_one_given(tmp_path):
     assert cli.main([*args, "--trade-bases", str(FIXTURES / "trade-bases-2026-12-03.json")]) == 0
     assert not state.exists()
     assert cli.main([*args, "--trade-bases", str(FIXTURES / "trade-bases-2026-12-03.json"), "--state-dir", str(state)]) == 0
-    assert load_kept(state, LEAGUE).bases[GREAVES].exalted == 7.4
+    assert load_kept(state, LEAGUE, READ).bases[GREAVES].exalted == 7.4
+
+
+def test_an_unattended_refresh_over_a_corrupt_kept_file_goes_on_and_keeps_again(run, tmp_path, caplog):
+    run(_good_answers())
+    kept = tmp_path / "cache-dir" / "poe2-prices" / "Runes%20of%20Aldur" / KEPT_FILE
+    kept.write_text('{"unit": "exalted", "league": ', encoding="utf-8")  # cut off mid-write by hand, or a disk fault
+    with caplog.at_level(logging.WARNING):
+        thin = run(_thin_answers())  # exit 0: the run is not stopped
+    assert (thin.exalted, thin.thin, thin.old) == (35.0, True, False)  # no earlier price: OR-8's thin mean
+    assert [p.name for p in kept.parent.glob(KEPT_FILE + ".bad-*")] == [KEPT_FILE + ".bad-20261203T142000Z"]
+    assert "set aside" in caplog.text
+    assert not kept.exists()  # a thin price never enters, so nothing is kept yet
+    good = run(_good_answers())
+    assert (good.exalted, good.old) == (7.4, False)
+    assert load_price_file(kept).bases[GREAVES].exalted == 7.4  # the next market price starts a new kept file
+
+
+def test_a_corrupt_kept_file_with_previous_given_does_not_stop_keeping(tmp_path, caplog):
+    recorded = FIXTURES / "ninja-2026-12-03"
+    out, state = tmp_path / "prices.json", tmp_path / "state"
+    kept = kept_path(state, LEAGUE)
+    kept.parent.mkdir(parents=True)
+    kept.write_text("garbage", encoding="utf-8")
+    args = ["build", str(recorded), "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z", "--out", str(out)]
+    given = ["--trade-bases", str(FIXTURES / "trade-bases-2026-12-03.json"), "--previous", str(FIXTURES / "prices-2026-12-03.json")]
+    with caplog.at_level(logging.WARNING):
+        code = cli.main([*args, *given, "--state-dir", str(state)])  # --previous given: the kept file is first read to fold into
+    assert code == 0
+    assert (kept.parent / (KEPT_FILE + ".bad-20261203T093630Z")).read_text(encoding="utf-8") == "garbage"
+    assert load_kept(state, LEAGUE, READ).bases[GREAVES].exalted == 7.4
