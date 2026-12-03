@@ -11,10 +11,15 @@ reads only how many removable mods there are. Without `lump`, every mod is a dra
 
 The pool of an item depends only on its base, item level, the groups it holds and the sides with a free slot (`items.pool`), so it
 is kept per data and per those, and not built again for an item that shares them.
+
+A draw is one piece of an action's making: `draws` reports it to the run's net when a caller asks one (`budget.asking`, the planner's
+walk under a time or memory limit, #1905), which ends the making at the limit (`budget.NetReached`); nothing outside such a caller.
 """
 
 from collections.abc import Callable, Hashable
 from typing import Any
+
+from crafting_system.budget import allowed
 
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item, Pool, Side, pool
@@ -54,7 +59,10 @@ def pool_of(data: GameData, item: Item, floor: int | None = None) -> Pool:
 
 def draws(data: GameData, drawn_on: Item, floor: int | None, lump: Lump | None = None) -> str | list[tuple[str, int]]:
     """(mod id, weight) of each draw an orb of `floor` can add to `drawn_on`, lumped by `lump` (see the module docstring), or the
-    reason when there is none."""
+    reason when there is none. One piece of work of the run's net (see the module docstring)."""
+    allowance = allowed()
+    if allowance is not None:
+        allowance.tick()
     drawn_on.validate(data)
     found = pool_of(data, drawn_on, floor)
     entries = found.entries
