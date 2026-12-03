@@ -11,7 +11,7 @@ Thin lines (#1842). poe.ninja prices every line it lists, also a line almost nob
 stood at 1.00015 Exalted Orbs on a volume of 0.00067 Divine Orbs, a price no market made. Each line is judged by the trades it
 rests on, as OR-8 judges a trade search by its listings: a line's volume divided by its price, both in Divine Orbs, is the number
 of items traded on the latest day as poe.ninja measures it, and on 305 of the 350 priced lines of 2026-12-03 that number is a whole
-number of sixths (167 lines at exactly one sixth, the least a traded line shows). So one sixth of a price is one counted trade,
+number of sixths to within 0.05 (67 lines at exactly one sixth, the least a traded line shows). So one sixth of a price is one counted trade,
 `trades_counted` = volume / price x `VOLUME_STEPS`, rounded (why poe.ninja counts in sixths is not documented; the reading is ours).
 A line with fewer than `MARKET_TRADES` counted trades, ten as OR-8's ten listings that make a market, or with no volume, is thin
 (`PriceEntry.thin`); its price is kept, marked thin, and `kept_prices.with_old_prices` puts the league's last market price in its
@@ -179,7 +179,12 @@ def parse_overview(data: Any, overview_type: str) -> Overview:
 
 def trades_counted(divine: float, volume: float | None) -> int | None:
     """The trades poe.ninja counted on the latest day for a line at `divine` with `volume` (module docstring); None with no volume."""
-    return None if volume is None else round(volume / divine * VOLUME_STEPS)
+    if volume is None:
+        return None
+    steps = volume / divine * VOLUME_STEPS
+    if not math.isfinite(steps):  # a finite volume on a tiny price can still overflow: no source counts that many trades
+        raise SourceError(f"a volume of {volume!r} Divine Orbs on a price of {divine!r} is not a count of trades")
+    return round(steps)
 
 
 def is_thin(counted: int | None) -> bool:

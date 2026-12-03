@@ -17,6 +17,7 @@ from crafting_system_poe2.prices.poe_ninja import (
     MARKET_TRADES,
     OVERVIEW_TYPES,
     VOLUME_STEPS,
+    SourceError,
     build_price_file,
     is_thin,
     trades_counted,
@@ -61,6 +62,8 @@ def test_a_line_is_thin_below_ten_counted_trades_or_with_no_volume():
     assert MARKET_TRADES == 10
     assert [trades_counted(0.02, traded(n)) for n in (0, 1, 9, 10, 400)] == [0, 1, 9, 10, 400]
     assert trades_counted(0.02, None) is None
+    with pytest.raises(SourceError, match="not a count of trades"):
+        trades_counted(1e-300, 1e300)
     assert [is_thin(n) for n in (None, 0, 1, 9, 10, 400)] == [True, True, True, True, False, False]
 
 
