@@ -81,7 +81,7 @@ def test_transmutation_then_a_regal_on_movement_speed(data, snapshot):
     plan = plan_target(SPEED_82, only(snapshot, "Orb of Transmutation", "Regal Orb"), data, base_price=BASE)
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
     assert plan.label == NOT_PROVED
-    assert {step.move.action for step in plan.steps} == {"Orb of Transmutation", "Regal Orb"}
+    assert {step.move.action for step in plan.steps if not step.move.restart} == {"Orb of Transmutation", "Regal Orb"}
     meets = _meets(plan.goal)
     regal = plan.step(state_of(greaves(data, Rarity.MAGIC, "MovementVelocity6"), data, meets))
     assert regal.move.action == "Regal Orb" and not regal.move.restart
@@ -127,7 +127,7 @@ def test_alchemy_on_each_base_at_item_level_1(data, snapshot):
     plan = plan_target(SPEED_1, only(snapshot, "Orb of Alchemy", "Chaos Orb"), data, base_price=BASE)
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
     assert plan.steps[0].move.action == "Orb of Alchemy"
-    assert all(step.move.restart and step.move.action == "Orb of Alchemy" for step in plan.steps[1:])
+    assert plan.steps[1:] and all(step.move.restart for step in plan.steps[1:])
     assert 0 < p < 1
 
 
@@ -175,3 +175,30 @@ def test_two_rare_items_of_one_state_have_the_same_outcomes_by_state(data, snaps
 def _meets(goal):
     return lambda mod_id: tuple(index for index, accepted in enumerate(goal.accepted) if mod_id in accepted.tiers)
 
+
+
+def test_lumped_alchemy_and_regal_give_the_unlumped_distribution_over_states(data):
+    """Item level 16 (a pool small enough to list every set of four mods unlumped): an Orb of Alchemy on a normal item and a Regal
+    Orb on a magic one give the same distribution over the states of a movement speed and fire resistance goal, lumped by the
+    search's key (`planner.search.Meets`) or not; and the Alchemy's refusal, which lumps by side and groups alone, says it is legal."""
+    from crafting_system_poe2.actions import Alchemy, Regal
+    from crafting_system_poe2.planner.search import Meets
+
+    target = Target(BOOTS, 16, Rarity.RARE, (Requirement(("MovementVelocity",)), Requirement(("FireResistance",))))
+    goal = resolve_target(target, data)
+    lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
+
+    def by_state(outcomes):
+        found = {}
+        for outcome in outcomes:
+            key = state_of(outcome.item, data, lump)
+            found[key] = found.get(key, 0) + outcome.probability
+        return found
+
+    normal, magic = greaves(data, Rarity.NORMAL, item_level=16), greaves(data, Rarity.MAGIC, "MovementVelocity2", item_level=16)
+    lumped = Alchemy().outcomes(data, normal, lump)
+    unlumped = Alchemy().outcomes(data, normal)
+    assert len(lumped) < len(unlumped) and by_state(lumped) == by_state(unlumped)
+    assert by_state(Regal().outcomes(data, magic, lump)) == by_state(Regal().outcomes(data, magic))
+    assert Alchemy().refusal(data, normal) is None
+    assert Alchemy().refusal(data, greaves(data, Rarity.NORMAL)) is None  # the whole pool of item level 82: quick, lumped

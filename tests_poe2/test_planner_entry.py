@@ -209,7 +209,7 @@ def test_first_proof_movement_speed_and_the_essence_mod(data, ruin_priced):
     assert step_of("StunThreshold1").move.action == "Greater Orb of Augmentation"
     assert step_of("IncreasedLife9").move.restart and step_of("ChaosResist2").move.restart
     restarts = [step for step in plan.steps if step.move.restart]
-    assert all(step.price == BASE.exalted + float(TRANSMUTATION) for step in restarts)  # each retry pays the base again
+    assert restarts and all(step.price == BASE.exalted for step in restarts)  # each retry pays the base again
 
 
 def test_with_the_snapshot_alone_the_essence_is_left_out_and_the_orbs_bring_the_chaos_resistance(data, snapshot):
@@ -223,7 +223,7 @@ def test_with_the_snapshot_alone_the_essence_is_left_out_and_the_orbs_bring_the_
     plan = plan_target(MOVEMENT_SPEED_AND_RUIN, snapshot, data, base_price=BASE)
     assert RUIN_NAME in [item.name for item in plan.unpriced] and RUIN_NAME not in [name for name, _ in plan.considered]
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
-    assert {step.move.action for step in plan.steps} == {
+    assert {step.move.action for step in plan.steps if not step.move.restart} == {
         "Greater Orb of Transmutation", "Greater Orb of Augmentation", "Perfect Orb of Augmentation", "Greater Essence of the Mind",
     }  # fmt: skip
 
@@ -238,7 +238,7 @@ def test_the_whole_reference_target(data, ruin_priced):
 
     plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data, base_price=BASE)
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
-    assert {step.move.action for step in plan.steps} == {"Greater Orb of Transmutation", "Perfect Orb of Augmentation", RUIN_NAME}
+    assert {step.move.action for step in plan.steps if not step.move.restart} == {"Greater Orb of Transmutation", "Perfect Orb of Augmentation", RUIN_NAME}
 
 
 def test_the_whole_reference_target_without_a_price_for_its_essence_is_refused(data, snapshot):

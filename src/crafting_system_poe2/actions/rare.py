@@ -174,13 +174,24 @@ class Chaos(_Orb):
         return merged(parts)
 
 
+def _one_key(mod_id: str) -> None:  # noqa: ARG001 (every mod of one side and groups is one draw)
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class Alchemy(_Orb):
-    """An Orb of Alchemy: a normal or magic item becomes rare with 4 new mods."""
+    """An Orb of Alchemy: a normal or magic item becomes rare with 4 new mods.
+
+    Its outcomes without `lump` are every set of four mods the pool can give, hundreds of thousands on a whole pool: ask them so on
+    small pools only. `refusal` lumps by side and groups alone, which reaches the same verdict at a few thousand outcomes."""
 
     @property
     def name(self) -> str:
         return "Orb of Alchemy"
+
+    def refusal(self, data: GameData, item: Item) -> str | None:
+        found = self._made(data, item, _one_key)
+        return found if isinstance(found, str) else None
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)

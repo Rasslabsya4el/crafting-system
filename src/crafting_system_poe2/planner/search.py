@@ -8,9 +8,10 @@ requirements a mod meets (`actions.draw`: one outcome per side, groups and `meet
 loses nothing and keeps an Orb of Alchemy's thousands of item outcomes to one per state.
 
 A failed try may restart on a new base: no PoE2 orb resets an item (`absent_methods.no_reroll_orbs`); an Orb of Annulment or a
-Chaos Orb takes one mod off, but never makes the item normal again. So every state but the start also has, for each action legal on the start, "buy a new base, then that action": the
-base's price plus the action's, with the start's outcomes. That is exact (it is the two steps in one), and keeps every action's cost
-above zero when the base has no price (the solver refuses a free action).
+Chaos Orb takes one mod off, but never makes the item normal again. So every state but the start also has one action "buy a new
+base and start again": the base's price, leading to the start (a base is never priced at 0, `offers.start_price`, so the action
+costs above zero as the solver requires). One edge a state: before #1891 each state had "buy a new base, then <each start action>"
+with the start's outcomes copied in, which an Orb of Alchemy's thousands of outcomes made tens of millions of edges.
 """
 
 import math
@@ -34,13 +35,27 @@ NO_RESET = get_rule("absent_methods.no_reroll_orbs")
 
 @dataclass(frozen=True, slots=True)
 class Move:
-    """The label of a solver action: the action's name, and whether a new base is bought first."""
+    """The label of a solver action: the action's name, or `restart` for "buy a new base and start again" (`RESTART`)."""
 
     action: str
     restart: bool = False
 
     def words(self, base: str) -> str:
-        return f"buy a new {base}, then {self.action}" if self.restart else self.action
+        return f"buy a new {base} and start again" if self.restart else self.action
+
+
+RESTART = Move("start again", restart=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Meets:
+    """The requirements (by index) each mod meets, as the lump key of the actions: equal for equal goals, so what an action keeps
+    per key (an Orb of Alchemy's outcomes, `actions.draw.kept`) is shared by plans of one goal and holds no search alive."""
+
+    accepted: tuple[frozenset[str], ...]  # the mods of each requirement
+
+    def __call__(self, mod_id: str) -> tuple[int, ...]:
+        return tuple(index for index, mods in enumerate(self.accepted) if mod_id in mods)
 
 
 class Search:
@@ -53,9 +68,9 @@ class Search:
         self.base_price = base_price
         self.item_of: dict[State, Item] = {}
         self._meets: dict[str, tuple[int, ...]] = {}
+        self.lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
         self._constants = _constants(start_item)
         self.start = self.add(start_item)
-        self._start_moves: list[tuple[Move, float, dict[State, Fraction]]] | None = None
 
     def add(self, item: Item) -> State:
         if _constants(item) != self._constants:
@@ -67,7 +82,7 @@ class Search:
     def meets(self, mod_id: str) -> tuple[int, ...]:
         found = self._meets.get(mod_id)
         if found is None:
-            found = tuple(index for index, accepted in enumerate(self.goal.accepted) if mod_id in accepted.tiers)
+            found = self.lump(mod_id)
             self._meets[mod_id] = found
         return found
 
@@ -80,7 +95,7 @@ class Search:
         found = []
         for offer in self.offers:
             try:
-                outcomes = offer.action.outcomes(self.data, item, self.meets)
+                outcomes = offer.action.outcomes(self.data, item, self.lump)
             except ActionRefused:
                 continue
             grouped: dict[State, Fraction] = {}
@@ -93,12 +108,8 @@ class Search:
     def actions(self, state: State) -> Iterator[SolverAction[State]]:
         for move, price, grouped in self.moves(state):
             yield SolverAction(move, price, _weights(grouped))
-        if state == self.start:
-            return
-        if self._start_moves is None:
-            self._start_moves = self.moves(self.start)
-        for move, price, grouped in self._start_moves:
-            yield SolverAction(Move(move.action, restart=True), self.base_price + price, _weights(grouped))
+        if state != self.start:
+            yield SolverAction(RESTART, self.base_price, ((self.start, 1),))
 
 
 def _weights(grouped: dict[State, Fraction]) -> tuple[tuple[State, int], ...]:
