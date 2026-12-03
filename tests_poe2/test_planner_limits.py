@@ -119,17 +119,20 @@ def test_a_run_that_holds_a_clock_keeps_its_own(data, ruin_priced):
 
 
 def test_a_time_net_reached_mid_walk_gives_the_plan_found_and_says_so(data, ruin_priced, full, monkeypatch):
-    """The clock read as past a net of 60 s at the 50th state built (a stand-in for a slow machine, so the test does not wait): the walk
-    ends there, the plan over those states is given with its exact mean, and its second line names the time limit."""
-    from crafting_system.budget import TIME, Binding, Clock
+    """The clock read as past a net of 60 s before the 51st state's build (a stand-in for a slow machine, so the test does not wait;
+    the question asked before each state's build, `Search.over`): the walk ends there, the plan over those states is given with its
+    exact mean, and its second line names the time limit."""
+    from crafting_system.budget import TIME, Binding
+
+    from crafting_system_poe2.planner.search import STAGE, Search
 
     asked = []
 
-    def over(self, stage, what="", held=None):
-        asked.append(stage)
-        return Binding(stage, TIME, 60.0, 61.0, what) if len(asked) > 50 else None
+    def over(self):
+        asked.append(self.built)
+        return Binding(STAGE, TIME, 60.0, 61.0) if len(asked) > 50 else None
 
-    monkeypatch.setattr(Clock, "over", over)
+    monkeypatch.setattr(Search, "over", over)
     plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget(aim_seconds=None, seconds=60.0, memory_mb=None))
     assert plan.stopped.limit == TIME and len(asked) == 51
     assert plan.lines()[1] == (
