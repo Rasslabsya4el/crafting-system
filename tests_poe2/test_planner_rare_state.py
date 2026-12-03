@@ -20,8 +20,8 @@ from test_planner_entry import BOOTS, PRICES, RUIN, RUIN_NAME, data, with_prices
 from test_planner_rare import BASE, snapshot  # noqa: F401 (snapshot: the fixture)
 
 from crafting_system_poe2 import actions as actions_module
-from crafting_system_poe2.abstraction import POOL_ONLY_ON_A_RARE, Junk, keying as keying_module
-from crafting_system_poe2.actions import ActionRefused, ApplyEssence, Exalted
+from crafting_system_poe2.abstraction import POOL_ONLY_ON_A_RARE, READS_CRAFTED_AND_ITS_GROUPS, Junk, keying as keying_module
+from crafting_system_poe2.actions import ActionRefused, ApplyEssence, Exalted, ReplaceWithEssence
 from crafting_system_poe2.items import ExplicitMod, Item, Rarity, Side
 from crafting_system_poe2.planner import offers_for, plan_target
 from crafting_system_poe2.planner.offers import Offer
@@ -40,8 +40,10 @@ def rare(data, *mods, item_level=1):
     return Item.build(data, BOOTS, item_level, Rarity.RARE, [mod if isinstance(mod, ExplicitMod) else ExplicitMod(mod) for mod in mods])
 
 
-def search(data, prices, target=SMALL, extra=()):
-    offers = (*offers_for(data, BOOTS, prices).offered, *extra)
+def search(data, prices, target=SMALL, extra=(), replacing=True):
+    """The search of `target` at `prices`; without `replacing`, the Perfect and Corrupted essences (#1920) are not offered."""
+    offered = [offer for offer in offers_for(data, BOOTS, prices).offered if replacing or not isinstance(offer.action, ReplaceWithEssence)]
+    offers = (*offered, *extra)
     start = Item.build(data, BOOTS, target.item_level, Rarity.NORMAL)
     return Search(data, resolve_target(target, data), offers, start, BASE.exalted)
 
@@ -86,12 +88,27 @@ def test_an_exalted_orb_on_two_items_of_one_key_by_hand(data, snapshot):
 
 
 def test_the_crafted_mark_is_dropped_on_a_rare_and_kept_on_a_magic_item(data, snapshot):
-    key = search(data, snapshot).key
+    key = search(data, snapshot, replacing=False).key
+    assert not key.crafted
     crafted = rare(data, "MovementVelocity1", ExplicitMod("FireResist1", crafted=True))
     random = rare(data, "MovementVelocity1", "FireResist1")
     assert key(crafted) == key(random)
     magic = Item.build(data, BOOTS, 1, Rarity.MAGIC, [ExplicitMod("FireResist1", crafted=True)])
     assert key(magic).slots[0].crafted
+
+
+def test_with_a_perfect_or_corrupted_essence_offered_the_crafted_mark_stays_and_a_crafted_mod_is_never_junk(data, snapshot):
+    """The snapshot prices Essence of the Abyss, of Hysteria and of Horror, which act on these boots (#1920): each is refused on an
+    item at its crafted limit (`essence.on_item_with_crafted_mod`), so the key keeps the crafted mark on a rare, and a crafted mod of
+    a junk group stays a slot of its own; the rest of the smaller key stays (no fall back to `state_of`)."""
+    key = search(data, snapshot).key
+    replacing = {type(offer.action) for offer in offers_for(data, BOOTS, snapshot).offered} & {ReplaceWithEssence}
+    assert replacing and key.reader is None and key.crafted and key.junk
+    crafted = rare(data, "MovementVelocity1", ExplicitMod("IncreasedLife1", crafted=True))
+    assert key(crafted) != key(rare(data, "MovementVelocity1", "IncreasedLife1"))
+    assert [(slot.groups, slot.crafted) for slot in key(crafted).slots] == [(("IncreasedLife",), True), (("MovementVelocity",), False)]
+    assert key(crafted).junk == ()
+    assert key(rare(data, "MovementVelocity1", "IncreasedLife1")) == key(rare(data, "MovementVelocity1", "IncreasedMana1"))
 
 
 def test_the_plan_is_the_same_with_the_smaller_key_and_without_it(data, snapshot, monkeypatch):
@@ -139,7 +156,7 @@ def test_every_action_of_actions_is_classed_and_no_essence_acts_on_a_rare(data):
         if inspect.isclass(getattr(actions_module, name)) and hasattr(getattr(actions_module, name), "outcomes")
     }  # fmt: skip
     exported.discard(actions_module.Action)
-    assert exported == set(POOL_ONLY_ON_A_RARE)
+    assert exported == set(POOL_ONLY_ON_A_RARE) | set(READS_CRAFTED_AND_ITS_GROUPS)
     on_a_rare = rare(data, "MovementVelocity6", item_level=82)
     for essence_id in data.essences:
         with pytest.raises(ActionRefused):
@@ -153,7 +170,7 @@ def test_at_item_level_82_two_items_of_one_key_give_every_rare_orb_the_same_outc
     Greater Essence of the Mind's IncreasedMana7) are one key, and every Exalted and Chaos Orb (three tiers) and the Orb of Annulment
     give them the same distribution over keys; holding the stun threshold instead (8800, 4800, 3200) is another key."""
     target = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
-    key = search(data, snapshot, target=target).key
+    key = search(data, snapshot, target=target, replacing=False).key
     assert key.junk[("IncreasedLife",)] == key.junk[("IncreasedMana",)] == ((9000, 0), (4000, 0), (2000, 0))
     first = rare(data, "MovementVelocity6", "IncreasedLife5", "ColdResist3", "ChaosResist2", item_level=82)
     second = rare(data, "MovementVelocity6", ExplicitMod("IncreasedMana7", crafted=True), "ColdResist3", "ChaosResist2", item_level=82)
@@ -169,6 +186,52 @@ def test_at_item_level_82_two_items_of_one_key_give_every_rare_orb_the_same_outc
     orbs = (*(orb(tier) for orb in (Exalted, actions_module.Chaos) for tier in actions_module.OrbTier), actions_module.Annulment())
     for orb in orbs:
         assert by_key(first, orb) == by_key(second, orb), orb.name
+
+
+def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_key_give_the_same_outcomes_by_key(data, snapshot):
+    """As above with Essence of the Abyss, of Hysteria and of Horror offered (#1920): the crafted mark stays, so the two rares of one
+    key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
+    one side or both, `essence.replace_mod_drawn_first`) and each rare orb gives them the same distribution over keys, on an item
+    with room on both sides, with its prefixes full and with both sides full; a crafted mod makes another key."""
+    target = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
+    key = search(data, snapshot, target=target).key
+    assert key.reader is None and key.crafted
+    replacing = [offer.action for offer in offers_for(data, BOOTS, snapshot).offered if isinstance(offer.action, ReplaceWithEssence)]
+    assert {action.name for action in replacing} == {
+        "CurrencyCorruptedEssenceAbyss",
+        "CurrencyCorruptedEssenceHysteria",
+        "CurrencyCorruptedEssenceHorror",
+    }
+    orbs = (*(orb(tier) for orb in (Exalted, actions_module.Chaos) for tier in actions_module.OrbTier), actions_module.Annulment())
+
+    def by_key(item, action):
+        if action.refusal(data, item) is not None:
+            return action.refusal(data, item) is not None
+        found = {}
+        for outcome in action.outcomes(data, item, key.meets):
+            found[key(outcome.item)] = found.get(key(outcome.item), 0) + outcome.probability
+        return found
+
+    rest = (("ColdResist3", "ChaosResist2"), ("ColdResist3", "ChaosResist2", "StunThreshold4"))
+    for prefixes in ((), ("IncreasedLife5",), ("IncreasedLife5", "LocalIncreasedPhysicalDamageReductionRating5")):
+        for suffixes in rest:
+            first = rare(data, "MovementVelocity5", *prefixes[:1], *prefixes[1:], *suffixes, item_level=82)
+            swapped = tuple("IncreasedMana7" if mod == "IncreasedLife5" else mod for mod in prefixes)
+            second = rare(data, "MovementVelocity5", *swapped, *suffixes, item_level=82)
+            assert key(first) == key(second)
+            for action in (*replacing, *orbs):
+                assert by_key(first, action) == by_key(second, action), (action.name, prefixes, suffixes)
+    crafted = rare(data, "MovementVelocity5", ExplicitMod("IncreasedMana7", crafted=True), "ColdResist3", item_level=82)
+    assert key(crafted) != key(rare(data, "MovementVelocity5", "IncreasedLife5", "ColdResist3", item_level=82))
+
+
+def test_a_group_a_replacing_essence_reads_is_not_junk(data, snapshot):
+    """Essence of Hysteria gives MovementVelocity5 on these boots and is refused on an item that holds the group; with a goal that
+    does not use movement speed, the group is junk while no Perfect or Corrupted essence is offered and a slot of its own once
+    they are."""
+    target = Target(BOOTS, 82, Rarity.RARE, (Requirement(("ColdResistance",)),))
+    assert ("MovementVelocity",) in search(data, snapshot, target=target, replacing=False).key.junk
+    assert ("MovementVelocity",) not in search(data, snapshot, target=target).key.junk
 
 
 def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer_states(data):

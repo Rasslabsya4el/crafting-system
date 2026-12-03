@@ -2,8 +2,8 @@
 
 Offered: the Orb of Transmutation and the Orb of Augmentation in their three tiers (#1863), the Regal, Exalted and Chaos Orbs in
 their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), and every essence of the data that names a mod on the base's
-item class (`GameData.essence_mods`); an essence that names none can act on no item of the base and
-is not listed. An action is priced by its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of
+item class (`GameData.essence_mods`), a Lesser, normal or Greater one as `ApplyEssence`, a Perfect or Corrupted one as
+`ReplaceWithEssence` (#1920); an essence that names none can act on no item of the base and is not listed. An action is priced by its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of
 Transmutation", an essence by its English name); one with no price there is not offered and stands in `unpriced` with the price
 file's reason, never at zero (ADR-0007).
 
@@ -25,8 +25,10 @@ from crafting_system_poe2.actions import (
     Exalted,
     OrbTier,
     Regal,
+    ReplaceWithEssence,
     Transmutation,
 )
+from crafting_system_poe2.actions.essence import REPLACING
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.prices.price_file import PriceFile, is_price
 
@@ -63,7 +65,7 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile) -> Offers:
     essences = sorted(
         (essence.name, essence_id) for essence_id, essence in data.essences.items() if data.essence_mods(essence_id, base_id)
     )
-    actions += [(ApplyEssence(essence_id), name) for name, essence_id in essences]
+    actions += [(_essence_action(data, essence_id), name) for name, essence_id in essences]
     offered, unpriced = [], []
     for action, name in actions:
         entry = prices.prices.get(name)
@@ -74,9 +76,14 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile) -> Offers:
     return Offers(tuple(offered), tuple(unpriced))
 
 
+def _essence_action(data: GameData, essence_id: str) -> Action:
+    """A Perfect or Corrupted essence replaces a mod on a rare (`ReplaceWithEssence`, #1920), a lower one makes a magic item rare."""
+    return ReplaceWithEssence(essence_id) if data.essences[essence_id].tier.lower() in REPLACING else ApplyEssence(essence_id)
+
+
 def action_name(data: GameData, action: Action) -> str:
     """What a plan calls an action: an essence by its English name, an orb by its own name."""
-    if isinstance(action, ApplyEssence):
+    if isinstance(action, ApplyEssence | ReplaceWithEssence):
         return data.essences[action.essence_id].name
     return action.name
 

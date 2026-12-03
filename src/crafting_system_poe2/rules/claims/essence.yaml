@@ -37,6 +37,17 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
 
+  - id: essence.replace_mod_drawn_first
+    statement: A Perfect or Corrupted essence first draws the mod it adds (essence.several_mods_drawn_uniformly, among the mods whose group the item does not hold and, for Mark of the Abyssal Lord, on an item with no desecrated mod, both read on the item before the removal), then removes; when the drawn mod's side is full the removal takes one of the removable mods of that side, otherwise one of all the item's removable mods (essence.removal_uniform). A mod whose side is full of mods that cannot be removed is not drawn. So on a rare with 3 prefixes and 2 suffixes an Essence of the Abyss adds its mark as a prefix with chance 1/2, not 3/10 as a removal drawn first and the side drawn after would give. Craft of Exile's PoE2 emulator does so (its code, the copy of 2026-11-18, the poe2_perfect_essence branch of poec_simApplyCraftGO); the wiki's Abyss page agrees (the mark's side does not follow the removed mod).
+    confidence: assumed
+    source: "[COE]"
+    quote: "pickedEntriesPerMod[modIndex]=modEntries[randomEntry] ... if(useiaffbt[modDetails.affix]>=usecmaxaffgrp[modDetails.affix]){affixType=modDetails.affix} ... craftDetail.rem=poec_simRemoveAffix(null,affixType,"
+    question: When a Perfect or Corrupted essence is used on a rare whose side of the essence's mod is full, does it always remove a mod of that side, and does the side of Essence of the Abyss's mark follow the mod removed or not?
+    in_game_check: On 20 rares with 3 prefixes and 2 suffixes use an Essence of the Abyss each and write down the side of the mark; about 10 prefixes confirm the claim, about 6 point to a removal drawn first. Then use a Perfect essence whose mod is a prefix on 10 rares with 3 prefixes and 3 suffixes and check that a prefix left each time.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {order: mod_first, removal_side: drawn_mods_side_when_full}
+
   - id: essence.on_item_with_crafted_mod
     statement: A Perfect or Corrupted essence is taken as unusable on an item that already has a crafted mod (one crafted mod per item), so a plan never uses one there.
     confidence: assumed
@@ -92,7 +103,7 @@ rules:
     value: {draw: uniform}
 
   - id: essence.abyss_side_equal
-    statement: Essence of the Abyss is taken to add Mark of the Abyssal Lord as a prefix or a suffix (EssenceAbyssPrefix, EssenceAbyssSuffix) with equal chance, whichever side its removal took from; a side that cannot take the mark is not drawn. The wiki says the weighting "appears" equal (an observation, no test named); Craft of Exile's PoE2 emulator draws the form first with equal chance and then removes from that side when it is full (its code, the copy of 2026-11-18).
+    statement: Essence of the Abyss is taken to add Mark of the Abyssal Lord as a prefix or a suffix (EssenceAbyssPrefix, EssenceAbyssSuffix) with equal chance, whichever side its removal took from; a side that cannot take the mark (full of mods the essence cannot remove) is not drawn. The wiki says the weighting "appears" equal (an observation, no test named); Craft of Exile's PoE2 emulator draws the form first with equal chance and then removes from that side when it is full (its code, the copy of 2026-11-18), the order essence.replace_mod_drawn_first takes.
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Essence_of_the_Abyss
     quote: "The weighting appears to be equal regardless of whether a prefix or suffix was removed, unless if a prefix or suffix is blocked from being added by this essence."
