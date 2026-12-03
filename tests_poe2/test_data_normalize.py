@@ -35,11 +35,14 @@ def test_only_item_crafted_and_desecrated_affixes_are_kept():
     assert sorted((m.domain, m.generation_type, m.id) for m in data.mods.values()) == [
         ("crafted", "suffix", "StrIntMasterCraftedEvasionRating"),
         ("desecrated", "suffix", "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance"),
+        ("item", "prefix", "EssenceAbyssPrefix"),  # essence-only mods of #1855's excerpt (spawn weight 0 everywhere)
         ("item", "prefix", "EssenceGrantedPassive"),
         ("item", "prefix", "IncreasedLife1"),
         ("item", "prefix", "MovementVelocity1"),
         ("item", "prefix", "MovementVelocity5"),
         ("item", "prefix", "TrapDamageOnWeapon1"),
+        ("item", "suffix", "AlloySpiritOnBoots1"),
+        ("item", "suffix", "EssenceAbyssSuffix"),
         ("item", "suffix", "FireResist1"),
         ("item", "suffix", "Strength1"),
     ]
