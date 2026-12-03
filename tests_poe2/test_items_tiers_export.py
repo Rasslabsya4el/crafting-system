@@ -2,16 +2,15 @@
 
 The claim says that no mod type spans two mod groups and names the ladders that hold two mods of one required level on some base
 (two mods of one tier). Only the whole export can show that no other ladder does, so these tests read it through the data loader
-(`load_game_data`, the pinned files verified in the cache, offline) and count the tiers with `tier_table`, base by base. Where the
-pinned export is not in the cache (the CI job `poe2` fetches no game data) they are skipped; they run where the export is, as on
-the server and at every move of the pin (`python -m crafting_system_poe2.data fetch` fills the cache).
+(the fixture `pinned_export` of `conftest.py`: the pinned files verified in the cache, offline) and count the tiers with
+`tier_table`, base by base. The CI job `poe2` fetches the pinned export and requires it, so they run there on both systems (#1973);
+elsewhere, where the export is not in the cache, they are skipped (`python -m crafting_system_poe2.data fetch` fills the cache).
 """
 
 from collections import defaultdict
 
 import pytest
 
-from crafting_system_poe2.data import MissingDataError, load_game_data
 from crafting_system_poe2.items.tiers import ladder_key, tier_table
 from crafting_system_poe2.rules import get_rule
 
@@ -30,11 +29,8 @@ TIED = {
 
 
 @pytest.fixture(scope="module")
-def export():
-    try:
-        return load_game_data()
-    except MissingDataError as error:
-        pytest.skip(f"the pinned PoE2 export is not in the cache: {error}")
+def export(pinned_export):
+    return pinned_export
 
 
 def test_the_claim_names_the_export_it_was_counted_on(export):
