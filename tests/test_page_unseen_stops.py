@@ -81,6 +81,7 @@ def test_a_time_limit_is_said_as_the_limit_and_what_the_plan_still_is():
 def test_a_stopped_search_keeps_its_plan_and_names_no_figure_the_page_does_not_show():
     """#1908: the planner's words of a stopped search (`SEARCH_KEPT`) name "the figure below which no plan can cost"; the page of a stopped
     search shows no such figure (OR-59), so its note says only that the plan is kept. Another stage's words are quoted as they are."""
+    from crafting_system.cli._route_player import PAGE_KEPT
     from crafting_system.planner import SEARCH_KEPT
 
     limit = Limit(
@@ -88,8 +89,13 @@ def test_a_stopped_search_keeps_its_plan_and_names_no_figure_the_page_does_not_s
         names=(f"the search for the cheapest plan stopped at the time limit of 300 s (301 s spent): {SEARCH_KEPT}", "the cost figures stopped at the time limit of 300 s (302 s spent): the cost figures it had not reached are not computed"),
     )
     said = budget_words(limit)
-    assert "below which" not in said and "no plan can cost" not in said
-    assert said.endswith("What each part that stopped kept: the best plan found so far is kept; the cost figures it had not reached are not computed.")
+    assert "below which" not in said and "no plan can cost" not in said and "the best plan found so far is kept" not in said
+    assert SEARCH_KEPT == "the best plan found so far is kept, with the figure below which no plan can cost"
+    assert said.endswith("the exact mean of the plan shown. What each part that stopped kept: the cost figures it had not reached are not computed.")
+    assert "the plan shown is the best found by then" in said  # what the search keeps, said once by the note's own sentence
+    alone = dataclasses.replace(limit, names=limit.names[:1])
+    assert budget_words(alone).endswith("its mean cost is the exact mean of the plan shown.")  # nothing left to quote: no "kept:" tail
+    assert PAGE_KEPT[SEARCH_KEPT] == ""
 
 
 def test_the_page_lint_still_reads_every_step(bought):
