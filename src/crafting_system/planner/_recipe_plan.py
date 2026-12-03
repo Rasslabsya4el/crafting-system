@@ -1,0 +1,249 @@
+"""A finished `Plan` as the world a short recipe runs in (#1816): the planner's own kernel (`offer_action`), the plan's goal, its start
+item and price, its finish steps, what a player sees on an item (`Look`), what an essence or a bench craft always gives, the wanted mods
+and the prices in a player's words."""
+
+from __future__ import annotations
+
+import re
+from typing import Hashable
+
+from ..actions import NotApplicableError, OutOfScopeError
+from ..items.model import Rarity, capacity
+from ..items.tiers import mod_tier
+from ..items.words import base_words, mod_words_of
+from ..prices.price_marks import price_marks
+from ._offers import RESTART
+from ._plan import Plan, offer_action
+from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
+
+
+def _generic(line: str) -> str:
+    return re.sub(r"\(?[\d.]+-[\d.]+\)?|[\d.]+", "#", line)
+
+
+def _first_line(text: str) -> str:
+    return text.split(" / ")[0]
+
+
+class PlanWorld:
+    """`RecipeWorld` of a finished plan."""
+
+    def __init__(self, plan: Plan) -> None:
+        self.plan = plan
+        ab = plan.abstraction
+        self.data = data = ab.data
+        self.base_id = ab.base_id
+        self.offers = {str(o.label): o for o in plan.offers}
+        self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
+        self._laws: dict = {}
+        self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
+        self.start = plan.start
+        self.start_price = float(plan.start_price.chaos)
+        r = self.offers.get(RESTART)
+        self.restart_price = float(r.cost) if r is not None else self.start_price
+        self.finish = tuple(FinishLine(f.label, f.goal, float(f.uses), float(f.priced.cost), f.approximate) for f in plan.finish_steps)
+        self.plan_mean = float(plan.craft_mean) + self.start_price
+        self._caps = {}
+        self._sides = {}
+        self.wanted = tuple(self._wanted(leaf) for leaf in ab.goal.leaves)
+        self.start_item = self._start_item()
+        self.price_day = plan.prices.fetched_at.date().isoformat()
+        self._notes = self._prices()
+
+    # -- the kernel
+    def _graph(self, state, action: str):
+        """The action's (cost, outcomes) as the plan's walked graph holds them, or None where it does not (a state not walked, an offer
+        pruned there or merged into a cheaper one of the same kernel): read the same as `offer_action`'s, without computing them again."""
+        W = self._walked
+        if W is None:
+            return None
+        i = W.index.get(state)
+        if i is None:
+            return None
+        g = W.graph
+        for a in range(int(g.act_ptr[i]), int(g.act_ptr[i + 1])):
+            if self._tag_label[int(g.act_tag[a])] == action:
+                k = int(g.act_kernel[a])
+                law = self._laws.get(k)
+                if law is None:  # one list per kernel: items that share a law share it (the recipe routes it once)
+                    succ = g.k_succ[g.k_ptr[k] : g.k_ptr[k + 1]].tolist()
+                    law = self._laws[k] = [(W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0]
+                return float(g.act_cost[a]), law
+        return None
+
+    def use(self, state: Hashable, action: str):
+        o = self.offers.get(action)
+        if o is None:
+            return None
+        if (got := self._graph(state, action)) is not None:
+            return got
+        try:
+            a = offer_action(self.plan.abstraction, o, state, self.plan.start)
+        except NotApplicableError:
+            return None
+        except OutOfScopeError as error:  # the model has no rule here: not a refusal of the game, and never priced as one (OR-13)
+            raise RecipeRefused("not modelled", f"'{action}' meets an item no admitted rule covers ({error}); no price is given") from error
+        if a.extra_inputs:
+            raise RecipeRefused("second item", f"'{action}' takes a second item: not a step of a short recipe")
+        law = tuple((t, w) for t, w in a.outcomes if w > 0)
+        return float(a.cost), self._laws.setdefault((action, law), list(law))  # one list per law, as the graph's
+
+    def is_goal(self, state) -> bool:
+        return bool(self.plan.is_goal(state))
+
+    # -- what a player sees
+    def _side(self, mod_id: str) -> str | None:
+        if mod_id not in self._sides:
+            m = self.data.mods.get(mod_id)
+            self._sides[mod_id] = getattr(m, "generation_type", None)
+        return self._sides[mod_id]
+
+    def _cap(self, rarity: str) -> tuple[int, int]:
+        if rarity not in self._caps:
+            c = capacity(self.data, self.base_id, Rarity(rarity))
+            self._caps[rarity] = (c.prefix, c.suffix)
+        return self._caps[rarity]
+
+    def look(self, s) -> Look:
+        f = s.flags
+        flags = set()
+        pre = suf = 0
+        for x in s.slots:
+            if x.side.value == "prefix":
+                pre += 1
+            else:
+                suf += 1
+            c = any(int(v) for v in x.contribution)
+            if x.crafted:
+                flags.add("crafted"); flags.add("crafted:" + x.kind)
+            elif x.kind.startswith("Veiled"):
+                flags.add("veiled")
+            elif x.kind.startswith("^") and not c:
+                flags.add("unveiled")
+        for e in s.fractured:
+            flags.add("fractured"); flags.add("fractured:" + e.mod_id)
+            side = self._side(e.mod_id)
+            if side == "prefix":
+                pre += 1
+            elif side == "suffix":
+                suf += 1
+        if f.corrupted:
+            flags.add("corrupted")
+        if f.unopened:
+            flags.add("unopened")
+        for i in f.influences:
+            flags.add("influence:" + i.value)
+        if s.imprints:
+            flags.add("imprint")
+        for e in s.offer:
+            flags.add("offer")
+        cp, cs = self._cap(f.rarity.value)
+        return Look(f.rarity.value, tuple(int(v) for v in s.status), cp - pre, cs - suf, frozenset(flags))
+
+    def guarantee(self, action: str) -> Guarantee | None:
+        """The one mod the action always adds, by the action's own contract (`Action.adds`: an essence's forced mod, a bench craft's mod),
+        and whether it rolls every other mod anew (an essence erases the rest but the fractured mods)."""
+        o = self.offers.get(action)
+        if o is None:
+            return None
+        try:
+            adds = o.offer.action.adds(self.data, self.plan.simulated_start)
+        except Exception:  # an action whose contract cannot say it for this item: nothing is claimed
+            return None
+        if not adds.named or len(adds.named) != 1:
+            return None
+        (mid,) = adds.named
+        return Guarantee(self._mod_name(mid), self._side(mid) or "", bool(adds.draws and not adds.keeps_crafted))
+
+    # -- words
+    def flag_words(self, flag: str) -> str:
+        head, _, rest = flag.partition(":")
+        if head == "fractured":
+            return f"fractured {self._mod_name(rest)}" if rest else "a fractured mod"
+        if head == "crafted":
+            return f"bench craft {mod_words_of(self.data, rest)}" if rest else "a bench-crafted mod"
+        if head == "influence":
+            return f"{rest.capitalize()} influence"
+        return {"corrupted": "corrupted", "unopened": "as bought, its mods not looked at", "veiled": "a Veiled mod",
+                "unveiled": "an unveiled mod", "imprint": "an imprint of it kept", "offer": "an unveil choice open"}.get(head, head)
+
+    def _mod_name(self, mid: str) -> str:
+        m = self.data.mods.get(mid)
+        words = mod_words_of(self.data, mid)
+        try:
+            t = mod_tier(self.data, self.base_id, mid)
+        except Exception:
+            t = None
+        name = getattr(m, "name", "") if m is not None else ""
+        if t:
+            return f"{words} (T{t}" + (f', "{name}"' if name else "") + ")"
+        return f"{words}" + (f" (\"{name}\")" if name else "")
+
+    def _wanted(self, leaf) -> WantedMod:
+        ok = sorted(leaf.tier_ok if leaf.tier_ok is not None else leaf.mod_ids)
+        if not ok:
+            ok = sorted(leaf.mod_ids)
+        tiers = []
+        for mid in ok:
+            try:
+                tiers.append((mod_tier(self.data, self.base_id, mid), mid))
+            except Exception:
+                tiers.append((None, mid))
+        lines = [_first_line(mod_words_of(self.data, mid)) for _, mid in tiers]
+        side = self._side(ok[0]) or "" if ok else ""
+        generic = _generic(lines[0]) if lines else "?"
+        known = sorted(t for t, _ in tiers if t is not None)
+        if all(mid.startswith(("EinharMaster", "JunMaster")) or "Master" in mid for mid in ok):
+            return WantedMod(f"bench craft {lines[0]}", generic, side)
+        if not known:
+            return WantedMod(f"{lines[0]} (essence mod)" if lines else generic, generic, side)
+        if len(known) == 1:
+            return WantedMod(f"{lines[0]} (T{known[0]})", generic, side)
+        by_tier = sorted((t, line) for (t, _), line in zip(tiers, lines) if t is not None)
+        if len(by_tier) <= 3:  # each accepted roll with its tier (exact tiers, the owner's reading rule)
+            return WantedMod(" or ".join(f"{line} (T{t})" for t, line in by_tier), generic, side)
+        return WantedMod(f"{generic} at T{known[0]} to T{known[-1]}", generic, side)
+
+    def _start_item(self) -> StartItem:
+        s = self.plan.start
+        f = s.flags
+        others = "none"
+        if s.slots:
+            others = "; ".join(("bench craft " + x.kind) if x.crafted else (f"a wanted {x.side.value}" if any(int(v) for v in x.contribution) else f"an unwanted {x.side.value}") for x in s.slots)
+        return StartItem(
+            base=base_words(self.data, self.base_id), rarity=f.rarity.value, item_level=self.plan.abstraction.item_level,
+            influences=tuple(sorted(i.value for i in f.influences)), fractured=tuple(self._mod_name(e.mod_id) for e in s.fractured),
+            other_mods=others, price=self.start_price, as_listed=bool(f.unopened))
+
+    def prices_of(self, actions) -> tuple[PriceNote, ...]:
+        sp = self.plan.start_price
+        marks = tuple(x for x in (sp.taken_for, sp.mark, None if sp.taken_for or sp.mark else f"price source: {sp.source}") if x)
+        out = {"start item": PriceNote(f"the start item ({self.start_item.base})", float(sp.chaos), marks)}
+        for a in actions:
+            for n in self._notes.get(a, ()):
+                out.setdefault(n.name, n)
+        return tuple(out.values())
+
+    def _prices(self) -> dict:
+        pf = self.plan.prices
+        by: dict = {}
+        out: dict = {}
+        for o in tuple(self.plan.offers) + tuple(f.priced for f in self.plan.finish_steps):
+            for resource, count, chaos, source in o.parts:
+                if resource in out:
+                    by.setdefault(str(o.label), []).append(out[resource])
+                    continue
+                entry = pf.prices.get(resource)
+                marks = ()
+                if entry is not None:
+                    try:
+                        marks = tuple(m.reason for m in price_marks(entry, pf, None))
+                    except Exception:
+                        marks = ()
+                out[resource] = PriceNote(resource, chaos / count if count else chaos, marks)
+                by.setdefault(str(o.label), []).append(out[resource])
+        return by
+
+
+def plan_world(plan: Plan) -> PlanWorld:
+    return PlanWorld(plan)
