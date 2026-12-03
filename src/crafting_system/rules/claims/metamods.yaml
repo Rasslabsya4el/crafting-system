@@ -51,6 +51,14 @@ rules:
     patch_verified: "3.29.3.3"
     date_checked: 2026-10-30
 
+  - id: metamods.annulment_caster_attack_protection_ends_in_3_30
+    statement: "GGG's 3.30.0 patch notes end the protection of metamods.annulment_respects_locks_and_tags for the Caster and Attack tags, so it held in 3.29: Cannot roll Caster Modifiers kept an Orb of Annulment from removing a Caster mod (likewise Attack). The planner stays on 3.29; the move to 3.30 drops that part (ticket #1856)."
+    source_kind: official
+    url: https://poedb.tw/us/Version_3.30.0
+    quote: "The Cannot roll Caster Modifiers meta-crafted Modifier no longer prevents some Currencies that remove Modifiers, such as Orbs of Annulment, from removing Caster Modifiers (likewise for the Cannot roll Attack Modifiers meta-crafted modifier)."
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-03
+
   - id: metamods.annulment_may_remove_other_side_metamod
     statement: "A lock metamod sits on the side it does not lock, so an Orb of Annulment may remove it: with `Prefixes Cannot Be Changed` (a suffix) on the item the suffixes are candidates, the metamod among them, and the prefixes are not."
     source_kind: coe

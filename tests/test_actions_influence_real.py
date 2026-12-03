@@ -161,6 +161,30 @@ def test_the_committed_mapping_is_for_the_pinned_export(data):
     assert len(elevated.of_top_tier) >= 200 and elevated.unresolved
 
 
+POEDB_PAIRS = {  # poedb's Orb of Dominance list against Craft of Exile's table (#1856)
+    "ElementalDamageCannotBeReflectedPercentInfluence1": "ElementalDamageCannotBeReflectedPercentInfluenceMaven",
+    "ElementalDamageCannotBeReflectedPercentUber1": "ElementalDamageCannotBeReflectedPercentUberMaven",
+    "PhysicalDamageCannotBeReflectedPercentInfluence1": "PhysicalDamageCannotBeReflectedPercentInfluenceMaven",
+    "PhysicalDamageCannotBeReflectedPercentUber1": "PhysicalDamageCannotBeReflectedPercentUberMaven",
+    "AdditionalCurseOnEnemiesInfluence1": "AdditionalCurseOnEnemiesInfluenceMavenV2___",
+}
+
+
+@pytest.mark.parametrize(("top", "elevated"), sorted(POEDB_PAIRS.items()))
+def test_poedb_corrects_and_adds_these_pairs(data, top, elevated):
+    raised = data.mods[elevated]
+    assert load_elevated().of_top_tier[top] == elevated
+    assert data.mods[top].text.splitlines()[0] == raised.text.splitlines()[0]  # "prevent" becomes "prevent", not "take reduced"
+    assert raised.type == data.mods[top].type + "Maven"  # the export's own type link, which the older Elevated mods do not share
+
+
+def test_the_crusader_glove_suffix_of_energy_shield_leech_stays_unlinked(data):
+    # poedb's row is the Crusader's prefix of that text, which no base rolls; the only Elevated mod of the family is a prefix
+    suffix = "MaximumEnergyShieldLeechRateSuffixInfluence1"
+    assert data.mods[suffix].generation_type == "suffix" and data.mods["MaximumEnergyShieldLeechRateInfluenceMaven_"].generation_type == "prefix"
+    assert suffix not in load_elevated().of_top_tier
+
+
 def test_every_committed_pair_links_an_ordinary_mod_to_an_elevated_mod_of_its_family_and_tag(data):
     for top, elevated in load_elevated().of_top_tier.items():
         ordinary, raised = data.mods[top], data.mods[elevated]

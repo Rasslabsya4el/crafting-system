@@ -165,9 +165,9 @@ rules:
     patch_verified: "3.29.3.3"
     date_checked: 2026-11-01
     approximate: true
-    approximate_reason: "Three sources agree (the sheet's tier counts, the sheet's pool weights, Craft of Exile's totals); no first-party statement."
+    approximate_reason: "Four sources agree (the sheet's tier counts, the sheet's pool weights, Craft of Exile's totals, poedb's datamined class lists, affix_pool.royale_absent_on_poedb); none says why, and each may leave the copies out by the same name mark; no first-party statement."
     page_statement: "Mods whose game id marks them as Battle Royale copies are left out of every mod pool, because the game does not roll them."
-    page_source: "a player sheet's tier counts and pool weights and Craft of Exile's totals agree; no official statement"
+    page_source: "a player sheet, Craft of Exile's totals and poedb's lists taken from the game files all leave them out; no official statement"
     value:
       id_marker: Royale
       excluded_ids:
@@ -175,3 +175,11 @@ rules:
         - IncreasedCastSpeed2Royale
         - IncreasedAttackSpeed2Royale
         - LocalIncreasedAttackSpeed2Royale____
+
+  - id: affix_pool.royale_absent_on_poedb
+    statement: "poedb's mod lists of the item classes (its Modifiers Calc tables, datamined from the game; patch 3.30.0E shown) hold none of the four Battle Royale copies that carry a spawn weight in the export (affix_pool.royale_duplicates_do_not_spawn), while every other export mod of the bases compared is there with the same weight: Shagreen Boots (no MovementVelocity2Royale; prefix total 39,000 against the export's 40,000), Onyx Amulet (no IncreasedCastSpeed2Royale; suffixes 125,250 against 126,050), Imbued Wand (no IncreasedCastSpeed2Royale or LocalIncreasedAttackSpeed2Royale____; suffixes 76,842 against 78,842), Titan Gauntlets (no IncreasedCastSpeed2Royale or IncreasedAttackSpeed2Royale; suffixes 77,000 against 78,000). The pages list the ordinary twin of each (Sprinter's at level 15, not the copy at level 5). poedb says nothing of why they are left out, and it keeps Battle Royale bases apart by name, so its lists may drop the copies by the same name mark (ticket #1856)."
+    source_kind: datamined
+    url: https://poedb.tw/us/Boots_dex
+    quote: '{"Name":"Sprinter''s","Level":"15","ModGenerationTypeID":"1","ModFamilyList":["MovementVelocity"],"DropChance":1000'
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-03

@@ -1,0 +1,2369 @@
+{
+  "absent": {
+    "Essence of Abrasion": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Alacrity": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Battle": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Command": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Electricity": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Enhancement": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Flames": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Haste": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Ice": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Insulation": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Opulence": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Ruin": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Seeking": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Sorcery": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of Thawing": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of the Body": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Essence of the Infinite": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Gnawed Collarbone": {
+      "kind": "bone",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Gnawed Rib": {
+      "kind": "bone",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Greater Essence of Battle": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Greater Essence of Command": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Greater Essence of Enhancement": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Greater Essence of Ruin": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Greater Essence of Sorcery": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Abrasion": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Command": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Electricity": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Enhancement": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Flames": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Grounding": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Haste": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Insulation": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Opulence": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Ruin": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Seeking": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Sorcery": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of Thawing": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of the Body": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of the Infinite": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Lesser Essence of the Mind": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Neural Catalyst": {
+      "kind": "catalyst",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Omen of Corruption": {
+      "reason": "no longer obtainable since 0.5.0"
+    },
+    "Omen of Dextral Alchemy": {
+      "reason": "drop-disabled since 0.3.0"
+    },
+    "Omen of Dextral Coronation": {
+      "reason": "drop-disabled since 0.3.0"
+    },
+    "Omen of Greater Annulment": {
+      "reason": "drop-disabled since 0.3.0"
+    },
+    "Omen of Homogenising Coronation": {
+      "reason": "drop-disabled since 0.4.0"
+    },
+    "Omen of Homogenising Exaltation": {
+      "reason": "drop-disabled since 0.4.0"
+    },
+    "Omen of Recombination": {
+      "reason": "removed in 0.5.0 with the Recombinator"
+    },
+    "Omen of Sinistral Alchemy": {
+      "reason": "drop-disabled since 0.3.0"
+    },
+    "Omen of Sinistral Coronation": {
+      "reason": "drop-disabled since 0.3.0"
+    },
+    "Perfect Essence of Alacrity": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Command": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Electricity": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Enhancement": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Flames": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Grounding": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Haste": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Ice": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Opulence": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Seeking": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of Thawing": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Perfect Essence of the Body": {
+      "kind": "essence",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Preserved Vertebrae": {
+      "reason": "no longer drops since 0.3.1f"
+    },
+    "Refined Adaptive Catalyst": {
+      "kind": "catalyst",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Refined Skittering Catalyst": {
+      "kind": "catalyst",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Refined Uul-Netol's Catalyst": {
+      "kind": "catalyst",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    },
+    "Skittering Catalyst": {
+      "kind": "catalyst",
+      "reason": "not listed by poe.ninja (Runes of Aldur, 2026-12-03)"
+    }
+  },
+  "exalted_per_chaos": 66.2133,
+  "exalted_per_divine": 496.6,
+  "fetched_at": "2026-12-03T09:36:30Z",
+  "league": "Runes of Aldur",
+  "prices": {
+    "Adaptive Alloy": {
+      "exalted": 2641.91,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 24.83
+    },
+    "Adaptive Catalyst": {
+      "exalted": 42.6778,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 1.83
+    },
+    "Aldur's Legacy": {
+      "exalted": 223470.0,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 225.0
+    },
+    "Aldur's Saga": {
+      "exalted": 36286.6,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 341.0
+    },
+    "Altered Collarbone": {
+      "exalted": 3188.17,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 51.33
+    },
+    "An Audience with the King": {
+      "exalted": 334.013,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 12.67
+    },
+    "Ancient Collarbone": {
+      "exalted": 1673.54,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 21.33
+    },
+    "Ancient Concentrated Liquid Isolation": {
+      "exalted": 248.3,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Ancient Concentrated Liquid Suffering": {
+      "exalted": 4.00011,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.001342
+    },
+    "Ancient Crisis Fragment": {
+      "exalted": 710.138,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 12.83
+    },
+    "Ancient Diluted Liquid Greed": {
+      "exalted": 1.00015,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Ancient Infuser": {
+      "exalted": 165.517,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Ancient Jawbone": {
+      "exalted": 2160.21,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 76.83
+    },
+    "Ancient Liquid Despair": {
+      "exalted": 17.7485,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.04766
+    },
+    "Ancient Liquid Disgust": {
+      "exalted": 1.99981,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.004698
+    },
+    "Ancient Potent Liquid Contempt": {
+      "exalted": 3868.51,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 36.33
+    },
+    "Ancient Potent Liquid Melancholy": {
+      "exalted": 248.3,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Ancient Rib": {
+      "exalted": 1494.77,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 53.67
+    },
+    "Arcanist's Etcher": {
+      "exalted": 9.20696,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.6397
+    },
+    "Architect's Orb": {
+      "exalted": 4191.3,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 98.5
+    },
+    "Armourer's Scrap": {
+      "exalted": 1.68645,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Artificer's Orb": {
+      "exalted": 49.66,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Astrid's Creativity": {
+      "exalted": 3054.09,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 13.33
+    },
+    "Atmohua's Soul Core of Retreat": {
+      "exalted": 3476.2,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 1.17
+    },
+    "Atziri's Soul Core of Devotion": {
+      "exalted": 10329.3,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 17.33
+    },
+    "Atziri's Soul Core of Vitality": {
+      "exalted": 993.2,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Betrayal of Aldur": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Blacksmith's Whetstone": {
+      "exalted": 2.96371,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.5511
+    },
+    "Blazing Flux": {
+      "exalted": 42.8963,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.144
+    },
+    "Breach Splinter": {
+      "exalted": 3.10524,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 2.0
+    },
+    "Breachlord Sac": {
+      "exalted": 8298.19,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 47.33
+    },
+    "Breachstone": {
+      "exalted": 496.6,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 2.67
+    },
+    "Breath of Aldur": {
+      "exalted": 99.32,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Cadigan's Epiphany": {
+      "exalted": 1489.8,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 2.0
+    },
+    "Call of the Shadows": {
+      "exalted": 194.916,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 7.0
+    },
+    "Carapace Catalyst": {
+      "exalted": 124.15,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 1.33
+    },
+    "Carved Cunning": {
+      "exalted": 12415.0,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 4.17
+    },
+    "Carved Majesty": {
+      "exalted": 148483.0,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 49.83
+    },
+    "Carved Tenacity": {
+      "exalted": 1986.4,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Cat Idol": {
+      "exalted": 1.00015,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Celestial Alloy": {
+      "exalted": 12251.1,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 213.8
+    },
+    "Chaos Orb": {
+      "exalted": 66.1968,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 659.3
+    },
+    "Chayula's Catalyst": {
+      "exalted": 1.99981,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.001342
+    },
+    "Chilling Flux": {
+      "exalted": 248.3,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Concentrated Liquid Fear": {
+      "exalted": 264.737,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.5331
+    },
+    "Concentrated Liquid Isolation": {
+      "exalted": 2979.6,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 8.0
+    },
+    "Concentrated Liquid Suffering": {
+      "exalted": 496.6,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Core Destabiliser": {
+      "exalted": 406.318,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 7.5
+    },
+    "Countess Seske's Rune of Archery": {
+      "exalted": 993.2,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Courtesan Mannan's Rune of Cruelty": {
+      "exalted": 1.00015,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Cowardly Fate": {
+      "exalted": 2264.5,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 24.33
+    },
+    "Crackling Flux": {
+      "exalted": 165.517,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Craiceann's Rune of Recovery": {
+      "exalted": 19.9981,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.006712
+    },
+    "Craiceann's Rune of Warding": {
+      "exalted": 993.2,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Cryptic Key": {
+      "exalted": 64.0117,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.1074
+    },
+    "Crystallised Corruption": {
+      "exalted": 1842.39,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 8.67
+    },
+    "Cyclonic Alloy": {
+      "exalted": 154.095,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 1.5
+    },
+    "Deadly Fate": {
+      "exalted": 2800.82,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 36.67
+    },
+    "Diluted Liquid Greed": {
+      "exalted": 0.333318,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Diluted Liquid Guilt": {
+      "exalted": 0.0555695,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Diluted Liquid Ire": {
+      "exalted": 0.0428566,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.001007
+    },
+    "Divine Orb": {
+      "exalted": 496.6,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 659.3
+    },
+    "Emergent Possibility": {
+      "exalted": 25326.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 8.5
+    },
+    "Emergent Protection": {
+      "exalted": 3972.8,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 1.33
+    },
+    "Esh's Catalyst": {
+      "exalted": 82.7832,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Essence of Delirium": {
+      "exalted": 496.6,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Essence of Grounding": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Essence of Horror": {
+      "exalted": 248.3,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Essence of Hysteria": {
+      "exalted": 496.6,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Essence of Insanity": {
+      "exalted": 10.9997,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.007383
+    },
+    "Essence of the Abyss": {
+      "exalted": 0.636145,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.002349
+    },
+    "Essence of the Breach": {
+      "exalted": 148.98,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Essence of the Mind": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Estazunti's Soul Core of Convalescence": {
+      "exalted": 496.6,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Exalted Orb": {
+      "exalted": 1.0,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 37.17
+    },
+    "Exceptional Verisium": {
+      "exalted": 9.19703,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 2.17
+    },
+    "Expansive Alloy": {
+      "exalted": 283.757,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Expedition Logbook": {
+      "exalted": 590.954,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 72.5
+    },
+    "Faded Crisis Fragment": {
+      "exalted": 1767.9,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 40.33
+    },
+    "Farrul's Rune of Grace": {
+      "exalted": 248.3,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Farrul's Rune of the Chase": {
+      "exalted": 5.00076,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.006712
+    },
+    "Farrul's Rune of the Hunt": {
+      "exalted": 66.1968,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.02221
+    },
+    "Fenumus' Rune of Agony": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Fenumus' Rune of Spinning": {
+      "exalted": 59.9893,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.02014
+    },
+    "Flesh Catalyst": {
+      "exalted": 35.4721,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Fox Idol": {
+      "exalted": 2979.6,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 4.0
+    },
+    "Fracturing Orb": {
+      "exalted": 3640.08,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 138.0
+    },
+    "Gemcutter's Prism": {
+      "exalted": 24.3334,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 8.17
+    },
+    "Glacial Rune": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Glassblower's Bauble": {
+      "exalted": 9.42547,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.3638
+    },
+    "Gnawed Jawbone": {
+      "exalted": 1.00015,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 0.001007
+    },
+    "Greater Adept Rune": {
+      "exalted": 82.7832,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Greater Body Rune": {
+      "exalted": 231.664,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.311
+    },
+    "Greater Chaos Orb": {
+      "exalted": 175.25,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 21.24
+    },
+    "Greater Desert Rune": {
+      "exalted": 0.500076,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.001678
+    },
+    "Greater Essence of Abrasion": {
+      "exalted": 12.1121,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Greater Essence of Alacrity": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Greater Essence of Electricity": {
+      "exalted": 1.99981,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Greater Essence of Flames": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Greater Essence of Grounding": {
+      "exalted": 0.249988,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Greater Essence of Haste": {
+      "exalted": 35.0004,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.02349
+    },
+    "Greater Essence of Ice": {
+      "exalted": 66.1968,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.02221
+    },
+    "Greater Essence of Insulation": {
+      "exalted": 10.9997,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.003692
+    },
+    "Greater Essence of Opulence": {
+      "exalted": 12.415,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Greater Essence of Seeking": {
+      "exalted": 248.3,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Greater Essence of Thawing": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Greater Essence of the Body": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.02416
+    },
+    "Greater Essence of the Infinite": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.007719
+    },
+    "Greater Essence of the Mind": {
+      "exalted": 0.0952479,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Greater Exalted Orb": {
+      "exalted": 50.0573,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 4.0
+    },
+    "Greater Glacial Rune": {
+      "exalted": 1.24994,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.005034
+    },
+    "Greater Iron Rune": {
+      "exalted": 31.2361,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 1.18
+    },
+    "Greater Jeweller's Orb": {
+      "exalted": 38.5262,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.5172
+    },
+    "Greater Mind Rune": {
+      "exalted": 99.32,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Greater Orb of Augmentation": {
+      "exalted": 0.100015,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.006041
+    },
+    "Greater Orb of Transmutation": {
+      "exalted": 0.500076,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.02148
+    },
+    "Greater Regal Orb": {
+      "exalted": 8.76499,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Greater Resolve Rune": {
+      "exalted": 463.278,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.4665
+    },
+    "Greater Robust Rune": {
+      "exalted": 124.15,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Greater Rune of Leadership": {
+      "exalted": 3312.32,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 3.33
+    },
+    "Greater Storm Rune": {
+      "exalted": 0.61926,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.004363
+    },
+    "Greater Vision Rune": {
+      "exalted": 0.100015,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Guatelitzi's Soul Core of Endurance": {
+      "exalted": 12415.0,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 8.33
+    },
+    "Hawk Idol": {
+      "exalted": 3972.8,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 1.33
+    },
+    "Head of the King": {
+      "exalted": 943.54,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 15.5
+    },
+    "Hedgewitch Assandra's Rune of Wisdom": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Hinekora's Lock": {
+      "exalted": 1052300.0,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 1766.0
+    },
+    "Idol of Eeshta": {
+      "exalted": 2358.85,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 3.17
+    },
+    "Idol of Egrin": {
+      "exalted": 496.6,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Idol of Greust": {
+      "exalted": 1.00015,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Idol of Grold": {
+      "exalted": 993.2,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Idol of Maxarius": {
+      "exalted": 496.6,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Idol of Ralakesh": {
+      "exalted": 1325.92,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 1.33
+    },
+    "Idol of Sirrius": {
+      "exalted": 1489.8,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Idol of Thruldana": {
+      "exalted": 799.526,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.2685
+    },
+    "Jiquani's Soul Core of Quaking": {
+      "exalted": 9435.4,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 3.17
+    },
+    "Jiquani's Soul Core of Rippling": {
+      "exalted": 1489.8,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Jiquani's Soul Core of Squalls": {
+      "exalted": 993.2,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Kamasa's Orb of Sacrifice": {
+      "exalted": 248.3,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Katla's Gloom": {
+      "exalted": 50.0076,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.03356
+    },
+    "Kolr's Hunt": {
+      "exalted": 105.329,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 2.33
+    },
+    "Kopec's Orb of Sacrifice": {
+      "exalted": 1390.48,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 2.33
+    },
+    "Kulemak's Invitation": {
+      "exalted": 849.186,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 50.33
+    },
+    "Lady Hestra's Rune of Winter": {
+      "exalted": 132.344,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.04442
+    },
+    "Lesser Desert Rune": {
+      "exalted": 10.0015,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.01007
+    },
+    "Lesser Essence of Alacrity": {
+      "exalted": 501.566,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.1678
+    },
+    "Lesser Essence of Battle": {
+      "exalted": 1.00015,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Lesser Essence of Ice": {
+      "exalted": 2.99996,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.002014
+    },
+    "Lesser Glacial Rune": {
+      "exalted": 1738.1,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 1.17
+    },
+    "Lesser Inspiration Rune": {
+      "exalted": 132.344,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.08885
+    },
+    "Lesser Jeweller's Orb": {
+      "exalted": 0.0555695,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Liquid Despair": {
+      "exalted": 132.344,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.08885
+    },
+    "Liquid Disgust": {
+      "exalted": 82.7832,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Liquid Envy": {
+      "exalted": 7.00206,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.007048
+    },
+    "Liquid Paranoia": {
+      "exalted": 1.66659,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.001678
+    },
+    "Liquid Verisium": {
+      "exalted": 41.8584,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 7.33
+    },
+    "Masterwork Rune": {
+      "exalted": 477.233,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 24.67
+    },
+    "Medved's Crest of the Circle": {
+      "exalted": 19.864,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Medved's Saga": {
+      "exalted": 1.99981,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.003356
+    },
+    "Medved's Tending": {
+      "exalted": 10.0015,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.006712
+    },
+    "Mind Rune": {
+      "exalted": 6.66437,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.006712
+    },
+    "Mirror of Kalandra": {
+      "exalted": 3252730.0,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 3275.0
+    },
+    "Mystic Alloy": {
+      "exalted": 496.6,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 1.17
+    },
+    "Necrotic Catalyst": {
+      "exalted": 137.955,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 1.67
+    },
+    "Olroth's Crest of the Sun": {
+      "exalted": 893.88,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 3.0
+    },
+    "Olroth's Saga": {
+      "exalted": 103.442,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Omen of Abyssal Echoes": {
+      "exalted": 61.0818,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 9.17
+    },
+    "Omen of Amelioration": {
+      "exalted": 74.6886,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 2.83
+    },
+    "Omen of Bartering": {
+      "exalted": 66.892,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 13.83
+    },
+    "Omen of Catalysing Exaltation": {
+      "exalted": 99.32,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Omen of Chance": {
+      "exalted": 6257.16,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 63.0
+    },
+    "Omen of Chaotic Effectiveness": {
+      "exalted": 70.2689,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 4.83
+    },
+    "Omen of Chaotic Monsters": {
+      "exalted": 90.9771,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 5.83
+    },
+    "Omen of Chaotic Quantity": {
+      "exalted": 111.387,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 28.33
+    },
+    "Omen of Chaotic Rarity": {
+      "exalted": 92.3179,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 18.83
+    },
+    "Omen of Dextral Annulment": {
+      "exalted": 5696.0,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 36.33
+    },
+    "Omen of Dextral Crystallisation": {
+      "exalted": 41.7492,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.1681
+    },
+    "Omen of Dextral Erasure": {
+      "exalted": 8005.19,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 88.67
+    },
+    "Omen of Dextral Exaltation": {
+      "exalted": 29.9996,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.01007
+    },
+    "Omen of Dextral Necromancy": {
+      "exalted": 8.71036,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Omen of Greater Exaltation": {
+      "exalted": 33.9972,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.1141
+    },
+    "Omen of Light": {
+      "exalted": 5527.16,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 786.5
+    },
+    "Omen of Putrefaction": {
+      "exalted": 0.20589,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.007048
+    },
+    "Omen of Refreshment": {
+      "exalted": 35.4721,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Omen of Resurgence": {
+      "exalted": 16.3481,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.1262
+    },
+    "Omen of Sanctification": {
+      "exalted": 849.186,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 4.0
+    },
+    "Omen of Secret Compartments": {
+      "exalted": 993.2,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Omen of Sinistral Annulment": {
+      "exalted": 13691.3,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 689.2
+    },
+    "Omen of Sinistral Crystallisation": {
+      "exalted": 248.3,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 1.33
+    },
+    "Omen of Sinistral Erasure": {
+      "exalted": 14773.9,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 322.3
+    },
+    "Omen of Sinistral Exaltation": {
+      "exalted": 82.7832,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Omen of Sinistral Necromancy": {
+      "exalted": 6.50049,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.01309
+    },
+    "Omen of Whittling": {
+      "exalted": 7066.62,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 1018.0
+    },
+    "Omen of the Ancients": {
+      "exalted": 13.9247,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Omen of the Blackblooded": {
+      "exalted": 44.1229,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.04442
+    },
+    "Omen of the Blessed": {
+      "exalted": 206.933,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Omen of the Liege": {
+      "exalted": 0.166659,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Omen of the Sovereign": {
+      "exalted": 0.100015,
+      "overview": "Ritual",
+      "source": "poe.ninja",
+      "volume": 0.0006712
+    },
+    "Orb of Alchemy": {
+      "exalted": 2.28833,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Orb of Annulment": {
+      "exalted": 201.421,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 74.5
+    },
+    "Orb of Augmentation": {
+      "exalted": 4.37058,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 4.83
+    },
+    "Orb of Chance": {
+      "exalted": 4.60299,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.8219
+    },
+    "Orb of Extraction": {
+      "exalted": 933.608,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 2.5
+    },
+    "Orb of Transmutation": {
+      "exalted": 0.0056811,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.006712
+    },
+    "Origin Core": {
+      "exalted": 15891.2,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 16.0
+    },
+    "Origin Cradle": {
+      "exalted": 4812.05,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 79.17
+    },
+    "Origin Spark": {
+      "exalted": 4499.2,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 48.33
+    },
+    "Panther Idol": {
+      "exalted": 829.322,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Perfect Chaos Orb": {
+      "exalted": 2815.72,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 371.5
+    },
+    "Perfect Charging Rune": {
+      "exalted": 2979.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 2.0
+    },
+    "Perfect Essence of Abrasion": {
+      "exalted": 130.01,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.04363
+    },
+    "Perfect Essence of Battle": {
+      "exalted": 248.3,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Perfect Essence of Insulation": {
+      "exalted": 2.49988,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.001678
+    },
+    "Perfect Essence of Ruin": {
+      "exalted": 2.99996,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.002014
+    },
+    "Perfect Essence of Sorcery": {
+      "exalted": 9.45526,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.02221
+    },
+    "Perfect Essence of the Infinite": {
+      "exalted": 0.166659,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.001678
+    },
+    "Perfect Essence of the Mind": {
+      "exalted": 11.9979,
+      "overview": "Essences",
+      "source": "poe.ninja",
+      "volume": 0.004027
+    },
+    "Perfect Exalted Orb": {
+      "exalted": 1246.47,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 78.17
+    },
+    "Perfect Flux": {
+      "exalted": 33520.5,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 22.5
+    },
+    "Perfect Iron Rune": {
+      "exalted": 1574.22,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 3.17
+    },
+    "Perfect Jeweller's Orb": {
+      "exalted": 501.566,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 46.83
+    },
+    "Perfect Mind Rune": {
+      "exalted": 4966.0,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 1.67
+    },
+    "Perfect Orb of Augmentation": {
+      "exalted": 29.8407,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 4.67
+    },
+    "Perfect Orb of Transmutation": {
+      "exalted": 11.4417,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Perfect Regal Orb": {
+      "exalted": 124.15,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 1.83
+    },
+    "Perfect Robust Rune": {
+      "exalted": 2483.0,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Perfect Storm Rune": {
+      "exalted": 1489.8,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Potent Liquid Contempt": {
+      "exalted": 1320.96,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 35.0
+    },
+    "Potent Liquid Ferocity": {
+      "exalted": 3461.3,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 39.5
+    },
+    "Potent Liquid Melancholy": {
+      "exalted": 49.66,
+      "overview": "Delirium",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Preserved Collarbone": {
+      "exalted": 4.00011,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 0.06309
+    },
+    "Preserved Cranium": {
+      "exalted": 5159.67,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 194.0
+    },
+    "Preserved Jawbone": {
+      "exalted": 16.9986,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 0.08558
+    },
+    "Preserved Rib": {
+      "exalted": 1.5484,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 0.3648
+    },
+    "Primate Idol": {
+      "exalted": 79.0091,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.07954
+    },
+    "Prismatic Alloy": {
+      "exalted": 496.6,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 1.67
+    },
+    "Protective Alloy": {
+      "exalted": 4305.52,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 21.67
+    },
+    "Quipolatl's Soul Core of Flow": {
+      "exalted": 7449.0,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 2.5
+    },
+    "Rabbit Idol": {
+      "exalted": 247.505,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.3322
+    },
+    "Raven's Reflection": {
+      "exalted": 201.222,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 7.83
+    },
+    "Raven-Touched Shard": {
+      "exalted": 62422.6,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 62.83
+    },
+    "Reaver Catalyst": {
+      "exalted": 251.876,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 17.67
+    },
+    "Refined Carapace Catalyst": {
+      "exalted": 248.3,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 2.5
+    },
+    "Refined Chayula's Catalyst": {
+      "exalted": 331.083,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Refined Esh's Catalyst": {
+      "exalted": 326.316,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 3.83
+    },
+    "Refined Flesh Catalyst": {
+      "exalted": 165.517,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 5.83
+    },
+    "Refined Necrotic Catalyst": {
+      "exalted": 1027.96,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 15.83
+    },
+    "Refined Neural Catalyst": {
+      "exalted": 62.075,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Refined Reaver Catalyst": {
+      "exalted": 5273.89,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 23.0
+    },
+    "Refined Sibilant Catalyst": {
+      "exalted": 10498.1,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 338.2
+    },
+    "Refined Tul's Catalyst": {
+      "exalted": 347.62,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 2.33
+    },
+    "Refined Xoph's Catalyst": {
+      "exalted": 341.413,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 3.67
+    },
+    "Regal Orb": {
+      "exalted": 2.483,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Rune of Culmination": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Rune of Foundations": {
+      "exalted": 829.322,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Rune of Reach": {
+      "exalted": 249.988,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.0839
+    },
+    "Rune of Vitality": {
+      "exalted": 4.00011,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.002685
+    },
+    "Rune of the Blossom": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Rune of the Prism": {
+      "exalted": 199.981,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.06712
+    },
+    "Runic Alloy": {
+      "exalted": 2.99996,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.009061
+    },
+    "Saqawal's Rune of the Sky": {
+      "exalted": 1787.76,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 3.0
+    },
+    "Scroll of Wisdom": {
+      "exalted": 0.000281175,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.001342
+    },
+    "Serle's Triumph": {
+      "exalted": 1489.8,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 1.5
+    },
+    "Sibilant Catalyst": {
+      "exalted": 70.9641,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 1.0
+    },
+    "Simulacrum": {
+      "exalted": 1554.36,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 124.0
+    },
+    "Simulacrum Splinter": {
+      "exalted": 45.1459,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 4.83
+    },
+    "Snake Idol": {
+      "exalted": 5.00076,
+      "overview": "Idols",
+      "source": "poe.ninja",
+      "volume": 0.001678
+    },
+    "Soul Core of Azcapa": {
+      "exalted": 1325.92,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 1.33
+    },
+    "Soul Core of Citaqualotl": {
+      "exalted": 695.24,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 2.33
+    },
+    "Soul Core of Jiquani": {
+      "exalted": 4305.52,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 4.33
+    },
+    "Soul Core of Puhuarte": {
+      "exalted": 50.0076,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.01678
+    },
+    "Soul Core of Quipolatl": {
+      "exalted": 1365.65,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 1.83
+    },
+    "Soul Core of Tacati": {
+      "exalted": 124.15,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Soul Core of Topotante": {
+      "exalted": 14.9973,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.01007
+    },
+    "Soul Core of Zalatl": {
+      "exalted": 993.2,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Sovereign Alloy": {
+      "exalted": 1832.45,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 8.0
+    },
+    "Swift Alloy": {
+      "exalted": 124.15,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Tangmazu's Reliquary Key": {
+      "exalted": 42211.0,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 14.17
+    },
+    "Tecrod's Gaze": {
+      "exalted": 869.05,
+      "overview": "Abyss",
+      "source": "poe.ninja",
+      "volume": 1.17
+    },
+    "Thane Girt's Rune of Wildness": {
+      "exalted": 1.00015,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Thane Grannell's Rune of Mastery": {
+      "exalted": 1.00015,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Thaumaturgic Flux (Level 17)": {
+      "exalted": 496.6,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Thaumaturgic Flux (Level 18)": {
+      "exalted": 32.9991,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.01107
+    },
+    "Thaumaturgic Flux (Level 19)": {
+      "exalted": 496.6,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Thaumaturgic Flux (Level 20)": {
+      "exalted": 2483.0,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "The Greatwolf's Rune of Claws": {
+      "exalted": 9.49996,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.01275
+    },
+    "The Runebinder's Alloy": {
+      "exalted": 744.9,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "The Triskelion Reforged": {
+      "exalted": 201.322,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 2.5
+    },
+    "Thrud's Might": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1675
+    },
+    "Topotante's Soul Core of Dampening": {
+      "exalted": 496.6,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Transcendent Alloy": {
+      "exalted": 387.497,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.5202
+    },
+    "Tul's Catalyst": {
+      "exalted": 41.9677,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 3.0
+    },
+    "Twilight Reliquary Key": {
+      "exalted": 66.1968,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 2.0
+    },
+    "Tzamoto's Soul Core of Ferocity": {
+      "exalted": 331.083,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Uhtred's Crest of the Chalice": {
+      "exalted": 82.7832,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Uhtred's Saga": {
+      "exalted": 347.62,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 4.67
+    },
+    "Uhtred's Sidereus": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Uncut Skill Gem (Level 1)": {
+      "exalted": 993.2,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.3332
+    },
+    "Uncut Skill Gem (Level 10)": {
+      "exalted": 264.737,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.08885
+    },
+    "Uncut Skill Gem (Level 11)": {
+      "exalted": 1489.8,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 1.0
+    },
+    "Uncut Skill Gem (Level 12)": {
+      "exalted": 80.0023,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.0537
+    },
+    "Uncut Skill Gem (Level 13)": {
+      "exalted": 496.6,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Uncut Skill Gem (Level 14)": {
+      "exalted": 3.30934,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.02221
+    },
+    "Uncut Skill Gem (Level 15)": {
+      "exalted": 14.9973,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.005034
+    },
+    "Uncut Skill Gem (Level 16)": {
+      "exalted": 1.26683,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.006377
+    },
+    "Uncut Skill Gem (Level 17)": {
+      "exalted": 0.46154,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.004027
+    },
+    "Uncut Skill Gem (Level 18)": {
+      "exalted": 0.405375,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.01007
+    },
+    "Uncut Skill Gem (Level 19)": {
+      "exalted": 37.9303,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.3819
+    },
+    "Uncut Skill Gem (Level 2)": {
+      "exalted": 13.3337,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.01342
+    },
+    "Uncut Skill Gem (Level 20)": {
+      "exalted": 4429.67,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 77.33
+    },
+    "Uncut Skill Gem (Level 3)": {
+      "exalted": 53.3348,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.0537
+    },
+    "Uncut Skill Gem (Level 5)": {
+      "exalted": 496.6,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Uncut Skill Gem (Level 7)": {
+      "exalted": 993.2,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.6667
+    },
+    "Uncut Spirit Gem (Level 10)": {
+      "exalted": 496.6,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Uncut Spirit Gem (Level 12)": {
+      "exalted": 660.478,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.2221
+    },
+    "Uncut Spirit Gem (Level 13)": {
+      "exalted": 1.00015,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.0003356
+    },
+    "Uncut Spirit Gem (Level 14)": {
+      "exalted": 993.2,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 1.0
+    },
+    "Uncut Spirit Gem (Level 15)": {
+      "exalted": 40.0011,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.0537
+    },
+    "Uncut Spirit Gem (Level 16)": {
+      "exalted": 496.6,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Uncut Spirit Gem (Level 17)": {
+      "exalted": 67.9845,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.06846
+    },
+    "Uncut Spirit Gem (Level 18)": {
+      "exalted": 23.7027,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1352
+    },
+    "Uncut Spirit Gem (Level 19)": {
+      "exalted": 137.955,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.8333
+    },
+    "Uncut Spirit Gem (Level 20)": {
+      "exalted": 2800.82,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 23.5
+    },
+    "Uncut Spirit Gem (Level 5)": {
+      "exalted": 2483.0,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 1.67
+    },
+    "Uncut Spirit Gem (Level 6)": {
+      "exalted": 496.6,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Uncut Spirit Gem (Level 7)": {
+      "exalted": 2979.6,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 2.0
+    },
+    "Uncut Spirit Gem (Level 8)": {
+      "exalted": 7697.3,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 5.17
+    },
+    "Uncut Support Gem (Level 1)": {
+      "exalted": 165.517,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Uncut Support Gem (Level 2)": {
+      "exalted": 48.1255,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.1292
+    },
+    "Uncut Support Gem (Level 4)": {
+      "exalted": 330.934,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 0.2221
+    },
+    "Uncut Support Gem (Level 5)": {
+      "exalted": 12.2064,
+      "overview": "UncutGems",
+      "source": "poe.ninja",
+      "volume": 1.68
+    },
+    "Uul-Netol's Catalyst": {
+      "exalted": 43.5717,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.1024
+    },
+    "Vaal Arcanist's Infuser": {
+      "exalted": 49.66,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Vaal Armourer's Infuser": {
+      "exalted": 399.217,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 6.83
+    },
+    "Vaal Blacksmith's Infuser": {
+      "exalted": 386.752,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 14.67
+    },
+    "Vaal Catalysing Infuser": {
+      "exalted": 4966.0,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 23.33
+    },
+    "Vaal Cultivation Orb": {
+      "exalted": 784.628,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 14.5
+    },
+    "Vaal Orb": {
+      "exalted": 5.32852,
+      "overview": "Currency",
+      "source": "poe.ninja",
+      "volume": 3.5
+    },
+    "Verisium": {
+      "exalted": 0.0694247,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 4.0
+    },
+    "Victorious Fate": {
+      "exalted": 2031.09,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 21.83
+    },
+    "Void Flux": {
+      "exalted": 212.843,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.5
+    },
+    "Vorana's Crest of the Scythe": {
+      "exalted": 1.00015,
+      "overview": "Verisium",
+      "source": "poe.ninja",
+      "volume": 0.01812
+    },
+    "Vorana's Saga": {
+      "exalted": 49.66,
+      "overview": "Expedition",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Warding Rune of Equinox": {
+      "exalted": 496.6,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    },
+    "Warding Rune of Heart": {
+      "exalted": 330.934,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.1111
+    },
+    "Warding Rune of Reinforcement": {
+      "exalted": 165.517,
+      "overview": "Runes",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Weathered Crisis Fragment": {
+      "exalted": 546.26,
+      "overview": "Fragments",
+      "source": "poe.ninja",
+      "volume": 11.5
+    },
+    "Xipocado's Soul Core of Dominion": {
+      "exalted": 496.6,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.3333
+    },
+    "Xoph's Catalyst": {
+      "exalted": 8.99839,
+      "overview": "Breach",
+      "source": "poe.ninja",
+      "volume": 0.01208
+    },
+    "Zalatl's Soul Core of Insulation": {
+      "exalted": 99.32,
+      "overview": "SoulCores",
+      "source": "poe.ninja",
+      "volume": 0.1667
+    }
+  },
+  "unit": "exalted"
+}

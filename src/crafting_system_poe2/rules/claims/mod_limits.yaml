@@ -1,19 +1,19 @@
 # PoE2 mechanic family: mod_limits (limits on kinds of mods that PoE1 does not have).
 rules:
   - id: mod_limits.crafted_per_item
-    statement: An item holds at most one crafted mod (the mod an essence, an alloy or a jewel emotion adds), since 0.5.0. The augment Astrid's Creativity allows one more; it is not in this claim.
+    statement: An item holds at most one crafted mod (the mod an essence, an alloy or a jewel emotion adds); otherwise a crafted mod behaves like any other mod. The limit came with 0.5.0 ("items can only have 1 crafted modifier at a time", patch notes). The augment Astrid's Creativity allows one more; it is not in this claim.
     confidence: stated
-    source: https://www.pathofexile.com/forum/view-thread/3932540
-    quote: "All crafted modifiers are now guaranteed, but items can only have 1 crafted modifier at a time."
+    source: https://poe2db.tw/us/Keywords
+    quote: "Some methods of item crafting guarantee that a specific Modifier will be crafted onto the item. An item can only have one Crafted Modifier, but they otherwise behave identically to other Modifiers."
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {max: 1}
 
   - id: mod_limits.desecrated_per_item
-    statement: An item holds at most one desecrated mod, revealed or not; a desecration of an item that has one is refused. Omen of Putrefaction and some uniques are the exceptions.
+    statement: An item holds at most one desecrated mod, revealed or not; a desecration of an item that has one is refused. Omen of Putrefaction and some uniques are the exceptions (the wiki's Desecrated modifier page).
     confidence: stated
-    source: https://www.poe2wiki.net/wiki/Desecrated_modifier
-    quote: "An item can only usually have one desecrated modifier through crafting (except through the use of Omen of Putrefaction or certain unique items)."
+    source: https://poe2db.tw/us/Keywords
+    quote: "Items with Desecrated Modifiers cannot be Desecrated again."
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {max: 1}

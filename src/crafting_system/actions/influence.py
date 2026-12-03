@@ -114,6 +114,7 @@ DOMINANCE_ELEVATED_STEP_NO_ITEM_LEVEL = get_rule("dominance.elevated_step_has_no
 DOMINANCE_ELEVATED_ONLY_BY_DOMINANCE = get_rule("dominance.elevated_mods_only_by_dominance")
 DOMINANCE_LOCKS = get_rule("dominance.respects_side_locks_ignores_type_blocks")
 DOMINANCE_ELEVATED_MAPPING = get_rule("dominance.elevated_mapping_is_coe_table")
+DOMINANCE_ELEVATED_MAPPING_POEDB = get_rule("dominance.elevated_mapping_poedb")
 DOMINANCE_REFUSED_ON_CORRUPTED = get_rule("dominance.refused_on_corrupted")
 DOMINANCE_NEVER_FRACTURED = get_rule("dominance.influenced_item_is_never_fractured")
 DOMINANCE_COST = get_rule("dominance.cost")
@@ -339,7 +340,7 @@ class OrbOfDominance(Action):
         own = (
             DOMINANCE_GATE, DOMINANCE_REMOVES_ONE_UPGRADES_ANOTHER, DOMINANCE_PICKS_UNIFORM, DOMINANCE_UPGRADE,
             DOMINANCE_UPGRADE_IGNORES_ITEM_LEVEL, DOMINANCE_ELEVATED_STEP_NO_ITEM_LEVEL, DOMINANCE_ELEVATED_ONLY_BY_DOMINANCE,
-            DOMINANCE_LOCKS, DOMINANCE_ELEVATED_MAPPING, DOMINANCE_REFUSED_ON_CORRUPTED, DOMINANCE_NEVER_FRACTURED, DOMINANCE_COST,
+            DOMINANCE_LOCKS, DOMINANCE_ELEVATED_MAPPING, DOMINANCE_ELEVATED_MAPPING_POEDB, DOMINANCE_REFUSED_ON_CORRUPTED, DOMINANCE_NEVER_FRACTURED, DOMINANCE_COST,
             INFLUENCED_MODS, INFLUENCE_TAGS, INFLUENCE_STAYS_ON_THE_ITEM, ONE_INFLUENCE_TWO_BY_AWAKENER,
         )
         return _claims_of(own, metamods)
