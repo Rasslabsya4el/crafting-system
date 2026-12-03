@@ -273,8 +273,8 @@ BENCHMARKS = (
         heavy="an influenced rare helmet reforged by Harvest with the bench lock and the Wild Bristle Matron: minutes of a big machine (#150, #901)",
     ),
     # The guide publishes no odds; the start belt has no market (#515): its price is hand-set in its own price file (#1267, OR-44). Its steps 2
-    # and 3 are the route file; step 4 (catalysts, Divine and Blessed Orbs) waits for route conditions on quality and the implicit roll (#1232),
-    # so the guide's route has gaps there; the planner plans both as finishes since #159 and #1231.
+    # and 3 and step 4's Divine Orb are the route file (#1830); the rest of step 4 (catalysts, Blessed Orb, bench craft) is priced as the
+    # finishes the planner plans since #159 and #1231, and waits for route conditions on quality and the implicit roll to be rules (#1232).
     BenchmarkRoute(
         "R06",
         "Hunter-influenced Strength Heavy Belt with the essence Strength, catalyst quality and a 42 Strength implicit (PoE Vault guide)",

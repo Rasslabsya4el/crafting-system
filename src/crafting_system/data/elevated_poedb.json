@@ -1,0 +1,38 @@
+{
+ "source": "https://poedb.tw/us/Orb_of_Dominance",
+ "read": "2026-12-03",
+ "patch_shown": "3.30.0E",
+ "note": "Pairs of poedb's Elevated modifier List (481 rows, datamined from the game) that correct or add to Craft of Exile's table. Each is linked to the ids of the pinned export by the influence name of the row, its level and its text, and none is touched by the 3.30.0 patch notes. The elevated step of the data layer applies them over the table (ticket #1856).",
+ "pairs": [
+  {
+   "ordinary": "ElementalDamageCannotBeReflectedPercentInfluence1",
+   "elevated": "ElementalDamageCannotBeReflectedPercentInfluenceMaven",
+   "row": "Redeemer's | 75 | You and your Minions prevent +100% of Reflected Elemental Damage | You and your Minions prevent +100% of Reflected Elemental Damage, (3—5)% reduced Elemental Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Elemental Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "ElementalDamageCannotBeReflectedPercentUber1",
+   "elevated": "ElementalDamageCannotBeReflectedPercentUberMaven",
+   "row": "The Shaper's | 68 | You and your Minions prevent +100% of Reflected Elemental Damage | You and your Minions prevent +100% of Reflected Elemental Damage, (3—5)% reduced Elemental Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Elemental Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "PhysicalDamageCannotBeReflectedPercentInfluence1",
+   "elevated": "PhysicalDamageCannotBeReflectedPercentInfluenceMaven",
+   "row": "Warlord's | 75 | You and your Minions prevent +100% of Reflected Physical Damage | You and your Minions prevent +100% of Reflected Physical Damage, (3—5)% reduced Physical Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Physical Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "PhysicalDamageCannotBeReflectedPercentUber1",
+   "elevated": "PhysicalDamageCannotBeReflectedPercentUberMaven",
+   "row": "The Elder's | 68 | You and your Minions prevent +100% of Reflected Physical Damage | You and your Minions prevent +100% of Reflected Physical Damage, (3—5)% reduced Physical Damage taken",
+   "why": "Craft of Exile linked the Elevated mod of the older 'take 100% reduced Reflected Physical Damage' mod, which spawns nowhere in 3.29.3.3."
+  },
+  {
+   "ordinary": "AdditionalCurseOnEnemiesInfluence1",
+   "elevated": "AdditionalCurseOnEnemiesInfluenceMavenV2___",
+   "row": "Hunter's | 82 | You can apply an additional Curse | You can apply an additional Curse, 20% increased Mana Reservation Efficiency of Curse Aura Skills",
+   "why": "Two export mods have the row's Elevated text; the export types tell them apart: AdditionalCurseOnEnemiesInfluenceMavenV2___ is of type AdditionalCurseOnEnemiesMaven (the ordinary mod's type AdditionalCurseOnEnemies and Maven, as in every other pair) with the current stat, AdditionalCurseOnEnemiesInfluenceMaven_ of type OLDAdditionalCurseOnEnemiesMaven with an older stat."
+  }
+ ]
+}
