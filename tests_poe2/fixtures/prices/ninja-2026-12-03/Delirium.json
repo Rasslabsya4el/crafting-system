@@ -1,0 +1,194 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "ancient-concentrated-liquid-isolation",
+   "name": "Ancient Concentrated Liquid Isolation"
+  },
+  {
+   "id": "ancient-concentrated-liquid-suffering",
+   "name": "Ancient Concentrated Liquid Suffering"
+  },
+  {
+   "id": "ancient-diluted-liquid-greed",
+   "name": "Ancient Diluted Liquid Greed"
+  },
+  {
+   "id": "ancient-liquid-disgust",
+   "name": "Ancient Liquid Disgust"
+  },
+  {
+   "id": "ancient-potent-liquid-contempt",
+   "name": "Ancient Potent Liquid Contempt"
+  },
+  {
+   "id": "ancient-potent-liquid-melancholy",
+   "name": "Ancient Potent Liquid Melancholy"
+  },
+  {
+   "id": "concentrated-liquid-isolation",
+   "name": "Concentrated Liquid Isolation"
+  },
+  {
+   "id": "liquid-despair",
+   "name": "Liquid Despair"
+  },
+  {
+   "id": "concentrated-liquid-fear",
+   "name": "Concentrated Liquid Fear"
+  },
+  {
+   "id": "concentrated-liquid-suffering",
+   "name": "Concentrated Liquid Suffering"
+  },
+  {
+   "id": "diluted-liquid-greed",
+   "name": "Diluted Liquid Greed"
+  },
+  {
+   "id": "diluted-liquid-guilt",
+   "name": "Diluted Liquid Guilt"
+  },
+  {
+   "id": "potent-liquid-ferocity",
+   "name": "Potent Liquid Ferocity"
+  },
+  {
+   "id": "ancient-liquid-despair",
+   "name": "Ancient Liquid Despair"
+  },
+  {
+   "id": "diluted-liquid-ire",
+   "name": "Diluted Liquid Ire"
+  },
+  {
+   "id": "liquid-disgust",
+   "name": "Liquid Disgust"
+  },
+  {
+   "id": "liquid-envy",
+   "name": "Liquid Envy"
+  },
+  {
+   "id": "liquid-paranoia",
+   "name": "Liquid Paranoia"
+  },
+  {
+   "id": "potent-liquid-contempt",
+   "name": "Potent Liquid Contempt"
+  },
+  {
+   "id": "potent-liquid-melancholy",
+   "name": "Potent Liquid Melancholy"
+  }
+ ],
+ "lines": [
+  {
+   "id": "ancient-concentrated-liquid-isolation",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "ancient-concentrated-liquid-suffering",
+   "primaryValue": 0.008055,
+   "volumePrimaryValue": 0.001342
+  },
+  {
+   "id": "ancient-diluted-liquid-greed",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "ancient-liquid-disgust",
+   "primaryValue": 0.004027,
+   "volumePrimaryValue": 0.004698
+  },
+  {
+   "id": "ancient-potent-liquid-contempt",
+   "primaryValue": 7.79,
+   "volumePrimaryValue": 36.33
+  },
+  {
+   "id": "ancient-potent-liquid-melancholy",
+   "primaryValue": 0.5,
+   "volumePrimaryValue": 0.3333
+  },
+  {
+   "id": "concentrated-liquid-isolation",
+   "primaryValue": 6,
+   "volumePrimaryValue": 8.0
+  },
+  {
+   "id": "liquid-despair",
+   "primaryValue": 0.2665,
+   "volumePrimaryValue": 0.08885
+  },
+  {
+   "id": "concentrated-liquid-fear",
+   "primaryValue": 0.5331,
+   "volumePrimaryValue": 0.5331
+  },
+  {
+   "id": "concentrated-liquid-suffering",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "diluted-liquid-greed",
+   "primaryValue": 0.0006712,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "diluted-liquid-guilt",
+   "primaryValue": 0.0001119,
+   "volumePrimaryValue": 0.0006712
+  },
+  {
+   "id": "potent-liquid-ferocity",
+   "primaryValue": 6.97,
+   "volumePrimaryValue": 39.5
+  },
+  {
+   "id": "ancient-liquid-despair",
+   "primaryValue": 0.03574,
+   "volumePrimaryValue": 0.04766
+  },
+  {
+   "id": "diluted-liquid-ire",
+   "primaryValue": 8.63e-05,
+   "volumePrimaryValue": 0.001007
+  },
+  {
+   "id": "liquid-disgust",
+   "primaryValue": 0.1667,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "liquid-envy",
+   "primaryValue": 0.0141,
+   "volumePrimaryValue": 0.007048
+  },
+  {
+   "id": "liquid-paranoia",
+   "primaryValue": 0.003356,
+   "volumePrimaryValue": 0.001678
+  },
+  {
+   "id": "potent-liquid-contempt",
+   "primaryValue": 2.66,
+   "volumePrimaryValue": 35.0
+  },
+  {
+   "id": "potent-liquid-melancholy",
+   "primaryValue": 0.1,
+   "volumePrimaryValue": 0.1667
+  }
+ ]
+}

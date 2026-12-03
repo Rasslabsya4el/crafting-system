@@ -1,0 +1,185 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "adaptive-alloy",
+   "name": "Adaptive Alloy"
+  },
+  {
+   "id": "celestial-alloy",
+   "name": "Celestial Alloy"
+  },
+  {
+   "id": "expansive-alloy",
+   "name": "Expansive Alloy"
+  },
+  {
+   "id": "liquid-verisium",
+   "name": "Liquid Verisium"
+  },
+  {
+   "id": "protective-alloy",
+   "name": "Protective Alloy"
+  },
+  {
+   "id": "runic-alloy",
+   "name": "Runic Alloy"
+  },
+  {
+   "id": "sovereign-alloy",
+   "name": "Sovereign Alloy"
+  },
+  {
+   "id": "verisium",
+   "name": "Verisium"
+  },
+  {
+   "id": "cyclonic-alloy",
+   "name": "Cyclonic Alloy"
+  },
+  {
+   "id": "swift-alloy",
+   "name": "Swift Alloy"
+  },
+  {
+   "id": "transcendent-alloy",
+   "name": "Transcendent Alloy"
+  },
+  {
+   "id": "exceptional-verisium",
+   "name": "Exceptional Verisium"
+  },
+  {
+   "id": "medveds-crest-of-the-circle",
+   "name": "Medved's Crest of the Circle"
+  },
+  {
+   "id": "mystic-alloy",
+   "name": "Mystic Alloy"
+  },
+  {
+   "id": "olroths-crest-of-the-sun",
+   "name": "Olroth's Crest of the Sun"
+  },
+  {
+   "id": "prismatic-alloy",
+   "name": "Prismatic Alloy"
+  },
+  {
+   "id": "the-runebinders-alloy",
+   "name": "The Runebinder's Alloy"
+  },
+  {
+   "id": "uhtreds-crest-of-the-chalice",
+   "name": "Uhtred's Crest of the Chalice"
+  },
+  {
+   "id": "voranas-crest-of-the-scythe",
+   "name": "Vorana's Crest of the Scythe"
+  }
+ ],
+ "lines": [
+  {
+   "id": "adaptive-alloy",
+   "primaryValue": 5.32,
+   "volumePrimaryValue": 24.83
+  },
+  {
+   "id": "celestial-alloy",
+   "primaryValue": 24.67,
+   "volumePrimaryValue": 213.8
+  },
+  {
+   "id": "expansive-alloy",
+   "primaryValue": 0.5714,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "liquid-verisium",
+   "primaryValue": 0.08429,
+   "volumePrimaryValue": 7.33
+  },
+  {
+   "id": "protective-alloy",
+   "primaryValue": 8.67,
+   "volumePrimaryValue": 21.67
+  },
+  {
+   "id": "runic-alloy",
+   "primaryValue": 0.006041,
+   "volumePrimaryValue": 0.009061
+  },
+  {
+   "id": "sovereign-alloy",
+   "primaryValue": 3.69,
+   "volumePrimaryValue": 8.0
+  },
+  {
+   "id": "verisium",
+   "primaryValue": 0.0001398,
+   "volumePrimaryValue": 4.0
+  },
+  {
+   "id": "cyclonic-alloy",
+   "primaryValue": 0.3103,
+   "volumePrimaryValue": 1.5
+  },
+  {
+   "id": "swift-alloy",
+   "primaryValue": 0.25,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "transcendent-alloy",
+   "primaryValue": 0.7803,
+   "volumePrimaryValue": 0.5202
+  },
+  {
+   "id": "exceptional-verisium",
+   "primaryValue": 0.01852,
+   "volumePrimaryValue": 2.17
+  },
+  {
+   "id": "medveds-crest-of-the-circle",
+   "primaryValue": 0.04,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "mystic-alloy",
+   "primaryValue": 1,
+   "volumePrimaryValue": 1.17
+  },
+  {
+   "id": "olroths-crest-of-the-sun",
+   "primaryValue": 1.8,
+   "volumePrimaryValue": 3.0
+  },
+  {
+   "id": "prismatic-alloy",
+   "primaryValue": 1,
+   "volumePrimaryValue": 1.67
+  },
+  {
+   "id": "the-runebinders-alloy",
+   "primaryValue": 1.5,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "uhtreds-crest-of-the-chalice",
+   "primaryValue": 0.1667,
+   "volumePrimaryValue": 0.5
+  },
+  {
+   "id": "voranas-crest-of-the-scythe",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.01812
+  }
+ ]
+}

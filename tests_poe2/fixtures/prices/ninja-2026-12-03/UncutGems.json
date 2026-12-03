@@ -1,0 +1,320 @@
+{
+ "core": {
+  "primary": "divine",
+  "secondary": "chaos",
+  "rates": {
+   "exalted": 496.6,
+   "chaos": 7.5
+  }
+ },
+ "items": [
+  {
+   "id": "uncut-skill-gem-14",
+   "name": "Uncut Skill Gem (Level 14)"
+  },
+  {
+   "id": "uncut-skill-gem-19",
+   "name": "Uncut Skill Gem (Level 19)"
+  },
+  {
+   "id": "uncut-spirit-gem-12",
+   "name": "Uncut Spirit Gem (Level 12)"
+  },
+  {
+   "id": "uncut-spirit-gem-18",
+   "name": "Uncut Spirit Gem (Level 18)"
+  },
+  {
+   "id": "uncut-spirit-gem-19",
+   "name": "Uncut Spirit Gem (Level 19)"
+  },
+  {
+   "id": "uncut-skill-gem-5",
+   "name": "Uncut Skill Gem (Level 5)"
+  },
+  {
+   "id": "uncut-skill-gem-7",
+   "name": "Uncut Skill Gem (Level 7)"
+  },
+  {
+   "id": "uncut-spirit-gem-5",
+   "name": "Uncut Spirit Gem (Level 5)"
+  },
+  {
+   "id": "uncut-spirit-gem-6",
+   "name": "Uncut Spirit Gem (Level 6)"
+  },
+  {
+   "id": "uncut-spirit-gem-15",
+   "name": "Uncut Spirit Gem (Level 15)"
+  },
+  {
+   "id": "uncut-skill-gem-10",
+   "name": "Uncut Skill Gem (Level 10)"
+  },
+  {
+   "id": "uncut-skill-gem-11",
+   "name": "Uncut Skill Gem (Level 11)"
+  },
+  {
+   "id": "uncut-skill-gem-12",
+   "name": "Uncut Skill Gem (Level 12)"
+  },
+  {
+   "id": "uncut-skill-gem-13",
+   "name": "Uncut Skill Gem (Level 13)"
+  },
+  {
+   "id": "uncut-skill-gem-15",
+   "name": "Uncut Skill Gem (Level 15)"
+  },
+  {
+   "id": "uncut-skill-gem-16",
+   "name": "Uncut Skill Gem (Level 16)"
+  },
+  {
+   "id": "uncut-skill-gem-17",
+   "name": "Uncut Skill Gem (Level 17)"
+  },
+  {
+   "id": "uncut-skill-gem-18",
+   "name": "Uncut Skill Gem (Level 18)"
+  },
+  {
+   "id": "uncut-skill-gem-1",
+   "name": "Uncut Skill Gem (Level 1)"
+  },
+  {
+   "id": "uncut-skill-gem-20",
+   "name": "Uncut Skill Gem (Level 20)"
+  },
+  {
+   "id": "uncut-skill-gem-2",
+   "name": "Uncut Skill Gem (Level 2)"
+  },
+  {
+   "id": "uncut-skill-gem-3",
+   "name": "Uncut Skill Gem (Level 3)"
+  },
+  {
+   "id": "uncut-spirit-gem-10",
+   "name": "Uncut Spirit Gem (Level 10)"
+  },
+  {
+   "id": "uncut-spirit-gem-13",
+   "name": "Uncut Spirit Gem (Level 13)"
+  },
+  {
+   "id": "uncut-spirit-gem-14",
+   "name": "Uncut Spirit Gem (Level 14)"
+  },
+  {
+   "id": "uncut-spirit-gem-16",
+   "name": "Uncut Spirit Gem (Level 16)"
+  },
+  {
+   "id": "uncut-spirit-gem-17",
+   "name": "Uncut Spirit Gem (Level 17)"
+  },
+  {
+   "id": "uncut-spirit-gem-20",
+   "name": "Uncut Spirit Gem (Level 20)"
+  },
+  {
+   "id": "uncut-spirit-gem-7",
+   "name": "Uncut Spirit Gem (Level 7)"
+  },
+  {
+   "id": "uncut-spirit-gem-8",
+   "name": "Uncut Spirit Gem (Level 8)"
+  },
+  {
+   "id": "uncut-support-gem-1",
+   "name": "Uncut Support Gem (Level 1)"
+  },
+  {
+   "id": "uncut-support-gem-2",
+   "name": "Uncut Support Gem (Level 2)"
+  },
+  {
+   "id": "uncut-support-gem-4",
+   "name": "Uncut Support Gem (Level 4)"
+  },
+  {
+   "id": "uncut-support-gem-5",
+   "name": "Uncut Support Gem (Level 5)"
+  }
+ ],
+ "lines": [
+  {
+   "id": "uncut-skill-gem-14",
+   "primaryValue": 0.006664,
+   "volumePrimaryValue": 0.02221
+  },
+  {
+   "id": "uncut-skill-gem-19",
+   "primaryValue": 0.07638,
+   "volumePrimaryValue": 0.3819
+  },
+  {
+   "id": "uncut-spirit-gem-12",
+   "primaryValue": 1.33,
+   "volumePrimaryValue": 0.2221
+  },
+  {
+   "id": "uncut-spirit-gem-18",
+   "primaryValue": 0.04773,
+   "volumePrimaryValue": 0.1352
+  },
+  {
+   "id": "uncut-spirit-gem-19",
+   "primaryValue": 0.2778,
+   "volumePrimaryValue": 0.8333
+  },
+  {
+   "id": "uncut-skill-gem-5",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "uncut-skill-gem-7",
+   "primaryValue": 2,
+   "volumePrimaryValue": 0.6667
+  },
+  {
+   "id": "uncut-spirit-gem-5",
+   "primaryValue": 5,
+   "volumePrimaryValue": 1.67
+  },
+  {
+   "id": "uncut-spirit-gem-6",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "uncut-spirit-gem-15",
+   "primaryValue": 0.08055,
+   "volumePrimaryValue": 0.0537
+  },
+  {
+   "id": "uncut-skill-gem-10",
+   "primaryValue": 0.5331,
+   "volumePrimaryValue": 0.08885
+  },
+  {
+   "id": "uncut-skill-gem-11",
+   "primaryValue": 3,
+   "volumePrimaryValue": 1.0
+  },
+  {
+   "id": "uncut-skill-gem-12",
+   "primaryValue": 0.1611,
+   "volumePrimaryValue": 0.0537
+  },
+  {
+   "id": "uncut-skill-gem-13",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "uncut-skill-gem-15",
+   "primaryValue": 0.0302,
+   "volumePrimaryValue": 0.005034
+  },
+  {
+   "id": "uncut-skill-gem-16",
+   "primaryValue": 0.002551,
+   "volumePrimaryValue": 0.006377
+  },
+  {
+   "id": "uncut-skill-gem-17",
+   "primaryValue": 0.0009294,
+   "volumePrimaryValue": 0.004027
+  },
+  {
+   "id": "uncut-skill-gem-18",
+   "primaryValue": 0.0008163,
+   "volumePrimaryValue": 0.01007
+  },
+  {
+   "id": "uncut-skill-gem-1",
+   "primaryValue": 2.0,
+   "volumePrimaryValue": 0.3332
+  },
+  {
+   "id": "uncut-skill-gem-20",
+   "primaryValue": 8.92,
+   "volumePrimaryValue": 77.33
+  },
+  {
+   "id": "uncut-skill-gem-2",
+   "primaryValue": 0.02685,
+   "volumePrimaryValue": 0.01342
+  },
+  {
+   "id": "uncut-skill-gem-3",
+   "primaryValue": 0.1074,
+   "volumePrimaryValue": 0.0537
+  },
+  {
+   "id": "uncut-spirit-gem-10",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "uncut-spirit-gem-13",
+   "primaryValue": 0.002014,
+   "volumePrimaryValue": 0.0003356
+  },
+  {
+   "id": "uncut-spirit-gem-14",
+   "primaryValue": 2,
+   "volumePrimaryValue": 1.0
+  },
+  {
+   "id": "uncut-spirit-gem-16",
+   "primaryValue": 1,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "uncut-spirit-gem-17",
+   "primaryValue": 0.1369,
+   "volumePrimaryValue": 0.06846
+  },
+  {
+   "id": "uncut-spirit-gem-20",
+   "primaryValue": 5.64,
+   "volumePrimaryValue": 23.5
+  },
+  {
+   "id": "uncut-spirit-gem-7",
+   "primaryValue": 6,
+   "volumePrimaryValue": 2.0
+  },
+  {
+   "id": "uncut-spirit-gem-8",
+   "primaryValue": 15.5,
+   "volumePrimaryValue": 5.17
+  },
+  {
+   "id": "uncut-support-gem-1",
+   "primaryValue": 0.3333,
+   "volumePrimaryValue": 0.1667
+  },
+  {
+   "id": "uncut-support-gem-2",
+   "primaryValue": 0.09691,
+   "volumePrimaryValue": 0.1292
+  },
+  {
+   "id": "uncut-support-gem-4",
+   "primaryValue": 0.6664,
+   "volumePrimaryValue": 0.2221
+  },
+  {
+   "id": "uncut-support-gem-5",
+   "primaryValue": 0.02458,
+   "volumePrimaryValue": 1.68
+  }
+ ]
+}
