@@ -10,14 +10,17 @@ holds the two together only in its closing round of every offer; the growth name
 """
 
 import dataclasses
+import datetime
 import math
 from fractions import Fraction
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from test_planner_blocking_crafts import C, E, S, _plan, data, target  # noqa: F401  (the belt world and its fixtures)
 
 from crafting_system.abstraction import Status
+from crafting_system.actions import NotApplicableError
 from crafting_system.items import Metamod, Rarity, Side
 from crafting_system.planner import _growth, _rounds
 from crafting_system.planner._growth import Entry, Grower, OfferTable, read_step, step_shares
@@ -482,7 +485,15 @@ def test_an_addition_fans_out_when_an_outcome_loses_a_mod_the_item_held_or_its_d
     assert table._fans_at(swap, view) == _growth.REMOVES_AND_ADDS
     assert table._fans_at(exalt, view) == "" and table._fans_at(same, view) == ""
     assert table._fans_at(own, view) == _growth.OWN_POOL
-    assert table._fans_at(lone_fractured, SimpleNamespace(mods=(_mod("F", fractured=True),), rarity=RARE)) == ""
+    lone = SimpleNamespace(mods=(_mod("F", fractured=True),), rarity=RARE)
+    table._filled = lambda view: []  # no item of the shape holds a mod it may lose
+    assert table._fans_at(lone_fractured, lone) == ""
+    # #1888: where the shape's own item holds nothing to lose, an item of the shape filled with one mod (`_filled`) is read
+    table._filled = lambda view: [SimpleNamespace(mods=(_mod("F", fractured=True), _mod("X")), rarity=RARE)]
+    assert table._fans_at(lone_fractured, lone) == _growth.REMOVES_AND_ADDS
+    # a refusal at the shape's own item, when it holds a mod not fractured, still reads no fan-out (nothing is read there, as before)
+    refused = SimpleNamespace(outcomes=lambda data, item: (_ for _ in ()).throw(NotApplicableError("refused")), added_draw=lambda data, item: None)
+    assert table._fans_at(refused, view) == ""
 
 
 def test_an_offer_that_makes_replaces_or_restores_an_imprint_copies_the_item():
@@ -905,3 +916,96 @@ def test_on_a_side_the_target_fills_an_exalted_orb_s_miss_is_undone_by_the_impri
     assert _names(full, named) == {"exalt", "imprint"}
     roomy = _full_table(*entries, room={RARE: (3, 3)}, held_back=(1, 2))
     assert _names(roomy, roomy.roles({A}, set(), frozenset({RARE}), False, frozenset(), frozenset())) == {"exalt"}
+
+
+HARVEST_AMULET = """\
+base: Onyx Amulet
+item_level: 85
+requirements:
+  - family: GlobalDamageTypeGemLevel
+    mod: GlobalLightningGemLevel1
+    not_crafted: true
+start_item:
+  rarity: normal
+start: bought
+"""
+HARVEST_METHODS = ("harvest-add-remove", "alchemy-orb", "chaos-orb", "exalted-orb", "transmutation-orb", "regal-orb")
+
+
+def _harvest_amulet(tmp_path):
+    from abstraction_support import real_game_data
+
+    from crafting_system.prices import load_price_file
+    from crafting_system.targets import load_target
+
+    data = real_game_data()
+    path = tmp_path / "amulet.yaml"
+    path.write_text(HARVEST_AMULET, encoding="utf-8")
+    prices = load_price_file(Path(__file__).resolve().parent / "fixtures" / "prices" / "references-allflame-2026-07-31.json")
+    return data, load_target(path, data), prices
+
+
+def test_an_addition_refused_on_the_bare_item_has_its_exact_chance_read_at_an_item_of_the_shape_where_it_acts(tmp_path):
+    # #1888 (R17's Harvest add and remove craft): the craft removes another mod, so the bare item of every shape refuses it ("nothing to remove"),
+    # and its result is no one-mod pool draw. Read there alone its chance was empty at every shape and no role ever ranked it on the mod it adds.
+    # Worked by hand on the amulet's pool: the Lightning mods weigh 4,450 on the prefixes (the wanted +1 Lightning gems, a prefix, 200 of them)
+    # and 10,500 on the suffixes; the mod added is never the one removed, so on a rare item with room on both sides the chance is
+    # 200 / 14,950 = 4/299, and on a magic item holding a suffix (its suffix side full) only a prefix is added: 200 / 4,450 = 4/89.
+    from crafting_system.abstraction._goal import Goal
+    from crafting_system.planner._plan import cheapest_per_class, offers_for, price_offers, with_methods
+
+    data, target, prices = _harvest_amulet(tmp_path)
+    aim = with_methods(target, HARVEST_METHODS)
+    goal = Goal.from_target(aim)
+    priced, _dropped = price_offers(offers_for(data, goal, aim.base_id, aim.start_item, aim.actions).offers, prices, "test")
+    priced, _same = cheapest_per_class(priced)
+    table = _growth.growth_table(data, goal, aim, priced, None)
+    craft = next(entry for entry in table.entries if entry.label == "Harvest Add Remove Lightning")
+    assert craft.kinds[RARE] == "add" and craft.fans == _growth.REMOVES_AND_ADDS
+    assert craft.chance[(RARE, 0)] == Fraction(4, 299)
+    assert craft.chance[(MAGIC, 0)] == Fraction(4, 89)  # the best of the magic items filled with one mod: the one holding a suffix
+    assert (Rarity.NORMAL, 0) not in craft.chance  # the Normal item refuses it, and no item of that shape takes it
+    assert craft.ratio(0) == (pytest.approx(craft.cost * 89 / 4), MAGIC)
+    # a craft of a tag the wanted mod does not carry adds it never: still no figure, as before
+    assert not next(entry for entry in table.entries if entry.label == "Harvest Add Remove Fire").chance
+    # it fans out, so the grower holds it back for its later group; once that group is read it is ranked among the adders of the mod
+    assert craft.position in Grower(table, ()).later_ones
+    table.held_back = frozenset()
+    assert craft.position in table.step_adders({0}, frozenset({RARE}), frozenset())
+
+
+def test_through_the_entry_a_harvest_add_and_remove_craft_on_the_mod_a_step_waits_for_is_named_in_the_later_group(data, target, monkeypatch):  # noqa: F811
+    # #1888 through the planner's entry, every method on (a methods setting names its kinds, and a named kind is in every round): the belt
+    # of `test_planner_blocking_crafts` holds the Energy Shield prefix and the Fire and Cold suffixes, with two prefixes and one suffix open.
+    # The Life craft adds a Life-tagged mod that fits an open slot (Life 1, 2 and 3 on the prefixes, Life Regeneration on the suffix, 1,000
+    # each) and removes one of the three held: the top Life is made with 1/4, read at the start item itself (it holds mods to remove). Before
+    # #1888 that item's bare form refused it, so its figure was empty and no round of the growth named it; now the plan's step that waits
+    # for Life names it beside the Exalted Orb (10 / (1/3) = 30 against (17,500 x 0.01 + 1) x 4 = 704), and as it removes a random mod as
+    # it adds one it comes in the later group.
+    from crafting_system.planner import PlanSettings, _packed, plan_target
+    from crafting_system.prices import PriceFile
+    from crafting_system.prices.price_file import PriceEntry
+    from crafting_system.prices.provenance import EXCHANGE, Provenance
+
+    def entry(chaos):
+        return PriceEntry(chaos, "poe.ninja", None, None, Provenance(EXCHANGE, "Test", "2026-10-30", 1e9))
+
+    prices = PriceFile("Test", datetime.datetime(2026, 10, 30, tzinfo=datetime.UTC), 300.0, {
+        "Exalted Orb": entry(E), "Wild Crystallised Lifeforce": entry(0.01), "Sacred Crystallised Lifeforce": entry(1.0),
+    })  # fmt: skip
+    from crafting_system.abstraction._goal import Goal
+    from crafting_system.planner._plan import cheapest_per_class, offers_for, price_offers
+
+    every = dataclasses.replace(target, actions=None)
+    goal = Goal.from_target(every)
+    priced, _same = cheapest_per_class(price_offers(offers_for(data, goal, every.base_id, every.start_item, every.actions).offers, prices, "test")[0])
+    craft = next(entry for entry in _growth.growth_table(data, goal, every, priced, None).entries if entry.label == "Harvest Add Remove Life")
+    assert craft.cost == pytest.approx(17_500 * 0.01 + 1.0) and craft.chance == {(RARE, 0): Fraction(1, 4)}
+    said: list[str] = []
+    monkeypatch.setattr(_packed, "PROGRESS", said.append)
+    plan = plan_target(data, every, prices, PlanSettings(recipe_starts=False, start_price=S, solver="envelope"))
+    grown = [record for record in plan.search.widening if record.growth is not None]
+    later = [record for record in grown if "Harvest Add Remove Life" in record.kinds]
+    assert later and later[0].growth.startswith("the later group") and later[0].status == _rounds.CLOSED
+    assert not any("Harvest Add Remove Life" in record.kinds for record in grown if not record.growth.startswith("the later group"))
+    assert any(line.startswith("growth round") and "Harvest Add Remove Life" in line for line in said)
