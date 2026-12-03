@@ -163,6 +163,190 @@ coedata={
  "mods": {
   "entries": [
    {
+    "id": 0,
+    "key": "Strength1",
+    "label": 2811,
+    "group": 48,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 6.5,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       5,
+       8
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 1,
+    "key": "Strength2",
+    "label": 2813,
+    "group": 48,
+    "minlvl": 11,
+    "maxlvl": 100,
+    "power": 10.5,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       9,
+       12
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 2,
+    "key": "Strength3",
+    "label": 2814,
+    "group": 48,
+    "minlvl": 22,
+    "maxlvl": 100,
+    "power": 14.5,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       13,
+       16
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 3,
+    "key": "Strength4",
+    "label": 2815,
+    "group": 48,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 18.5,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       17,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 4,
+    "key": "Strength5",
+    "label": 2816,
+    "group": 48,
+    "minlvl": 44,
+    "maxlvl": 100,
+    "power": 22.5,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       21,
+       24
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 5,
+    "key": "Strength6",
+    "label": 2817,
+    "group": 48,
+    "minlvl": 55,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       25,
+       27
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 6,
+    "key": "Strength7",
+    "label": 2818,
+    "group": 48,
+    "minlvl": 66,
+    "maxlvl": 100,
+    "power": 29,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       28,
+       30
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 7,
+    "key": "Strength8",
+    "label": 2819,
+    "group": 48,
+    "minlvl": 74,
+    "maxlvl": 100,
+    "power": 32,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       31,
+       33
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
     "id": 36,
     "key": "FireResist1",
     "label": 2913,
@@ -1313,6 +1497,75 @@ coedata={
     "desc": null
    },
    {
+    "id": 14517,
+    "key": "AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance",
+    "label": 2801,
+    "group": 112,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 15,
+    "stats": [
+     {
+      "index": 8124,
+      "label": 3043,
+      "range": [
+       13,
+       17
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14518,
+    "key": "AbyssModArmourJewelleryUlamanSuffixStrengthAndDexterity",
+    "label": 2801,
+    "group": 113,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 12,
+    "stats": [
+     {
+      "index": 1381,
+      "label": 3044,
+      "range": [
+       9,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14520,
+    "key": "AbyssModArmourJewelleryAmanamuSuffixStrengthAndIntelligence",
+    "label": 2805,
+    "group": 115,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 12,
+    "stats": [
+     {
+      "index": 1380,
+      "label": 3046,
+      "range": [
+       9,
+       15
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
     "id": 16299,
     "key": "SpellDamageRing1",
     "label": 3113,
@@ -1497,6 +1750,29 @@ coedata={
     "desc": null
    },
    {
+    "id": 8,
+    "key": "Strength9",
+    "label": 3193,
+    "group": 48,
+    "minlvl": 81,
+    "maxlvl": 100,
+    "power": 35,
+    "stats": [
+     {
+      "index": 564,
+      "label": 2812,
+      "range": [
+       34,
+       36
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
     "id": 86,
     "key": "IncreasedLife9",
     "label": 3194,
@@ -1537,6 +1813,52 @@ coedata={
       ],
       "scalable": true,
       "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14542,
+    "key": "AbyssModBootsAndBeltUlamanSuffixReducedPoisonDurationSelf",
+    "label": 2801,
+    "group": 185,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 25,
+    "stats": [
+     {
+      "index": 13863,
+      "label": 3281,
+      "range": [
+       20,
+       30
+      ],
+      "scalable": true,
+      "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 14544,
+    "key": "AbyssModBootsAndBeltKurgalSuffixReducedBleedDurationSelf",
+    "label": 2809,
+    "group": 187,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 25,
+    "stats": [
+     {
+      "index": 13864,
+      "label": 3283,
+      "range": [
+       20,
+       30
+      ],
+      "scalable": true,
+      "inverted": true,
       "values": true
      }
     ],
@@ -2296,6 +2618,29 @@ coedata={
       ],
       "scalable": true,
       "inverted": true,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 16455,
+    "key": "SoulInfluenceLightningAndChaosResistance",
+    "label": 3575,
+    "group": 317,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 17,
+    "stats": [
+     {
+      "index": 8124,
+      "label": 3043,
+      "range": [
+       3,
+       31
+      ],
+      "scalable": true,
+      "inverted": false,
       "values": true
      }
     ],
@@ -4140,6 +4485,29 @@ coedata={
     "desc": null
    },
    {
+    "id": 14583,
+    "key": "AbyssModFocusUlamanPrefixSpellDamageWhileWieldingMeleeWeapon",
+    "label": 2799,
+    "group": 856,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 70,
+    "stats": [
+     {
+      "index": 19299,
+      "label": 4649,
+      "range": [
+       61,
+       79
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
     "id": 106,
     "key": "IncreasedMana13",
     "label": 4679,
@@ -4356,6 +4724,40 @@ coedata={
      }
     ],
     "desc": null
+   },
+   {
+    "id": 15523,
+    "key": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+    "label": 5057,
+    "group": 1193,
+    "minlvl": 65,
+    "maxlvl": 100,
+    "power": 26,
+    "stats": [
+     {
+      "index": 593,
+      "label": 5067,
+      "range": [
+       7,
+       10
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 27,
+      "label": 2699,
+      "range": [
+       15,
+       20
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
    }
   ]
  },
@@ -4400,6 +4802,8 @@ coedata={
    "1186": 500,
    "1187": 500,
    "1188": 500,
+   "14542": 1,
+   "14544": 1,
    "36": 1000,
    "37": 1000,
    "38": 1000,
@@ -4430,6 +4834,17 @@ coedata={
    "75": 250,
    "76": 250,
    "77": 250,
+   "14517": 1,
+   "14518": 1,
+   "14520": 1,
+   "0": 1000,
+   "1": 1000,
+   "2": 1000,
+   "3": 1000,
+   "4": 1000,
+   "5": 1000,
+   "6": 1000,
+   "7": 1000,
    "229": 1000,
    "230": 1000,
    "231": 1000,
@@ -4442,6 +4857,14 @@ coedata={
    "16439": 500
   },
   "34": {
+   "0": 1000,
+   "1": 1000,
+   "2": 1000,
+   "3": 1000,
+   "4": 1000,
+   "5": 1000,
+   "6": 1000,
+   "7": 1000,
    "36": 1000,
    "37": 1000,
    "38": 1000,
@@ -4500,6 +4923,9 @@ coedata={
    "1352": 1000,
    "1353": 1000,
    "1354": 1000,
+   "14517": 1,
+   "14518": 1,
+   "14520": 1,
    "16299": 1,
    "16300": 1,
    "16301": 1,

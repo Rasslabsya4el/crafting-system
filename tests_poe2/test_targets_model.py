@@ -124,6 +124,27 @@ def test_one_mod_meets_one_requirement_and_the_matching_is_over_all(data):
     assert goal.met_by(boots(data, "ColdResist8", "FireResist8"), data)
     verdict = goal.check(boots(data, "ColdResist8"), data)
     assert len(verdict.missing) == 1
+    assert verdict.missing[0].held is None  # the one cold resistance is spent on a requirement; it is not shown as too low
+
+
+def test_marks_do_not_matter(data, goal):
+    item = Item.build(
+        data, BOOTS, 82, Rarity.RARE,
+        [ExplicitMod("MovementVelocity6", fractured=True), ExplicitMod("FireResist8", desecrated=True), ExplicitMod("ChaosResist4")],
+    )
+    assert goal.met_by(item, data)
+
+
+def test_desecrated_ladders_are_read_only_when_named_or_alone(data):
+    plain = resolve_target(target(Requirement("Strength")), data)
+    assert dict(plain.accepted[0].tiers) == {"Strength8": 1}  # the top tier at item level 82 of the item ladder alone
+    named = resolve_target(target(Requirement("Strength", ladder="StrengthAndDexterity")), data)
+    exclusive = "AbyssModArmourJewelleryUlamanSuffixStrengthAndDexterity"
+    assert dict(named.accepted[0].tiers) == {exclusive: 1}
+    assert named.met_by(Item.build(data, BOOTS, 82, Rarity.RARE, [ExplicitMod(exclusive, desecrated=True)]), data)
+    assert not plain.met_by(Item.build(data, BOOTS, 82, Rarity.RARE, [ExplicitMod(exclusive, desecrated=True)]), data)
+    alone = resolve_target(target(Requirement("LightningAndChaosDamageResistance")), data)
+    assert dict(alone.accepted[0].tiers) == {"AbyssModArmourJewelleryUlamanSuffixLightningChaosResistance": 1}
 
 
 def test_unstated_tier_is_the_top_tier_the_item_level_allows(data):
@@ -195,6 +216,8 @@ def test_a_limit_raise_makes_room(data):
         (lambda: Requirement(()), "names no mod group"),
         (lambda: Requirement(("FireResistance", "FireResistance")), "a group is named twice"),
         (lambda: Requirement(("FireResistance",), worst_tier=0), "is not a whole number from 1 up"),
+        (lambda: Requirement(("FireResistance",), worst_tier=True), "is not a whole number from 1 up"),
+        (lambda: Target(BOOTS, True, Rarity.RARE, (Requirement(("FireResistance",)),)), "item level True is outside 1..100"),
         (lambda: Target(BOOTS, 0, Rarity.RARE, (Requirement(("FireResistance",)),)), "item level 0 is outside 1..100"),
         (lambda: Target(BOOTS, 82, "unique", (Requirement(("FireResistance",)),)), "rarity 'unique' is not one of"),
         (lambda: Target(BOOTS, 82, Rarity.RARE, ()), "names no requirement"),

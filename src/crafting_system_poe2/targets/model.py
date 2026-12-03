@@ -20,7 +20,9 @@ meets a requirement when it is a rung of one of the requirement's ladders at the
 (matched over all requirements, so a cold resistance is not spent on "any resistance" when "cold resistance" also asks it).
 
 Ladders and tiers are the item model's (`items.tier_table`, `items.ladder`): a ladder is the mods of one type, side and domain
-that the base's tags let roll; the base's own domain and the desecrated domain are read. A mod with no tier on the base (one the
+that the base's tags let roll. A group's ladders of the base's own domain are read; its desecrated ladders only when the group
+has none of the base's domain on the base or when `ladder=` names one (a reveal's exclusive mod of Strength and Dexterity is then
+not "Strength" unless asked). A mod with no tier on the base (one the
 base's tags refuse, such as an essence's mod the pool never draws) meets no requirement here.
 
 Not modelled: a minimum roll (the item model stores no values), implicits, quality, corruption and the other states, k-of-n
@@ -62,7 +64,7 @@ class Requirement:
         if len(set(groups)) != len(groups):
             raise TargetError(f"requirement {self}: a group is named twice")
         best = NUMBERING.value["best"]
-        if self.worst_tier is not None and (not isinstance(self.worst_tier, int) or self.worst_tier < best):
+        if self.worst_tier is not None and (type(self.worst_tier) is not int or self.worst_tier < best):
             raise TargetError(f"requirement {self}: worst tier {self.worst_tier!r} is not a whole number from {best} up")
 
     def __str__(self) -> str:
@@ -88,7 +90,7 @@ class Target:
         except ValueError:
             raise TargetError(f"rarity {self.rarity!r} is not one of {', '.join(Rarity)}") from None
         object.__setattr__(self, "requirements", tuple(self.requirements))
-        if not isinstance(self.item_level, int) or not MIN_ITEM_LEVEL <= self.item_level <= MAX_ITEM_LEVEL:
+        if type(self.item_level) is not int or not MIN_ITEM_LEVEL <= self.item_level <= MAX_ITEM_LEVEL:
             raise TargetError(f"item level {self.item_level!r} is outside {MIN_ITEM_LEVEL}..{MAX_ITEM_LEVEL}")
         if not self.requirements:
             raise TargetError("a target names no requirement")
@@ -164,7 +166,10 @@ class Goal:
             if index in matched:
                 continue
             wanted = set(accepted.requirement.groups)
-            held = next((mod for mod in on_item if mod in data.mods and wanted & set(data.mods[mod].groups)), None)
+            spent = set(matched.values())
+            held = next(
+                (mod for mod in on_item if mod not in spent and mod in data.mods and wanted & set(data.mods[mod].groups)), None
+            )
             missing.append(Missing(accepted.requirement, held, table.get(held) if held else None))
         return Verdict(tuple(differences), tuple(missing))
 
@@ -204,7 +209,7 @@ def resolve_target(target: Target, data: GameData) -> Goal:
         asked = [str(item.requirement) for item in accepted if item.side is side]
         if len(asked) > room.of(side):
             raise TargetError(
-                f"{len(asked)} {side.value}es asked ({'; '.join(asked)}) on a {target.rarity} {base.item_class} ({base.name}) "
+                f"{len(asked)} {side.value}{'es' if len(asked) > 1 else ''} asked ({'; '.join(asked)}) on a {target.rarity} {base.item_class} ({base.name}) "
                 f"that holds {room.of(side)}"
             )
     return Goal(target, base_id, accepted)
@@ -231,6 +236,9 @@ def _resolve(requirement: Requirement, target: Target, base_id: str, domain: str
                     f"its ladders there: {', '.join(sorted(key[0] for key in ladders))}"
                 )
             ladders = named
+        elif any(key[2] == domain for key in ladders):
+            # A desecrated ladder of the group is read only when named or when the group has no ladder of the base's domain.
+            ladders = {key: rungs for key, rungs in ladders.items() if key[2] == domain}
         if len(ladders) > 1:
             raise TargetError(
                 f"requirement {requirement}: group {group} has {len(ladders)} ladders on {base_id} "
@@ -260,7 +268,7 @@ def _accepted_rungs(requirement: Requirement, target: Target, group: str, rungs:
     if worst > last:
         raise TargetError(f"requirement {requirement}: tier {worst} is worse than the last tier of group {group} on the base ({last})")
     if worst < top:
-        best = next(mod_id for mod_id in rungs if table[mod_id] == worst)
+        best = min((mod_id for mod_id in rungs if table[mod_id] <= worst), key=lambda mod_id: data.mods[mod_id].required_level)
         raise TargetError(
             f"requirement {requirement}: tier {worst} of group {group} ({best}) needs level {data.mods[best].required_level}; item "
             f"level {target.item_level} rolls tier {top} at best ({UNSTATED_TIER.id})"

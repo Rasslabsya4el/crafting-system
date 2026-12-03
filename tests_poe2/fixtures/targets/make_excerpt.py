@@ -1,8 +1,9 @@
 """Write the targets fixture: an excerpt of the pinned PoE2 data (repoe-fork 0.5.5.10, Craft of Exile 0.5.5.5), unchanged records.
 
 Run once from the repo root with the shared cache filled (`CRAFTING_CACHE_DIR`): `uv run --no-sync python
-tests_poe2/fixtures/targets/make_excerpt.py`. It keeps the bases named below and every mod of domain `item`, prefix or suffix, of the
-groups named below (rollable on the kept bases or not, so a group's mods the base's tags refuse are in it too), every Craft of
+tests_poe2/fixtures/targets/make_excerpt.py`. It keeps the bases named below and every mod of domain `item` or `desecrated`,
+prefix or suffix, of the groups named below (rollable on the kept bases or not, so a group's mods the base's tags refuse are in it
+too), every Craft of
 Exile class of those bases with its weights of the kept mods, and leaves `mods_by_base`, the augments and the stat translations empty
 (targets read none of them). The tests read the written files only; this script is how they were made. A fixture of its own, so the
 item model's excerpt (`fixtures/items/`) is not edited.
@@ -33,6 +34,8 @@ GROUPS = (
     "ChaosResistance",  # also the hand wraps' mods (no spawn tag) and a soul mod
     "ReducedAilmentDuration",  # one group, three ladders on boots (freeze, chill, shock)
     "SpellDamage",
+    "Strength",  # boots: one ladder of the base's domain and two desecrated ones (Strength and Dexterity, and Intelligence)
+    "LightningAndChaosDamageResistance",  # desecrated only on boots
 )
 
 
@@ -54,7 +57,7 @@ def main() -> None:
     mods = sorted(
         key
         for key, record in raw_mods.items()
-        if record["domain"] == "item"
+        if record["domain"] in ("item", "desecrated")
         and record["generation_type"] in ("prefix", "suffix")
         and not set(record["groups"]).isdisjoint(GROUPS)
     )
