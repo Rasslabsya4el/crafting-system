@@ -4,9 +4,9 @@ A `Slot` is one explicit mod seen as: its side, its mod groups, its crafted, fra
 requirements (by index) the mod is good enough for, which the caller computes from its goal. A `State` is the item's rarity, its
 slots (a sorted tuple, so the order mods were added in is not seen), its unrevealed desecrated slots, its quality and its
 corrupted, sanctified and mirrored marks. The item's base, item level, implicits and limit raises are not in it: they are the
-constants of one search (no action of #1863 changes them), and whoever builds the states checks that every item has the start's.
+constants of one search (no action of #1863 or #1891 changes them), and whoever builds the states checks that every item has the start's.
 
-Why two items with one state are one state of the search (exact, not an estimate), for the actions of #1863:
+Why two items with one state are one state of the search (exact, not an estimate), for the actions of #1863 and #1891:
 
 - Transmutation and Augmentation read the rarity, the free slots of each side (the slots per side and the unrevealed ones, against
   a capacity of the constant base, rarity and raises), and the pool, whose mods are cut only by those free sides and by the mod
@@ -14,6 +14,10 @@ Why two items with one state are one state of the search (exact, not an estimate
   both items, and the two results again share one state.
 - An essence reads the rarity, the crafted mods against the limit, and whether the item it makes is valid: the essence mod's
   groups against the item's groups, its side against the free slots. The same on both items, and the results share one state.
+- Regal, Exalted, Chaos and the Orb of Alchemy add as Transmutation and Augmentation do (the pool of the item they draw on, its
+  free sides and its groups); the Alchemy first drops every mod, so it reads only the rarity. A Chaos Orb and an Orb of Annulment
+  remove one of the removable slots with equal chance (every slot but a fractured one, and each unrevealed slot): they read how many
+  there are and the marks, and the item left after removing one slot is in the state of the state left after removing that slot.
 - The goal check reads the base, the rarity and the item level, and matches each mod to the requirements it meets (`meets`), one
   mod to one requirement; it never reads which mod of a ladder it is beyond that.
 

@@ -11,7 +11,7 @@ rules:
     value: {applies_to: rare, removes: 1, adds: 1}
 
   - id: chaos_orb.removal_uniform
-    statement: Without an omen, the mod a Chaos Orb removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, an unrevealed desecrated mod included).
+    statement: Without an omen, the mod a Chaos Orb removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, an unrevealed desecrated mod included). Craft of Exile's PoE2 emulator (https://www.craftofexile.com/?game=poe2, its code read 2026-12-03 in the copy of 2026-11-18) does the same; poec_simRemoveAffix gives every non-fractured mod the same weight, 1000.
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Chaos_Orb
     quote: "removes a random modifier and adds a random modifier to a rare item."
@@ -21,7 +21,7 @@ rules:
     date_read: 2026-12-03
 
   - id: chaos_orb.added_side
-    statement: The mod a Chaos Orb adds may land on either side that has room after the removal, drawn by weight among all eligible mods of both sides; it is not forced to the side of the removed mod.
+    statement: The mod a Chaos Orb adds may land on either side that has room after the removal, drawn by weight among all eligible mods of both sides; it is not forced to the side of the removed mod. Craft of Exile's PoE2 emulator (https://www.craftofexile.com/?game=poe2, its code read 2026-12-03 in the copy of 2026-11-18) does the same; after the removal it calls poec_simRollAffix with no side, over the prefixes and suffixes of the sides not full.
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Crafting
     quote: "Removes an explicit modifier from a magic or rare item without affecting rarity, then adds an explicit modifier."
@@ -31,7 +31,7 @@ rules:
     date_read: 2026-12-03
 
   - id: chaos_orb.floor_on_added_only
-    statement: The floor of a Greater or Perfect Chaos Orb limits only the mod it adds; the mod it removes is drawn as with a plain Chaos Orb.
+    statement: The floor of a Greater or Perfect Chaos Orb limits only the mod it adds; the mod it removes is drawn as with a plain Chaos Orb. Craft of Exile's PoE2 emulator (https://www.craftofexile.com/?game=poe2, its code read 2026-12-03 in the copy of 2026-11-18) does the same; it passes the floor (minLevel) to poec_simRollAffix only, not to poec_simRemoveAffix.
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Greater_Chaos_Orb
     quote: "removes a random modifier and adds a random modifier with minimum modifier level of 35 to a rare item."

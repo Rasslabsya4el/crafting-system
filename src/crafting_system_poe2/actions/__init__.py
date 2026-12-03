@@ -2,24 +2,35 @@
 exact outcome distribution over items (`outcomes.py` says the shape).
 
 The first ones (#1863): `Transmutation` and `Augmentation` in their three tiers (`OrbTier`, the Greater and Perfect floors a cut of
-the pool, `floored`), and `ApplyEssence` for a Lesser, normal or Greater essence on a magic item.
+the pool, `floored`), and `ApplyEssence` for a Lesser, normal or Greater essence on a magic item. The rare-item orbs (#1891):
+`Regal`, `Exalted` and `Chaos` in their three tiers, `Alchemy` and `Annulment` (`rare.py`). `draw.py` holds the one random add
+they share (the floored pool, kept per item shape, and the optional lumping of draws a caller asks for).
 
 Copied in idea from PoE1's `crafting_system.actions`, never imported (ADR-0066). May import only: data, rules, items.
 """
 
 from .essence import ApplyEssence
 from .floor import floored
+from .draw import Lump
 from .magic import Augmentation, OrbTier, Transmutation, floor_of
 from .outcomes import Action, ActionRefused, Outcome
+from .rare import Alchemy, Annulment, Chaos, Exalted, Regal, removable
 
 __all__ = [
     "Action",
     "ActionRefused",
+    "Alchemy",
+    "Annulment",
     "ApplyEssence",
     "Augmentation",
+    "Chaos",
+    "Exalted",
+    "Lump",
     "OrbTier",
     "Outcome",
+    "Regal",
     "Transmutation",
     "floor_of",
     "floored",
+    "removable",
 ]

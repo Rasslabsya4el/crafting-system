@@ -42,7 +42,7 @@ class PlanRefused(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Step:
-    """What the plan does in one state it can reach: the action, its price (with the base's on a restart), the mean cost from
+    """What the plan does in one state it can reach: the action, its price (the base's on a restart), the mean cost from
     here to the goal, and the states it leads to with their exact probabilities."""
 
     state: State

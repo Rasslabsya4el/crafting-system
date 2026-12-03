@@ -3,7 +3,9 @@ first actions (#1863) reach, checked against hand computations; the refusals; an
 
 Data: the committed excerpt `fixtures/planner/` (its `make_excerpt.py`: Tasalian Greaves with every mod its tags let roll, so the
 pool here is the full data's pool, and every essence's boots list). Prices: the dated snapshot `fixtures/prices/prices-2026-12-03.json`
-(#1838, poe.ninja, Runes of Aldur) with its one normal base (#1876), unchanged unless a test says what it adds.
+(#1838, poe.ninja, Runes of Aldur) with its one normal base (#1876), unchanged unless a test says what it adds, except that the
+rare-item orbs of #1891 (Regal, Exalted, Chaos, Alchemy, Annulment: `RARE_ORBS`) are taken out of it here, so these plans stay the
+plans over #1863's actions they were hand-worked for; the plans with those orbs are `test_planner_rare.py`'s.
 
 The base: the snapshot's `bases` price a normal Tasalian Greaves of item level 82 at 7.4 Exalted Orbs (`BASE`), the mean of the
 cheapest five of 186 instant-buyout listings on the trade site, Runes of Aldur, 2026-12-03 (hand-worked in
@@ -84,9 +86,18 @@ def data():
     return normalize_game_data(raw, parse_coe((FIXTURES / "coe" / "data.json").read_bytes()), version="0.5.5.10", weights_pin=WEIGHTS_PIN)
 
 
+RARE_ORBS = frozenset(
+    {f"{tier}{orb}" for tier in ("", "Greater ", "Perfect ") for orb in ("Regal Orb", "Exalted Orb", "Chaos Orb")}
+    | {"Orb of Alchemy", "Orb of Annulment"}
+)
+
+
 @pytest.fixture(scope="module")
 def snapshot() -> PriceFile:
-    return load_price_file(PRICES)
+    """The snapshot without `RARE_ORBS` (see the module docstring)."""
+    prices = load_price_file(PRICES)
+    assert RARE_ORBS <= set(prices.prices)
+    return dataclasses.replace(prices, prices={name: entry for name, entry in prices.prices.items() if name not in RARE_ORBS})
 
 
 def with_prices(prices: PriceFile, added: dict[str, float]) -> PriceFile:
@@ -213,7 +224,7 @@ def test_first_proof_movement_speed_and_the_essence_mod(data, ruin_priced):
     assert step_of("ChaosResist5").move.action == "Perfect Orb of Augmentation"
     assert step_of("IncreasedLife9").move.restart and step_of("ChaosResist2").move.restart
     restarts = [step for step in plan.steps if step.move.restart]
-    assert all(step.price == float(BASE) + float(GREATER_TRANSMUTATION) for step in restarts)  # each retry pays the base again
+    assert restarts and all(step.price == float(BASE) for step in restarts)  # each retry pays the base again
 
 
 def test_with_the_snapshot_alone_the_essence_is_left_out_and_the_orbs_bring_the_chaos_resistance(data, snapshot):
@@ -228,7 +239,7 @@ def test_with_the_snapshot_alone_the_essence_is_left_out_and_the_orbs_bring_the_
     plan = plan_target(MOVEMENT_SPEED_AND_RUIN, snapshot, data)
     assert RUIN_NAME in [item.name for item in plan.unpriced] and RUIN_NAME not in [name for name, _ in plan.considered]
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
-    assert {step.move.action for step in plan.steps} == {
+    assert {step.move.action for step in plan.steps if not step.move.restart} == {
         "Greater Orb of Transmutation", "Greater Orb of Augmentation", "Perfect Orb of Augmentation", "Greater Essence of the Mind",
     }  # fmt: skip
 
@@ -244,7 +255,9 @@ def test_the_whole_reference_target(data, ruin_priced):
 
     plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
-    assert {step.move.action for step in plan.steps} == {"Perfect Orb of Transmutation", "Perfect Orb of Augmentation", RUIN_NAME}
+    assert {step.move.action for step in plan.steps if not step.move.restart} == {
+        "Perfect Orb of Transmutation", "Perfect Orb of Augmentation", RUIN_NAME,
+    }  # fmt: skip
 
 
 def test_the_whole_reference_target_without_a_price_for_its_essence_is_refused(data, snapshot):
