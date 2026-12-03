@@ -1,0 +1,28 @@
+# PoE2 mechanic family: affix_count (how many prefixes and suffixes an item of a rarity and class may hold).
+rules:
+  - id: affix_count.max_per_side_by_rarity
+    statement: A normal item holds no explicit mods; a magic item holds at most 1 prefix and 1 suffix; a rare item holds at most 3 prefixes and 3 suffixes. Rare jewels are the exception in affix_count.rare_jewel_max_per_side. Augments that raise the count (Serle's Triumph, one more suffix) and Delirium amulet bases (one side fewer) are not in this claim.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Magic items ... have a default modifier limit of 2 (1 prefix and 1 suffix) , while almost all rare items have a default modifier limit of 6 (3 prefixes and 3 suffixes)- the exception being rare jewels, which have a limit of 4 (2 prefixes and 2 suffixes)."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {normal: 0, magic: 1, rare: 3}
+
+  - id: affix_count.rare_jewel_max_per_side
+    statement: A rare jewel holds at most 2 prefixes and 2 suffixes. Only the item class Jewel of the repoe-fork PoE2 export (0.5.5.10) is admitted; whether the class AbyssJewel shares this count is left to the item model's ticket.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "the exception being rare jewels, which have a limit of 4 (2 prefixes and 2 suffixes)."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {rare: 2, item_classes: [Jewel]}
+
+  - id: affix_count.classes_never_rare
+    statement: Flasks, charms and relics are never rare, so they hold at most 1 prefix and 1 suffix, and no action that makes or needs a rare item applies to them (an Orb of Alchemy among them). The item classes are those of the repoe-fork PoE2 export 0.5.5.10 (`item_classes.json`), where charms are the class UtilityFlask.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Rarity
+    quote: "Flasks and Charms cannot be of rare rarity."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {item_classes: [LifeFlask, ManaFlask, UtilityFlask, Relic, SmallRelic, MediumRelic, LargeRelic, SanctumSpecialRelic]}

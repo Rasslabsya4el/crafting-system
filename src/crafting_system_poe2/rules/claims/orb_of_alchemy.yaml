@@ -1,0 +1,21 @@
+# PoE2 mechanic family: orb_of_alchemy.
+rules:
+  - id: orb_of_alchemy.to_rare_with_four
+    statement: An Orb of Alchemy makes a normal or a magic item rare with 4 random mods; the mods of a magic item are not kept. It cannot be used on flasks, charms or relics (affix_count.classes_never_rare).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Orb_of_Alchemy
+    quote: "Upgrades a Normal or Magic item to a Rare item with 4 random modifiers ... Current modifiers are not retained."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {from: [normal, magic], to: rare, keeps_mods: false, mods: 4}
+
+  - id: orb_of_alchemy.side_split
+    statement: The 4 mods of an Orb of Alchemy are 2 prefixes and 2 suffixes, as the wiki's Rarity page says; no other source confirms it, and the note on the PoE2 systems lists the split as open.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Rarity
+    quote: "a rare item using an Orb of Alchemy guaranteeing four affixes - 2 prefixes and 2 suffixes."
+    question: Are the 4 mods an Orb of Alchemy adds always 2 prefixes and 2 suffixes, or is the split drawn (3+1 or 1+3 possible), and with which odds?
+    in_game_check: Use 50 Orbs of Alchemy on normal items of one base and write down how many prefixes and suffixes each result has; one 3+1 or 1+3 result refutes the fixed split.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {prefixes: 2, suffixes: 2}

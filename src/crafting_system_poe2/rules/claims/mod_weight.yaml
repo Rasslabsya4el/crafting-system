@@ -1,0 +1,18 @@
+# PoE2 mechanic family: mod_weight (how likely each eligible mod is to be drawn).
+rules:
+  - id: mod_weight.not_in_client
+    statement: The PoE2 game client ships no mod weights; its spawn weights are only 0 or 1 (whether a mod can roll on a base tag, not how often). The repoe-fork PoE2 export 0.5.5.10 agrees (every spawn weight is 0 or 1).
+    confidence: stated
+    source: https://www.craftofexile.com/weightings?game=poe2
+    quote: "Unfortunaly the information regarding modifier weightings is not part of the game client's for Path of Exile 2"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: mod_weight.craft_of_exile_absolute
+    statement: The weight of a mod is Craft of Exile's figure for it in the pinned Craft of Exile data patch (0.5.5.5 on 2026-12-03), taken as exact, and a random mod is drawn among the eligible mods with a chance in proportion to that weight. This is the owner's decision of 2026-12-03; it is not an in-game check. Loading the table is the data module's work.
+    confidence: owner
+    source: https://github.com/Rasslabsya4el/crafting-system/issues/1837#issuecomment-7373972678
+    quote: "Craft of Exile's PoE2 weights are taken as absolute. ... the weight of a mod is the Craft of Exile figure of the pinned data patch; it is not an `assumed` claim and not an in-game check."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {source: Craft of Exile, data_patch: "0.5.5.5"}

@@ -1,0 +1,10 @@
+# PoE2 mechanic family: regal_orb (and its Greater and Perfect versions; floors in currency_tier).
+rules:
+  - id: regal_orb.magic_to_rare
+    statement: A Regal Orb makes a magic item rare, keeping its mods and adding one random mod. Its Greater and Perfect versions do the same with a floor on the added mod's level.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Regal_Orb
+    quote: "Right click this item then left click a magic item to apply it. Current modifiers are retained and a new one is added."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {from: magic, to: rare, keeps_mods: true, adds: 1}

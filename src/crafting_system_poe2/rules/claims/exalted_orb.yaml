@@ -1,0 +1,10 @@
+# PoE2 mechanic family: exalted_orb (and its Greater and Perfect versions; floors in currency_tier; omens in omen).
+rules:
+  - id: exalted_orb.adds_to_rare
+    statement: An Exalted Orb adds one random mod to a rare item that has room for it (at most 3 prefixes and 3 suffixes). Its Greater and Perfect versions do the same with a floor on the mod's level.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Exalted_Orb
+    quote: "Augments a Rare item with a new random modifier ... Rare items can have up to six random modifiers."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {on: rare, adds: 1}

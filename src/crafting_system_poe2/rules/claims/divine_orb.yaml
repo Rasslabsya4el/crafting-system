@@ -1,0 +1,9 @@
+# PoE2 mechanic family: divine_orb (omens in omen).
+rules:
+  - id: divine_orb.rerolls_values
+    statement: A Divine Orb rerolls the numeric values of every implicit and explicit mod of an item within each mod's range, except fractured mods, which keep their values. It cannot be used on a corrupted item.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Divine_Orb
+    quote: "Divine Orbs reroll the values within the range of all implicit and explicit modifiers on an item. It cannot be used on a Corrupted item. It has no effect on fractured modifiers."
+    patch: "0.5.5h"
+    date_read: 2026-12-03

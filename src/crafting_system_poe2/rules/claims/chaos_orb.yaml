@@ -1,0 +1,41 @@
+# PoE2 mechanic family: chaos_orb (and its Greater and Perfect versions; floors in currency_tier; omens in omen).
+# Unlike PoE1's Chaos Orb, it swaps one mod; it does not reroll the item.
+rules:
+  - id: chaos_orb.swaps_one_mod
+    statement: A Chaos Orb used on a rare item removes one random mod, then adds one random mod. It does not reroll the whole item. Fractured mods are never removed (fracturing_orb.locks_mod).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Chaos_Orb
+    quote: "Removes a random modifier and augments a Rare item with a new random modifier"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {on: rare, removes: 1, adds: 1}
+
+  - id: chaos_orb.removal_uniform
+    statement: Without an omen, the mod a Chaos Orb removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, an unrevealed desecrated mod included).
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Chaos_Orb
+    quote: "removes a random modifier and adds a random modifier to a rare item."
+    question: Is the mod a Chaos Orb removes drawn uniformly among the non-fractured explicit mods, or weighted (by tier, level or side)?
+    in_game_check: Use 60 Chaos Orbs in a row on one rare with 6 mods and no fractured mod, and write down each time whether the removed mod was a prefix or a suffix and its tier; with 3 of each, prefixes and suffixes should each leave about 30 times, and high tiers as often as low ones.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: chaos_orb.added_side
+    statement: The mod a Chaos Orb adds may land on either side that has room after the removal, drawn by weight among all eligible mods of both sides; it is not forced to the side of the removed mod.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Removes an explicit modifier from a magic or rare item without affecting rarity, then adds an explicit modifier."
+    question: Is the mod a Chaos Orb adds free to land on either side, or forced to the side the removed mod came from?
+    in_game_check: On a rare with 3 prefixes and 2 suffixes, activate an Omen of Sinistral Erasure and use a Chaos Orb (it removes a prefix), 30 times; if any result has 2 prefixes and 3 suffixes, the added mod is not forced to the removed side, and if all 30 keep 3 prefixes and 2 suffixes, it is.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: chaos_orb.floor_on_added_only
+    statement: The floor of a Greater or Perfect Chaos Orb limits only the mod it adds; the mod it removes is drawn as with a plain Chaos Orb.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Greater_Chaos_Orb
+    quote: "removes a random modifier and adds a random modifier with minimum modifier level of 35 to a rare item."
+    question: Does the floor of a Greater or Perfect Chaos Orb affect only the added mod, or also which mod is removed?
+    in_game_check: Use 40 Greater Chaos Orbs in a row on one 6-mod rare and write down each time whether the removed mod's level was below 35; mods below 35 should leave in proportion to their count on the item, as with a plain Chaos Orb.
+    patch: "0.5.5h"
+    date_read: 2026-12-03

@@ -1,0 +1,95 @@
+# PoE2 mechanic family: desecration (Abyss bones add an unrevealed desecrated mod; the Well of Souls reveals it; omens in omen).
+# The Altered Collarbone (Genesis Tree, a 0.5 league craft) is out of these first claims.
+rules:
+  - id: desecration.bones_by_item_class
+    statement: Each bone desecrates rare items of its kind only - a Jawbone a weapon or quiver, a Rib an armour, a Collarbone an amulet, ring or belt, a Cranium a jewel, a Vertebrae a waystone. The Preserved Vertebrae no longer drops.
+    confidence: stated
+    source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22StackableCurrency%22%20AND%20items.name%20LIKE%20%22%25bone%25%22&limit=300&format=json
+    quote: "Ancient Jawbone | Desecrates a Rare Weapon or Quiver ... Preserved Rib | Desecrates a Rare Armour ... Preserved Collarbone | Desecrates a Rare Amulet, Ring or Belt ... Preserved Cranium | Desecrates a Rare Jewel ... Preserved Vertebrae | Desecrates a Rare Waystone (drop enabled: 0)"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value:
+      jawbone: [weapon, quiver]
+      rib: [armour]
+      collarbone: [amulet, ring, belt]
+      cranium: [jewel]
+      vertebrae: [waystone]
+      drop_disabled: [Preserved Vertebrae]
+
+  - id: desecration.bone_tiers
+    statement: A Gnawed bone can be used only on an item of item level 64 or below; a Preserved bone has no such limit and no floor; an Ancient bone has a minimum modifier level of 40 (its effect on the reveal is desecration.ancient_floor_on_reveal).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Gnawed_Jawbone
+    quote: "This item can only be used on items of item level 64 or below."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value:
+      gnawed: {item_level_max: 64}
+      preserved: {}
+      ancient: {mod_level_min: 40}
+
+  - id: desecration.ancient_floor_on_reveal
+    statement: The floor of an Ancient bone (40) acts on the reveal as a Greater orb's floor does on an added mod - every one of the three options is at least level 40, except that the best tier of a mod type whose every tier is below 40 stays eligible.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Ancient_Jawbone
+    quote: "Minimum Modifier Level: The modifier options when the desecrated modifier is revealed are at least this level or higher, except if a specific modifier type would be excluded entirely from being able to roll."
+    question: What exactly does the Ancient bone's level-40 floor do at the reveal - does it bind all three options, the exclusive desecrated ones included, and does it keep the best tier of a mod type that lies wholly below 40?
+    in_game_check: Desecrate 20 rares of one base with Ancient bones and reveal each; write down the level of every offered option (poe2db lists mod levels) and whether any option is below 40, and whether such an option is the best tier of its type.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {mod_level_min: 40}
+
+  - id: desecration.adds_unrevealed
+    statement: A bone used on a rare item adds one unrevealed desecrated mod, which already takes a prefix or a suffix slot. If the item's affixes are full, the bone first removes a random affix.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Preserved_bone
+    quote: "can be used on specific classes of rare items to add a desecrated modifier. If the affixes of an item are full, it will remove a random affix first."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: desecration.full_item_removal
+    statement: On a full item, the affix a bone removes is drawn with equal chance among its removable mods (not fractured), and the desecrated mod then takes the side the removed mod left, unless a Necromancy omen names a side.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Preserved_bone
+    quote: "If the affixes of an item are full, it will remove a random affix first."
+    question: On a full rare, is the affix a bone removes drawn uniformly among the non-fractured mods, and does the new desecrated mod take the side that was freed? With a Necromancy omen, is the removed affix taken from the omen's side?
+    in_game_check: Use 30 Preserved bones on full rares (3 prefixes, 3 suffixes, none fractured) and write down which side lost a mod and on which side the unrevealed mod sits; then 10 more with an Omen of Sinistral Necromancy.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: desecration.reveal_one_of_three
+    statement: At the Well of Souls the unrevealed mod is revealed as the player's choice of one of three offered mods, all of the side the unrevealed mod sits on. On an item of item level 65 or more (jewels aside) at least one option is an exclusive desecrated mod when one can roll on that item and side.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Desecrated_modifier
+    quote: "When revealing a desecrated modifier, at least one of the options provided will be an exclusive desecrated modifier ... as long as the the item is of an appropriate item level (typically ilvl 65+ for non-jewels) and if there is at least one rollable exclusive desecrated modifier for that item type"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {options: 3, choose: 1, exclusive_from_item_level: 65}
+
+  - id: desecration.no_exclusive_prefixes
+    statement: Body armours, helmets, gloves and boots have no exclusive desecrated prefixes, and sceptres have no exclusive desecrated mods at all, so their reveals offer only ordinary mods on those sides.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Desecrated_modifier
+    quote: "Body Armours, Helmets, Gloves, and Boots do not have exclusive desecrated prefixes. Sceptres do not have exclusive desecrated prefixes or suffixes."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: desecration.reveal_draw
+    statement: The three options of a reveal are drawn one after another without replacement (three different mods, at most one per mod group) by the mods' weights (mod_weight.craft_of_exile_absolute), with one exclusive desecrated option forced when desecration.reveal_one_of_three says so.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Desecrated_modifier
+    quote: "It is possible to have more than one option to offer an exclusive desecrated modifier. Regular affixes appear to use their usual weights, while exclusive modifiers appear to have uneven weights."
+    question: Are the three reveal options drawn without replacement, one per mod group, by the ordinary weights, and how is the forced exclusive option placed among them?
+    in_game_check: Reveal 30 desecrated mods on items of item level 65 or more of one class and side, and write down the three options each time; look for a repeated mod or mod group among the three, and count how many options are exclusive.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: desecration.abyssal_echoes_redraw
+    statement: With an Omen of Abyssal Echoes the player may reroll the three options once; the new three are drawn by the same rule as the first three, independently of them.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Desecrated_modifier
+    quote: "It is possible to reroll the three offered modifiers when revealed once if the player activates an Omen of Abyssal Echoes before revealing the desecrated modifier."
+    question: Does the Abyssal Echoes reroll draw three new options by the same rule as the first draw (the first three may come again), or does it exclude the first three?
+    in_game_check: Reveal 20 desecrated mods with an Omen of Abyssal Echoes, reroll each time, and write down how often a mod of the first three comes again among the second three.
+    patch: "0.5.5h"
+    date_read: 2026-12-03

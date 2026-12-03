@@ -1,0 +1,28 @@
+# PoE2 mechanic family: fracturing_orb.
+rules:
+  - id: fracturing_orb.locks_mod
+    statement: A Fracturing Orb, used on a rare item with at least 4 explicit mods that is not fractured yet, fractures one random explicit mod. A fractured mod cannot be removed or rerolled and its values cannot be changed.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Fracturing Orb || Only usable on rare items with at least 4 explicit modifiers || Fractures a random explicit modifier. Fractured mods cannot be removed, rerolled, or have its values changed."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {on: rare, min_mods: 4}
+
+  - id: fracturing_orb.not_desecrated
+    statement: A desecrated mod is never the one fractured, but it counts toward the 4 mods a Fracturing Orb needs.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Fracturing_Orb
+    quote: "Desecrated modifiers cannot be fractured, although they can count towards the minimum 4 modifiers required to use a Fracturing Orb."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: fracturing_orb.choice_uniform
+    statement: The mod a Fracturing Orb fractures is drawn with equal chance among the item's explicit mods that are not desecrated (1 in 3 on an item with 3 such mods and a desecrated one).
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Fracturing_Orb
+    quote: "including a desecrated modifier will increase the optimal odds of a desirable fracture from 1/4 to 1/3."
+    question: Is the mod a Fracturing Orb fractures drawn uniformly among the eligible mods (the community's belief), or weighted?
+    in_game_check: Use 30 Fracturing Orbs on rares with exactly 4 non-desecrated mods (2 prefixes, 2 suffixes) and write down which side and tier was fractured; each side should come about 15 times, high tiers as often as low ones.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
