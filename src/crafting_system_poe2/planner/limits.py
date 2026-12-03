@@ -13,7 +13,7 @@ over those states; the answer names the limit (`Plan.stopped`, OR-13), or, when 
 `search.py`), so a state that takes seconds does not carry the walk past its limit.
 
 A time net is shared between the walk and the solve after it (#1905): the walk stops at `WALK_SHARE` of the net (a stop that leaves a
-second or more says so: "stopped 6 s before the time limit of 60 s, to leave room for what follows"), and the solve, on what the walk
+stop says so: "stopped 6 s before the time limit of 60 s, to leave room for what follows", `search.stop_words`), and the solve, on what the walk
 kept, may run until `AFTER_NET` of the net past it (`budget.AFTER_NET`, 5%; the solve asks between two of its steps,
 `solver.solve_packed_model(late=...)`). So a run under a time net answers by the net plus 5% of it, or past that is refused with the
 reason (`entry.py`); one step of the walk's making or of the solve that has begun runs to its end, and the solve's steps are short (a

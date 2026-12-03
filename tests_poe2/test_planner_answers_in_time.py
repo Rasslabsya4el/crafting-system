@@ -79,13 +79,17 @@ class Slow:
 
     name: str = "Slow Orb"
     guard: float = 30.0
+    rare_only: bool = False  # legal only on a rare item
 
     def refusal(self, data, item: Item) -> str | None:
-        return "a normal item" if item.rarity is Rarity.NORMAL else None
+        if item.rarity is Rarity.NORMAL or (self.rare_only and item.rarity is not Rarity.RARE):
+            return f"not on a {item.rarity} item"
+        return None
 
     def outcomes(self, data, item: Item, lump=None):
-        if item.rarity is Rarity.NORMAL:
-            raise ActionRefused("a normal item")
+        refused = self.refusal(data, item)
+        if refused is not None:
+            raise ActionRefused(refused)
         began = time.perf_counter()
         while time.perf_counter() - began < self.guard:
             allowance = allowed()
@@ -95,12 +99,12 @@ class Slow:
         raise AssertionError("the making was never stopped")
 
 
-def with_slow(monkeypatch, price: float = 1.0) -> None:
+def with_slow(monkeypatch, slow: Slow = Slow(), price: float = 1.0) -> None:
     offered = entry.offers_for
 
     def offers_for(data, base_id, prices):
         found = offered(data, base_id, prices)
-        return Offers((*found.offered, Offer(Slow(), price)), found.unpriced)
+        return Offers((*found.offered, Offer(slow, price)), found.unpriced)
 
     monkeypatch.setattr(entry, "offers_for", offers_for)
 
@@ -111,7 +115,7 @@ def test_a_state_that_takes_seconds_is_cut_and_the_run_answers_within_five_perce
     with_slow(monkeypatch)
     net = 4.0
     began = time.perf_counter()
-    with pytest.raises(PlanRefused, match=r"^the search stopped at the time limit of 4 s .*: no plan found yet; ") as refused:
+    with pytest.raises(PlanRefused, match=r"^the search stopped 0\.\d s before the time limit of 4 s, to leave room for what follows \(3\.\d s spent\): no plan found yet; ") as refused:
         plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net))
     spent = time.perf_counter() - began
     assert limits.WALK_SHARE * net <= spent <= net * (1 + AFTER_NET)
@@ -187,6 +191,21 @@ def test_the_solve_deadline_is_five_percent_past_the_net():
     clock.began = time.perf_counter() - 63.0
     assert late() is True
     assert limits.solve_deadline(Budget.in_states(10).start()) is None and limits.solve_deadline(None) is None
+
+
+def test_a_cut_inside_a_state_still_gives_the_plan_found_with_its_exact_mean(data, ruin_priced, monkeypatch):
+    """`Slow` legal only on a rare item (one Greater Essence of Ruin away from a magic one): the walk is cut in the first rare state's
+    build, and the plan found over the states built is given, its mean the exact mean of the plan the player follows."""
+    from test_planner_limits import holds_its_mean
+
+    with_slow(monkeypatch, Slow(rare_only=True))
+    net = 4.0
+    began = time.perf_counter()
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net))
+    assert time.perf_counter() - began <= net * (1 + AFTER_NET)
+    assert plan.stopped.limit == TIME and plan.lines()[1].startswith("The search stopped 0.")
+    assert "Slow Orb" not in {step.move.action for step in plan.steps}
+    holds_its_mean(plan)
 
 
 # --- #1906: a solve that fails is a refusal ----------------------------------------------------------------------------------

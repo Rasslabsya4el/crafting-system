@@ -183,6 +183,17 @@ class Search:
             yield SolverAction(RESTART, self.base_price, ((self.start, 1),))
 
 
+def stop_words(binding: Binding) -> str:
+    """`binding` in words (`Binding.words`), except a walk stopped by its share of a time net less than `budget.EARLY_SECONDS` before
+    the net, which `Binding.words` would call "at the time limit": it says how long before the net it stopped, to the tenth of a second."""
+    if binding.limit == TIME and binding.reached < binding.given and not binding.early:
+        return (
+            f"{binding.stage} stopped {binding.given - binding.reached:.1f} s before the time limit of {binding.given:,.0f} s, to leave "
+            f"room for what follows ({binding.reached:.1f} s spent)" + (f": {binding.what}" if binding.what else "")
+        )
+    return binding.words()
+
+
 def _weights(grouped: dict[State, Fraction]) -> tuple[tuple[State, int], ...]:
     """Exact fractions as integer weights over their common denominator."""
     denominator = math.lcm(*(probability.denominator for probability in grouped.values()))

@@ -119,7 +119,7 @@ def start_price(
     raise NoStartPrice(
         f"{_why_unpriced(prices, name)}, and no price was stated for it (`base_price`); a plan never counts the base at 0, since "
         f"every retry buys a new one ({NO_BASE_PRICE_ISSUE}). A normal base of item level {item_level} is priced only from the trade "
-        f"site: `python -m crafting_system_poe2.prices fetch --out FILE --base \"{name}@{item_level}\"` reads it there (every fetch "
+        f"site: `python -m crafting_system_poe2.prices fetch --out FILE --base \"{name}@{item_level}\"` reads it into the price file (every fetch "
         f"reads the start bases, `trade_bases.START_BASES`), and `python -m crafting_system_poe2.prices build ... --trade-bases FILE` "
         f"records a search saved earlier (#1892)"
     )

@@ -46,7 +46,7 @@ from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_targ
 
 from .limits import machine_budget, solve_deadline
 from .offers import NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
-from .search import NO_RESET, Move, Search
+from .search import NO_RESET, Move, Search, stop_words
 
 NOT_PROVED = "best plan found, not proved"
 
@@ -94,7 +94,7 @@ class Plan:
         """The plan in words: the start, then each action the plan uses with the states it is used in."""
         found = [f"{self.label}: mean cost {self.mean_cost:.4g} Exalted Orbs."]
         if self.stopped is not None:
-            words = self.stopped.words()
+            words = stop_words(self.stopped)
             found.append(f"{words[:1].upper()}{words[1:]}.")
         price = f"{self.start_price:.4g} Exalted Orbs" + (f" ({self.start_fact})" if self.start_fact else "")
         found.append(f"Buy a normal {self.base_name}, item level {self.target.item_level}: {price}.")
@@ -169,7 +169,7 @@ def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedP
 
 
 def _stopped_before_a_plan(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
-    stop = dataclasses.replace(search.stopped, what=NO_PLAN).words()  # type: ignore[arg-type]
+    stop = stop_words(dataclasses.replace(search.stopped, what=NO_PLAN))  # type: ignore[arg-type]
     return (
         f"{stop}; no plan from a normal {base_name} of item level {target.item_level} reached the target over the {search.built:,} "
         f"states it built (of the {len(search.item_of):,} it knew), {_reached(target, search, considered, unpriced)}"
@@ -178,7 +178,7 @@ def _stopped_before_a_plan(target: Target, base_name: str, search: Search, consi
 
 def _not_solved(target: Target, base_name: str, search: Search, considered, unpriced, error: ConvergenceError, clock) -> str:
     """The refusal of a solve that did not end (`Late`, past `AFTER_NET` of the time net) or could not certify its values."""
-    walk = "" if search.stopped is None else f"{dataclasses.replace(search.stopped, what='').words()}; "  # type: ignore[arg-type]
+    walk = "" if search.stopped is None else f"{stop_words(dataclasses.replace(search.stopped, what=''))}; "  # type: ignore[arg-type]
     if isinstance(error, Late):
         seconds = clock.budget.seconds
         why = (
