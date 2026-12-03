@@ -23,6 +23,7 @@ Locks (the abstraction of `make_plan` has none; `Peek` is solved elsewhere).
 
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -192,6 +193,20 @@ class PackedPolicy(Mapping):
         """Let go of the actions built so far (each holds its kernel's outcomes); they are built again when asked. A walk of the whole policy
         that stopped at a memory net leaves them all held (R13's divergence walk under #1600)."""
         self._built.clear()
+
+    @contextmanager
+    def built_for_now(self) -> Iterator[None]:
+        """Let go, on leaving, of the actions built inside (each holds its kernel's outcomes), and keep those built before.
+
+        For a reader that walks the whole policy once and keeps nothing of it: the reach and flow limits of a finished plan
+        (`_plan.display_limits`), whose walk built every action and left them held with the plan for the rest of the run (#1987: 174 MB on
+        R10, 294 MB on R05). Inside, an action asked twice is built once; outside, any action asked is built again, as after `release`."""
+        before = set(self._built)
+        try:
+            yield
+        finally:
+            for i in [i for i in self._built if i not in before]:
+                del self._built[i]
 
     def __iter__(self) -> Iterator[CompressedState]:
         states = self._walked.states
