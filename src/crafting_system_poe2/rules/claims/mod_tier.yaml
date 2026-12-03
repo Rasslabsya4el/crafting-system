@@ -1,0 +1,18 @@
+# PoE2 mechanic family: mod_tier (how the tiers of an explicit mod are numbered and gated).
+rules:
+  - id: mod_tier.numbering
+    statement: The tiers of an explicit mod are numbered from the best, so tier 1 is the highest tier of that mod type on that base.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Modifier
+    quote: "In Path of Exile 2, the highest tier is '''Tier 1'''. Higher tiers have higher [[item level]] requirements for them to appear."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {best: 1}
+
+  - id: mod_tier.item_level_gate
+    statement: A tier of a mod can roll only on an item whose item level is at least that tier's required level; better tiers require higher levels.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Modifier
+    quote: "The highest tier, Tier 1, is +(31–33) Dex. However, the Tier 1 mod can only roll on items that are level 74 or higher."
+    patch: "0.5.5h"
+    date_read: 2026-12-03

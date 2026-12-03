@@ -1,0 +1,20 @@
+# PoE2 mechanic family: orb_of_annulment (omens in omen).
+rules:
+  - id: orb_of_annulment.removes_one
+    statement: An Orb of Annulment removes one random explicit mod from a magic or rare item; the rarity does not change. Fractured mods are never removed.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Orb of Annulment || Only usable on magic or rare items || Removes an explicit modifier from a magic or rare item without affecting rarity"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {applies_to: [magic, rare], removes: 1}
+
+  - id: orb_of_annulment.removal_uniform
+    statement: Without an omen, the mod an Orb of Annulment removes is drawn with equal chance among the item's removable mods (every explicit mod that is not fractured, a desecrated mod included).
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Orb_of_Annulment
+    quote: "remove a random modifier from a magic or rare item."
+    question: Is the mod an Orb of Annulment removes drawn uniformly among the non-fractured explicit mods, or weighted (by tier, level or side)?
+    in_game_check: On 60 rares with 6 mods and no fractured mod (3 prefixes, 3 suffixes), use one Orb of Annulment each and write down whether a prefix or a suffix left and its tier; prefixes and suffixes should each leave about 30 times, and high tiers as often as low ones.
+    patch: "0.5.5h"
+    date_read: 2026-12-03

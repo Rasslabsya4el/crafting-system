@@ -1,0 +1,48 @@
+# PoE2 mechanic family: essence (Lesser, normal, Greater, Perfect and Corrupted essences; omens in omen).
+# Which mod each essence adds on each item class is data (poe2db's essence tables), not a claim here.
+rules:
+  - id: essence.lower_tiers_magic_to_rare
+    statement: A Lesser, normal or Greater essence makes a magic item rare and adds the essence's fixed mod, as a crafted mod; the magic item's mods are kept.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Lesser/regular/Greater Essences || Only usable on magic items || Upgrades an item from magic to rare, adding one guaranteed crafted modifier"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {tiers: [lesser, normal, greater], from: magic, to: rare, adds: 1}
+
+  - id: essence.perfect_and_corrupted_replace
+    statement: A Perfect or Corrupted essence, used on a rare item, removes one random explicit mod and then adds the essence's fixed mod as a crafted mod; the item stays rare.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafting
+    quote: "Perfect/Corrupted Essences, Alloys, Liquid Emotions || Only usable on rare items || Removes an explicit modifier from a rare item without affecting rarity, then adds an guaranteed crafted modifier"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {tiers: [perfect, corrupted], applies_to: rare, removes: 1, adds: 1}
+
+  - id: essence.mod_is_fixed_and_crafted
+    statement: The mod an essence adds is fixed (by the essence and the item's class), and it is a crafted mod, so it takes the item's one crafted slot (mod_limits.crafted_per_item).
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Modifier
+    quote: "Crafted || A guaranteed modifier granted by an essence, alloy or jewel-instilled emotion. An item can only have one crafted modifier."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: essence.removal_uniform
+    statement: Without an omen, the mod a Perfect or Corrupted essence removes is drawn with equal chance among the item's mods it may remove; a fractured mod is never removed, and a desecrated mod may be.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Essence
+    quote: "perfect and corrupted essences will remove a random modifier and augments a rare item with new one."
+    question: Is the mod a Perfect or Corrupted essence removes drawn uniformly among the removable mods, and how do fractured and desecrated (revealed or not) mods take part in that draw?
+    in_game_check: On 30 rares with 6 mods, one of them fractured and one an unrevealed desecrated mod, use one Perfect essence each and write down which mod left; the fractured one should never leave, and each of the other 5 about 6 times.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: essence.on_item_with_crafted_mod
+    statement: A Perfect or Corrupted essence is taken as unusable on an item that already has a crafted mod (one crafted mod per item), so a plan never uses one there.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Crafted_modifier
+    quote: "Only 1 crafted modifier is allowed per item generally (as of Patch 0.5)."
+    question: What does a Perfect or Corrupted essence do on a rare that already has a crafted mod - refuse, always remove the old crafted mod, or remove a random mod and fail when the old crafted mod stays?
+    in_game_check: Put a Greater essence mod on a magic item (it becomes rare with a crafted mod), then try a Perfect essence of another kind on it 5 times, and write down whether the game refuses it or which mod leaves.
+    patch: "0.5.5h"
+    date_read: 2026-12-03

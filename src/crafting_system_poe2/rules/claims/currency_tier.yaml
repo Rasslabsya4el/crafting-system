@@ -1,0 +1,41 @@
+# PoE2 mechanic family: currency_tier (Greater and Perfect orbs: a floor on the level of the mods they add).
+rules:
+  - id: currency_tier.floors
+    statement: The Greater and Perfect versions of an orb add only mods whose required level is at least the orb's minimum modifier level. Transmutation and Augmentation have 44 (Greater) and 70 (Perfect); Regal, Exalted and Chaos have 35 (Greater) and 50 (Perfect). The Greater Transmutation and Augmentation floor was 55 before 0.5.0. The figures are the `crafting_mod_level_min` of each orb's item data on the wiki.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Greater_Orb_of_Augmentation
+    quote: "Greater Orbs of Transmutation and Greater Orbs of Augmentation now have a minimum Modifier Level of 44 (previously 55), making them more accessible."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value:
+      orb_of_transmutation: {greater: 44, perfect: 70}
+      orb_of_augmentation: {greater: 44, perfect: 70}
+      regal_orb: {greater: 35, perfect: 50}
+      exalted_orb: {greater: 35, perfect: 50}
+      chaos_orb: {greater: 35, perfect: 50}
+
+  - id: currency_tier.best_tier_stays
+    statement: The floor never removes a mod type entirely. When every tier of a mod type that the item's level allows is below the floor, the best of those tiers stays eligible; otherwise only the tiers at or above the floor are eligible.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Greater_Exalted_Orb
+    quote: "In other words, at least one tier of each mod will always be eligible to roll, respecting [[item level]]. For example, if all tiers of a type of a modifier would be excluded, and the highest modifier tier is below Level 35 (e.g. Light Radius), the highest tier of Light Radius (requiring Level 30) would still be able to roll."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: currency_tier.tiered_orbs
+    statement: Only Transmutation, Augmentation, Regal, Exalted and Chaos orbs (and Jeweller's orbs, which are no mod craft) come in Greater and Perfect versions; Alchemy, Annulment, Divine, Fracturing and Vaal orbs have one version each. The wiki's item table of stackable currencies named Orb lists exactly these Greater and Perfect orbs.
+    confidence: stated
+    source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22StackableCurrency%22%20AND%20items.name%20LIKE%20%22%25Orb%25%22&limit=300&format=json
+    quote: "Greater Chaos Orb, Greater Exalted Orb, Greater Jeweller's Orb, Greater Orb of Augmentation, Greater Orb of Transmutation, Greater Regal Orb, ... Perfect Chaos Orb, Perfect Exalted Orb, Perfect Jeweller's Orb, Perfect Orb of Augmentation, Perfect Orb of Transmutation, Perfect Regal Orb"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: currency_tier.floor_keeps_weights
+    statement: Within the mods a floor leaves eligible, each is drawn by its usual weight; the floor reweights nothing else.
+    confidence: assumed
+    source: https://www.poe2wiki.net/wiki/Greater_Exalted_Orb
+    quote: "Added random modifiers are at least this level or higher, except if a specific modifier type would be excluded entirely from being able to roll."
+    question: Does a Greater or Perfect orb draw among the mods its floor leaves by their ordinary weights, or does it reweight them by some other rule (for example favour the kept best tier of a mod type that the floor would have excluded)?
+    in_game_check: On one base that can roll a mod type whose every tier is below 35 (the wiki's example is Light Radius, best tier level 30), add one mod with a Greater Exalted Orb to each of about 200 rares of that base that leave the same side open, and count how often that mod type comes against its share of Craft of Exile's weights of the eligible mods.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
