@@ -270,6 +270,11 @@ def onward_link(row) -> int | None:
     return None
 
 
+def _way(outcome) -> tuple:
+    """Where a result sends the item: its link, or its words where it has none ("done")."""
+    return (outcome.to, outcome.place if outcome.to is None else "")
+
+
 def usual_path(rows) -> str:
     """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
     "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps."""
@@ -291,7 +296,13 @@ def usual_path(rows) -> str:
             continue
         if not onward:
             break
-        best = max(onward, key=lambda outcome: outcome.chance)
+        # the commonest result is the way on most uses take, summed over the list lines that go there (crafter on R17: step 5 sent 53% of
+        # its uses to step 11 over many lines and 43% to step 8, yet its single largest line, to step 8, named the arrow)
+        ways: dict[tuple, float] = {}
+        for outcome in onward:
+            ways[_way(outcome)] = ways.get(_way(outcome), 0.0) + outcome.chance
+        way = max(ways, key=lambda key: ways[key])
+        best = next(outcome for outcome in onward if _way(outcome) == way)
         if best.to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
             if best.place == "done":
                 parts.append("done")

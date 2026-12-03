@@ -148,3 +148,9 @@ def test_the_way_out_that_finishes_the_item_is_named_however_rare():
     rows.append(row(10, Outcome("q", 1.0, "go to step 2", 2)))
     said = usual_path(rows)
     assert "< 1% end with the item finished and ≈" in said and "% to another step." in said
+
+
+def test_the_commonest_way_on_sums_the_list_lines_that_go_to_one_step():
+    # crafter on R17: step 5 sent 53% of its uses to step 11 over many lines, 43% to step 8 on one line; the arrow named step 8
+    rows = loop_rows(row(2, Outcome("a", 0.43, "go to step 4", 4), *(Outcome(str(k), 0.1, "go to step 3", 3) for k in range(5)), Outcome("z", 0.07, "go to step 5", 5)))
+    assert usual_path(rows).startswith("Usual path: steps 2 → 3 again and again")
