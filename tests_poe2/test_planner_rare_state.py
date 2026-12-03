@@ -181,3 +181,22 @@ def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer
     plan = plan_target(target, prices, data)
     assert plan.mean_cost == pytest.approx(91.45391608510009, rel=1e-9)
     assert plan.states == 8095
+
+
+def test_every_outcome_of_the_search_holds_the_state_object_first_met_for_its_key(data, snapshot):
+    """#1914: the solver keeps every outcome of every action until the solve, so an outcome holds the one `State` object the search
+    first met for its key (the key of `item_of`), never an equal copy of its own: a copy per outcome was 61% of a rare search's
+    memory. Walked over the small target with every action of the snapshot offered."""
+    found = search(data, snapshot)
+    seen, queue, outcomes = {found.start}, [found.start], 0
+    while queue:
+        built = list(found.actions(queue.pop()))
+        held = {id(state) for state in found.item_of}
+        for action in built:
+            for outcome in action.outcomes:
+                outcomes += 1
+                assert id(outcome.state) in held, outcome.state
+                if outcome.state not in seen:
+                    seen.add(outcome.state)
+                    queue.append(outcome.state)
+    assert outcomes > len(seen) > 100
