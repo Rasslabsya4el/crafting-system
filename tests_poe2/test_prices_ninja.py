@@ -286,3 +286,67 @@ def test_the_real_opener_sends_the_generic_name_and_keeps_the_server_date(monkey
     monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", refused)
     with pytest.raises(SourceError, match="HTTP 403"):
         opener("https://example.invalid/x")
+
+
+# --- the fetch command through the real opener, its network patched (#1843) ---------------------------------------------------
+
+
+def _served(monkeypatch, date: str | None) -> list[str]:
+    """Patch `urlopen` to serve poe.ninja's index-state and the 13 recorded answers, each with `date`; returns the URLs asked."""
+    from crafting_system_poe2.prices import poe_ninja  # noqa: PLC0415
+    from crafting_system_poe2.prices import __main__ as cli  # noqa: PLC0415
+
+    state = {"economyLeagues": [{"name": LEAGUE, "indexed": True, "hardcore": False}]}
+    asked: list[str] = []
+
+    def urlopen(request, timeout):
+        asked.append(request.full_url)
+        if request.full_url == INDEX_STATE_URL:
+            return _Answer(json.dumps(state).encode(), date)
+        (kind,) = [t for t in OVERVIEW_TYPES if request.full_url == overview_url(LEAGUE, t)]
+        return _Answer((RECORDED / f"{kind}.json").read_bytes(), date)
+
+    monkeypatch.setattr(poe_ninja.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(cli.time, "sleep", lambda seconds: None)
+    return asked
+
+
+def test_the_fetch_command_asks_the_indexed_league_and_writes_what_build_writes(tmp_path, monkeypatch, capsys):
+    """`fetch` with no --league, through `HttpOpener`: it asks index-state, then every overview of that league; it saves each raw
+    answer, stamps the file with the server's Date, and writes the very file `build` makes of the same answers."""
+    from crafting_system_poe2.prices.__main__ import main  # noqa: PLC0415
+
+    asked = _served(monkeypatch, "Thu, 03 Dec 2026 09:36:30 GMT")
+    out, raw, state = tmp_path / "prices.json", tmp_path / "raw", tmp_path / "state"
+    args = ["fetch", "--out", str(out), "--raw-dir", str(raw), "--trade-bases", str(TRADE_BASES), "--state-dir", str(state)]
+    assert main(args) == 0
+    assert asked == [INDEX_STATE_URL, *(overview_url(LEAGUE, t) for t in OVERVIEW_TYPES)]
+    assert out.read_text(encoding="utf-8") == SNAPSHOT.read_text(encoding="utf-8")
+    assert {t: json.loads((raw / f"{t}.json").read_text(encoding="utf-8")) for t in OVERVIEW_TYPES} == recorded()
+    assert "Runes of Aldur, 2026-12-03T09:36:30+00:00" in capsys.readouterr().out
+    rebuilt = tmp_path / "rebuilt.json"
+    build = ["build", str(raw), "--league", LEAGUE, "--fetched-at", "2026-12-03T09:36:30Z", "--out", str(rebuilt)]
+    assert main([*build, "--trade-bases", str(TRADE_BASES)]) == 0
+    assert rebuilt.read_text(encoding="utf-8") == out.read_text(encoding="utf-8")
+
+
+def test_the_fetch_command_stops_with_nothing_written_when_the_server_gives_no_date(tmp_path, monkeypatch, capsys):
+    from crafting_system_poe2.prices.__main__ import main  # noqa: PLC0415
+
+    _served(monkeypatch, None)
+    out = tmp_path / "prices.json"
+    args = ["fetch", "--out", str(out), "--league", LEAGUE, "--trade-bases", str(TRADE_BASES), "--state-dir", str(tmp_path / "state")]
+    assert main(args) == 1
+    assert not out.exists()
+    assert "carried no HTTP Date header" in capsys.readouterr().err
+
+
+def test_no_name_of_the_recorded_answers_is_listed_in_two_overviews():
+    """`build_price_file` refuses a name listed in two overviews (two prices of one name cannot both be right). poe.ninja's
+    overviews of 0.5 (recorded 2026-12-03) list none twice, so the refusal stops no fetch today; were 1.0's to repeat one, the fetch
+    stops naming both overviews, its raw answers already saved (--raw-dir). The refusal is kept (#1843): no data of 1.0 asks
+    for another choice."""
+    seen: dict[str, str] = {}
+    for overview_type, answer in recorded().items():
+        for item in answer["items"]:
+            assert seen.setdefault(item["name"], overview_type) == overview_type, item["name"]
