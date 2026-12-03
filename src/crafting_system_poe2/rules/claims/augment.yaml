@@ -7,3 +7,32 @@ rules:
     quote: "Socket-bound Augments permanently fill any Augment Socket they are placed into. Once Socketed, they cannot be removed, replaced or extracted by any means."
     patch: "0.5.5h"
     date_read: 2026-12-03
+
+  - id: augment.raises_suffix
+    statement: The socket-bound rune Serle's Triumph (repoe-fork PoE2 0.5.5.10 base `Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix`, on all equipment, at most 1 per item) allows one more suffix and one more mod in all.
+    confidence: stated
+    source: "[REPOE]"
+    quote: "RuneWarpingAdditionalSuffix: stat_text \"+1 Suffix Modifier allowed\"; stats local_maximum_suffixes_allowed_+, local_maximum_mods_allowed_+; target All Equipment; limit 1"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {augment: Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix, suffix: 1}
+
+  - id: augment.raises_crafted
+    statement: The socket-bound rune Astrid's Creativity (repoe-fork PoE2 0.5.5.10 base `Metadata/Items/SoulCores/RuneWarpingAdditionalCraftedMod`, on all equipment, at most 1 per item) allows one more crafted mod, so the item may hold 2.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Crafted_modifier
+    quote: "Only 1 crafted modifier is allowed per item generally (as of Patch 0.5). The exception of Astrid's Creativity rune allows for 1 additional crafted modifier."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {augment: Metadata/Items/SoulCores/RuneWarpingAdditionalCraftedMod, crafted: 1}
+
+  - id: augment.raise_on_magic
+    statement: The raise of a socket-bound augment (augment.raises_suffix, augment.raises_crafted) is taken to hold on a magic item as on a rare one, so Serle's Triumph lets a magic item hold 1 prefix and 2 suffixes; a normal item holds no mod, raise or not.
+    confidence: assumed
+    source: "[REPOE]"
+    quote: "RuneWarpingAdditionalSuffix: \"+1 Suffix Modifier allowed\", target All Equipment"
+    question: Does "+1 Suffix Modifier allowed" (and "Can have 1 additional Crafted Modifier") raise the limit of a magic item too, so a magic item with Serle's Triumph takes 2 suffixes, or only that of a rare item?
+    in_game_check: Socket Serle's Triumph into a normal item with an augment socket, make it magic with 1 prefix and 1 suffix (Orbs of Transmutation and Augmentation on new bases), then use one more Orb of Augmentation on it; if the game takes it and adds a suffix, the raise holds on magic items, and if it refuses the orb, it does not.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {rarities: [magic, rare]}

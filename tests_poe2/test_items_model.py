@@ -40,9 +40,12 @@ from crafting_system_poe2.items import (
     crafted_limit,
     desecrated_limit,
     ladder,
+    limit_raise,
     mod_tier,
     top_tier,
 )
+from crafting_system_poe2.items.tiers import ladder_key
+from crafting_system_poe2.rules import Confidence, get_rule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "items"
 WEIGHTS_PIN = WeightsPin("Craft of Exile", "0.5.5.5", "2026-11-26", "https://example.invalid", (PinnedFile("data.json", "0" * 64, 1),))
@@ -96,6 +99,45 @@ def test_limit_raises_add_to_magic_and_rare_but_never_to_normal(data):
     assert crafted_limit(raised) == 2
     with pytest.raises(StateError, match="negative"):
         LimitRaise(suffix=-1)
+
+
+SUFFIX_RUNE = "Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix"  # Serle's Triumph
+CRAFTED_RUNE = "Metadata/Items/SoulCores/RuneWarpingAdditionalCraftedMod"  # Astrid's Creativity
+
+
+def test_the_raising_augments_map_to_their_raise_from_the_claims(data):
+    """#1857: `augment.raises_suffix` and `augment.raises_crafted` name each rune and what it adds; `limit_raise` reads them."""
+    assert dict(get_rule("augment.raises_suffix").value) == {"augment": SUFFIX_RUNE, "suffix": 1}
+    assert dict(get_rule("augment.raises_crafted").value) == {"augment": CRAFTED_RUNE, "crafted": 1}
+    assert limit_raise(data, ()) == LimitRaise()
+    assert limit_raise(data, [SUFFIX_RUNE]) == LimitRaise(suffix=1)
+    assert limit_raise(data, [CRAFTED_RUNE]) == LimitRaise(crafted=1)
+    assert limit_raise(data, [CRAFTED_RUNE, SUFFIX_RUNE]) == LimitRaise(suffix=1, crafted=1)
+    four_suffixes = mods("FireResist1", "Dexterity1", "Strength1", "ChaosResist1")
+    Item.build(data, AMULET, 30, Rarity.RARE, four_suffixes, raised=limit_raise(data, [SUFFIX_RUNE]))
+
+
+def test_limit_raise_refuses_an_unknown_augment_and_one_over_its_limit(data):
+    with pytest.raises(StateError, match="augment Metadata/Items/SoulCores/NoSuchRune is not in the game data"):
+        limit_raise(data, ["Metadata/Items/SoulCores/NoSuchRune"])
+    with pytest.raises(StateError, match="socketed 2 times; an item takes at most 1 of it"):
+        limit_raise(data, [SUFFIX_RUNE, SUFFIX_RUNE])
+
+
+def test_the_raise_counts_on_the_rarities_its_claim_names():
+    """`augment.raise_on_magic` (assumed, #1848): magic and rare; `capacity` reads it (normal holds no mod anyway)."""
+    rule = get_rule("augment.raise_on_magic")
+    assert rule.confidence is Confidence.ASSUMED
+    assert set(rule.value["rarities"]) == {"magic", "rare"}
+
+
+def test_the_tier_ladder_scope_is_read_from_its_claim(data):
+    """`mod_tier.ladder_scope` (assumed, #1848) names the fields of a ladder; the IncreasedLife ladder on boots is 9 rungs by it."""
+    rule = get_rule("mod_tier.ladder_scope")
+    assert rule.confidence is Confidence.ASSUMED
+    assert tuple(rule.value["fields"]) == ("type", "generation_type", "domain")
+    mod = data.mods["IncreasedLife3"]
+    assert ladder_key(mod) == (mod.type, mod.generation_type, mod.domain)
 
 
 # -- refusals, each with its reason --------------------------------------------------------------------------------------------------

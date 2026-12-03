@@ -10,6 +10,7 @@ from test_actions_magic import BOOTS, boots, data  # noqa: F401  (pytest fixture
 
 from crafting_system_poe2.actions import ActionRefused, ApplyEssence
 from crafting_system_poe2.items import ExplicitMod, Item, LimitRaise, Rarity
+from crafting_system_poe2.rules import Confidence, get_rule
 
 CURRENCY = "Metadata/Items/Currency/"
 RUIN = CURRENCY + "CurrencyGreaterEssenceChaos"
@@ -57,7 +58,7 @@ def test_a_raised_crafted_limit_takes_a_second_crafted_mod(data):
         (PERFECT_RUIN, Rarity.MAGIC, ("MovementVelocity5",), "is of tier Perfect"),
         (FLAMES, Rarity.MAGIC, ("MovementVelocity5",), "gives no mod on Boots"),
         (INFINITE, Rarity.MAGIC, ("MovementVelocity5",), "lists 3 mods on Boots (Strength6, Dexterity6, Intelligence6)"),
-        (BODY, Rarity.MAGIC, ("IncreasedLife2",), "would add IncreasedLife3, and the item it makes is not one"),
+        (BODY, Rarity.MAGIC, ("IncreasedLife2",), "already has a mod of its group IncreasedLife (essence.taken_group_refused)"),
         (CURRENCY + "NoSuchEssence", Rarity.MAGIC, (), "not in the game data, not an essence"),
     ],
 )
@@ -91,9 +92,33 @@ def test_a_lesser_essence_on_magic_boots(data):
 
 def test_an_item_already_holding_the_essences_own_mod_is_refused(data):
     """#1877: magic boots with ChaosResist4 (from an Augmentation) and Greater Essence of Ruin, whose mod on boots is ChaosResist4:
-    a refusal with its reason, not a raised GroupConflictError."""
+    a refusal with its reason, not a raised GroupConflictError (the group is taken: `essence.taken_group_refused`)."""
     magic = boots(data, Rarity.MAGIC, "ChaosResist4")
     reason = ApplyEssence(RUIN).refusal(data, magic)
-    assert reason is not None and "would add ChaosResist4, and the item it makes is not one" in reason
+    assert reason is not None and "adds ChaosResist4, and the item already has a mod of its group" in reason
     with pytest.raises(ActionRefused):
         ApplyEssence(RUIN).outcomes(data, magic)
+
+
+def test_a_taken_group_is_refused_by_its_claim(data):
+    """#1866 point 3: magic boots with IncreasedLife2 and a Lesser Essence of the Body (IncreasedLife3) are refused, naming the claim;
+    the claim is assumed (on #1848) and says refused."""
+    rule = get_rule("essence.taken_group_refused")
+    assert rule.confidence is Confidence.ASSUMED and rule.value["refused"] is True
+    reason = ApplyEssence(BODY).refusal(data, boots(data, Rarity.MAGIC, "IncreasedLife2"))
+    assert reason == (
+        "Lesser Essence of the Body adds IncreasedLife3, and the item already has a mod of its group IncreasedLife "
+        "(essence.taken_group_refused)"
+    )
+
+
+def test_the_essence_mod_is_added_below_its_required_level(data):
+    """#1866 point 2: ChaosResist4 needs level 56; on magic boots of item level 10 the Greater Essence of Ruin still adds it
+    (`essence.mod_ignores_item_level`, assumed, on #1848). An Orb of Augmentation could not roll it there."""
+    rule = get_rule("essence.mod_ignores_item_level")
+    assert rule.confidence is Confidence.ASSUMED and rule.value["item_level_gate"] is False
+    assert data.mods["ChaosResist4"].required_level == 56
+    magic = boots(data, Rarity.MAGIC, "MovementVelocity1", item_level=10)
+    (outcome,) = ApplyEssence(RUIN).outcomes(data, magic)
+    assert ExplicitMod("ChaosResist4", crafted=True) in outcome.item.mods
+    assert outcome.item.item_level == 10
