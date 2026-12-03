@@ -33,10 +33,12 @@ So every action gives X and Y the same distribution over keys, and the goal chec
 Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists. A Perfect or Corrupted essence (`ReplaceWithEssence`,
 #1920) reads of a rare two things more, and while one is offered the key keeps them (`READS_CRAFTED_AND_ITS_GROUPS`):
 
-- it is refused on an item at its crafted-mod limit (`essence.on_item_with_crafted_mod`), so the crafted mark is kept on a rare and a
-  crafted mod is never junk (part 1 off);
+- it is refused on an item at its crafted-mod limit (`essence.on_item_with_crafted_mod`), so the crafted mark is kept on a rare, on
+  a junk mod too (`Junk.crafted`; part 1 off);
 - which mod it adds, and whether it is refused, reads the item's groups against the groups of the mods it may give (and the
-  desecrated marks and the free sides, which the key holds), so a group set that meets one of those groups is not junk.
+  desecrated marks and the free sides, which the key holds), so a group set that meets one of those groups is not junk, except on a
+  crafted mod while the crafted limit is one: that item is at its limit, every such essence is refused on it whatever its groups,
+  and once a removal takes the crafted mod its groups are gone with it.
 
 The rest of it is a removal, uniform over the removable slots of one side or of both (`essence.replace_mod_drawn_first`), which the
 key holds as Chaos's removal is held, and the add of a fixed crafted mod, the same on two items of one key. So with those two cuts
@@ -63,7 +65,7 @@ from crafting_system_poe2.actions import (
 )
 from crafting_system_poe2.actions.essence import FROM as ESSENCE_FROM
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import Item, Rarity, Side, pool
+from crafting_system_poe2.items import Item, Rarity, Side, crafted_limit, pool
 
 from .state import Junk, State, state_of
 
@@ -93,7 +95,9 @@ class Keying:
     """The key of one search's states; see the module docstring. `reader` is the first offered action that reads more of a rare
     than the pool and is not of `READS_CRAFTED_AND_ITS_GROUPS` (then the key is `state_of`'s), `floors` the floors the junk weights
     are taken under, `junk` the weights of each clean junk group set (its sorted groups), `crafted` whether the crafted mark is kept
-    on a rare (an action of `READS_CRAFTED_AND_ITS_GROUPS` is offered)."""
+    on a rare (an action of `READS_CRAFTED_AND_ITS_GROUPS` is offered), `read` the junk group sets such an action reads (a slot of
+    one is junk only when `crafted_read_free` and the slot is crafted: the crafted limit is one, so the item is at it and every such
+    action is refused whatever its groups)."""
 
     data: GameData
     meets: Callable[[str], tuple[int, ...]]
@@ -101,6 +105,8 @@ class Keying:
     floors: tuple[int | None, ...]
     junk: dict[tuple[str, ...], tuple[tuple[int, int], ...]]
     crafted: bool = False
+    read: frozenset[tuple[str, ...]] = frozenset()
+    crafted_read_free: bool = False
 
     @classmethod
     def of(cls, data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], actions: Iterable[Action]) -> "Keying":
@@ -124,8 +130,9 @@ class Keying:
             if mod_id in data.mods
             for group in data.mods[mod_id].groups
         )
-        junk = {} if reader is not None else _clean_junk(data, start, meets, ordered, read_groups)
-        return cls(data, meets, reader, ordered, junk, bool(replacing))
+        junk = {} if reader is not None else _clean_junk(data, start, meets, ordered)
+        read = frozenset(groups for groups in junk if not read_groups.isdisjoint(groups))
+        return cls(data, meets, reader, ordered, junk, bool(replacing), read, crafted_limit(start.raised) == 1)
 
     def __call__(self, item: Item) -> State:
         state = state_of(item, self.data, self.meets)
@@ -133,12 +140,13 @@ class Keying:
             return state
         slots, junk = [], []
         for slot in state.slots:
-            kept = slot.fractured or slot.desecrated or (self.crafted and slot.crafted)
-            weights = None if kept else self.junk.get(slot.groups)
+            weights = None if slot.fractured or slot.desecrated else self.junk.get(slot.groups)
+            if weights is not None and slot.groups in self.read and not (slot.crafted and self.crafted_read_free):
+                weights = None
             if weights is None:
                 slots.append(slot if self.crafted else replace(slot, crafted=False))
             else:
-                junk.append(Junk(slot.side, weights))
+                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted))
         return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
 
 
@@ -147,10 +155,8 @@ def _clean_junk(
     start: Item,
     meets: Callable[[str], tuple[int, ...]],
     floors: tuple[int | None, ...],
-    read_groups: frozenset[str] = frozenset(),
 ) -> dict[tuple[str, ...], tuple[tuple[int, int], ...]]:
-    """The weights of each clean junk group set of the search (see the module docstring); a set that meets `read_groups` (the
-    groups an offered action reads on a rare) is not junk."""
+    """The weights of each clean junk group set of the search (see the module docstring)."""
     found = pool(data, replace(start, rarity=Rarity.RARE, mods=(), unrevealed=()))
     in_pool = {entry.mod_id for entry in found.entries}
     essence_mods = {mod_id for essence_id in data.essences for mod_id in data.essence_mods(essence_id, start.base_id)}
@@ -170,7 +176,7 @@ def _clean_junk(
     junk = {}
     for groups, mods in by_groups.items():
         touching = {mod_id for mod_id in on_item if not set(groups).isdisjoint(data.mods[mod_id].groups)}
-        if touching != mods or any(meets(mod_id) for mod_id in mods) or not read_groups.isdisjoint(groups):
+        if touching != mods or any(meets(mod_id) for mod_id in mods):
             continue
         if any(not ladders[ladder(mod_id)] <= mods for mod_id in mods & in_pool):
             continue

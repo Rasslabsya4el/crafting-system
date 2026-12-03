@@ -3,9 +3,9 @@
 Offered: the Orb of Transmutation and the Orb of Augmentation in their three tiers (#1863), the Regal, Exalted and Chaos Orbs in
 their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), and every essence of the data that names a mod on the base's
 item class (`GameData.essence_mods`), a Lesser, normal or Greater one as `ApplyEssence`, a Perfect or Corrupted one as
-`ReplaceWithEssence` (#1920); an essence that names none can act on no item of the base and is not listed. An action is priced by its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of
-Transmutation", an essence by its English name); one with no price there is not offered and stands in `unpriced` with the price
-file's reason, never at zero (ADR-0007).
+`ReplaceWithEssence` (#1920); an essence that names none can act on no item of the base and is not listed. An action is priced by
+its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
+name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
 
 The start is a bought normal base, priced by the base's English name, and every retry buys a new one at that price. The PoE2 price
 file has no base prices yet (#1876): then the caller states the price (`StatedPrice`, a figure and its source) or the plan is

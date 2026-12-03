@@ -50,11 +50,13 @@ class Slot:
 
 @dataclass(frozen=True, slots=True, order=True)
 class Junk:
-    """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, and for each floor of the search
-    the pool weights (prefix, suffix) its mod groups block. `state_of` never makes one; `Keying` does."""
+    """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, for each floor of the search the pool
+    weights (prefix, suffix) its mod groups block, and whether it is crafted (kept only while a Perfect or Corrupted essence is
+    offered, #1920). `state_of` never makes one; `Keying` does."""
 
     side: Side
     weights: tuple[tuple[int, int], ...]
+    crafted: bool = False
 
 
 @dataclass(frozen=True, slots=True)
