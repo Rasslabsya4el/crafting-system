@@ -9,12 +9,14 @@ its reason:
 - an item that is not magic, or of a class that is never rare (`affix_count.classes_never_rare`, `affix_count.relics_never_rare`);
 - an essence that gives no mod on the base's class, or several (Essence of the Infinite, of Enhancement, of the Abyss: which one
   the game gives is open, #1859, so the action is refused there until it is settled);
+- a corrupted, mirrored or sanctified item (`item_mark.*`, `marks.py`);
 - an item already at its crafted-mod limit (`mod_limits.crafted_per_item`, with the item's limit raise);
-- an item the result would break otherwise: a mod of the essence mod's group already on it, or its side full (`Item.validate`).
+- an item that already has a mod of the essence mod's group (`essence.taken_group_refused`; the item model would refuse the result
+  too, `Item.validate`);
+- an item the result would break otherwise: the essence mod's side full (`Item.validate`).
 
-Not checked here, as no claim says it yet (#1866): whether the essence's mod obeys the item level gate (it is added at any item
-level), and what a corrupted, mirrored or sanctified item refuses (taken as legal). The group refusal above is the item model's rule;
-whether the game refuses there too is the third question of #1866.
+The essence's mod is added whatever the item level (`essence.mod_ignores_item_level`: its `value.item_level_gate` is false; were it
+true, an item level below the mod's required level would be refused).
 """
 
 from dataclasses import dataclass, replace
@@ -25,6 +27,7 @@ from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, cra
 from crafting_system_poe2.rules import get_rule
 
 from .draw import Lump
+from .marks import mark_refusal
 from .outcomes import ActionRefused, Outcome
 
 LOWER_TIERS = get_rule("essence.lower_tiers_magic_to_rare")
@@ -36,6 +39,8 @@ FROM = Rarity(LOWER_TIERS.value["from"])
 TO = Rarity(LOWER_TIERS.value["to"])
 ADDS = 1  # one mod, as the claim says (`value.adds`); a test checks the claim still says it
 SEVERAL_MODS_ISSUE = "#1859"
+ITEM_LEVEL = get_rule("essence.mod_ignores_item_level")
+TAKEN_GROUP = get_rule("essence.taken_group_refused")
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +65,9 @@ class ApplyEssence:
 
     def _refusal_or_result(self, data: GameData, item: Item) -> str | Item:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         essence = data.essences.get(self.essence_id)
         if essence is None:
             kind = "an alloy" if self.essence_id in data.alloys else "not in the game data"
@@ -82,10 +90,21 @@ class ApplyEssence:
                 f"{essence.name} lists {len(mods)} mods on {item_class} ({', '.join(mods)}); which one the game gives is open "
                 f"({SEVERAL_MODS_ISSUE})"
             )
+        mod = data.mods.get(mods[0])
+        if mod is None:
+            return f"{essence.name} gives {mods[0]} on {item_class}, a mod that is not in the game data"
+        if ITEM_LEVEL.value["item_level_gate"] and item.item_level < mod.required_level:
+            return (
+                f"{essence.name} adds {mod.id} of level {mod.required_level}, above the item level {item.item_level} "
+                f"({ITEM_LEVEL.id})"
+            )
+        taken = sorted(item.groups(data) & set(mod.groups))
+        if taken and TAKEN_GROUP.value["refused"]:
+            return f"{essence.name} adds {mod.id}, and the item already has a mod of its group {taken[0]} ({TAKEN_GROUP.id})"
         limit = crafted_limit(item.raised)
         if sum(1 for mod in item.mods if mod.crafted) >= limit:
             return f"the item already has {limit} crafted mod(s), its limit ({CRAFTED_PER_ITEM.id}, {FIXED_AND_CRAFTED.id})"
-        try:  # building the result already refuses the essence's own mod on the item (#1877), validating the rest
+        try:  # building the result validates the rest (the essence mod's side full)
             result = replace(item, rarity=TO, mods=(*item.mods, ExplicitMod(mods[0], crafted=True)))
             result.validate(data)
         except ItemError as error:

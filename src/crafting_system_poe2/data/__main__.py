@@ -27,7 +27,9 @@ def _summary() -> None:
     print("essence-only mods:", sum(m.is_essence_only for m in data.mods.values()))
     bases = data.base_items.values()
     print(f"bases: {len(data.base_items)} (item domain {sum(b.domain == 'item' for b in bases)}, of them released "
-          f"{sum(b.domain == 'item' and b.release_state == 'released' for b in bases)})")
+          f"{sum(b.domain == 'item' and b.release_state == 'released' for b in bases)}; misc domain (jewels) "
+          f"{sum(b.domain == 'misc' for b in bases)}, of them released "
+          f"{sum(b.domain == 'misc' and b.release_state == 'released' for b in bases)})")
     print(f"item classes: {len(data.item_classes)}; tags: {len(data.tags)}; mod pools: {len(data.mod_pools)}; "
           f"augments: {len(data.augments)}; stat translations: {len(data.stat_translations)}")
     print(f"essences: {len(data.essences)} by tier {dict(Counter(e.tier for e in data.essences.values()))}; "
@@ -39,6 +41,7 @@ def _summary() -> None:
     print(f"coverage: {coverage.rollable} rollable (mod, base) pairs, {coverage.weighted} weighted, "
           f"{len(coverage.unweighted)} unweighted in {len(coverage.unweighted_mods())} mods; "
           f"{len(coverage.weighted_not_rollable)} weighted pairs the spawn tags say cannot roll")
+    print("rollable and weighted pairs by domain:", {domain: f"{r} rollable, {w} weighted" for domain, (r, w) in coverage.by_domain.items()})
     print("unweighted pairs by item class:", dict(coverage.unweighted_by_item_class(data).most_common()))
     classed = coverage.unweighted_on_classed_bases(data)
     print(f"unweighted pairs on bases the weight source has a class for: {len(classed)}")

@@ -8,8 +8,7 @@ The draw is by Craft of Exile's weights among the pool's mods, cut by the tier's
 implicits, quality, marks. A pool left empty by the cut cannot happen (the cut keeps the best tier of every ladder); an empty pool
 (nothing the item's level, tags and sides admit, or nothing weighed) is a refusal.
 
-Not checked here, as no claim says it yet (#1866): what a corrupted, mirrored or sanctified item refuses. An action on such an
-item is taken as legal.
+A corrupted, mirrored or sanctified item is refused (`item_mark.*`, `marks.py`).
 """
 
 from dataclasses import dataclass, replace
@@ -21,6 +20,7 @@ from crafting_system_poe2.rules import get_rule
 
 from .draw import Lump, draws
 from .floor import FLOORS
+from .marks import mark_refusal
 from .outcomes import ActionRefused, Outcome, distribution
 
 TRANSMUTATION = get_rule("orb_of_transmutation.normal_to_magic")
@@ -73,6 +73,9 @@ class Transmutation:
 
     def _made(self, data: GameData, item: Item, lump: Lump | None = None) -> str | list[tuple[Item, int]]:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity is not TRANSMUTATION_FROM:
             return f"{self.name} needs a {TRANSMUTATION_FROM} item, this one is {item.rarity} ({TRANSMUTATION.id})"
         drawn_on = replace(item, rarity=TRANSMUTATION_TO)
@@ -104,6 +107,9 @@ class Augmentation:
 
     def _made(self, data: GameData, item: Item, lump: Lump | None = None) -> str | list[tuple[Item, int]]:
         item.validate(data)
+        marked = mark_refusal(self.name, item)
+        if marked is not None:
+            return marked
         if item.rarity is not AUGMENTATION_ON:
             return f"{self.name} needs a {AUGMENTATION_ON} item, this one is {item.rarity} ({AUGMENTATION.id})"
         if all(item.free(data, side) <= 0 for side in Side):

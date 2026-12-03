@@ -1,0 +1,30 @@
+# PoE2 mechanic family: item_mark (the marks that end crafting on an item: corrupted, mirrored, sanctified).
+# Read by every action that changes an item's mods (`crafting_system_poe2.actions.marks`). The Atziri's Temple currencies that act
+# on corrupted items only, and augments socketed into such items, are not actions of the planner yet.
+rules:
+  - id: item_mark.corrupted_ends_crafting
+    statement: A corrupted item cannot be changed by regular crafting, so no orb or essence of the planner (Transmutation, Augmentation, Regal, Exalted, Chaos, Alchemy, Annulment, a Lesser, normal or Greater essence) may be used on it. Only some Atziri's Temple currencies act on corrupted items.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Corrupted
+    quote: "Items and craftable objects with the Corrupted tag cannot be altered further through regular crafting methods, and cannot be reversed."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {mark: corrupted}
+
+  - id: item_mark.mirrored_ends_crafting
+    statement: A mirrored item (the copy a Mirror of Kalandra makes) cannot be modified, so no orb or essence of the planner may be used on it.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Mirror_of_Kalandra
+    quote: "Mirrored copies cannot be modified."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {mark: mirrored}
+
+  - id: item_mark.sanctified_ends_crafting
+    statement: A sanctified item cannot be modified further with crafting items, so no orb or essence of the planner may be used on it.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Sanctified
+    quote: "Sanctified items cannot be modified further with crafting items."
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {mark: sanctified}

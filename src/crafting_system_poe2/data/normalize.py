@@ -6,11 +6,13 @@ an object raises `RawFormatError` naming the record and the field. Extra raw key
 
 What is kept, and what is dropped and why:
 
-- `mods.json`: only mods of the domains `item`, `crafted` and `desecrated` whose generation type is `prefix` or `suffix`
-  (`KEPT_DOMAINS`, `KEPT_GENERATION_TYPES`): the affixes crafting adds and removes. Dropped: every other domain (monster, area,
-  map, heist, sanctum, tablet, flask, ...: not on an item crafting acts on), and the generation types `unique` (the fixed mods of
-  unique items, and Craft-bench leftovers of the `crafted` domain), `corrupted` (Vaal implicit outcomes: a later Vaal ticket
-  widens `KEPT_GENERATION_TYPES`) and the rest. Of a kept mod, dropped fields: `generation_weights` (empty on every kept mod),
+- `mods.json`: only mods of the domains `item`, `misc`, `crafted` and `desecrated` whose generation type is `prefix` or
+  `suffix` (`KEPT_DOMAINS`, `KEPT_GENERATION_TYPES`): the affixes crafting adds and removes. `misc` is the domain of the jewels:
+  in 0.5.5.10 every base of domain `misc` is of class Jewel, and every `misc` prefix and suffix that can roll rolls on a jewel
+  only (377 kept, 320 of them roll on a released jewel base; #1858). Dropped: every other domain (monster, area, map, heist,
+  sanctum, tablet, flask, ...: not on an item crafting acts on), and the generation types `unique` (the fixed mods of unique
+  items, unique jewels included, and Craft-bench leftovers of the `crafted` domain), `corrupted` (Vaal implicit outcomes: a later
+  Vaal ticket widens `KEPT_GENERATION_TYPES`) and the rest. Of a kept mod, dropped fields: `generation_weights` (empty on every kept mod),
   `grants_effects` (empty on every kept mod) and `gold_value` (null on every kept mod). A spawn weight other than 0 or 1 is
   refused: the export would then carry real weights, and the model must change, not silently read a number as "can roll".
 - `base_items.json`: every base. Dropped fields: `properties` (armour, damage, stack sizes, texts), `visual_identity`,
@@ -57,7 +59,7 @@ AUGMENTS_FILE = "augments.json"
 STAT_TRANSLATIONS_FILE = "stat_translations/stat_descriptions.json"
 REPOE_FILES = (MODS_FILE, MODS_BY_BASE_FILE, BASE_ITEMS_FILE, TAGS_FILE, ITEM_CLASSES_FILE, AUGMENTS_FILE, STAT_TRANSLATIONS_FILE)
 
-KEPT_DOMAINS = frozenset({"item", "crafted", "desecrated"})
+KEPT_DOMAINS = frozenset({"item", "misc", "crafted", "desecrated"})
 KEPT_GENERATION_TYPES = frozenset({"prefix", "suffix"})
 
 

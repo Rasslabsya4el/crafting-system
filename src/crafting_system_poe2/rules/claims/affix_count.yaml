@@ -10,7 +10,7 @@ rules:
     value: {normal: 0, magic: 1, rare: 3}
 
   - id: affix_count.rare_jewel_max_per_side
-    statement: A rare jewel holds at most 2 prefixes and 2 suffixes. Only the item class Jewel of the repoe-fork PoE2 export (0.5.5.10) is admitted; whether the class AbyssJewel shares this count is left to the item model's ticket.
+    statement: A rare jewel holds at most 2 prefixes and 2 suffixes. Only the item class Jewel of the repoe-fork PoE2 export (0.5.5.10) is admitted; that export has no class AbyssJewel (its jewel bases are all of class Jewel, #1857), so whether an abyss jewel shares this count is read again only if a later export adds such a class.
     confidence: stated
     source: https://www.poe2wiki.net/wiki/Crafting
     quote: "the exception being rare jewels, which have a limit of 4 (2 prefixes and 2 suffixes)."
