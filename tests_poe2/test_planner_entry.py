@@ -10,7 +10,9 @@ Two prices the snapshot does not have, each an explicit input here with its sour
   list any base, so there is no figure to cite: `BASE` is 1 Exalted Orb, an assumption of these tests (#1876). The planner never counts
   the base at 0 (audit 124 on #1874) and pays it again on every retry;
 - Greater Essence of Ruin, absent from the snapshot: `RUIN` is poe2scout's figure of 2026-12-03, 144 Exalted Orbs ("CurrentPrice" 144,
-  quantity 1, league Forbidden Rites, poe2scout's current one; file `second-sources/scout-currency-ess.json` of that folder).
+  quantity 1, league Forbidden Rites, poe2scout's current one; file `second-sources/scout-currency-ess.json` of that folder). It is
+  another league than the snapshot's (Runes of Aldur) and a thin line (one listing; 56 to 150 over the six days before), a test input
+  only, not a price the planner would take.
 
 Hand-worked from the excerpt (Craft of Exile 0.5.5.5 weights on these boots, item level 82; floors from `currency_tier.floors`:
 Greater 44, Perfect 70):
@@ -333,3 +335,11 @@ def test_two_items_of_one_state_have_the_same_outcomes_by_state(data, ruin_price
     assert state_of(boots(data, Rarity.MAGIC, "MovementVelocity5"), data, meets) != state_of(
         boots(data, Rarity.MAGIC, "MovementVelocity6"), data, meets
     )  # tier 2 does not meet the top-tier requirement
+
+
+def test_a_target_whose_rarity_no_action_reaches_says_so(data, snapshot):
+    """Only movement speed on a rare, with no essence priced: every requirement is met on a magic item, but nothing makes it rare."""
+    no_essences = dataclasses.replace(snapshot, prices={name: entry for name, entry in snapshot.prices.items() if "Essence" not in name})
+    speed_only = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
+    with pytest.raises(PlanRefused, match="was 1 of 1; no reached item is rare"):
+        plan_target(speed_only, no_essences, data, base_price=BASE)

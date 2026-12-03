@@ -131,16 +131,22 @@ def plan_target(target: Target, prices: PriceFile, data: GameData, *, base_price
 def _unreachable(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
     wanted = len(search.goal.accepted)
     best = max(wanted - len(search.goal.check(item, search.data).missing) for item in search.item_of.values())
+    rarity = "" if any(item.rarity is target.rarity for item in search.item_of.values()) else (
+        f"; no reached item is {target.rarity}"
+    )
     offered = ", ".join(name for name, _ in considered) or "none"
     left_out = f"; left out for want of a price: {', '.join(item.name for item in unpriced)}" if unpriced else ""
     return (
         f"no sequence of the offered actions reaches the target from a normal {base_name} of item level {target.item_level}: "
         f"the search went through {len(search.item_of)} states, and the most requirements one item met at once was {best} of "
-        f"{wanted}; a failed try restarts on a new base ({NO_RESET.id}). Offered: {offered}{left_out}"
+        f"{wanted}{rarity}; a failed try restarts on a new base ({NO_RESET.id}). Offered: {offered}{left_out}"
     )
 
 
 def _described(item: Item) -> str:
-    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in item.mods) or "no mod"
-    return f"a {item.rarity} item with {mods}"
+    """The state of `item` in words: its mods stand for any mod of the same groups that meets the same requirements."""
+    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted else ''}" for mod in item.mods)
+    if not mods:
+        return f"a {item.rarity} item with no mod"
+    return f"a {item.rarity} item with {mods} (or another tier of the same groups that meets the same requirements)"
 
