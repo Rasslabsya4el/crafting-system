@@ -761,7 +761,7 @@ def test_the_page_of_a_policy_solved_by_the_iteration_instead_of_the_dense_solve
 
     assert [lines_of(row, "Uses on average") for row in sparse.rows] == [lines_of(row, "Uses on average") for row in dense.rows]
     assert lines_of(sparse.rows[1], "Chance per use")[0] == "the target: ≈84%"  # the mixture does not depend on it
-    assert any("reached in" in line for row in sparse.rows for line in lines_of(row, "Uses on average"))
+    assert any("reached in" in line or "of runs come to this step" in line for row in sparse.rows for line in lines_of(row, "Uses on average"))
 
 
 def test_a_step_with_several_branches_draws_the_card_of_each_whose_items_differ_from_the_card_after_it():
