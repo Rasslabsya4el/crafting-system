@@ -50,6 +50,13 @@ def listing(items, said, shares):
     )  # fmt: skip
     fake.failure_tied = lambda step, failing: _View.failure_tied(fake, step, failing)
     fake.kept_words = lambda step, failing: _View.kept_words(fake, step, failing)
+    return wire(fake)
+
+
+def wire(fake):
+    """The methods that say the tie (#1978), bound to the fake."""
+    for name in ("rows_said", "_first_row", "_loss_pairs", "_loss_shared"):
+        setattr(fake, name, (lambda method: lambda *args, **kwargs: method(fake, *args, **kwargs))(getattr(_View, name)))
     return fake
 
 
@@ -111,6 +118,7 @@ def test_the_failure_line_as_printed_ends_with_the_line_that_takes_its_item():
         edge_phrase=lambda step, edge: ("Mine Damage T1 lost", None), loss_share=lambda step, edge: "≈0.6% of uses",
         failure_rows=lambda step, failing: {id(lost): (3,)}, link=lambda text, to: Line(text, f"#s{to}", f"→ step {to}"),
     )  # fmt: skip
+    wire(fake)
     (line,) = _View.failure_lines(fake, step, [lost])
     assert line.text == "Mine Damage T1 lost, this step again (≈0.6% of uses); line 3 of the list above takes it" and line.href == "#s4"
 
@@ -129,6 +137,7 @@ def test_a_loss_with_several_ways_on_names_each_way_s_list_line_in_its_place():
         failure_rows=lambda step, failing: {id(ways[0]): (6,), id(ways[1]): (4,), id(ways[2]): (5,)},
         link=lambda text, to: Line(text, f"#s{to}", f"→ step {to}"),
     )  # fmt: skip
+    wire(fake)
     (line,) = _View.failure_lines(fake, step, ways)
     assert line.text == (
         "Life T1 lost; the item then goes on: then Essence (50.00% of uses; line 6 of the list above takes it); then Benchcraft (0.18% of uses; "

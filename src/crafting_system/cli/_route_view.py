@@ -2310,21 +2310,79 @@ class _View:
                     lines.append(Line(base))  # its place, filled below
                 merged.setdefault(base, []).append((what[len(base) + 2 :], edge))
             else:
-                lines.append(self.link(f"{what} ({self.loss_share(step, edge)}){_rows_said(rows.get(id(edge), ()))}", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
+                lines.append(self.link(f"{what} ({self.loss_share(step, edge)}){self.rows_said(step, edge, rows, failing)}", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
         for base, tails in merged.items():
             at = next(i for i, line in enumerate(lines) if line.text == base and line.href is None)
             taken = sorted({row for _, edge in tails for row in rows.get(id(edge), ())})
             if len(tails) == 1:
                 tail, edge = tails[0]
-                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)}){_rows_said(taken)}", edge.to + 1)
+                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)}){self.rows_said(step, edge, rows, failing)}", edge.to + 1)
             else:
                 # each way on with its own list line, in its place: "lines 4, 5 and 6" after three ways read as pairing them in order (crafter on R04)
                 text = f"{base}; the item then goes on: " + "; ".join(
-                    f"{tail} ({self.loss_share(step, edge)}{_rows_said(rows.get(id(edge), ()))})" for tail, edge in tails
+                    f"{tail} ({self.loss_share(step, edge)}{self.rows_said(step, edge, rows, failing, tell=False)})" for tail, edge in tails
                 )
                 places = {edge.to for _, edge in tails}
                 lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
+
+    def rows_said(self, step: Step, edge: Edge, rows: dict[int, tuple[int, ...]], failing: list[Edge], tell: bool = True) -> str:
+        """The end of a failure line tied to the step's list (#1978): the list lines that take its items, each paired with the mod lost where
+        the line loses one of several and its lines differ by which (R20 step 8: "where Area Damage T1 is the one lost, line 2 ...; where
+        Burning Damage T1 is, line 5"); and a line's own words where another failure line loses the same mod and goes on by another list
+        line (R20 step 8: Mine Damage lost goes by line 3 or line 4, told apart by what else the item holds)."""
+        taken = rows.get(id(edge), ())
+        if not taken:
+            return ""
+        paired = self._loss_pairs(step, edge, taken)
+        if paired:
+            return paired
+        said = _rows_said(taken)
+        if tell and len(taken) == 1 and self._loss_shared(edge, rows, failing):
+            words = self.decisions(step)[taken[0] - self._first_row(step)][0]
+            if words:
+                said += f" (its items: {words})"
+        return said
+
+    def _first_row(self, step: Step) -> int:
+        """The number of the first decision row of the step's list: 2 where the target is its line 1."""
+        return 2 if any(edge.kind == "goal" for edge in step.edges) else 1
+
+    def _loss_pairs(self, step: Step, edge: Edge, taken: tuple[int, ...]) -> str:
+        """`rows_said`'s pairs: "" unless the edge loses one of several mods, lands on several list lines, and the items of each line lack
+        exactly one of the mods it may lose, and the lines go by at least two different mods."""
+        lost = sorted(edge.lost)
+        if len(taken) < 2 or len(lost) < 2:
+            return ""
+        items = self.decision_items(step)
+        first, landing = self._first_row(step), set(edge.states)
+        per_mod: dict[int, list[int]] = {}
+        for row in taken:
+            held = landing.intersection(items[row - first])
+            gone = {i for i in lost if any(state.status[i] is not Status.PASSING for state in held)}
+            if len(gone) != 1:
+                return ""
+            per_mod.setdefault(gone.pop(), []).append(row)
+        if len(per_mod) < 2:
+            return ""
+        order = sorted(per_mod.items(), key=lambda pair: pair[1][0])
+        parts = []
+        for at, (index, lines) in enumerate(order):
+            where = f"line {lines[0]}" if len(lines) == 1 else f"lines {_and([str(n) for n in lines], 'and')}"
+            if at == 0:
+                parts.append(f"where {self.tier_named(index)} is the one lost, {where} of the list above {'takes' if len(lines) == 1 else 'take'} it")
+            else:
+                parts.append(f"where {self.tier_named(index)} is, {where}")
+        return "; " + "; ".join(parts)
+
+    def _loss_shared(self, edge: Edge, rows: dict[int, tuple[int, ...]], failing: list[Edge]) -> bool:
+        """Whether another failure line of the step loses a mod this edge loses and goes on by another list line (#1978 point 2)."""
+        mine = set(rows.get(id(edge), ()))
+        return any(
+            other is not edge and set(other.lost) & set(edge.lost) and rows.get(id(other)) and not set(rows[id(other)]) <= mine
+            for other in failing
+            if not self.restarts(other)
+        )
 
     def failure_rows(self, step: Step, failing: list[Edge]) -> dict[int, tuple[int, ...]]:
         """Per failing edge (by `id`), the numbers of the lines of the step's list ("After each use") that take the items it lands on, where
