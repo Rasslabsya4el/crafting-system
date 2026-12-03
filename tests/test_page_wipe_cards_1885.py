@@ -90,14 +90,14 @@ def test_a_card_after_a_regal_holds_its_items_own_count_of_mods():
         least = sum(1 for slot in slots if slot != "empty" and not slot.endswith(" or empty"))
         most = least + sum(1 for slot in slots if slot.endswith(" or empty"))
         assert not (any(s.endswith(" or empty") for s in prefixes) and any(s.endswith(" or empty") for s in suffixes)), (prefixes, suffixes)
-        assert most - least <= 1, (prefixes, suffixes)  # a magic item of one or two mods regaled: two or three, never two to four
+        assert most - least <= 1, (prefixes, suffixes)  # items that all hold one count: that count, never a spread of it
 
 
 def test_the_page_head_names_no_planner_word_and_no_reference_id():
     assert shown_label(PLANNER_LABEL) == PLAN_SHOWN == "Best plan found"
     assert shown_label("Given route: R13, Reddit guide") == f"{GUIDE_SHOWN} (Reddit guide)"
     assert guide_name("R14 completed with restart, Reddit guide") == "completed with restart, Reddit guide"
-    assert guide_name("Toy route") == "Toy route"
+    assert guide_name("Toy route") == "Toy route" and guide_name("R5 boots") == "R5 boots"  # a player's own name is kept
     text = _page_text()  # one section, the plan's: its head is the item; the two-section page is the golden of a given route that differs
     assert "The planner's plan" not in text and "Given route" not in text
 
@@ -130,3 +130,16 @@ def test_a_rolled_mod_of_a_crafted_wanted_mod_s_family_says_the_bench_refuses_th
     )
     # a wanted mod that rolls (R24's Movement Speed): the rolled one of another tier takes its place, as before
     assert _blocks_words("T1", "#% increased Elemental Damage with Attack Skills").endswith("(it takes the place of the Elemental Damage with Attack Skills asked)")
+
+
+def test_a_start_over_whose_second_orb_s_row_is_also_reached_from_elsewhere_sends_the_player_to_use_it_there(monkeypatch):
+    """Checker on #1885: where another step also sends items to the Transmutation's row, that row is a step of its own (no "second orb"
+    title); the start over then gives the price of both and sends the player there to use the orb once, never "then Transmutation, then go
+    to step 7 (Orb of Transmutation)"."""
+    from crafting_system.cli._route_view import _View
+
+    monkeypatch.setattr(_View, "wipe_senders", lambda self, step: [])
+    text = _page_text()
+    short = text[text.index("What to do") : text.index("What you are making")]
+    assert "Start over on the same item: Orb of Scouring, then Orb of Transmutation (1.2 c for both): the Orb of Scouring here, then go to step 7 and use its Orb of Transmutation once." in short
+    assert "the second orb of the start over" not in text and "Orb of Transmutation (0.2 c a use). After each use" in short

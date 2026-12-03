@@ -343,7 +343,7 @@ def route_input(plan: Plan, interval: IntervalAnswer | None = None, guide: float
 
 PLAN_SHOWN = "Best plan found"  # the planner's plan as the page heads it: no planner word (#1885, #1793)
 GUIDE_SHOWN = "The guide's route"  # a given route as the page heads it
-_REFERENCE_ID = re.compile(r"^R\d+\b[,:]?\s*")  # a reference craft's internal id at the head of a route's name ("R13, Reddit guide")
+_REFERENCE_ID = re.compile(r"^R\d{2}\b[,:]?\s*")  # a reference craft's internal id at the head of a route's name ("R13, Reddit guide")
 
 
 def guide_name(name: str) -> str:
@@ -3016,7 +3016,18 @@ class _View:
         """A start over in two orbs said as one action (#1885): its row gives the price of both orbs and sends the player to the second
         orb's row to read what that orb made, never to use it again; that row says its orb is the start over's second, used there."""
         there = self.wipe_onward(step)
-        if there is not None and self.wipe_senders(there):
+        if there is not None and not self.wipe_senders(there):  # the second orb's row is also reached from elsewhere: it is used there (checker)
+            over = self.start_over(step)
+            both = f"{money(over[1])} for both"
+            orb = self.title(there.action)
+            go = f"then go to step {there.number + 1} and use its {orb} once"
+            player = tuple(
+                replace(field, lines=tuple(replace(line, text=go) for line in field.lines[:1])) if field.label == THEN else field
+                for field in (row.player or ())
+            )
+            short = f"{row.title} ({both}): the {self.plan.offer_of(step.action).label} here, then go to step {there.number + 1} and use its {orb} once."
+            return replace(row, player=player or row.player, price=both, short=short)
+        if there is not None:
             over = self.start_over(step)
             both = f"{money(over[1])} for both"
             orb = self.title(there.action)
@@ -3040,8 +3051,9 @@ class _View:
         if senders and step.action is not None:
             title = f"{row.title}{SECOND_ORB}{_steps_list(senders)}"
             said = f" ({price}{'' if sure else ' a use'})" if price else ""
-            short = row.short.replace(f"{row.title}{said}", f"{title}: already used there, do not use it again{said}", 1)
-            short = short.replace(". After each use, look at", ". Look at", 1)
+            head = f"{row.title}{said}"
+            rest = row.short[len(head):] if row.short.startswith(head) else f". {row.short}"
+            short = f"{title}: already used there, do not use it again{said}" + rest.replace(". After each use, look at", ". Look at", 1)
             return replace(row, title=title, short=short)
         return row
 
@@ -3433,13 +3445,15 @@ class _View:
             rows = self.reader.read(state)
             counts[state] = tuple(len(rows.rows[side]) + rows.junk[side] for side in (Side.PREFIX, Side.SUFFIX))
         totals = {sum(count) for count in counts.values()}
+        # only items that all hold one count are split: a reroll's items of four to six mods stay one card with its free slots (the parts
+        # would be a card per spread of the sides, which no player reads); the card is drawn only for a kind that may split
+        if len(totals) != 1 or len(set(counts.values())) < 2:
+            return [kind]
         card = self.card(members)
         slots = [*card.prefixes, *card.suffixes]
         least = sum(1 for slot in slots if slot.text != EMPTY.text and not slot.text.endswith(" or empty"))
         most = least + sum(1 for slot in slots if slot.text.endswith(" or empty"))
-        # only items that all hold one count are split: a reroll's items of four to six mods stay one card with its free slots (the parts
-        # would be a card per spread of the sides, which no player reads)
-        if len(totals) != 1 or len(set(counts.values())) < 2 or (least, most) == (min(totals), max(totals)):
+        if (least, most) == (min(totals), max(totals)):
             return [kind]
         parts: dict = {}
         for state in members:
