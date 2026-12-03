@@ -360,3 +360,13 @@ def test_draft_from_the_prototype_file():
     d["steps"][0]["catches"][0]["when"] = [{"sign": "wanted mods at tier", "op": "=", "n": 1, "text": "x"}]
     with pytest.raises(RecipeRefused, match="not a sign"):
         RecipeDraft.from_dict(d)
+
+
+def test_rule_7_judges_where_an_outcome_ends_up_through_refusals():
+    # the P2-looking outcome goes by the otherwise line to 'Bench', which the game refuses on every item and whose refused line leads
+    # back: the item stays in fact, so the stay line is not narrower. Rule 10 then points the otherwise line straight back. Same 11.5.
+    draft = RecipeDraft((DraftStep(0, "Exalt", (DraftLine((NO_OPEN_PREFIX,), 1), DraftLine((Sign("open prefixes", op="=", n=1),), AGAIN)), 2),
+                         DraftStep(1, "Scour", (), 0), DraftStep(2, "Bench", (), AGAIN, refused=0)), 0)
+    r = short_recipe(stay_world(), draft)
+    assert math.isclose(r.mean, 11.5)
+    assert r.steps[0].otherwise.to == AGAIN and [s.action for s in r.steps] == ["Exalt", "Scour"]

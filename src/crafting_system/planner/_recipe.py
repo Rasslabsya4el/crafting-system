@@ -165,7 +165,8 @@ def signs_of_looks(looks: Sequence[Look]) -> tuple[Sign, ...]:
         elif vs[0] >= 1:
             out.append(Sign(kind, op=">=", n=vs[0]))
     common = frozenset.intersection(*(lk.flags for lk in looks))
-    out += [Sign(FLAG, value=f) for f in sorted(common)]
+    named = {f.split(":")[0] for f in common if ":" in f}  # "fractured" said by the fractured mod it names, not twice
+    out += [Sign(FLAG, value=f) for f in sorted(common) if f not in named]
     return tuple(out)
 
 
@@ -835,20 +836,31 @@ def _check_relies(draft: RecipeDraft, w: _Walk) -> None:
 
 def _check_stay(draft: RecipeDraft, w: _Walk, world_use) -> None:
     """Rule 7: a stay line is not narrower than the items that enter the step: an outcome that looks exactly like an item that entered the
-    step by a line of another step or as the start item (and the action can take) stays in the step when the step has a way to stay.
-    An item that comes back because another step's action was refused on it is not one the step was meant for, and is not counted."""
+    step by a line of another step or as the start item stays in the step when the step has a way to stay. Where an outcome goes is
+    where it ends up: through the refused lines of the steps it is sent to (an item every next action refuses comes back for nothing).
+    An item that comes back because another step's action was refused on it is not one the step was meant for, and is not counted. Judged
+    on the draft as given, before rule 10 points its lines past the refusals (same items, same places)."""
     arr = _arrivals(draft, w, refused=False)
+    steps = {s.id: s for s in draft.steps}
+
+    def ends(t, k):
+        seen = set()
+        while isinstance(k, int) and k not in seen and world_use(t, steps[k].action) is None and steps[k].refused is not None:
+            seen.add(k)
+            k = _resolve(steps[k].refused, k)
+        return k
+
     for st in draft.steps:
         stays = st.otherwise == AGAIN or any(c.to == AGAIN for c in st.catches)
         if not stays:
             continue
         enter = {w.looks[s] for s in arr.get(st.id, ())}
         for t, _, key in w.outcomes(st.id):
-            lk = w.looks[t]
-            if lk not in enter:
+            if w.looks[t] not in enter:
                 continue
             to = st.catches[key[2]].to if key[0] == "catch" else st.otherwise
-            if _resolve(to, st.id) != st.id and world_use(t, st.action) is not None:
+            k = _resolve(to, st.id)
+            if k != st.id and ends(t, k) != st.id:
                 raise RecipeRefused("stay line narrower than the items that enter",
                                     f"'{st.action}' sends away an item that looks exactly like one it takes in (rule 7)", st.id)
 
@@ -874,6 +886,8 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
             cache[k] = world.use(s, a)
         return cache[k]
 
+    _check_stay(draft, w, use)
+
     notes: list[str] = []
     for _ in range(4):
         new, got = _redirect_refused(world, draft, w, catches, signs)
@@ -890,7 +904,6 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
     _check_caps(draft, catches, signs)
     _check_overlap(draft, w)
     _check_relies(draft, w)
-    _check_stay(draft, w, use)
     return _build(world, draft, w, solved, notes, catches, signs)
 
 

@@ -176,7 +176,7 @@ class PlanWorld:
             t = None
         name = getattr(m, "name", "") if m is not None else ""
         if t:
-            return f"{words} (T{t}{', ' + repr(name).replace(chr(39), chr(34)) if name else ''})"
+            return f"{words} (T{t}" + (f', "{name}"' if name else "") + ")"
         return f"{words}" + (f" (\"{name}\")" if name else "")
 
     def _wanted(self, leaf) -> WantedMod:
