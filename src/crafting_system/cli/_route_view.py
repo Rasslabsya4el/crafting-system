@@ -800,6 +800,7 @@ PICK_TIE = 1e-3
 PICK_HEAD = "the window shows up to three mods and one is taken, free; the plan takes, in this order:"
 UNVEIL_DOES = "Unveils the veiled mod at the crafting bench: the window shows up to three mods for its place, and the one you take replaces the veiled mod; nothing is used"
 PICK_ORDER_HEAD = "the window shows up to three mods and one is taken, free; take, in this order:"
+REACHED_ALL = 0.9995  # a step this share of runs reaches is said as reached by all (no "reached in" figure)
 FEW_RUNS = 0.5  # a step fewer runs than this come to says that share first (`_rare_uses`)
 RUNS_COME = "of runs come to this step"  # the words of a step most runs never reach (`_rare_uses`)
 
@@ -2254,17 +2255,33 @@ class _View:
                     lines.append(Line(base))  # its place, filled below
                 merged.setdefault(base, []).append((what[len(base) + 2 :], edge))
             else:
-                lines.append(self.link(f"{what} ({chance_text(edge.chance)} of uses)", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
+                lines.append(self.link(f"{what} ({self.loss_share(step, edge)})", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
         for base, tails in merged.items():
             at = next(i for i, line in enumerate(lines) if line.text == base and line.href is None)
             if len(tails) == 1:
                 tail, edge = tails[0]
-                lines[at] = self.link(f"{base}, {tail} ({chance_text(edge.chance)} of uses)", edge.to + 1)
+                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)})", edge.to + 1)
             else:
-                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({chance_text(edge.chance)} of uses)" for tail, edge in tails)
+                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({self.loss_share(step, edge)})" for tail, edge in tails)
                 places = {edge.to for _, edge in tails}
                 lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
+
+    def loss_share(self, step: Step, edge: Edge) -> str:
+        """The share of the uses a loss line says, "≈23% of uses", and, where uses that lose no wanted mod go to the same step too, those
+        and the sum (#1840: R06's Annulment said "≈23% of uses" lose the Attributes mod or the essence's Strength, while its list sent ≈34% to
+        step 2: the other ≈11% take off an Attributes mod under the asked roll, or the item held none, and lose no wanted mod). The list's
+        rows count every use that goes there, so the two figures add up only when both are said."""
+        said = f"{chance_text(edge.chance)} of uses"
+        if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+            return said
+        other = math.fsum(each.chance for each in step.edges if each is not edge and each.to == edge.to and each.kind != "failure")
+        if other < 1e-5:
+            return said
+        return (
+            f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at its asked tier or roll, "
+            f"{chance_text(edge.chance + other)} in all"
+        )
 
     def restart_lines(self, step: Step, edges: list[Edge]) -> list[Line]:
         """Where a restart goes: the start item again, a line per step it leads to, with the chance only when there are several (#892)."""
@@ -2916,7 +2933,7 @@ class _View:
         step_cost = step.step_cost
         leave = math.fsum(edge.chance for edge in step.edges if edge.to != step.number)  # the chance a use takes the item out of the step
         uses = [NEVER_FINISHES] if never else [] if step.uses is None else [self.uses_text(step.uses, step.reached, sure or restart, leave)]
-        if uses and not never and step.reached is not None and step.reached < 0.9995 and RUNS_COME not in uses[0]:
+        if uses and not never and step.reached is not None and step.reached < REACHED_ALL and RUNS_COME not in uses[0]:
             uses[0] += f" (reached in {chance_text(step.reached)} of runs)"
         chances = [] if restart else self.chance_lines(step, action, shown, number + 1, sure)
         if restart:
@@ -3945,10 +3962,17 @@ class _View:
                 return count(uses)
             arrivals = uses * leave
             times = arrivals / reached if reached else arrivals
-            if times < 1.05:  # an item comes once: the uses are those on one item
-                return count(uses)
             each = count(1.0 / leave).replace("≈ ", "≈")
             per = f"{each} {'use' if each in ('1', '≈1') else 'uses'} each time"
+            if times < 1.05:  # an item comes once: the uses are those on one item
+                if not reached or reached >= REACHED_ALL or each in ("1", "≈1"):
+                    return count(uses)
+                # a step only some runs reach: the count of a run that comes, beside the mean over every run (#1840: R06's Divine Orb read
+                # "≈2 uses (reached in ≈67% of runs)", where a player who comes needs about 3)
+                once = count(uses / reached).replace("≈ ", "≈")
+                if reached < FEW_RUNS:
+                    return f"{chance_text(reached)} {RUNS_COME}, {once} uses each time; {count(uses).replace('≈ ', '≈')} in a run on average"
+                return f"{count(uses)} uses in a whole craft on average: {once} uses each time you reach it"
             if reached and reached < FEW_RUNS:  # the share of runs first: a count of a run that comes here alone reads as the craft's (#1597)
                 return _rare_uses(uses, reached, times, per)
             run = "in a run that reaches it" if reached else "in a run"
