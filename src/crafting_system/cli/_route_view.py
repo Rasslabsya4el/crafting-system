@@ -2275,12 +2275,16 @@ class _View:
         said = f"{chance_text(edge.chance)} of uses"
         if edge.kind != "failure" or edge.to is None or edge.to == step.number:
             return said
-        other = math.fsum(each.chance for each in step.edges if each is not edge and each.to == edge.to and each.kind != "failure")
+        there = [each for each in step.edges if each.to == edge.to]
+        losing = [each for each in there if each.kind == "failure"]
+        if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
+            return said
+        other = math.fsum(each.chance for each in there if each.kind != "failure")
         if other < 1e-5:
             return said
         return (
-            f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at the tier or roll the target asks (one under it may go, or none was there), "
-            f"{chance_text(edge.chance + other)} in all"
+            f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at the tier or roll the target asks, "
+            f"{chance_text(math.fsum(each.chance for each in there))} of uses to step {edge.to + 1} in all"
         )
 
     def restart_lines(self, step: Step, edges: list[Edge]) -> list[Line]:
@@ -3965,18 +3969,19 @@ class _View:
             each = count(1.0 / leave).replace("≈ ", "≈")
             per = f"{each} {'use' if each in ('1', '≈1') else 'uses'} each time"
             if times < 1.05:  # an item comes once: the uses are those on one item
-                if not reached or reached >= REACHED_ALL or each in ("1", "≈1"):
+                if not reached or reached >= REACHED_ALL:
                     return count(uses)
                 # a step only some runs reach: the count of a run that comes, beside the mean over every run (#1840: R06's Divine Orb read
                 # "≈2 uses (reached in ≈67% of runs)", where a player who comes needs about 3)
                 once = count(uses / reached).replace("≈ ", "≈")
+                once += " use" if once in ("1", "≈1") else " uses"
                 if reached < FEW_RUNS:
-                    return f"{chance_text(reached)} {RUNS_COME}, {once} uses each time; {count(uses).replace('≈ ', '≈')} in a run on average"
-                return f"{count(uses)} uses in a whole craft on average: {once} uses each time you reach it"
+                    return f"{chance_text(reached)} {RUNS_COME}, {once} each time; {count(uses).replace('≈ ', '≈')} in a run on average"
+                return f"{count(uses)} uses in a whole craft on average: {once} each time you reach it"
             if reached and reached < FEW_RUNS:  # the share of runs first: a count of a run that comes here alone reads as the craft's (#1597)
                 return _rare_uses(uses, reached, times, per)
             # a step only some runs reach: its times are those of a run that reaches it, said so beside the mean over every run (crafter on R06, #1840)
-            run = "in each run that reaches it" if reached and reached < REACHED_ALL else "in a run that reaches it" if reached else "in a run"
+            run = "on average in a run that reaches it" if reached and reached < REACHED_ALL else "in a run that reaches it" if reached else "in a run"
             return f"{count(uses)} in all: an item comes to this step {count(times).replace('≈ ', '≈')} times {run}, {per}"
         if not reached:  # no reach solved: the times a run is at the step are not known, each of them is still one sure use
             return "1 each time"
