@@ -188,3 +188,72 @@ def test_a_base_listed_twice_is_refused():
     document["bases"].append(dict(document["bases"][0]))
     with pytest.raises(ValueError, match="'Tasalian Greaves' of item level 82 is listed twice"):
         price_file_from_document(document, "file")
+
+
+# --- the edges of the thin rule and the Exceptional listings (#1895) ----------------------------
+
+
+def test_nine_listings_found_is_thin_even_with_every_one_usable():
+    price = base_price_of(search([listing(n) for n in (2, 4, 6, 8, 10, 12, 14, 16, 18)]), RATES)
+    assert (price.exalted, price.counted, price.listed, price.thin) == (10, 9, 9, True)
+
+
+def test_three_usable_of_ten_found_is_a_market_and_two_is_not():
+    unusable = [listing(1, rarity="magic")] * 7
+    three = base_price_of(search([*unusable, listing(4), listing(5), listing(9)], total=10), RATES)
+    assert (three.exalted, three.counted, three.thin) == (6, 3, False)
+    two = base_price_of(search([*unusable[:6], listing(4), listing(5)], total=10), RATES)
+    assert (two.exalted, two.counted, two.thin) == (4.5, 2, True)
+
+
+def test_an_exceptional_listing_counts_as_the_base_and_without_them_the_reference_would_be_8_8():
+    exceptional = {**listing(3), "type_line": "Exceptional Tasalian Greaves"}
+    plain = [{**listing(n), "type_line": "Tasalian Greaves"} for n in (7, 8, 9, 10)]
+    assert base_price_of(search([exceptional, *plain], total=20), RATES).exalted == 7.4
+    _, (recorded,) = load_trade_searches(TRADE_BASES, LEAGUE)
+    assert sum(item["type_line"].startswith("Exceptional") for item in recorded.listings) == 4
+    plain_only = TradeSearch(
+        recorded.name, recorded.item_level, recorded.searched_at, recorded.total,
+        tuple(item for item in recorded.listings if not item["type_line"].startswith("Exceptional")),
+    )  # fmt: skip
+    assert base_price_of(plain_only, RATES).exalted == 8.8  # (7 + 8 + 9 + 10 + 10) / 5, the docstring's figure
+
+
+# --- OR-8's old price: the last read while the market had enough ---------------------------------
+
+
+EARLIER = datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC)
+
+
+def test_a_thin_search_takes_the_last_price_read_while_the_market_had_enough_marked_old():
+    earlier = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=5, listed=40)
+    price = base_price_of(search([listing(30), listing(40)]), RATES, previous=earlier)
+    assert price == BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=5, listed=40, old=True)
+    assert "an old price" in price.words(LEAGUE) and "2026-12-01" in price.words(LEAGUE)
+    assert base_price_of(search([listing(n) for n in range(1, 11)]), RATES, previous=earlier).old is False  # a market: read now
+
+
+def test_a_thin_earlier_price_is_not_taken_and_no_usable_listing_stays_unpriced():
+    thin = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=2, listed=2, thin=True)
+    assert base_price_of(search([listing(30), listing(40)]), RATES, previous=thin).thin is True
+    earlier = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=5, listed=40)
+    assert base_price_of(search([listing(1, rarity="magic")]), RATES, previous=earlier) is None
+
+
+def test_an_old_price_round_trips_and_a_previous_file_of_another_league_is_refused(tmp_path):
+    earlier = BasePrice("Tasalian Greaves", 82, 6.0, TRADE_SOURCE, EARLIER, counted=5, listed=40)
+    previous = PriceFile(LEAGUE, EARLIER, 500.0, 50.0, bases={("Tasalian Greaves", 82): earlier})
+    priced = with_trade_bases(RATES, TRADE_SOURCE, (search([listing(30)]),), previous)
+    path = tmp_path / "prices.json"
+    write_price_file(path, priced)
+    assert load_price_file(path).bases[("Tasalian Greaves", 82)].old is True
+    other = PriceFile("Forbidden Rites", EARLIER, 500.0, 50.0)
+    with pytest.raises(ValueError, match="one league's prices only"):
+        with_trade_bases(RATES, TRADE_SOURCE, (), other)
+
+
+def test_an_old_and_thin_base_row_is_refused():
+    document = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    document["bases"][0].update(old=True, thin=True)
+    with pytest.raises(ValueError, match="an old price is not thin"):
+        price_file_from_document(document, "test")

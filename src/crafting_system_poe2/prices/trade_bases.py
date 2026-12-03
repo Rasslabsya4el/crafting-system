@@ -1,9 +1,11 @@
-"""Normal base prices from recorded trade-site searches (#1876): the listings of one search become one `BasePrice`.
+"""Normal base prices from the trade site (#1876, #1892): one search per base, its cheapest listings turned into one `BasePrice`.
 
 A PoE2 plan starts from a bought normal base and buys a new one on every retry, so the base must be priced. Its one source is the
 trade site (`pathofexile.com/trade2`): poe.ninja's PoE2 overviews list no bases and poe2scout lists currency and uniques only
-(checked 2026-12-03). This package has no trade client yet (#1892): a search is recorded (by hand, or later by that client) in the
-form read here, and `python -m crafting_system_poe2.prices build ... --trade-bases FILE` puts its prices in the price file.
+(checked 2026-12-03). `search_bases` sends the searches through `trade2.Trade2Client` (#1892) for the bases plans start from
+(`START_BASES`, the data file `start_bases.json`: each reference target's base and item level, pinned by a test) and returns
+them in the recorded form below; `python -m crafting_system_poe2.prices fetch` does this with no hand step, and `build ...
+--trade-bases FILE` reads a file of that form saved earlier.
 
 The recorded form, one file per league:
 
@@ -12,34 +14,57 @@ The recorded form, one file per league:
                    "total": <listings the search found>,
                    "listings": [{"amount": 3, "currency": "exalted", "item_level": 82, "rarity": "normal", ...}, ...]}]}
 
-`listings` are the cheapest the search returned, in its order (sorted by price), with no seller named. The query asks for instant
-buyout (status `securable`, OR-7), a normal item, and the item level exactly the plan's (a base of another item level rolls from
-another pool).
+`listings` are the cheapest the search returned, in its order (sorted by price), with no seller named. The query (`base_query`)
+asks for instant buyout (status `securable`, OR-7), a normal item, and the item level exactly the plan's (a base of another item
+level rolls from another pool), sorted by price. `searched_at` is the trade site's own time (the HTTP `Date` of the search's
+answer): nothing here reads the local clock. A recorded search no older than `max_age` with the same query is reused instead of
+sent again (the cache: `fetch --trade-cache FILE`).
 
 The rule (PoE1's OR-8, kept for PoE2): while the search found at least `MARKET_LISTINGS` listings and at least `MARKET_USABLE` of
-those read are usable, the price is the mean of the cheapest `CHEAPEST` usable ones; with fewer it is the mean of the usable ones
-there are, marked thin. OR-8's "last price read while the market had enough" needs a history of reads, which nothing keeps yet
-(#1892). A listing is usable when it is a normal item of the searched item level, priced in Exalted, Divine or Chaos Orbs, which the
-price file's rates turn into Exalted Orbs. An "Exceptional" listing (type line "Exceptional Tasalian Greaves") is the same base
-type, found by the same search on `type`, with more quality or sockets than a dropped one; it holds the same mods and is a base a
-player buys as readily, so it counts. A search with no usable listing gives no price: the base stays unpriced and the planner
-refuses or takes a stated price, never 0.
+those read are usable, the price is the mean of the cheapest `CHEAPEST` usable ones. With fewer, it is the price last read while
+the market had enough, in this league, when an earlier price file (`fetch|build --previous FILE`) holds one: kept with its own
+date and marked old; else the mean of the usable ones there are, marked thin. A listing is usable when it is a normal item of the
+searched item level, priced in Exalted, Divine or Chaos Orbs, which the price file's rates turn into Exalted Orbs. A search with no
+usable listing gives no price (OR-8: no listing falls to OR-7, and bases have no poe.ninja line): the base stays unpriced and the
+planner refuses or takes a stated price, never 0.
+
+An "Exceptional" listing (type line "Exceptional Tasalian Greaves", #1895) counts as the base. The claim and its source: poe2db,
+"Exceptional Item" (https://poe2db.tw/Exceptional_Item, read 2026-12-03): "Exceptional Items have Quality over maximum or an
+additional Augment Socket", and "High Tier Rare Items found have a chance to instead drop as an Exceptional Normal Item"; the trade
+site's own answer gives such an item the `baseType` "Tasalian Greaves", the same base type as a plain one. A mod's pool and tiers
+are drawn from the base type's tags and the item level (`items.pool`), and neither quality nor a socket is one of them, so an
+Exceptional base rolls the same mods as the plain base, with a better socket or quality on top: a player buys it as readily, at
+no loss. Neither source states the mod pool in words, so the claim stands as `assumed` on the in-game list #1848. On the search of
+2026-12-03 (`tests_poe2/fixtures/prices/trade-bases-2026-12-03.json`) four of the ten cheapest are Exceptional, the cheapest
+(3 ex) among them: with them the price is 7.4 ex, without them it would be 8.8 ex.
 """
 
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from .price_file import BasePrice, PriceFile, is_price
+from .trade2 import MAX_FETCH_IDS, Trade2Client, TradeError
 
 TRADE_SOURCE = "pathofexile.com/trade2"
 CHEAPEST = 5
 MARKET_LISTINGS = 10
 MARKET_USABLE = 3
 _KNOWN_CURRENCIES = ("exalted", "divine", "chaos")
+READ = 10  # listings read per search: one fetch call, twice CHEAPEST
+MAX_AGE = timedelta(hours=1)  # a recorded search younger than this is reused instead of sent again
+_START_BASES_FILE = Path(__file__).with_name("start_bases.json")
+
+
+def _start_bases() -> tuple[tuple[str, int], ...]:
+    document = json.loads(_START_BASES_FILE.read_text(encoding="utf-8"))
+    return tuple((entry["name"], entry["item_level"]) for entry in document["bases"])
+
+
+START_BASES = _start_bases()  # (name, item level) of every base a plan starts from
 
 
 @dataclass(frozen=True)
@@ -51,16 +76,22 @@ class TradeSearch:
     searched_at: datetime
     total: int  # listings the search found
     listings: tuple[Mapping[str, Any], ...]  # the cheapest it returned, in its order
+    query: Mapping[str, Any] | None = None  # the query sent, when recorded
 
 
-def base_price_of(search: TradeSearch, rates: PriceFile, source: str = TRADE_SOURCE) -> BasePrice | None:
-    """The price of the search's base by the rule of the module docstring, or None when no listing is usable."""
+def base_price_of(
+    search: TradeSearch, rates: PriceFile, source: str = TRADE_SOURCE, previous: BasePrice | None = None
+) -> BasePrice | None:
+    """The price of the search's base by the rule of the module docstring, or None when no listing is usable. `previous` is the
+    same base's price in an earlier price file of the league (the caller checks the league)."""
     usable = sorted(
         exalted for listing in search.listings if (exalted := _usable(listing, search, rates)) is not None
     )
     if not usable:
         return None
     market = search.total >= MARKET_LISTINGS and len(usable) >= MARKET_USABLE
+    if not market and previous is not None and not previous.thin:
+        return replace(previous, old=True)  # OR-8: the price last read while the market had enough, with its own date
     counted = usable[:CHEAPEST] if market else usable
     return BasePrice(
         name=search.name,
@@ -136,7 +167,10 @@ def _search(raw: object, where: str) -> TradeSearch:
             raise ValueError
     except ValueError:
         raise ValueError(f"{where} ({name}): searched_at must be an ISO timestamp with a time zone") from None
-    return TradeSearch(name, item_level, stamp.astimezone(UTC).replace(microsecond=0), total, tuple(listings))
+    query = raw.get("query")
+    if query is not None and not isinstance(query, dict):
+        raise ValueError(f"{where} ({name}): query must be an object")
+    return TradeSearch(name, item_level, stamp.astimezone(UTC).replace(microsecond=0), total, tuple(listings), query)
 
 
 def _is_count(value: object) -> bool:
@@ -144,7 +178,7 @@ def _is_count(value: object) -> bool:
 
 
 def unpriced_searches(price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...]) -> list[str]:
-    """The searches with no usable listing, in words, for the command line to name."""
+    """The searches with no usable listing, in words, for the command line to name (an old price needs a usable listing too)."""
     return [
         f"{search.name}, item level {search.item_level}: no usable listing of {search.total} found"
         for search in searches
@@ -152,14 +186,122 @@ def unpriced_searches(price_file: PriceFile, source: str, searches: tuple[TradeS
     ]
 
 
-def with_trade_bases(price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...]) -> PriceFile:
-    """The price file with the bases the searches price; a search with no usable listing adds nothing (`unpriced_searches`)."""
+def with_trade_bases(
+    price_file: PriceFile, source: str, searches: tuple[TradeSearch, ...], previous: PriceFile | None = None
+) -> PriceFile:
+    """The price file with the bases the searches price; a search with no usable listing adds nothing (`unpriced_searches`).
+    `previous` is an earlier price file of the same league, whose prices read while the market had enough stand in for a thin
+    search (OR-8); one of another league is a `ValueError`."""
+    if previous is not None and previous.league != price_file.league:
+        raise ValueError(f"the previous price file is of {previous.league!r}, not {price_file.league!r}: one league's prices only")
     bases = dict(price_file.bases)
     for search in searches:
-        price = base_price_of(search, price_file, source)
+        earlier = previous.bases.get((search.name, search.item_level)) if previous is not None else None
+        price = base_price_of(search, price_file, source, earlier)
         if price is not None:
             bases[(price.name, price.item_level)] = price
     return PriceFile(
         price_file.league, price_file.fetched_at, price_file.exalted_per_divine, price_file.exalted_per_chaos,
         dict(price_file.prices), dict(price_file.absent), bases,
     )  # fmt: skip
+
+
+# --- the searches on the trade site (#1892) -----------------------------------------------------
+
+
+def base_query(name: str, item_level: int) -> dict[str, Any]:
+    """The trade query for a normal `name` of exactly `item_level`, instant buyout only (OR-7), cheapest first."""
+    return {
+        "query": {
+            "status": {"option": "securable"},
+            "type": name,
+            "filters": {
+                "type_filters": {"filters": {"rarity": {"option": "normal"}}},
+                "misc_filters": {"filters": {"ilvl": {"min": item_level, "max": item_level}}},
+            },
+        },
+        "sort": {"price": "asc"},
+    }
+
+
+def listing_of(result: object) -> dict[str, Any]:
+    """One fetched result in the recorded form: its price, item level, rarity, type line and listing time; no seller, no stash.
+
+    A field the answer lacks is left out (or None), so the listing is simply not usable; the shape of the answer is not trusted."""
+    listing = result.get("listing") if isinstance(result, dict) else None
+    item = result.get("item") if isinstance(result, dict) else None
+    price = listing.get("price") if isinstance(listing, dict) else None
+    price = price if isinstance(price, dict) else {}
+    item = item if isinstance(item, dict) else {}
+    rarity = item.get("rarity")
+    return {
+        "amount": price.get("amount"),
+        "currency": price.get("currency"),
+        "type": price.get("type"),
+        "item_level": item.get("ilvl"),
+        "rarity": rarity.lower() if isinstance(rarity, str) else None,
+        "type_line": item.get("typeLine"),
+        "indexed": listing.get("indexed") if isinstance(listing, dict) else None,
+    }
+
+
+def search_base(client: Trade2Client, league: str, name: str, item_level: int, read: int = READ) -> dict[str, Any]:
+    """One search on the trade site and a fetch of its cheapest `read` listings, in the recorded form."""
+    if not 1 <= read <= 2 * MAX_FETCH_IDS:
+        raise ValueError(f"read takes 1 to {2 * MAX_FETCH_IDS} listings, got {read}")
+    query = base_query(name, item_level)
+    answer = client.search(league, query)
+    searched_at = client.last_date
+    search_id, total, ids = answer.get("id"), answer.get("total"), answer.get("result")
+    if not isinstance(search_id, str) or not _is_count(total) or not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise TradeError(f"search of {name}, item level {item_level}: the answer has no id, total and result list")
+    if searched_at is None:
+        raise TradeError(f"search of {name}, item level {item_level}: the answer carried no Date header to stamp it with")
+    listings: list[dict[str, Any]] = []
+    wanted = ids[: min(read, total)]
+    for start in range(0, len(wanted), MAX_FETCH_IDS):
+        fetched = client.fetch(wanted[start : start + MAX_FETCH_IDS], search_id).get("result")
+        if not isinstance(fetched, list):
+            raise TradeError(f"fetch of {name}, item level {item_level}: the answer has no result list")
+        listings += [listing_of(result) for result in fetched if result is not None]  # a sold item comes back as null
+    return {
+        "name": name,
+        "item_level": item_level,
+        "searched_at": searched_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "query": query,
+        "total": max(total, len(listings)),
+        "listings": listings,
+    }
+
+
+def search_bases(
+    client: Trade2Client, league: str, bases: Iterable[tuple[str, int]], *, cached: tuple[TradeSearch, ...] = (),
+    now: datetime | None = None, max_age: timedelta = MAX_AGE, read: int = READ,
+) -> dict[str, Any]:  # fmt: skip
+    """The recorded document of one search per base (each once, in order). A `cached` search of the same base and query, read no
+    longer than `max_age` before `now` (the caller's time from the server, e.g. poe.ninja's answer), is reused, not sent."""
+    searches: list[dict[str, Any]] = []
+    seen: set[tuple[str, int]] = set()
+    for name, item_level in bases:
+        if (name, item_level) in seen:
+            continue
+        seen.add((name, item_level))
+        hit = next(
+            (s for s in cached if (s.name, s.item_level) == (name, item_level) and s.query == base_query(name, item_level)
+             and now is not None and timedelta(0) <= now - s.searched_at <= max_age),
+            None,
+        )  # fmt: skip
+        searches.append(search_to_json(hit) if hit is not None else search_base(client, league, name, item_level, read))
+    return {"source": TRADE_SOURCE, "league": league, "searches": searches}
+
+
+def search_to_json(search: TradeSearch) -> dict[str, Any]:
+    """A search back in the recorded form."""
+    return {
+        "name": search.name,
+        "item_level": search.item_level,
+        "searched_at": search.searched_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "query": dict(search.query) if search.query is not None else None,
+        "total": search.total,
+        "listings": [dict(listing) for listing in search.listings],
+    }
