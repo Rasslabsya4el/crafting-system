@@ -206,12 +206,21 @@ def limit_raise(data: GameData, augment_ids: Iterable[str]) -> LimitRaise:
     return LimitRaise(**raised, tags=tags)
 
 
-def item_tags(data: GameData, base_id: str, raised: LimitRaise = LimitRaise()) -> frozenset[str]:  # noqa: B008
+def item_tags(
+    data: GameData, base_id: str, raised: LimitRaise = LimitRaise(), mods: Iterable[str] = ()  # noqa: B008
+) -> frozenset[str]:
     """The tags a mod's spawn tags are read on (`mod_weight.can_roll_by_item_tags`): the base's tags, the tags its implicit mods
-    add (`BaseItem.implicit_tags`) and those of the warping runes in `raised`. An item holds its base's implicits (no action of the
-    planner removes one), so the base's implicit tags are the item's."""
+    add (`BaseItem.implicit_tags`), those of the warping runes in `raised`, and those the explicit mods `mods` (mod ids) add
+    (`Mod.adds_tags`, `mod_weight.explicit_mods_add_tags`: a cold spell damage prefix adds `no_fire_spell_mods` and three more). An
+    item holds its base's implicits (no action of the planner removes one), so the base's implicit tags are the item's;
+    `Item.tags` passes the item's explicit mods."""
     base = base_of(data, base_id)
-    return frozenset(base.tags).union(base.implicit_tags, raised.tags)
+    return frozenset(base.tags).union(base.implicit_tags, raised.tags, added_tags(data, mods))
+
+
+def added_tags(data: GameData, mods: Iterable[str]) -> frozenset[str]:
+    """The tags the explicit mods `mods` (mod ids) add to the item's tags (`mod_weight.explicit_mods_add_tags`)."""
+    return frozenset(tag for mod_id in mods for tag in data.mods[mod_id].adds_tags)
 
 
 def base_of(data: GameData, base_id: str) -> BaseItem:
@@ -343,6 +352,16 @@ class Item:
     def groups(self, data: GameData) -> frozenset[str]:
         """The mod groups of the item's explicit mods: a mod of any of them cannot be added."""
         return frozenset(group for mod in self.mods for group in data.mods[mod.mod_id].groups)
+
+    def added_tags(self, data: GameData) -> frozenset[str]:
+        """The tags the item's explicit mods add (`mod_weight.explicit_mods_add_tags`), crafted, fractured and desecrated ones
+        included: a mod whose spawn tags one of them refuses cannot be added."""
+        return added_tags(data, (mod.mod_id for mod in self.mods))
+
+    def tags(self, data: GameData) -> frozenset[str]:
+        """The tags a mod's spawn tags are read on for this item (`item_tags`): its base's, its implicits', its warping runes' and
+        those its explicit mods add."""
+        return item_tags(data, self.base_id, self.raised, (mod.mod_id for mod in self.mods))
 
     def tiers(self, data: GameData) -> Mapping[str, int | None]:
         """The tier of each explicit mod on the base, from the data (`tiers.py`); None for a mod the item's tags refuse (an essence's

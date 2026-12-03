@@ -4,8 +4,9 @@ A mod is in the pool of an item when all of these hold:
 
 - it is a prefix or a suffix of the base's own domain (`item` for equipment, `misc` for jewels), not essence-only: a crafted mod
   comes from an essence, a desecrated one from a reveal, never from a random add;
-- the item's tags let it roll (`Mod.can_roll_on` on `item_tags`: the base's tags, those its implicits add, those of its warping
-  runes; `mod_weight.can_roll_by_item_tags`);
+- the item's tags let it roll (`Mod.can_roll_on` on `Item.tags`: the base's tags, those its implicits add, those of its warping
+  runes, and those its explicit mods add, `mod_weight.can_roll_by_item_tags`, `mod_weight.explicit_mods_add_tags`: on an Attuned
+  Wand holding a cold spell damage prefix, which adds `no_fire_spell_mods`, no ignite chance suffix rolls, #1988);
 - its required level is at most the item level (`mod_tier.item_level_gate`);
 - it shares no mod group with a mod already on the item, crafted, fractured and desecrated mods included;
 - its side has a free slot (an unrevealed desecrated slot takes one), by the item's capacity with its limit raises.
@@ -29,6 +30,7 @@ from .model import Item, LimitRaise, Side, base_of, item_tags
 
 WEIGHTS = get_rule("mod_weight.craft_of_exile_absolute")
 CAN_ROLL = get_rule("mod_weight.can_roll_by_item_tags")
+ADDED_TAGS = get_rule("mod_weight.explicit_mods_add_tags")
 NO_WEIGHT = get_rule("mod_weight.no_weight_not_drawn")
 LEVEL_GATE = get_rule("mod_tier.item_level_gate")
 
@@ -61,7 +63,7 @@ def pool(data: GameData, item: Item) -> Pool:
     """The pool of `item` on `data` (the item is validated first)."""
     item.validate(data)
     base = base_of(data, item.base_id)
-    tags = item_tags(data, item.base_id, item.raised)
+    tags = item.tags(data)
     taken = item.groups(data)
     open_sides = {side for side in Side if item.free(data, side) > 0}
     entries = []
