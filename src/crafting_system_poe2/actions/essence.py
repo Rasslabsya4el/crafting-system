@@ -33,8 +33,7 @@ CRAFTED_PER_ITEM = get_rule("mod_limits.crafted_per_item")
 TIERS = frozenset(LOWER_TIERS.value["tiers"])
 FROM = Rarity(LOWER_TIERS.value["from"])
 TO = Rarity(LOWER_TIERS.value["to"])
-if LOWER_TIERS.value["adds"] != 1:
-    raise ImportError(f"{LOWER_TIERS.id} no longer adds one mod; the essence action must be reworked")
+ADDS = 1  # one mod, as the claim says (`value.adds`); a test checks the claim still says it
 SEVERAL_MODS_ISSUE = "#1859"
 
 

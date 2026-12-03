@@ -28,8 +28,7 @@ AUGMENTATION = get_rule("orb_of_augmentation.adds_to_magic")
 TRANSMUTATION_FROM = Rarity(TRANSMUTATION.value["from"])
 TRANSMUTATION_TO = Rarity(TRANSMUTATION.value["to"])
 AUGMENTATION_ON = Rarity(AUGMENTATION.value["applies_to"])
-if TRANSMUTATION.value["adds"] != 1 or AUGMENTATION.value["adds"] != 1:  # the draw below adds exactly one mod
-    raise ImportError(f"{TRANSMUTATION.id} or {AUGMENTATION.id} no longer adds one mod; the magic orbs must be reworked")
+ADDS = 1  # the draw below adds one mod, as both claims say (`value.adds`); a test checks the claims still say it
 
 
 class OrbTier(StrEnum):
@@ -51,15 +50,14 @@ def _label(tier: OrbTier, name: str) -> str:
     return name if tier is OrbTier.PLAIN else f"{tier.value.capitalize()} {name}"
 
 
-def _draws(data: GameData, drawn_on: Item, tier: OrbTier, orb: str) -> list[tuple[str, Side, int]]:
-    found = floored(data, pool(data, drawn_on), floor_of(orb, tier))
-    return [(entry.mod_id, entry.side, entry.weight) for entry in found.entries]
-
-
-def _no_mod(drawn_on: Item, data: GameData) -> str:
-    unweighted = pool(data, drawn_on).unweighted
+def _drawn(data: GameData, drawn_on: Item, tier: OrbTier, orb: str) -> str | list[tuple[str, int]]:
+    """(mod id, weight) of each mod the orb can add to `drawn_on`, or the reason when there is none. The pool is built once."""
+    found = pool(data, drawn_on)
+    draws = [(entry.mod_id, entry.weight) for entry in floored(data, found, floor_of(orb, tier)).entries]
+    if draws:
+        return draws
     reason = f"no mod can roll on this {drawn_on.rarity} item (item level {drawn_on.item_level})"
-    return reason + (f"; admitted but not weighed: {', '.join(unweighted)}" if unweighted else "")
+    return reason + (f"; admitted but not weighed: {', '.join(found.unweighted)}" if found.unweighted else "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,25 +71,24 @@ class Transmutation:
         return _label(self.tier, "Orb of Transmutation")
 
     def refusal(self, data: GameData, item: Item) -> str | None:
+        found = self._made(data, item)
+        return found if isinstance(found, str) else None
+
+    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]:
+        found = self._made(data, item)
+        if isinstance(found, str):
+            raise ActionRefused(found)
+        return distribution(found)
+
+    def _made(self, data: GameData, item: Item) -> str | list[tuple[Item, int]]:
         item.validate(data)
         if item.rarity is not TRANSMUTATION_FROM:
             return f"{self.name} needs a {TRANSMUTATION_FROM} item, this one is {item.rarity} ({TRANSMUTATION.id})"
         drawn_on = replace(item, rarity=TRANSMUTATION_TO)
-        if not _draws(data, drawn_on, self.tier, "orb_of_transmutation"):
-            return _no_mod(drawn_on, data)
-        return None
-
-    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]:
-        reason = self.refusal(data, item)
-        if reason is not None:
-            raise ActionRefused(reason)
-        drawn_on = replace(item, rarity=TRANSMUTATION_TO)
-        return distribution(
-            [
-                (replace(drawn_on, mods=(ExplicitMod(mod_id),)), weight)
-                for mod_id, _, weight in _draws(data, drawn_on, self.tier, "orb_of_transmutation")
-            ]
-        )
+        draws = _drawn(data, drawn_on, self.tier, "orb_of_transmutation")
+        if isinstance(draws, str):
+            return draws
+        return [(replace(drawn_on, mods=(ExplicitMod(mod_id),)), weight) for mod_id, weight in draws]
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,22 +102,22 @@ class Augmentation:
         return _label(self.tier, "Orb of Augmentation")
 
     def refusal(self, data: GameData, item: Item) -> str | None:
+        found = self._made(data, item)
+        return found if isinstance(found, str) else None
+
+    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]:
+        found = self._made(data, item)
+        if isinstance(found, str):
+            raise ActionRefused(found)
+        return distribution(found)
+
+    def _made(self, data: GameData, item: Item) -> str | list[tuple[Item, int]]:
         item.validate(data)
         if item.rarity is not AUGMENTATION_ON:
             return f"{self.name} needs a {AUGMENTATION_ON} item, this one is {item.rarity} ({AUGMENTATION.id})"
         if all(item.free(data, side) <= 0 for side in Side):
             return f"the {item.rarity} item has no free prefix or suffix ({AUGMENTATION.id}: up to its modifier limit)"
-        if not _draws(data, item, self.tier, "orb_of_augmentation"):
-            return _no_mod(item, data)
-        return None
-
-    def outcomes(self, data: GameData, item: Item) -> tuple[Outcome, ...]:
-        reason = self.refusal(data, item)
-        if reason is not None:
-            raise ActionRefused(reason)
-        return distribution(
-            [
-                (replace(item, mods=(*item.mods, ExplicitMod(mod_id))), weight)
-                for mod_id, _, weight in _draws(data, item, self.tier, "orb_of_augmentation")
-            ]
-        )
+        draws = _drawn(data, item, self.tier, "orb_of_augmentation")
+        if isinstance(draws, str):
+            return draws
+        return [(replace(item, mods=(*item.mods, ExplicitMod(mod_id))), weight) for mod_id, weight in draws]

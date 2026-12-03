@@ -19,7 +19,7 @@ from crafting_system_poe2.data import normalize as normalize_module
 from crafting_system_poe2.data.load import normalize_game_data
 from crafting_system_poe2.data.pin import PinnedFile, WeightsPin
 from crafting_system_poe2.data.weights import parse_coe
-from crafting_system_poe2.items import ExplicitMod, Item, Quality, Rarity, pool
+from crafting_system_poe2.items import ExplicitMod, Item, ItemError, LimitRaise, Quality, Rarity, pool
 from crafting_system_poe2.rules import get_rule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "actions"
@@ -199,3 +199,36 @@ def test_the_floor_cut_alone(data):
         "ItemFoundRarityIncrease3",
         "Dexterity6",
     }
+
+
+def test_a_raised_suffix_limit_opens_the_side_and_a_taken_group_stays_out_of_the_floor_cut(data):
+    """Magic boots with MovementVelocity5 and ChaosResist2 and an augment's +1 suffix (`LimitRaise.suffix`): one suffix is free.
+    The ChaosResist group is on the item, so no ChaosResist is drawn, and the floor brings none back: Perfect leaves
+    ItemFoundRarityIncrease3 (best, 40) and Dexterity6 (best, 55), 1/2 each; plain leaves ItemFoundRarityIncrease1..3, Dexterity6."""
+    magic = boots(data, Rarity.MAGIC, "MovementVelocity5", "ChaosResist2", raised=LimitRaise(suffix=1))
+    assert added(Augmentation(OrbTier.PERFECT).outcomes(data, magic), magic) == {
+        "ItemFoundRarityIncrease3": Fraction(1, 2),
+        "Dexterity6": Fraction(1, 2),
+    }
+    assert added(Augmentation().outcomes(data, magic), magic) == {
+        **{f"ItemFoundRarityIncrease{n}": Fraction(1, 4) for n in range(1, 4)},
+        "Dexterity6": Fraction(1, 4),
+    }
+
+
+def test_an_invalid_item_is_the_callers_bug_not_a_refusal(data):
+    """A normal item holding a mod is no item (`CapacityError`): both calls raise it, neither returns a reason."""
+    bad = Item(BOOTS, 82, Rarity.NORMAL, (ExplicitMod("MovementVelocity5"),))
+    with pytest.raises(ItemError):
+        Transmutation().refusal(data, bad)
+    with pytest.raises(ItemError):
+        Augmentation().outcomes(data, bad)
+
+
+def test_the_claims_still_add_one_mod():
+    """The orbs and the essence draw or add exactly one mod (`ADDS`); a claim saying otherwise must fail here, not in a plan."""
+    from crafting_system_poe2.actions import essence, magic
+
+    assert get_rule("orb_of_transmutation.normal_to_magic").value["adds"] == magic.ADDS
+    assert get_rule("orb_of_augmentation.adds_to_magic").value["adds"] == magic.ADDS
+    assert get_rule("essence.lower_tiers_magic_to_rare").value["adds"] == essence.ADDS

@@ -7,6 +7,9 @@ An action is a frozen value (`Transmutation(OrbTier.PERFECT)`, `ApplyEssence(<es
 - `outcomes(data, item)`: the items it can make, each with its exact probability (a `Fraction` of the pool weights), the
   probabilities summing to 1; `ActionRefused` (with the same reason) when the action is not legal there.
 
+An item that is not valid on the data (`Item.validate` fails) is the caller's bug, not a refusal: both calls raise its `ItemError`.
+A refusal is about a valid item the action cannot be used on.
+
 Probabilities are exact fractions, not floats: the weights are Craft of Exile's integers, taken as exact (owner, 2026-12-03,
 `mod_weight.craft_of_exile_absolute`), so a distribution is checked to sum to exactly 1.
 """

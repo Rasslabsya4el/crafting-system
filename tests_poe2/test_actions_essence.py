@@ -78,3 +78,12 @@ def test_an_item_at_its_crafted_limit_is_refused(data):
     magic = Item.build(data, BOOTS, 82, Rarity.MAGIC, [ExplicitMod("MovementVelocity5", crafted=True)])
     reason = ApplyEssence(RUIN).refusal(data, magic)
     assert reason is not None and "mod_limits.crafted_per_item" in reason
+
+
+def test_a_lesser_essence_on_magic_boots(data):
+    """Lesser Essence of the Body gives IncreasedLife3 on boots, crafted; the suffix stays."""
+    magic = boots(data, Rarity.MAGIC, "ItemFoundRarityIncrease2")
+    (outcome,) = ApplyEssence(BODY).outcomes(data, magic)
+    assert outcome.item == Item.build(
+        data, BOOTS, 82, Rarity.RARE, [ExplicitMod("ItemFoundRarityIncrease2"), ExplicitMod("IncreasedLife3", crafted=True)]
+    )
