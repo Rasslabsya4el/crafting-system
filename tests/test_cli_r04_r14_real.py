@@ -22,7 +22,7 @@ from abstraction_support import real_game_data
 from limits_support import labels_of, of_kind
 
 from crafting_system.cli import PlanError, When, load_route, make_plan
-from crafting_system.cli._benchmark import BENCHMARKS, run_route
+from crafting_system.cli._benchmark import BENCHMARKS, BOW_TOP, LIFE_TOP, run_route
 from crafting_system.cli._benchmark_outcomes import PublishedOutcome, published_outcomes
 from crafting_system.planner._decide import decide
 from crafting_system.planner._plan import _packed_note
@@ -155,8 +155,7 @@ def test_the_completed_r04_keeps_the_fractured_pierce_where_the_guide_has_no_wor
     assert policy(held(*core, *wrong_prefixes)).cost == price["Deafening Essence of Rage"]  # no prefix free: no metamod craft
     assert policy(held(*core)).cost == price["Bench craft Cannot roll Attack Modifiers"]  # the guide's step 7, two prefixes free
     # #1925: one prefix free and the other already the target's: the metamod; the other a junk prefix or a lower tier: step 8 cannot finish, the essence
-    life_top, bow_top = "IncreasedLife9", "DamageWithBowSkills5"  # the target's tiers at item level 81 (`_benchmark.LIFE_TOP`, `BOW_TOP`)
-    for other in (life_top, bow_top):
+    for other in (LIFE_TOP, BOW_TOP):  # the target's top tiers at item level 81
         assert policy(held(*core, other)).cost == price["Bench craft Cannot roll Attack Modifiers"], other
     for other in wrong_prefixes:
         assert policy(held(*core, other)).cost == price["Deafening Essence of Rage"], other
