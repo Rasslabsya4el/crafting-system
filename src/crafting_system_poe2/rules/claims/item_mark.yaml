@@ -6,7 +6,7 @@ rules:
     statement: A corrupted item cannot be changed by regular crafting, so no orb or essence of the planner (Transmutation, Augmentation, Regal, Exalted, Chaos, Alchemy, Annulment, a Lesser, normal or Greater essence) may be used on it. Only some Atziri's Temple currencies act on corrupted items.
     confidence: stated
     source: https://www.poe2wiki.net/wiki/Corrupted
-    quote: "Items and craftable objects with the corrupted tag cannot be altered further through regular crafting methods, and cannot be reversed."
+    quote: "Items and craftable objects with the Corrupted tag cannot be altered further through regular crafting methods, and cannot be reversed."
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {mark: corrupted}

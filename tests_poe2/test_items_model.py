@@ -138,6 +138,7 @@ def test_the_tier_ladder_scope_is_read_from_its_claim(data):
     assert tuple(rule.value["fields"]) == ("type", "generation_type", "domain")
     mod = data.mods["IncreasedLife3"]
     assert ladder_key(mod) == (mod.type, mod.generation_type, mod.domain)
+    assert len(ladder(data, BOOTS, "IncreasedLife3")) == 9
 
 
 # -- refusals, each with its reason --------------------------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ rules:
     date_read: 2026-12-03
 
   - id: augment.raises_suffix
-    statement: The socket-bound rune Serle's Triumph (repoe-fork PoE2 0.5.5.10 base `Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix`, on all equipment, at most 1 per item) allows one more suffix and one more mod in all.
+    statement: The socket-bound rune Serle's Triumph (repoe-fork PoE2 0.5.5.10 base `Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix`, on all equipment, at most 1 per item) allows one more suffix (its second stat, local_maximum_mods_allowed_+, raises the total mod count too, by a number the data does not give; the model takes it as one). As the rune is socket-bound (augment.socket_bound_permanent), it never leaves the item, so what becomes of the extra suffix when the augment leaves cannot arise.
     confidence: stated
     source: "[REPOE]"
     quote: "RuneWarpingAdditionalSuffix: stat_text \"+1 Suffix Modifier allowed\"; stats local_maximum_suffixes_allowed_+, local_maximum_mods_allowed_+; target All Equipment; limit 1"

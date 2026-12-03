@@ -3,12 +3,14 @@ their mods on boots (Craft of Exile's essence table): Greater Essence of Ruin (C
 (IncreasedLife3), Greater Essence of the Infinite (Strength6, Dexterity6, Intelligence6: several, #1859), Greater Essence of Flames
 (none on boots), Essence of Hysteria (tier Corrupted, MovementVelocity5), Perfect Essence of Ruin (tier Perfect)."""
 
+from dataclasses import replace
 from fractions import Fraction
 
 import pytest
 from test_actions_magic import BOOTS, boots, data  # noqa: F401  (pytest fixture)
 
 from crafting_system_poe2.actions import ActionRefused, ApplyEssence
+from crafting_system_poe2.actions import essence as essence_module
 from crafting_system_poe2.items import ExplicitMod, Item, LimitRaise, Rarity
 from crafting_system_poe2.rules import Confidence, get_rule
 
@@ -122,3 +124,14 @@ def test_the_essence_mod_is_added_below_its_required_level(data):
     (outcome,) = ApplyEssence(RUIN).outcomes(data, magic)
     assert ExplicitMod("ChaosResist4", crafted=True) in outcome.item.mods
     assert outcome.item.item_level == 10
+
+
+def test_were_the_item_level_gate_claimed_the_essence_would_be_refused_below_it(data, monkeypatch):
+    """The action reads `essence.mod_ignores_item_level` by its value: flipped to a gate, the same essence is refused there."""
+    rule = get_rule("essence.mod_ignores_item_level")
+    monkeypatch.setattr(essence_module, "ITEM_LEVEL", replace(rule, value={"item_level_gate": True}))
+    reason = ApplyEssence(RUIN).refusal(data, boots(data, Rarity.MAGIC, "MovementVelocity1", item_level=10))
+    assert reason == (
+        "Greater Essence of Ruin adds ChaosResist4 of level 56, above the item level 10 (essence.mod_ignores_item_level)"
+    )
+    assert ApplyEssence(RUIN).refusal(data, boots(data, Rarity.MAGIC, "MovementVelocity1", item_level=56)) is None
