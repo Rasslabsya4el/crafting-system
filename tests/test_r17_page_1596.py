@@ -112,4 +112,4 @@ def test_the_page_command_takes_r17_s_route_and_says_the_guide_s_figure(data, ta
     for page in (with_route, without):
         words = _words(page)
         assert f"less than the guide's route at {RECORDED}: this plan is cheaper than the guide's." in words, page.name
-    assert "R17, Reddit guide" in _words(with_route)  # the guide's route is drawn below the plan
+    assert "The guide's route (Reddit guide)" in _words(with_route) and "R17, " not in _words(with_route)  # the guide's route is drawn below the plan

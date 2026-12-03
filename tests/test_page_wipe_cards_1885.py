@@ -126,7 +126,7 @@ def test_a_rolled_mod_of_a_crafted_wanted_mod_s_family_says_the_bench_refuses_th
     said = _blocks_words("crafted", "#% increased Elemental Damage with Attack Skills")
     assert said == (
         "#% increased Elemental Damage with Attack Skills (of the family of the crafted Elemental Damage with Attack Skills asked: the bench "
-        "will not craft that beside it, so it has to come off first)"
+        "will not craft that while this one is on the item)"
     )
     # a wanted mod that rolls (R24's Movement Speed): the rolled one of another tier takes its place, as before
     assert _blocks_words("T1", "#% increased Elemental Damage with Attack Skills").endswith("(it takes the place of the Elemental Damage with Attack Skills asked)")

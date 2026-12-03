@@ -534,8 +534,8 @@ def test_a_given_route_that_differs_is_drawn_with_its_differing_steps_only_and_l
 
     assert drawn == policy  # the planner's section is drawn as it is: the block against the guide is the page's (`route_page`, #1584)
     assert [row.number for row in guide.rows] == [row.number for row in given_section.rows if row.number != 1]  # the buy is shared
-    assert lines_of_card(guide.goal, "Same as the planner") == ["step 1: the planner's step 1"]
-    (shared,) = [field for field in guide.goal.fields if field.label == "Same as the planner"]
+    assert lines_of_card(guide.goal, "Same as the plan") == ["step 1: the plan's step 1"]
+    (shared,) = [field for field in guide.goal.fields if field.label == "Same as the plan"]
     assert shared.lines[0].href == "#s1"
     hrefs = [line.href for row in guide.rows for field in row.fields for line in field.lines if line.href]
     assert all(href.startswith(("#s", "#g-s")) for href in hrefs)
@@ -659,7 +659,7 @@ def test_the_block_goes_right_under_the_proof_sentence(two_leaf_plan):
 
 def test_a_step_with_the_same_words_but_another_follow_up_is_drawn_once_and_its_follow_up_stays_linked():
     """OR-19 (#1289): a given step whose words are the planner's is not drawn again when only what follows it differs
-    (R11: the same essence step, then another bench craft). The given section names it as the planner's step and says
+    (R11: the same essence step, then another bench craft). The given section names it as the plan's step and says
     where this route goes on from it."""
     policy = hand_section([("Buy", []), ("Chaos", [("life lost (50%)", 3), ("nothing gained (40%)", 2)]), ("Alchemy", [])])
     given_route = hand_section(
@@ -671,12 +671,12 @@ def test_a_step_with_the_same_words_but_another_follow_up_is_drawn_once_and_its_
 
     assert drawn is policy
     assert [row.title for row in guide.rows] == ["Scour"]  # Buy, Chaos and Alchemy are the planner's
-    shared = [field for field in guide.goal.fields if field.label == "Same as the planner"][0]
+    shared = [field for field in guide.goal.fields if field.label == "Same as the plan"][0]
     assert [(line.text, line.href, line.anchor) for line in shared.lines] == [
-        ("step 1: the planner's step 1", "#s1", ""),
-        ("step 2: the planner's step 2", "#s2", ""),
+        ("step 1: the plan's step 1", "#s1", ""),
+        ("step 2: the plan's step 2", "#s2", ""),
         ("after step 2 this route goes on to its own", "#g-s3", "step 3"),  # the link back to step 2 itself is the planner's
-        ("step 4: the planner's step 3", "#s3", ""),
+        ("step 4: the plan's step 3", "#s3", ""),
     ]
     html = render_page(Page("x", (drawn, guide)))
     assert len(re.findall(r"\bChaos<", html)) == 1 and 'href="#g-s3"' in html and 'id="g-s3"' in html
@@ -690,12 +690,12 @@ def test_a_shared_step_that_goes_on_to_another_of_the_planners_steps_says_which(
     drawn, guide = merge_sections(policy, given_route, "the guide")
 
     assert [row.title for row in guide.rows] == ["Scour"]
-    shared = [field for field in guide.goal.fields if field.label == "Same as the planner"][0]
+    shared = [field for field in guide.goal.fields if field.label == "Same as the plan"][0]
     assert [(line.text, line.href, line.anchor) for line in shared.lines] == [
-        ("step 1: the planner's step 1", "#s1", ""),
-        ("step 2: the planner's step 2", "#s2", ""),
+        ("step 1: the plan's step 1", "#s1", ""),
+        ("step 2: the plan's step 2", "#s2", ""),
         ("after step 2 this route goes on to the planner's", "#s4", "step 4"),
-        ("step 3: the planner's step 4", "#s4", ""),
+        ("step 3: the plan's step 4", "#s4", ""),
     ]
 
 
@@ -706,7 +706,7 @@ def test_a_given_route_of_the_planners_steps_wired_another_way_keeps_its_section
     drawn, guide = merge_sections(policy, given_route, "the guide")
 
     assert guide.rows == ()  # every step is one of the planner's; the routes differ by where the Chaos goes on
-    assert "after step 2 this route goes on to the planner's" in lines_of_card(guide.goal, "Same as the planner")
+    assert "after step 2 this route goes on to the planner's" in lines_of_card(guide.goal, "Same as the plan")
     assert lines_of_card(drawn.goal, "Given route") == []  # so the page does not say "Same as the given route"
     render_page(Page("x", (drawn, guide)))
 
@@ -719,12 +719,12 @@ def test_a_shared_step_is_named_and_linked_by_the_planners_number_even_when_the_
 
     assert [row.title for row in guide.rows] == ["C"]
     (line,) = [line for field in guide.rows[0].fields for line in field.lines]
-    assert (line.href, line.anchor) == ("#s3", "→ step 3")  # the given B is the planner's step 3
-    shared = [field for field in guide.goal.fields if field.label == "Same as the planner"][0]
+    assert (line.href, line.anchor) == ("#s3", "→ step 3")  # the given B is the plan's step 3
+    shared = [field for field in guide.goal.fields if field.label == "Same as the plan"][0]
     assert [(l.text, l.href) for l in shared.lines] == [
-        ("step 1: the planner's step 1", "#s1"),
-        ("step 2: the planner's step 3", "#s3"),
-        ("step 3: the planner's step 2", "#s2"),
+        ("step 1: the plan's step 1", "#s1"),
+        ("step 2: the plan's step 3", "#s3"),
+        ("step 3: the plan's step 2", "#s2"),
     ]
 
 

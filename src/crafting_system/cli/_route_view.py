@@ -160,6 +160,7 @@ NEXT = "Next step"  # the field of a restart, in place of "On failure": buying t
 FREE = "free"  # the cost of a use that consumes nothing (an unveil, a pick): the planner's epsilon is no price a player pays (#1442)
 NEVER = "never finishes"
 REACHED_FROM = "Reached from"  # the rows that lead to a row the row above does not lead to (#1442)
+DOES, COST = "What it does", "Cost"  # the player's fields a start over in two orbs adds its second orb to (#1885)
 SECOND_ORB = ", the second orb of the start over of step "  # the title of the row of a start over's second orb, before its senders (#1885)
 START_OVER = "Start over on the same item"  # a wipe that takes the item back to the start (OR-42; the words of #1595, #1600)
 
@@ -1435,7 +1436,7 @@ class _View:
             short = self.leaf_name(key[1])
             # an unwanted mod of the wanted one's family takes its place (readers on R06, R11: "it blocks" read as planner words)
             if self.crafted_leaf(key[1]):  # the asked mod is a bench craft: the bench refuses it beside a mod of its family (crafter on R13, #1885)
-                why = f"of the family of the crafted {short} asked: the bench will not craft that beside it, so it has to come off first"
+                why = f"of the family of the crafted {short} asked: the bench will not craft that while this one is on the item"
                 return f"{key[2]} ({why})" if key[2] else f"a {short} mod of another tier than asked ({why})"
             return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
         return key[1]  # a fractured mod's words, a rarity
@@ -3026,9 +3027,9 @@ class _View:
             for field in row.player or ():
                 if field.label == THEN:
                     field = replace(field, lines=tuple(replace(line, text=read) for line in field.lines[:1]))
-                elif field.label == "What it does" and second:
+                elif field.label == DOES and second:
                     field = replace(field, lines=(*field.lines, Line(f"Then the {orb}: {second[0][0].lower()}{second[0][1:]}")))
-                elif field.label == "Cost":
+                elif field.label == COST:
                     field = replace(field, lines=(*field.lines, Line(f"The {orb}, {orb_cost} a use, is counted under step {there.number + 1}; both orbs {money(over[1])} a start over")))
                 fields.append(field)
             player = tuple(fields)
@@ -3420,8 +3421,8 @@ class _View:
         return tuple(found)
 
     def _by_count(self, kind: list, landing: dict) -> list[list]:
-        """`kind` (an entry of `looks`), or its items split by how many mods each holds on each side, where its one card would blend those
-        counts: a card whose free slots ("any mod or empty", "a lower tier of ... or empty") span more mods in all than any of its items holds
+        """`kind` (an entry of `looks`), or its items split by how many mods each holds on each side, where every item holds the same count
+        and its one card would blend it: a card whose free slots ("any mod or empty", "a lower tier of ... or empty") span more mods in all than any of its items holds
         (#1885: R13's belt after a Regal holds three mods, and its card read "any mod / any mod or empty" over "a resistance / a lower
         resistance or empty", two to four). Each part's card then holds its items' own count, the mods not named drawn as "any mod"."""
         members = kind[3]
@@ -3436,7 +3437,9 @@ class _View:
         slots = [*card.prefixes, *card.suffixes]
         least = sum(1 for slot in slots if slot.text != EMPTY.text and not slot.text.endswith(" or empty"))
         most = least + sum(1 for slot in slots if slot.text.endswith(" or empty"))
-        if len(set(counts.values())) < 2 or (least, most) == (min(totals), max(totals)):
+        # only items that all hold one count are split: a reroll's items of four to six mods stay one card with its free slots (the parts
+        # would be a card per spread of the sides, which no player reads)
+        if len(totals) != 1 or len(set(counts.values())) < 2 or (least, most) == (min(totals), max(totals)):
             return [kind]
         parts: dict = {}
         for state in members:
@@ -4679,11 +4682,11 @@ def merge_sections(policy: RouteSection, given: RouteSection, name: str) -> tupl
         if row.number not in shared
     )
     same = Field(
-        "Same as the planner",
+        "Same as the plan",  # no planner word on a player's page (crafter on R13, #1885)
         tuple(
             line
             for n, there in shared.items()
-            for line in (Line(f"step {n}: the planner's step {there.number}", f"#{there.anchor}"), *parting.get(n, ()))
+            for line in (Line(f"step {n}: the plan's step {there.number}", f"#{there.anchor}"), *parting.get(n, ()))
         ),
     )
     goal = replace(given.goal, fields=(*given.goal.fields, same)) if shared else given.goal
