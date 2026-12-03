@@ -52,11 +52,11 @@ def test_a_step_that_buys_more_than_the_market_showed_says_so_and_one_within_it_
     assert lines[0] == f"1 × {FENUMAL} 95 c"
     assert lines[1] == (
         f"{FENUMAL}: this step buys about 435 in a run, the plan about 435 in all, against 246 listings seen that day in the market reading "
-        "of its price: more than the market was seen to hold on the day of the prices: you will pay more or wait for it to refill"
+        "of its price: more than the market showed on the day of the prices, so you will pay more or wait for it to refill"
     )
     capped = use(FENUMAL, 435.07, 399.0, supply_words(Provenance(HISTORY, "Allflame", "2026-07-31", 399.0, OBSERVATIONS)))
     assert priced_lines(DATA, priced, {FENUMAL: capped}, 435.07)[1].endswith(
-        "against at least 399 listings seen that day (poe.ninja counts no further) in the market reading of its price: more than the market was seen to hold on the day of the prices: you will pay more or wait for it to refill"
+        "against at least 399 listings seen that day (poe.ninja counts no further) in the market reading of its price: whether the market holds that many is not known; if it does not, you will pay more or wait for it to refill"
     )
     assert priced_lines(DATA, priced, {FENUMAL: use(FENUMAL, 216.0)}, 216.0) == [f"1 × {FENUMAL} 95 c"]
     assert priced_lines(DATA, priced, {FENUMAL: use(FENUMAL, 435.07, None, None)}, 435.07) == [f"1 × {FENUMAL} 95 c"]  # no depth: nothing to compare

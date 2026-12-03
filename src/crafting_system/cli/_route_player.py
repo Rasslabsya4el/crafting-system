@@ -53,10 +53,10 @@ _NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-na
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
 GUARANTEE_WORDS = re.compile(r"\b(the plan|the answer|the odds|the mean)\b", re.I)  # what a "not covered" line says the answer still guarantees (OR-13)
 _GAPS = ("model-gap", "kinds-model-gap")  # what the planner cannot work out: always said, whatever its words
-# a good the plan buys this many of in a whole craft, with no market count behind its price, is a large purchase the page marks (#1501): a
-# player buying hundreds of a good no reading saw for sale cannot count on its price either
-BIG_UNPRICED = 100
-PAST_MARKET = "more than the market was seen to hold on the day of the prices: you will pay more or wait for it to refill"  # #1501, option A
+# a purchase with no market count behind its price that carries this share of the mean cost is marked as one (#1501; the 5% cut of
+# `resting_line`'s parts): a player buying that much of a good no reading saw for sale cannot count on its price
+UNPRICED_SHARE = 0.05
+PAST_MARKET = "more than the market showed on the day of the prices, so you will pay more or wait for it to refill"  # #1501, option A
 STAND_IN_SHARE = 0.2  # a stand-in price behind at least this share of the mean cost is said beside the total (rule 3)
 
 
@@ -123,8 +123,8 @@ def player_top(view, rows) -> PlayerTop:
     uses = view.price_uses()
     counted = _counts(view)
     if math.isfinite(mean):  # rule 3: a cost that rests on prices no market reading backs, or on more than a market holds
-        market = market_line(view, uses, counted)  # a plan that buys past what the market showed: its cost is a lower figure (#1501)
-        line = resting_line(view, uses, counted, mean + shift, said=bool(market))
+        market, named = market_line(view, uses, counted, mean + shift)  # a plan that buys past what the market showed: a lower figure (#1501)
+        line = resting_line(view, uses, counted, mean + shift, said=named)
         if line:
             short.append(line)
         if market:
@@ -172,33 +172,49 @@ def _beyond(use, units: float) -> str:
     return ""
 
 
-def market_line(view, uses, counted) -> str:
-    """One plain line of "In short" (#1501, option A): the goods the plan buys more of over a whole craft than its price's market reading
-    showed (`PriceUse.depth`: a day's trade, the listings seen), and the goods it buys `BIG_UNPRICED` or more of with no market count behind
-    their price (a stand-in, a vendor recipe's share), each with its count; then what that means to a player, and that the average cost is
-    therefore a lower figure. No cost changes: the price of a unit stays the reading's. "" when the plan buys nothing so."""
+def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]:
+    """One plain line of "In short" (#1501, option A), and the goods it names: what the plan buys over a whole craft past its price's market
+    reading (`PriceUse.depth`), and the large purchases with no market count behind their price, each with its count, and what that means
+    to a player. No cost changes: the price of a unit stays the reading's.
+
+    * Past a count the reading made (a day's trade, the listings of a trade search): more than the market showed, so a player pays more
+      or waits; the average cost is then a lower figure.
+    * Past a count the reading stopped at (poe.ninja's listings stop at 399: "at least 399"): the market may not hold that many.
+    * No market count (a stand-in, a vendor recipe's share: a marked price, or goods paid as another resource) on a purchase that
+      carries at least `UNPRICED_SHARE` of the mean cost `whole`: nothing says the market holds it. The Chaos Orb, the unit every price is
+      in, has neither a mark nor a depth and is never one.
+    The start item is bought one listing at a time and said at step 1. ("", empty) when the plan buys nothing so."""
     start = view.plan.start_price.name
-    past, unpriced = [], []
+    past, capped, unpriced = [], [], []
     for use in uses:
         units = use.uses if use.uses is not None else counted.get(use.name)
         if use.name == start or not units or not math.isfinite(units) or units <= 0:
-            continue  # the start item is bought one listing at a time, said at step 1
+            continue
         name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]
+        cost = units * use.chaos
         if use.depth is not None and use.paid_as is None:
             if units > use.depth:
-                past.append((units * use.chaos, f"about {units_text(units)} {name} against {use.supply or units_text(use.depth) + ' units'}"))
-        elif units >= BIG_UNPRICED and use.chaos > 0 and (use.paid_as is not None or use.marks):
-            unpriced.append((units * use.chaos, f"about {units_text(units)} {name}, whose price no market count backs"))
-    if not past and not unpriced:
-        return ""
-    said = [text for _, text in sorted(past, key=lambda part: -part[0])] + [text for _, text in sorted(unpriced, key=lambda part: -part[0])]
-    return (
-        f"The average cost is a lower figure: over the whole craft the plan buys {_names(said)}. That is {PAST_MARKET}, so the craft "
-        "costs more than this page says, by an amount no price reading shows."
-    )
+                supply = use.supply or units_text(use.depth) + " units"
+                (capped if supply.startswith("at least ") else past).append((cost, use.name, f"about {units_text(units)} {name} against {supply}"))
+        elif (use.paid_as is not None or use.marks) and cost >= UNPRICED_SHARE * whole:
+            unpriced.append((cost, use.name, f"about {units_text(units)} {name}"))
+    if not past and not capped and not unpriced:
+        return "", frozenset()
+    order = lambda parts: [text for _, _, text in sorted(parts, key=lambda part: -part[0])]  # noqa: E731
+    said = []
+    if past:
+        said.append(f"{_names(order(past))}: {PAST_MARKET}")
+    if capped:
+        said.append(f"{_names(order(capped))}: past the count of listings seen, which stops there, so the market may not hold that many")
+    if unpriced:
+        said.append(f"{_names(order(unpriced))}, whose price no market count backs: nothing shows the market holds that many")
+    head = "The average cost is a lower figure" if past else "The average cost may be a lower figure"
+    tail = "the craft costs more than this page says" if past else "the craft may cost more than this page says"
+    names = frozenset(name for parts in (past, capped, unpriced) for _, name, _ in parts)
+    return f"{head}: over the whole craft the plan buys {'; and '.join(said)}. If so, {tail}, by an amount no price reading shows.", names
 
 
-def resting_line(view, uses, counted, whole: float, said: bool = False) -> str:
+def resting_line(view, uses, counted, whole: float, said: frozenset[str] = frozenset()) -> str:
     """One plain line of "In short" (rule 3, #1695, #1680, #1655, #1682): when prices no market reading backs (a stand-in, a recipe's
     share of another price, a thin or wider reading: a marked price), or a count past what the market was seen to hold, carry at least
     `STAND_IN_SHARE` of the mean cost, the share and the count of each, and that the total moves with them. "" otherwise."""
@@ -218,7 +234,7 @@ def resting_line(view, uses, counted, whole: float, said: bool = False) -> str:
         name = view.start_words() if use.name == start else (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]  # the short name: the shopping list says what it is
         why = player_text("; ".join(dict.fromkeys(mark.reason.split("; ")[0] for mark in use.marks))) if use.marks else "a market price"
         parts.append((cost, f"{units_text(units)} {name} at {view.money(use.chaos)} each ({why})"))
-        if past:
+        if past and use.name not in said:  # a good `market_line` names is said there (#1501)
             beyond.append(f"about {units_text(units)} {name} in all ({past})")
     if not parts or carried < STAND_IN_SHARE * whole:
         return ""
@@ -229,7 +245,7 @@ def resting_line(view, uses, counted, whole: float, said: bool = False) -> str:
         f"{lead} rests on prices no market reading backs: {view.money(carried)} of {view.money(whole)} ({share:.0%}) is "
         f"{_names([text for _, text in parts])}."
     )
-    if beyond and not said:  # `market_line` says them where it is drawn (#1501)
+    if beyond:
         # a count used up one at a time over the craft, never a buy at once ("you can buy that many" read as nonsense, readers of w0256)
         line += f" Nothing shows the market holds that many over the whole craft: {_names(beyond)}."
     return line + " If they cost more, or cannot be had, the plan costs more."

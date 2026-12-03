@@ -4426,13 +4426,13 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
             lines.append(
                 f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against {use.supply} in the "
-                "market reading of its price: more than the market was seen to hold on the day of the prices: you will pay more or wait for it to refill"
+                "market reading of its price: whether the market holds that many is not known; if it does not, you will pay more or wait for it to refill"
             )
             continue
         lines.append(
             f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against "
-            f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market was seen to hold on the "
-            "day of the prices: you will pay more or wait for it to refill"
+            f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
+            "prices, so you will pay more or wait for it to refill"
         )
     return lines
 
