@@ -191,8 +191,8 @@ def test_at_item_level_82_two_items_of_one_key_give_every_rare_orb_the_same_outc
 
 def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_key_give_the_same_outcomes_by_key(data, snapshot):
     """As above with Essence of the Abyss, of Hysteria and of Horror offered (#1920), each also with either Crystallisation omen
-    (#1934: its removal over the omen's side only, which the key holds as it holds a side's removable slots): the crafted mark stays, so the two rares of one
-    key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
+    (#1934: its removal over the omen's side only, which the key holds as it holds a side's removable slots): the crafted mark
+    stays, so the two rares of one key differ in which junk prefix they hold and its tier, not in a crafted mark. Each essence (its draw first, then a removal over
     one side or both, `essence.replace_mod_drawn_first`) and each rare orb gives them the same distribution over keys, on an item
     with room on both sides, with its prefixes full and with both sides full, with an unrevealed desecrated suffix and with the
     movement speed fractured; a crafted mod makes another key, and two crafted junk prefixes of one weight class are one key."""
@@ -201,7 +201,8 @@ def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_k
     assert key.reader is None and key.crafted
     replacing = [offer.action for offer in offers_for(data, BOOTS, snapshot, replacing_essences=True).offered if isinstance(offer.action, ReplaceWithEssence)]
     essences = ("CurrencyCorruptedEssenceAbyss", "CurrencyCorruptedEssenceHysteria", "CurrencyCorruptedEssenceHorror")
-    omens = ("", " with Omen of Sinistral Crystallisation", " with Omen of Dextral Crystallisation")  # #1934: each essence with each omen too
+    # #1934: each essence with each omen too
+    omens = ("", " with Omen of Sinistral Crystallisation", " with Omen of Dextral Crystallisation")
     assert {action.name for action in replacing} == {essence + omen for essence in essences for omen in omens}
     orbs = (*(orb(tier) for orb in (Exalted, actions_module.Chaos) for tier in actions_module.OrbTier), actions_module.Annulment())
 

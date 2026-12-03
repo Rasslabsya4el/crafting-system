@@ -96,7 +96,7 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_ess
             if isinstance(action, ReplaceWithEssence):
                 offered += _with_omens(action, name, entry, prices)
     if any(isinstance(action, ReplaceWithEssence) for action, _ in actions):
-        for side, rule in CRYSTALLISATION.items():
+        for rule in CRYSTALLISATION.values():
             omen = rule.value["item"]
             entry = prices.prices.get(omen)
             if entry is None:

@@ -45,8 +45,9 @@ Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists. A Perfe
 The rest of it is a removal, uniform over the removable slots of one side or of both (`essence.replace_mod_drawn_first`), which the
 key holds as Chaos's removal is held, and the add of a fixed crafted mod, the same on two items of one key. With a Crystallisation
 omen (`ReplaceWithEssence.omen`, #1934) it reads nothing more: the removal is uniform over the removable slots of the omen's side,
-and which mods may be drawn reads whether that side has a removable slot and which sides are free (`omen.crystallisation_with_essence`),
-all of which the key holds (a junk slot is never fractured). So with those two cuts part 2's argument holds for it too. Any other action (an omen that reads a mod's tags) turns both parts off, and the search keys by
+and which mods may be drawn reads whether that side has a removable slot and which sides are free
+(`omen.crystallisation_with_essence`), all of which the key holds (a junk slot is never fractured). So with those two cuts part
+2's argument holds for it too. Any other action (an omen that reads a mod's tags) turns both parts off, and the search keys by
 `state_of` alone. A test fails when `actions` exports an action this module has not classed.
 """
 
