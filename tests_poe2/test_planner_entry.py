@@ -260,6 +260,53 @@ def test_the_whole_reference_target(data, ruin_priced):
     }  # fmt: skip
 
 
+def _meets(goal):
+    return lambda mod_id: tuple(index for index, accepted in enumerate(goal.accepted) if mod_id in accepted.tiers)
+
+
+def test_the_reference_resistance_is_the_top_tier_and_a_tier_two_starts_again(data, ruin_priced):
+    """#1870, point 1: the guide's "great Resistance Suffix" states no tier, so the target asks the top tier at item level 82
+    (OR-1, OR-45), not what the guide's Perfect Augmentation (floor 70) may give: on the boots it gives tier 1 (level 82, 41-45%) or
+    tier 2 (level 71, 36-40%). The plan takes Greater Essence of Ruin only on a tier 1 resistance; on a tier 2 one it starts again."""
+    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
+    resistance = plan.goal.accepted[1]
+    assert dict(resistance.tiers) == {"FireResist8": 1, "ColdResist8": 1, "LightningResist8": 1}
+    assert floor_of("orb_of_augmentation", OrbTier.PERFECT) == 70
+    for tier, level, low, high in ((8, 82, 41, 45), (7, 71, 36, 40)):
+        for element in ("Fire", "Cold", "Lightning"):
+            mod = data.mods[f"{element}Resist{tier}"]
+            assert (mod.required_level, [(stat.min, stat.max) for stat in mod.stats]) == (level, [(low, high)])
+
+    by_state = {step.state: step for step in plan.steps}
+    meets = _meets(plan.goal)
+    for element in ("Fire", "Cold", "Lightning"):
+        top = by_state[state_of(boots(data, Rarity.MAGIC, "MovementVelocity6", f"{element}Resist8"), data, meets)]
+        assert top.move.action == RUIN_NAME and top.expected == pytest.approx(float(RUIN))
+        second = by_state[state_of(boots(data, Rarity.MAGIC, "MovementVelocity6", f"{element}Resist7"), data, meets)]
+        assert second.move.restart
+
+
+def test_the_reference_chaos_resistance_is_the_essence_mod_at_any_roll(data, ruin_priced):
+    """#1870, point 2: Greater Essence of Ruin gives ChaosResist4 (16-19%, tier 3 of six) on the boots; the guide's "18%" is the
+    roll its example got, not a wish (the guide: the essence "guarantees" the resistance, its amounts are "typically lower").
+    The target asks that mod or a better tier at any roll, and the essence step ends the plan at its own price whatever it rolls.
+    The goal reads no rolled values, so the loop over the rolls pins that no minimum roll is asked: it would fail on a minimum
+    above 16%, the lowest roll."""
+    assert data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceChaos", BOOTS) == ("ChaosResist4",)
+    assert [(stat.min, stat.max) for stat in data.mods["ChaosResist4"].stats] == [(16, 19)]
+    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
+    assert dict(plan.goal.accepted[2].tiers) == {"ChaosResist6": 1, "ChaosResist5": 2, "ChaosResist4": 3}
+    for roll in (16, 17, 18, 19):
+        item = Item.build(data, BOOTS, 82, Rarity.RARE, [
+            ExplicitMod("MovementVelocity6"), ExplicitMod("ColdResist8"), ExplicitMod("ChaosResist4", crafted=True, values=(roll,)),
+        ])  # fmt: skip
+        assert plan.goal.met_by(item, data)
+    essence_steps = [step for step in plan.steps if step.move.action == RUIN_NAME]
+    assert len(essence_steps) == 3
+    for step in essence_steps:
+        assert step.expected == pytest.approx(float(RUIN)) and [probability for _, probability in step.outcomes] == [1]
+
+
 def test_the_whole_reference_target_without_a_price_for_its_essence_is_refused(data, snapshot):
     """Three mods on a magic-made rare: the orbs give two, so the third must be an essence's; the only one giving chaos resistance
     of tier 3 has no price in the snapshot."""
