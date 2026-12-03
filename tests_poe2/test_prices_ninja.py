@@ -344,7 +344,8 @@ def test_the_fetch_command_stops_with_nothing_written_when_the_server_gives_no_d
 def test_no_name_of_the_recorded_answers_is_listed_in_two_overviews():
     """`build_price_file` refuses a name listed in two overviews (two prices of one name cannot both be right). poe.ninja's
     overviews of 0.5 (recorded 2026-12-03) list none twice, so the refusal stops no fetch today; were 1.0's to repeat one, the fetch
-    stops naming both overviews, and that is when to choose between the refusal and one overview's price (#1843)."""
+    stops naming both overviews, its raw answers already saved (--raw-dir). The refusal is kept (#1843): no data of 1.0 asks
+    for another choice."""
     seen: dict[str, str] = {}
     for overview_type, answer in recorded().items():
         for item in answer["items"]:
