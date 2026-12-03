@@ -1,0 +1,306 @@
+"""The concrete PoE2 item: a base, an item level, a rarity, explicit mods by side, implicits, a quality with its catalyst type, and the
+PoE2 states a craft plan needs (copied from PoE1's `items/model.py`, reworked; ADR-0066: copied, not imported).
+
+An `Item` is a value: frozen, hashable, equal to any other item with the same fields whatever order its mods were given in (mods are
+stored sorted by id, unrevealed slots by side). Building one checks the rules that need no game data; `Item.validate` checks the
+rest against a `GameData`, and `Item.build` returns an item that passed it.
+
+The PoE2 states:
+
+- a fractured mod (`ExplicitMod.fractured`): one per item, as a Fracturing Orb needs an item not fractured yet
+  (`fracturing_orb.locks_mod`), and never a desecrated one (`fracturing_orb.not_desecrated`);
+- a crafted mod (`ExplicitMod.crafted`, the mod of an essence): at most `crafted_limit` of them (`mod_limits.crafted_per_item`);
+- a desecrated mod, unrevealed (`Item.unrevealed`, a slot of one side with no mod yet) or revealed (`ExplicitMod.desecrated`): at
+  most `desecrated_limit` of both together (`mod_limits.desecrated_per_item`); a desecrated mod is not a crafted one
+  (`mod_limits.desecrated_not_crafted`), so an item may hold one of each;
+- corrupted, sanctified (rare only: `omen.sanctification`), mirrored: marks the actions read; the model holds them, it forbids
+  nothing by them.
+
+Capacity comes from the claims (`affix_count.*`): magic 1 + 1, rare 3 + 3, rare jewel 2 + 2, normal none; a flask, charm or relic is
+never rare. The socket-bound augments that raise a limit (+1 suffix, +1 crafted mod) are the item's `LimitRaise`, an input of its
+limits: the number each augment adds is not in the rules registry yet (#1857), so whoever builds the item states the raise. The
+augment sockets themselves, runes and soul cores as enchantments are not modelled.
+
+An explicit mod is of the base's domain (`item` for equipment, `misc` for jewels), or of domain `desecrated` (marked desecrated).
+The marks are not tied to a domain the other way: an essence's crafted mod is a mod of the base's domain (the data names no essence
+mod as such), and a reveal may offer a regular mod as well as an exclusive desecrated one (`desecration.reveal_draw`), so `crafted`
+and `desecrated` may mark a mod of the base's domain. The mods of domain `crafted` in the data are PoE1 bench leftovers ("cannot
+change prefixes", "can have multiple crafted mods"); PoE2 has no bench of chosen mods (`absent_methods.no_bench_of_chosen_mods`),
+so they are refused. Its tier is not stored: `Item.tiers` reads it from the data (`tiers.py`), tier 1 the best.
+
+Not enforced here, as they are rules of the actions: a mod's required level against the item level, whether a mod can roll on the
+base's tags (an essence or a reveal may add one the pool never draws), a magic item needing a mod and a rare four, what corruption,
+sanctification and mirroring forbid, the quality's maximum and which classes take a catalyst's quality type (no claim yet). The item
+level range 1..100 is the model's bound, not a claim. A normal item holds no mod, so its pool is empty: an action that makes it magic
+reads the pool of the magic item it makes. `on_side`, `groups` and `tiers` assume a validated item. Nothing of PoE1 that PoE2 lacks: no influence, Eldritch implicit, veiled mod, imprint, memory
+strand or bench craft.
+"""
+
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from types import MappingProxyType
+from typing import Self
+
+from crafting_system_poe2.data import GameData
+from crafting_system_poe2.data.model import BaseItem
+from crafting_system_poe2.rules import get_rule
+
+from .errors import (
+    CapacityError,
+    CraftedLimitError,
+    DesecratedLimitError,
+    GroupConflictError,
+    ItemLevelError,
+    ModSlotError,
+    RarityError,
+    StateError,
+    UnknownBaseError,
+    UnknownModError,
+)
+from .tiers import tier_table
+
+MAX_PER_SIDE_BY_RARITY = get_rule("affix_count.max_per_side_by_rarity")
+RARE_JEWEL = get_rule("affix_count.rare_jewel_max_per_side")
+NEVER_RARE = get_rule("affix_count.classes_never_rare")
+RELICS_NEVER_RARE = get_rule("affix_count.relics_never_rare")
+CRAFTED_PER_ITEM = get_rule("mod_limits.crafted_per_item")
+DESECRATED_PER_ITEM = get_rule("mod_limits.desecrated_per_item")
+DESECRATED_NOT_CRAFTED = get_rule("mod_limits.desecrated_not_crafted")
+NOT_DESECRATED = get_rule("fracturing_orb.not_desecrated")
+ONE_FRACTURE = get_rule("fracturing_orb.locks_mod")
+NO_BENCH = get_rule("absent_methods.no_bench_of_chosen_mods")
+SANCTIFICATION = get_rule("omen.sanctification")
+
+MIN_ITEM_LEVEL = 1
+MAX_ITEM_LEVEL = 100
+CRAFTED_DOMAIN = "crafted"
+DESECRATED_DOMAIN = "desecrated"
+
+
+class Rarity(StrEnum):
+    """The rarity of an item; unique items are not modelled."""
+
+    NORMAL = "normal"
+    MAGIC = "magic"
+    RARE = "rare"
+
+
+class Side(StrEnum):
+    """Prefix or suffix; the values equal the repoe `generation_type` of a mod."""
+
+    PREFIX = "prefix"
+    SUFFIX = "suffix"
+
+
+@dataclass(frozen=True, slots=True)
+class ExplicitMod:
+    """One explicit mod on an item: its id and its marks. A mod is never both fractured and desecrated."""
+
+    mod_id: str
+    fractured: bool = False
+    crafted: bool = False
+    desecrated: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Quality:
+    """The item's quality in percent and, for a catalyst's quality, its type (the tag it scales); None is plain quality."""
+
+    percent: int = 0
+    catalyst: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LimitRaise:
+    """What socket-bound augments add to the item's limits: more prefixes, more suffixes, more crafted mods. Zero by default."""
+
+    prefix: int = 0
+    suffix: int = 0
+    crafted: int = 0
+
+    def __post_init__(self) -> None:
+        if min(self.prefix, self.suffix, self.crafted) < 0:
+            raise StateError(f"a limit raise cannot be negative: {self}")
+
+
+@dataclass(frozen=True, slots=True)
+class Capacity:
+    """How many prefixes and how many suffixes an item can hold."""
+
+    prefix: int
+    suffix: int
+
+    def of(self, side: Side) -> int:
+        return self.prefix if side is Side.PREFIX else self.suffix
+
+
+def base_of(data: GameData, base_id: str) -> BaseItem:
+    """The base `base_id` of the data; `UnknownBaseError` when it is not there."""
+    base = data.base_items.get(base_id)
+    if base is None:
+        raise UnknownBaseError(f"item on {base_id}: the base is not in the game data")
+    return base
+
+
+def holds_rarity(data: GameData, base_id: str, rarity: Rarity) -> bool:
+    """Whether an item of `base_id` can be of `rarity`: flasks, charms and relics are never rare (`affix_count.classes_never_rare`,
+    `affix_count.relics_never_rare`), read by the base's item class."""
+    item_class = base_of(data, base_id).item_class
+    never = set(NEVER_RARE.value["item_classes"]) | set(RELICS_NEVER_RARE.value["item_classes"])
+    return rarity is not Rarity.RARE or item_class not in never
+
+
+def capacity(data: GameData, base_id: str, rarity: Rarity, raised: LimitRaise = LimitRaise()) -> Capacity:  # noqa: B008
+    """The prefixes and suffixes an item of `rarity` on `base_id` can hold, from the claims, plus the raise of its augments.
+
+    Normal items hold none (and no raise gives them one); magic and rare items hold the same number on each side, except rare
+    items of the jewel item classes (`affix_count.rare_jewel_max_per_side`).
+    """
+    base = base_of(data, base_id)
+    if rarity is Rarity.RARE and base.item_class in RARE_JEWEL.value["item_classes"]:
+        per_side = RARE_JEWEL.value["rare"]
+    else:
+        per_side = MAX_PER_SIDE_BY_RARITY.value[rarity.value]
+    if per_side == 0:
+        return Capacity(0, 0)
+    return Capacity(per_side + raised.prefix, per_side + raised.suffix)
+
+
+def crafted_limit(raised: LimitRaise = LimitRaise()) -> int:  # noqa: B008
+    """How many crafted mods an item may hold (`mod_limits.crafted_per_item`), plus the raise of its augments."""
+    return CRAFTED_PER_ITEM.value["max"] + raised.crafted
+
+
+def desecrated_limit() -> int:
+    """How many desecrated mods, revealed or not, an item may hold (`mod_limits.desecrated_per_item`)."""
+    return DESECRATED_PER_ITEM.value["max"]
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    """A concrete PoE2 item. Construction checks only what needs no game data; see the module docstring.
+
+    `implicits` are mod ids of the base's implicits (the base's own, all of them, by default: `build`). `unrevealed` holds the side
+    of each unrevealed desecrated slot. `raised` is what the item's socket-bound augments add to its limits.
+    """
+
+    base_id: str
+    item_level: int
+    rarity: Rarity
+    mods: tuple[ExplicitMod, ...] = ()
+    implicits: tuple[str, ...] = ()
+    quality: Quality = field(default_factory=Quality)
+    unrevealed: tuple[Side, ...] = ()
+    corrupted: bool = False
+    sanctified: bool = False
+    mirrored: bool = False
+    raised: LimitRaise = field(default_factory=LimitRaise)
+
+    def __post_init__(self) -> None:
+        try:
+            object.__setattr__(self, "rarity", Rarity(self.rarity))
+        except ValueError:
+            raise StateError(f"rarity {self.rarity!r} is not one of {', '.join(Rarity)}") from None
+        object.__setattr__(self, "mods", tuple(sorted(self.mods, key=lambda mod: mod.mod_id)))
+        object.__setattr__(self, "unrevealed", tuple(sorted(Side(side) for side in self.unrevealed)))
+        object.__setattr__(self, "implicits", tuple(self.implicits))
+        if not MIN_ITEM_LEVEL <= self.item_level <= MAX_ITEM_LEVEL:
+            raise ItemLevelError(f"item level {self.item_level} is outside {MIN_ITEM_LEVEL}..{MAX_ITEM_LEVEL}")
+        repeated = sorted(mod_id for mod_id, count in Counter(mod.mod_id for mod in self.mods).items() if count > 1)
+        if repeated:
+            raise GroupConflictError(f"mod {repeated[0]} is on the item twice")
+        for mod in self.mods:
+            if mod.fractured and mod.desecrated:
+                raise StateError(f"mod {mod.mod_id} is both fractured and desecrated; a desecrated mod is never fractured ({NOT_DESECRATED.id})")
+            if mod.crafted and mod.desecrated:
+                raise StateError(f"mod {mod.mod_id} is both crafted and desecrated; a desecrated mod is not crafted ({DESECRATED_NOT_CRAFTED.id})")
+        fractured = [mod.mod_id for mod in self.mods if mod.fractured]
+        if len(fractured) > 1:
+            raise StateError(f"{len(fractured)} fractured mods ({', '.join(fractured)}); an item has at most one ({ONE_FRACTURE.id})")
+        if self.sanctified and self.rarity is not Rarity.RARE:
+            raise StateError(f"a {self.rarity} item cannot be sanctified; only a rare is ({SANCTIFICATION.id})")
+        if self.quality.percent < 0:
+            raise StateError(f"quality {self.quality.percent}% is negative")
+
+    @classmethod
+    def build(cls, data: GameData, base_id: str, item_level: int, rarity: Rarity, mods: Iterable[ExplicitMod] = (), *,
+              implicits: Iterable[str] | None = None, **states) -> Self:  # noqa: ANN003
+        """An item that passed `validate`; `implicits` default to every implicit of the base. `states` are the other fields."""
+        if implicits is None:
+            implicits = base_of(data, base_id).implicits
+        item = cls(base_id, item_level, rarity, tuple(mods), tuple(implicits), **states)
+        item.validate(data)
+        return item
+
+    def capacity(self, data: GameData) -> Capacity:
+        return capacity(data, self.base_id, self.rarity, self.raised)
+
+    def on_side(self, data: GameData, side: Side) -> int:
+        """How many slots of `side` are taken: its explicit mods and its unrevealed desecrated slots."""
+        mods = sum(1 for mod in self.mods if data.mods[mod.mod_id].generation_type == side.value)
+        return mods + self.unrevealed.count(side)
+
+    def free(self, data: GameData, side: Side) -> int:
+        """How many more mods `side` can take."""
+        return self.capacity(data).of(side) - self.on_side(data, side)
+
+    def groups(self, data: GameData) -> frozenset[str]:
+        """The mod groups of the item's explicit mods: a mod of any of them cannot be added."""
+        return frozenset(group for mod in self.mods for group in data.mods[mod.mod_id].groups)
+
+    def tiers(self, data: GameData) -> Mapping[str, int | None]:
+        """The tier of each explicit mod on the base, from the data (`tiers.py`); None for a mod the base's tags refuse (an essence's
+        or a reveal's mod the pool does not draw), which has no tier ladder there."""
+        table = tier_table(data, self.base_id)
+        return MappingProxyType({mod.mod_id: table.get(mod.mod_id) for mod in self.mods})
+
+    def validate(self, data: GameData) -> None:
+        """Check the item against the game data; raise the `ItemError` that says what is wrong."""
+        base = base_of(data, self.base_id)
+        if not holds_rarity(data, self.base_id, self.rarity):
+            raise RarityError(f"an item of class {base.item_class} ({self.base_id}) is never {self.rarity}")
+        unknown = [implicit for implicit in self.implicits if implicit not in base.implicits]
+        if unknown:
+            raise StateError(f"implicit {unknown[0]} is not an implicit of base {self.base_id}")
+        for mod in self.mods:
+            self._check_slot(data, base.domain, mod)
+        cap = self.capacity(data)
+        for side in Side:
+            taken = self.on_side(data, side)
+            if taken > cap.of(side):
+                raise CapacityError(
+                    f"{taken} {side.value}es on a {self.rarity} {base.item_class} that holds {cap.of(side)} "
+                    f"(raise {self.raised.prefix if side is Side.PREFIX else self.raised.suffix})"
+                )
+        owner: dict[str, str] = {}
+        for mod in self.mods:
+            for group in data.mods[mod.mod_id].groups:
+                if group in owner:
+                    raise GroupConflictError(f"mods {owner[group]} and {mod.mod_id} share the mod group {group}; they exclude each other")
+                owner[group] = mod.mod_id
+        crafted = [mod.mod_id for mod in self.mods if mod.crafted]
+        if len(crafted) > crafted_limit(self.raised):
+            raise CraftedLimitError(
+                f"{len(crafted)} crafted mods ({', '.join(crafted)}); the item holds {crafted_limit(self.raised)} "
+                f"({CRAFTED_PER_ITEM.id}, raise {self.raised.crafted})"
+            )
+        desecrated = len([mod for mod in self.mods if mod.desecrated]) + len(self.unrevealed)
+        if desecrated > desecrated_limit():
+            raise DesecratedLimitError(
+                f"{desecrated} desecrated mods (revealed or not); the item holds {desecrated_limit()} ({DESECRATED_PER_ITEM.id})"
+            )
+
+    def _check_slot(self, data: GameData, base_domain: str, mod: ExplicitMod) -> None:
+        found = data.mods.get(mod.mod_id)
+        if found is None:
+            raise UnknownModError(f"mod {mod.mod_id} is not in the game data")
+        if found.generation_type not in (Side.PREFIX.value, Side.SUFFIX.value):
+            raise ModSlotError(f"mod {mod.mod_id} is a {found.generation_type}, not a prefix or a suffix")
+        if found.domain == CRAFTED_DOMAIN:
+            raise ModSlotError(f"mod {mod.mod_id} is of domain {CRAFTED_DOMAIN}, a bench craft PoE2 does not have ({NO_BENCH.id})")
+        if found.domain == DESECRATED_DOMAIN and not mod.desecrated:
+            raise ModSlotError(f"mod {mod.mod_id} is of domain {DESECRATED_DOMAIN} and must be marked desecrated")
+        if found.domain not in (base_domain, DESECRATED_DOMAIN):
+            raise ModSlotError(f"mod {mod.mod_id} is of domain {found.domain}; a base of domain {base_domain} does not take it")
