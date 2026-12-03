@@ -80,6 +80,7 @@ from ._offers import (
 from ._packed import SOLVERS, PackedPolicy, PackedResult, Walked, lumped_policy, lumped_view
 from ._plan import (
     GIVEN_SOURCE,
+    SEARCH_KEPT,
     STRANDS_OFF,
     Plan,
     PlanError,
@@ -143,6 +144,7 @@ __all__ = [
     "STEPS",
     "STRANDS",
     "STRANDS_OFF",
+    "SEARCH_KEPT",
     "UNPRICED",
     "UNRESOLVED",
     "guide_plan",
