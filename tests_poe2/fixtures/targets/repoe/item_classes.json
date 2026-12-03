@@ -1,0 +1,20 @@
+{
+ "Boots": {
+  "category": "Boots",
+  "category_id": "Boots",
+  "name": "Boots",
+  "influence_tags": null
+ },
+ "Amulet": {
+  "category": "Amulet",
+  "category_id": "Amulet",
+  "name": "Amulets",
+  "influence_tags": null
+ },
+ "LifeFlask": {
+  "category": "[Flask]",
+  "category_id": "Flask",
+  "name": "Life Flasks",
+  "influence_tags": null
+ }
+}
