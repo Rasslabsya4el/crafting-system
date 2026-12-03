@@ -49,3 +49,10 @@ def test_an_item_of_one_imprint_rests_on_no_claim_of_several_imprints():
     # crafter on R17: the note "an item can carry several imprints of different states" contradicted a plan whose item holds one
     assert "imprint.several_per_item" not in Imprint("rare_talisman", limit=1, replaces=0).claims()
     assert "imprint.several_per_item" in Imprint("rare_talisman", limit=2).claims()
+
+
+def test_an_imprint_over_the_one_held_is_the_same_kind_as_the_first_in_the_block_against_the_guide():
+    # #1655 comment 1: step 10 (the same beast, replacing) fell into "the other kinds" beside step 9's ≈435 uses
+    from crafting_system.cli._route_view import spend_kind
+
+    assert spend_kind("Imprint with the Fenumal Plagued Arachnid, replacing the imprint the item holds") == "Imprint with the Fenumal Plagued Arachnid"

@@ -306,7 +306,8 @@ def usual_path(rows) -> str:
         loop = [by_number[int(part.split()[0])] for part in parts[[p.split()[0] for p in parts].index(str(start)):-1]]
         ends = [row.number for row in rows if row.final]
         last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
-        return said + f" The item goes round this loop until a rarer result of one of its steps leaves it{loop_exits(loop)}.{last} (The arrows follow the commonest result of each step, so this is not the whole play.)"
+        # the arrow chain keeps its own sentence before "(The arrows", which the page lint reads (checker): the loop's words come after
+        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round this loop until a rarer result of one of its steps leaves it{loop_exits(loop)}.{last}"
     return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 
@@ -332,7 +333,9 @@ def loop_exits(loop) -> str:
         return ""
     ranked = sorted(weights.items(), key=lambda item: -item[1])
     named = [(where, weight / whole) for rank, (where, weight) in enumerate(ranked[:LOOP_EXITS_NAMED]) if rank == 0 or weight / whole >= LOOP_EXIT_SHARE]
-    left = ranked[len(named):]
+    if FINISHED in weights and all(where != FINISHED for where, _ in named):  # the way out that ends the craft is always named (checker)
+        named.append((FINISHED, weights[FINISHED] / whole))
+    left = [(where, weight) for where, weight in ranked if all(where != kept for kept, _ in named)]
     if len(left) == 1:  # one way out left: named, whatever its share
         named.append((left[0][0], left[0][1] / whole))
     elif left:

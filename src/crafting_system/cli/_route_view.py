@@ -2673,7 +2673,7 @@ class _View:
         where = (f"{IMPRINT_MADE}step {made[0]})" if len(made) == 1 else f"{IMPRINT_LAST}{', '.join(map(str, made[:-1]))} or {made[-1]})") if made else ""
         if move.restore:
             return f"Restore the item to its imprint{where}"
-        return re.sub(r", replacing imprint \d+$", ", replacing the imprint the item holds", label)
+        return re.sub(r", replacing imprint \d+$", IMPRINT_REPLACING, label)
 
     def trade_field(self) -> Field | None:
         if self.buy is None or self.first is not None or self.plan.start_price.made is not None:  # the buy spec describes the bought start item, not a recipe-made one
@@ -4459,6 +4459,7 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
 
 
 IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
+IMPRINT_REPLACING = ", replacing the imprint the item holds"  # an imprint over the one held is the same purchase as the first (#1655 comment 1)
 IMPRINT_LAST = " (the one you last made, at step "  # the same where several steps make the one imprint the item holds
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
 
@@ -4466,7 +4467,7 @@ FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to it
 def spend_kind(title: str) -> str:
     """The kind of step a row of `title` is in the block against the guide (`against_guide`): its title, without a finish step's goal and
     without the words that make an orb a start over's second (the orb's own kind, #1885)."""
-    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0].split(IMPRINT_MADE)[0].split(IMPRINT_LAST)[0]  # a restore by its action, not by the steps of one route (R17)
+    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0].split(IMPRINT_MADE)[0].split(IMPRINT_LAST)[0].split(IMPRINT_REPLACING)[0]  # a restore by its action, not by the steps of one route (R17)
 OPEN_NOTE = (
     "the finished item may keep an open prefix or suffix: a further bench craft of the player's choice can fill it (guides often end so); "
     "the target asks for none, so the plan does not pay for one"
