@@ -226,6 +226,7 @@ OTHERS: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("cli/_main.py", "_limit", ("ValueError",), NOT_A_REFUSAL, "a `--time-limit` or `--memory-limit` that is not a number: the command says so (#825)"),
     ("cli/_reference_guide.py", "reference_beside", ("RouteError", "PlanError"), EITHER, "the guide's route of a reference craft cannot be read or priced on its own offers (an action the model does not hold, #1442): the page's block says why it is not compared, beside the figure its file records when it records one, and the plan stands (#1584, #1699)"),
     ("cli/_report.py", "_leaf_chance", ("ValueError",), EITHER, "the chance of one use is left out of the line; display only, no plan is changed"),
+    ("cli/_route_view.py", "_View.crafted_leaf", ("ValueError",), NOT_A_REFUSAL, "a wanted mod's line, read as `leaf_text` reads it: no action is called"),
     ("cli/_route_view.py", "_View.leaf_text", ("ValueError",), NOT_A_REFUSAL, "the trade site's stat list: no action is called"),
     ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "a leaf's side for a row's words, as `leaf_text` reads it: no action is called (#1709)"),
     ("cli/_route_view.py", "_View.player_words", ("ValueError",), NOT_A_REFUSAL, "the same, for a lower tier said on its side (#1709)"),
