@@ -84,8 +84,8 @@ class ApplyEssence:
         limit = crafted_limit(item.raised)
         if sum(1 for mod in item.mods if mod.crafted) >= limit:
             return f"the item already has {limit} crafted mod(s), its limit ({CRAFTED_PER_ITEM.id}, {FIXED_AND_CRAFTED.id})"
-        result = replace(item, rarity=TO, mods=(*item.mods, ExplicitMod(mods[0], crafted=True)))
-        try:
+        try:  # building the result already refuses the essence's own mod on the item (#1877), validating the rest
+            result = replace(item, rarity=TO, mods=(*item.mods, ExplicitMod(mods[0], crafted=True)))
             result.validate(data)
         except ItemError as error:
             return f"{essence.name} would add {mods[0]}, and the item it makes is not one: {error}"
