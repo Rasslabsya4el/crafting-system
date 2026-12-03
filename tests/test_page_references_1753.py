@@ -68,7 +68,7 @@ def test_a_path_that_comes_back_says_back_to_the_step_it_names():
     rows[3] = replace(rows[3], final=True)
     assert usual_path(rows) == (
         "Usual path: steps 2 → 3 again and again → 4 → back to 2. (The arrows follow the commonest result of each step, so this is not the "
-        "whole play.) The item goes round this loop until a rarer result of one of its steps leaves it: ≈100% of the times it leaves end with "
+        "whole play.) The item goes round this loop until a result the arrows do not follow takes it out: ≈100% of the times it leaves end with "
         "the item finished. The item is finished at step 4."
     )
     rows[2] = row(3, Outcome("a", 1.0, "use it again"))  # a step that only stays: no way on, no "back to 3"
@@ -122,7 +122,7 @@ def test_a_loop_with_no_step_that_finishes_says_only_that_a_rarer_result_leaves_
     rows = loop_rows(row(2, then=Line("then Chaos Orb", "#s3", "→ step 3")))
     rows[3] = row(4, Outcome("c", 0.3, "go to step 5", 5), Outcome("", 0.7, "go to step 2", 2))
     said = usual_path(rows)
-    assert "The item goes round this loop until a rarer result of one of its steps leaves it: ≈100% of the times it leaves go to step 5." in said
+    assert "The item goes round this loop until a result the arrows do not follow takes it out: ≈100% of the times it leaves go to step 5." in said
     assert said.startswith("Usual path: steps 2 → 3 again and again → 4 → back to 2. (The arrows")
 
 
@@ -135,7 +135,7 @@ def test_a_loop_names_where_its_rarer_results_go_by_their_share_of_the_exits_wei
     rows[5] = replace(rows[5], final=True)
     said = usual_path(rows)
     # exits: step 5 from step 3 0.5 and from step 4 0.144; step 6 0.006: of 0.65 in all
-    assert "leaves it: ≈99% of the times it leaves go to step 5 and < 1% to step 6. The item is finished at step 6." in said
+    assert "takes it out: ≈99% of the times it leaves go to step 5 and < 1% to step 6. The item is finished at step 6." in said
 
 
 def test_the_way_out_that_finishes_the_item_is_named_however_rare():
