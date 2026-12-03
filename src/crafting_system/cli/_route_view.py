@@ -2279,7 +2279,7 @@ class _View:
         if other < 1e-5:
             return said
         return (
-            f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at its asked tier or roll, "
+            f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at the tier or roll the target asks (one under it may go, or none was there), "
             f"{chance_text(edge.chance + other)} in all"
         )
 
@@ -3975,7 +3975,8 @@ class _View:
                 return f"{count(uses)} uses in a whole craft on average: {once} uses each time you reach it"
             if reached and reached < FEW_RUNS:  # the share of runs first: a count of a run that comes here alone reads as the craft's (#1597)
                 return _rare_uses(uses, reached, times, per)
-            run = "in a run that reaches it" if reached else "in a run"
+            # a step only some runs reach: its times are those of a run that reaches it, said so beside the mean over every run (crafter on R06, #1840)
+            run = "in each run that reaches it" if reached and reached < REACHED_ALL else "in a run that reaches it" if reached else "in a run"
             return f"{count(uses)} in all: an item comes to this step {count(times).replace('≈ ', '≈')} times {run}, {per}"
         if not reached:  # no reach solved: the times a run is at the step are not known, each of them is still one sure use
             return "1 each time"

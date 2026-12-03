@@ -171,6 +171,6 @@ def test_uses_summed_over_the_items_that_come_to_a_step_say_the_uses_each_time_a
 
     assert _View.uses_text(107.0, 1.0, False, 1.0) == "107 in all: an item comes to this step 107 times in a run that reaches it, 1 use each time"
     # an essence used 20 times each time (5% leaves the step), an item sent back to it 3 times in a run that reaches it half the time
-    assert _View.uses_text(30.0, 0.5, False, 0.05) == "30 in all: an item comes to this step 3 times in a run that reaches it, 20 uses each time"
+    assert _View.uses_text(30.0, 0.5, False, 0.05) == "30 in all: an item comes to this step 3 times in each run that reaches it, 20 uses each time"
     assert _View.uses_text(20.0, 1.0, False, 0.05) == "20"  # one item, one arrival: the uses are on that item
     assert _View.uses_text(4.0, None, False, 0.5) == "4 in all: an item comes to this step 2 times in a run, 2 uses each time"  # no reach solved
