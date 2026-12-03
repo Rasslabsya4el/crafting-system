@@ -19,9 +19,9 @@ from fractions import Fraction
 from crafting_system.solver import Action as SolverAction
 
 from crafting_system_poe2.abstraction import State, state_of
-from crafting_system_poe2.actions import ActionRefused, ApplyEssence
+from crafting_system_poe2.actions import ActionRefused
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import GroupConflictError, Item
+from crafting_system_poe2.items import Item
 from crafting_system_poe2.rules import get_rule
 from crafting_system_poe2.targets import Goal
 
@@ -80,12 +80,6 @@ class Search:
             try:
                 outcomes = offer.action.outcomes(self.data, item)
             except ActionRefused:
-                continue
-            except GroupConflictError:
-                # Workaround of #1877: an essence whose own mod is already on the item raises this instead of refusing. The
-                # items here are valid (the actions made them), so the error is that refusal. Remove when #1877 is fixed.
-                if not isinstance(offer.action, ApplyEssence):
-                    raise
                 continue
             grouped: dict[State, Fraction] = {}
             for outcome in outcomes:
