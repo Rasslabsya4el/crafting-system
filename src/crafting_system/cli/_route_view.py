@@ -160,6 +160,7 @@ NEXT = "Next step"  # the field of a restart, in place of "On failure": buying t
 FREE = "free"  # the cost of a use that consumes nothing (an unveil, a pick): the planner's epsilon is no price a player pays (#1442)
 NEVER = "never finishes"
 REACHED_FROM = "Reached from"  # the rows that lead to a row the row above does not lead to (#1442)
+SECOND_ORB = ", the second orb of the start over of step "  # the title of the row of a start over's second orb, before its senders (#1885)
 START_OVER = "Start over on the same item"  # a wipe that takes the item back to the start (OR-42; the words of #1595, #1600)
 
 # --- the model of the page -------------------------------------------------------------------------------
@@ -339,11 +340,35 @@ def route_input(plan: Plan, interval: IntervalAnswer | None = None, guide: float
     return RouteInput(PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded)
 
 
+PLAN_SHOWN = "Best plan found"  # the planner's plan as the page heads it: no planner word (#1885, #1793)
+GUIDE_SHOWN = "The guide's route"  # a given route as the page heads it
+_REFERENCE_ID = re.compile(r"^R\d+\b[,:]?\s*")  # a reference craft's internal id at the head of a route's name ("R13, Reddit guide")
+
+
+def guide_name(name: str) -> str:
+    """A given route's name as a player reads it: without the reference craft's internal id ("R13, Reddit guide" -> "Reddit guide")."""
+    return _REFERENCE_ID.sub("", name).strip() or name
+
+
+def shown_label(label: str) -> str:
+    """A section's label as its heading and its "Route" field say it (#1885): "Best plan found" for the planner's plan, "The guide's route
+    (Reddit guide)" for a given route; the label itself stays the section's key."""
+    if label == PLANNER_LABEL:
+        return PLAN_SHOWN
+    if label.startswith(GIVEN_PREFIX):
+        name = guide_name(label.removeprefix(GIVEN_PREFIX))
+        return f"{GUIDE_SHOWN} ({name})" if name else GUIDE_SHOWN
+    return label
+
+
+GIVEN_PREFIX = "Given route: "
+
+
 def given_route_input(plan: Plan, route: Route, result: RouteResult) -> RouteInput:
     """A given route as a fixed policy; its gaps are states with no action and a reason."""
     name = route.name or Path(route.source).name
     reasons = {gap.state: gap.reason for gap in result.gaps}
-    return RouteInput(f"Given route: {name}", plan, result.policy, result.risk, reasons, chain=result.chain)
+    return RouteInput(f"{GIVEN_PREFIX}{name}", plan, result.policy, result.risk, reasons, chain=result.chain)
 
 
 # --- numbers -----------------------------------------------------------------------------------------------
@@ -1409,8 +1434,18 @@ class _View:
         if kind == "blocks":  # an unwanted mod of a wanted mod's family: it keeps the wanted one off (R24's natural Movement Speed, #1526)
             short = self.leaf_name(key[1])
             # an unwanted mod of the wanted one's family takes its place (readers on R06, R11: "it blocks" read as planner words)
+            if self.crafted_leaf(key[1]):  # the asked mod is a bench craft: the bench refuses it beside a mod of its family (crafter on R13, #1885)
+                why = f"of the family of the crafted {short} asked: the bench will not craft that beside it, so it has to come off first"
+                return f"{key[2]} ({why})" if key[2] else f"a {short} mod of another tier than asked ({why})"
             return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
         return key[1]  # a fractured mod's words, a rarity
+
+    def crafted_leaf(self, index: int) -> bool:
+        """Whether the target asks wanted mod `index` as a bench craft (its line's note is "crafted")."""
+        try:
+            return self.reader.leaf(index)[2].split(", ")[0] == "crafted"
+        except ValueError:
+            return False
 
     def _traits(self, state: CompressedState) -> dict[tuple, int]:
         """What a player sees on an item, as numbers: the wanted mods it holds, at the tier or too low, its crafted and fractured mods, its
@@ -2472,7 +2507,24 @@ class _View:
         onward = [state for edge in there.edges if edge.kind != "again" for state in edge.states]
         if not onward or any(state.flags.rarity is not start.rarity for state in onward) or any(state.flags.rarity is not Rarity.NORMAL for state in there.states):
             return None
+        self.__dict__.setdefault("_wipe_onward", {})[step.number] = there
         return f"{START_OVER}: {offer.label}, then {self.title(there.action)}", offer.cost + self.plan.offer_of(there.action).cost
+
+    def wipe_onward(self, step: Step) -> Step | None:
+        """The step whose orb is the second of a start over in two orbs (`start_over`: an Orb of Scouring, then the Orb of Transmutation
+        of that step), or None: the start over is one orb, or none. The two orbs are one action of a player (#1885: R13's page read
+        "Scouring, then Transmutation, then go to step 12 (Orb of Transmutation)" as two Transmutations)."""
+        if self.start_over(step) is None:
+            return None
+        return self.__dict__.get("_wipe_onward", {}).get(step.number)
+
+    def wipe_senders(self, step: Step) -> list[int]:
+        """The rows of the starts over in two orbs whose second orb is `step`'s, when every step that sends an item to `step` is one of
+        them (its items are all just scoured: its orb is used once, as the start over's second orb); else empty (#1885)."""
+        senders = [other for other in self.flow.steps if other is not step and any(edge.to == step.number for edge in other.edges)]
+        if not senders or any(self.wipe_onward(other) is not step for other in senders):
+            return []
+        return [other.number + 1 for other in senders]
 
     def title(self, action: Action, step: Step | None = None) -> str:
         over = self.start_over(step) if step is not None else None
@@ -2956,7 +3008,41 @@ class _View:
         player = self.player_fields(step, row, outcomes)
         price = "" if restart else self.price_word(action)
         row = replace(row, outcomes=outcomes, player=player, caption=self.after_caption(step, row), price=price)
-        return replace(row, short=self.short_line(row, outcomes, price, sure))
+        row = replace(row, short=self.short_line(row, outcomes, price, sure))
+        return self.wipe_words(step, row, price, sure)
+
+    def wipe_words(self, step: Step, row: StepRow, price: str, sure: bool) -> StepRow:
+        """A start over in two orbs said as one action (#1885): its row gives the price of both orbs and sends the player to the second
+        orb's row to read what that orb made, never to use it again; that row says its orb is the start over's second, used there."""
+        there = self.wipe_onward(step)
+        if there is not None and self.wipe_senders(there):
+            over = self.start_over(step)
+            both = f"{money(over[1])} for both"
+            orb = self.title(there.action)
+            read = f"then the {orb}, once; what it made is read under step {there.number + 1}"
+            second = self.does_lines(there)
+            orb_cost = money(self.plan.offer_of(there.action).cost)
+            fields = []
+            for field in row.player or ():
+                if field.label == THEN:
+                    field = replace(field, lines=tuple(replace(line, text=read) for line in field.lines[:1]))
+                elif field.label == "What it does" and second:
+                    field = replace(field, lines=(*field.lines, Line(f"Then the {orb}: {second[0][0].lower()}{second[0][1:]}")))
+                elif field.label == "Cost":
+                    field = replace(field, lines=(*field.lines, Line(f"The {orb}, {orb_cost} a use, is counted under step {there.number + 1}; both orbs {money(over[1])} a start over")))
+                fields.append(field)
+            player = tuple(fields)
+            short = f"{row.title} ({both}): both orbs here, one of each. Then go to step {there.number + 1}, which says what to do with what the {orb} made."
+            caption = f"After the {self.plan.offer_of(step.action).label}, before the {orb} → step {there.number + 1}"
+            return replace(row, player=player or row.player, price=both, short=short, caption=caption)
+        senders = self.wipe_senders(step)
+        if senders and step.action is not None:
+            title = f"{row.title}{SECOND_ORB}{_steps_list(senders)}"
+            said = f" ({price}{'' if sure else ' a use'})" if price else ""
+            short = row.short.replace(f"{row.title}{said}", f"{title}: already used there, do not use it again{said}", 1)
+            short = short.replace(". After each use, look at", ". Look at", 1)
+            return replace(row, title=title, short=short)
+        return row
 
     def price_word(self, action: Action) -> str:
         """One use's price as the "In short" list says it: "3.22 c", "free"; "" when the step has none."""
@@ -3313,6 +3399,7 @@ class _View:
                     break
             else:
                 kinds.append([value, after, to, [state], chance, mark])
+        kinds = [split for kind in kinds for split in self._by_count(kind, landing)]
         if len(kinds) < 2:
             return ()
         joined: dict = {}  # kinds drawn alike that go the same way are one card: the player could not tell them apart
@@ -3331,6 +3418,31 @@ class _View:
             place, link = self.place_words(step, to) if len(places) > 1 else ("", None)
             found.append(Look(chance, self.card(members) if merged > 1 else card, place, link, chance < LOOK_SHOWN * total))
         return tuple(found)
+
+    def _by_count(self, kind: list, landing: dict) -> list[list]:
+        """`kind` (an entry of `looks`), or its items split by how many mods each holds on each side, where its one card would blend those
+        counts: a card whose free slots ("any mod or empty", "a lower tier of ... or empty") span more mods in all than any of its items holds
+        (#1885: R13's belt after a Regal holds three mods, and its card read "any mod / any mod or empty" over "a resistance / a lower
+        resistance or empty", two to four). Each part's card then holds its items' own count, the mods not named drawn as "any mod"."""
+        members = kind[3]
+        if len(members) < 2 or not self.reader.tracked:
+            return [kind]
+        counts = {}
+        for state in members:
+            rows = self.reader.read(state)
+            counts[state] = tuple(len(rows.rows[side]) + rows.junk[side] for side in (Side.PREFIX, Side.SUFFIX))
+        totals = {sum(count) for count in counts.values()}
+        card = self.card(members)
+        slots = [*card.prefixes, *card.suffixes]
+        least = sum(1 for slot in slots if slot.text != EMPTY.text and not slot.text.endswith(" or empty"))
+        most = least + sum(1 for slot in slots if slot.text.endswith(" or empty"))
+        if len(set(counts.values())) < 2 or (least, most) == (min(totals), max(totals)):
+            return [kind]
+        parts: dict = {}
+        for state in members:
+            parts.setdefault(counts[state], []).append(state)
+        found = [[kind[0], kind[1], kind[2], part, math.fsum(landing.get(state, (0.0, None))[0] for state in part), kind[5]] for part in parts.values()]
+        return sorted(found, key=lambda each: -each[4])
 
     def finished_card(self) -> ItemCard:
         """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
@@ -4060,7 +4172,7 @@ class _View:
             rule = tuple(_plain(label, *lines) for label, lines in interval.facts(divine))
         approximate = [plain_base_names(self.data, line) for line in approximate]  # a start item priced under a key with a base id is said by its game name (#553)
         fields = _fields(
-            _plain("Route", self.inp.label) if self.route_field else None,
+            _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
             _plain("Mean", mean),
@@ -4264,7 +4376,7 @@ def build_section(
             for row in rows
         ]
         goal = dataclasses.replace(goal, target=_any_base(goal.target, base))
-    return RouteSection(inp.label, goal, tuple(rows), anchor, player_top(view, rows))
+    return RouteSection(shown_label(inp.label), goal, tuple(rows), anchor, player_top(view, rows))
 
 
 def _any_base(card: ItemCard, base: tuple[str, str]) -> ItemCard:
@@ -4459,7 +4571,7 @@ def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | Non
             if row.cost is None or not math.isfinite(row.cost):
                 return None  # a gap ("No action") or a row that never finishes: the route has no cost to split
             # a finish step's row is the kind of its catalyst or orb, as a guide's own row of it is titled (#1234)
-            kind = START_SPEND if row.number == 1 or row.title.startswith("Restart") else row.title.split(FINISH_UNTIL)[0]
+            kind = START_SPEND if row.number == 1 or row.title.startswith("Restart") else row.title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0]  # the orb's own kind (#1885)
             found[kind] = found.get(kind, 0.0) + row.cost
             if kind != START_SPEND and row.uses is not None and math.isfinite(row.uses):
                 uses[kind] = uses.get(kind, 0.0) + row.uses
@@ -4498,6 +4610,7 @@ def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | Non
     here, there = math.fsum(ours.get(kind, 0.0) for kind in rest), math.fsum(theirs.get(kind, 0.0) for kind in rest)
     if rest and (here or there):
         others = "the other kind of step that differs" if len(rest) == 1 else f"the other {len(rest)} kinds of step that differ"
+        others += f" ({'; '.join(rest)})"  # each named (OR-15; crafter on R13, #1885: "the other 11 kinds" named none)
         lines.append(Line(f"{others}: this plan {money(here) if here else 'nothing'}, the guide's route {money(there) if there else 'nothing'}"))
     return Field(AGAINST_GUIDE, tuple(lines))
 
@@ -4544,7 +4657,7 @@ def merge_sections(policy: RouteSection, given: RouteSection, name: str) -> tupl
     prefix = given.rows[0].anchor.removesuffix("s1") if given.rows else ""
     alike = _same_steps(policy, given, prefix)
     if len(alike) == len(given.rows) == len(policy.rows) == len({row.number for row in alike.values()}):
-        head = (Field("Route", (Line(policy.title),)), Field("Given route", (Line(f"Same as the given route ({name})"),)))
+        head = (Field("Route", (Line(policy.title),)), Field("Given route", (Line(f"Same as the guide's route ({guide_name(name)})"),)))
         goal = replace(policy.goal, fields=(*head, *policy.goal.fields))
         return (replace(policy, goal=goal),)
     shared = _same_words(policy, given, alike, prefix)

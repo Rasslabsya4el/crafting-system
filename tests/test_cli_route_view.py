@@ -247,7 +247,7 @@ def test_the_goal_card_gives_route_mean_p90_and_prices(r12_plan):
     fields = {field.label: field.lines[0].text for field in build_section(route_input(r12_plan), DATA).goal.fields}
 
     assert list(fields) == ["Route", "Proof", "Mean", "9 runs in 10", "Implicit", "Approximate inputs", "Prices"]  # the belt's implicit, not asked (#1651)  # no success line: it is 100%; the Harvest reforge reads an approximate claim (#197)
-    assert fields["Route"] == "The planner's plan"  # how far it is proved the cheapest is the "Proof" field's (#1161, `tests/test_route_proof.py`)
+    assert fields["Route"] == "Best plan found"  # how far it is proved the cheapest is the "Proof" field's (#1161, `tests/test_route_proof.py`)
     assert fields["Mean"] == f"{money(risk.mean.value + 4.0)} ({risk.mean.value / 300 + 4 / 300:.2g} Divine)"
     assert fields["9 runs in 10"].endswith(" or less") and money(risk.p90.value + 4.0) in fields["9 runs in 10"]
     assert fields["Prices"] == "league Test, fetched 2026-10-30"
@@ -504,7 +504,7 @@ def test_the_command_with_a_route_the_same_as_the_policy_draws_it_once_and_says_
 
     html = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
     assert code == 0 and html.count("<section") == 1
-    assert html.count("Same as the given route (R12, PoE Vault guide)") == 1
+    assert html.count("Same as the guide&#x27;s route (PoE Vault guide)") == 1 and "R12, " not in html  # no reference id on the page (#1885)
 
 
 def test_a_given_route_the_same_as_the_policy_is_not_drawn_again(r12_plan):
@@ -517,7 +517,7 @@ def test_a_given_route_the_same_as_the_policy_is_not_drawn_again(r12_plan):
 
     assert merged.rows == policy.rows
     assert [field.label for field in merged.goal.fields][:2] == ["Route", "Given route"]
-    assert lines_of_card(merged.goal, "Given route") == ["Same as the given route (the guide)"]
+    assert lines_of_card(merged.goal, "Given route") == ["Same as the guide's route (the guide)"]
 
 
 def lines_of_card(goal, label: str) -> list[str]:
@@ -586,7 +586,7 @@ def test_the_block_against_the_guide_gives_both_costs_and_the_three_kinds_of_ste
         "the guide's route spends 900 c (45 uses) on Fossil; this plan does not use it",
         "this plan spends 100 c (50 uses) on Essence; the guide's route does not use it",
         "the guide's route spends 50 c (1 use) on Exalt; this plan does not use it",
-        "the other kind of step that differs: this plan 30 c, the guide's route 10 c",
+        "the other kind of step that differs (the start item (row 1 and every restart)): this plan 30 c, the guide's route 10 c",
     ]
 
 
@@ -623,7 +623,7 @@ def test_the_block_folds_the_small_differences_and_says_the_figures_alone_when_t
     guide = costed([("Buy", 1.0, None), ("A", 10.0, 1.0), ("B", 10.0, 1.0), ("C", 10.0, 1.0), ("D", 10.0, 1.0), ("G", 10.0, 1.0), ("E", 1.0, 1.0), ("F", 1.0, 1.0)], "g-")
     field = against_guide(plan, guide)
     assert field is not None
-    assert field.lines[-1].text == "the other 4 kinds of step that differ: this plan 40 c, the guide's route 22 c"  # D, G, E and F; the equal buy is no difference
+    assert field.lines[-1].text == "the other 4 kinds of step that differ (D; G; E; F): this plan 40 c, the guide's route 22 c"  # each named (OR-15, #1885); the equal buy is no difference
     assert len(field.lines) == 1 + 3 + 1
 
     gap = costed([("Buy", 1.0, None), ("No action", None, None)], "g-")  # a guide whose rules stop: no rows to split
@@ -874,7 +874,7 @@ def test_a_restart_row_buys_again_and_goes_back_to_the_first_step(two_leaf_plan)
     assert {line.anchor for line in restarted} == {f"→ step {restart.number}"}
     # a bought rare: the other mods are not known
     assert restart.after.suffixes[0].text == "any mod or empty" and restart.after.properties == ("Rare", "item level 84")
-    assert section.goal.fields[0].lines[0].text == "Given route: Restart on a lone gem"
+    assert section.goal.fields[0].lines[0].text == "The guide's route (Restart on a lone gem)"
 
 
 def test_golden_a_gap_of_a_given_route_is_a_row_with_no_action(two_leaf_plan):
