@@ -1527,5 +1527,10 @@ coedata={
    "1822": 1,
    "1874": 1
   }
+ },
+ "essences": {
+  "types": [],
+  "entries": [],
+  "byessences": {}
  }
 };
