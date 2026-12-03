@@ -37,6 +37,7 @@ class PlanWorld:
         self.base_id = ab.base_id
         self.offers = {str(o.label): o for o in plan.offers}
         self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
+        self._laws: dict = {}
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
@@ -65,8 +66,11 @@ class PlanWorld:
         for a in range(int(g.act_ptr[i]), int(g.act_ptr[i + 1])):
             if self._tag_label[int(g.act_tag[a])] == action:
                 k = int(g.act_kernel[a])
-                succ = g.k_succ[g.k_ptr[k] : g.k_ptr[k + 1]].tolist()
-                return float(g.act_cost[a]), [(W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0]
+                law = self._laws.get(k)
+                if law is None:  # one list per kernel: items that share a law share it (the recipe routes it once)
+                    succ = g.k_succ[g.k_ptr[k] : g.k_ptr[k + 1]].tolist()
+                    law = self._laws[k] = [(W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0]
+                return float(g.act_cost[a]), law
         return None
 
     def use(self, state: Hashable, action: str):
@@ -81,7 +85,8 @@ class PlanWorld:
             return None
         if a.extra_inputs:
             raise ValueError(f"'{action}' takes a second item: not a step of a short recipe")
-        return float(a.cost), [(t, w) for t, w in a.outcomes if w > 0]
+        law = tuple((t, w) for t, w in a.outcomes if w > 0)
+        return float(a.cost), self._laws.setdefault((action, law), list(law))  # one list per law, as the graph's
 
     def is_goal(self, state) -> bool:
         return bool(self.plan.is_goal(state))

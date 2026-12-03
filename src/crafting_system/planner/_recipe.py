@@ -725,8 +725,10 @@ def _redirect_refused(world: RecipeWorld, draft: RecipeDraft, w: _Walk, catches:
         if not isinstance(k, int):
             continue
         target = steps[k]
+        if target.refused is None:
+            continue
         refused = [s for s in states if use(s, target.action) is None]
-        if not refused or target.refused is None:
+        if not refused:
             continue
         if len(refused) == len(states):
             end = _refused_chain(draft, k, states, use)
