@@ -265,14 +265,17 @@ def _meets(goal):
 
 
 def test_the_reference_resistance_is_the_top_tier_and_a_tier_two_starts_again(data, ruin_priced):
-    """#1870, point 1: the guide's "strong Resistance Suffix" states no tier, so the target asks the top tier at item level 82
+    """#1870, point 1: the guide's "great Resistance Suffix" states no tier, so the target asks the top tier at item level 82
     (OR-1, OR-45), not what the guide's Perfect Augmentation (floor 70) may give: on the boots it gives tier 1 (level 82, 41-45%) or
     tier 2 (level 71, 36-40%). The plan takes Greater Essence of Ruin only on a tier 1 resistance; on a tier 2 one it starts again."""
     plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
     resistance = plan.goal.accepted[1]
     assert dict(resistance.tiers) == {"FireResist8": 1, "ColdResist8": 1, "LightningResist8": 1}
     assert floor_of("orb_of_augmentation", OrbTier.PERFECT) == 70
-    assert {data.mods[mod_id].required_level for mod_id in ("FireResist7", "ColdResist7", "LightningResist7")} == {71}
+    for tier, level, low, high in ((8, 82, 41, 45), (7, 71, 36, 40)):
+        for element in ("Fire", "Cold", "Lightning"):
+            mod = data.mods[f"{element}Resist{tier}"]
+            assert (mod.required_level, [(stat.min, stat.max) for stat in mod.stats]) == (level, [(low, high)])
 
     by_state = {step.state: step for step in plan.steps}
     meets = _meets(plan.goal)
@@ -286,8 +289,9 @@ def test_the_reference_resistance_is_the_top_tier_and_a_tier_two_starts_again(da
 def test_the_reference_chaos_resistance_is_the_essence_mod_at_any_roll(data, ruin_priced):
     """#1870, point 2: Greater Essence of Ruin gives ChaosResist4 (16-19%, tier 3 of six) on the boots; the guide's "18%" is the
     roll its example got, not a wish (the guide: the essence "guarantees" the resistance, its amounts are "typically lower").
-    The target asks that mod or a better tier at any roll: the lowest roll, 16%, meets it, and the essence step ends the plan
-    at its own price whatever it rolls."""
+    The target asks that mod or a better tier at any roll, and the essence step ends the plan at its own price whatever it rolls.
+    The goal reads no rolled values, so the loop over the rolls pins that no minimum roll is asked: it would fail on a minimum
+    above 16%, the lowest roll."""
     assert data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceChaos", BOOTS) == ("ChaosResist4",)
     assert [(stat.min, stat.max) for stat in data.mods["ChaosResist4"].stats] == [(16, 19)]
     plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
