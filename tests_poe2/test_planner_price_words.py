@@ -28,7 +28,7 @@ OLD_READ = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
 def marked(ruin_priced):
     prices = dict(ruin_priced.prices)
     prices[TRANSMUTATION] = dataclasses.replace(prices[TRANSMUTATION], counted=128, thin=False, old=False)
-    prices[AUGMENTATION] = dataclasses.replace(prices[AUGMENTATION], counted=2, thin=True, old=True, observed_at=OLD_READ)
+    prices[AUGMENTATION] = dataclasses.replace(prices[AUGMENTATION], counted=2, thin=False, old=True, observed_at=OLD_READ)
     prices[MIND] = dataclasses.replace(prices[MIND], counted=3, thin=True, old=False)
     assert prices[RUIN_NAME] == PriceEntry(144.0, "test")  # never judged
     return dataclasses.replace(ruin_priced, prices=prices)

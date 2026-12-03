@@ -116,7 +116,8 @@ def start_price(
 ) -> tuple[float, str | None]:
     """The price of a normal `base_id` of `item_level` in Exalted Orbs, and the words of where it comes from (for a line of the
     price file by name, `price_words`: None for a market price). In order: the price file's base of that item level
-    (`price_file.base_price`, its `BasePrice.words`), the price file's line by the base's name, the stated price; without any, `NoStartPrice`, which says how a base is priced."""
+    (`price_file.base_price`, its `BasePrice.words`), the price file's line by the base's name, the stated price;
+    without any, `NoStartPrice`, which says how a base is priced."""
     name = data.base_items[base_id].name
     bought = base_price(prices, name, item_level)
     if bought is not None:
