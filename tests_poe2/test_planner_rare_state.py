@@ -43,7 +43,7 @@ def rare(data, *mods, item_level=1, unrevealed=()):
 
 def search(data, prices, target=SMALL, extra=(), replacing=True):
     """The search of `target` at `prices`; without `replacing`, the Perfect and Corrupted essences (#1920) are not offered."""
-    offered = [offer for offer in offers_for(data, BOOTS, prices).offered if replacing or not isinstance(offer.action, ReplaceWithEssence)]
+    offered = [offer for offer in offers_for(data, BOOTS, prices, replacing_essences=replacing).offered]
     offers = (*offered, *extra)
     start = Item.build(data, BOOTS, target.item_level, Rarity.NORMAL)
     return Search(data, resolve_target(target, data), offers, start, BASE.exalted)
@@ -103,7 +103,7 @@ def test_with_a_perfect_or_corrupted_essence_offered_the_crafted_mark_stays(data
     item at its crafted limit (`essence.on_item_with_crafted_mod`), so the key keeps the crafted mark on a rare, on a junk mod too
     (`Junk.crafted`); the rest of the smaller key stays (no fall back to `state_of`)."""
     key = search(data, snapshot).key
-    replacing = {type(offer.action) for offer in offers_for(data, BOOTS, snapshot).offered} & {ReplaceWithEssence}
+    replacing = {type(offer.action) for offer in offers_for(data, BOOTS, snapshot, replacing_essences=True).offered} & {ReplaceWithEssence}
     assert replacing and key.reader is None and key.crafted and key.junk
     crafted = rare(data, "MovementVelocity1", ExplicitMod("IncreasedLife1", crafted=True))
     assert key(crafted) != key(rare(data, "MovementVelocity1", "IncreasedLife1"))
@@ -115,10 +115,10 @@ def test_with_a_perfect_or_corrupted_essence_offered_the_crafted_mark_stays(data
 def test_the_plan_is_the_same_with_the_smaller_key_and_without_it(data, snapshot, monkeypatch):
     """Through the planner's entry: every action of the snapshot offered on the small target, the plan's mean cost is the same with
     the smaller key and with `state_of`'s (every action unclassed, so `Keying` falls back), over fewer states."""
-    smaller = plan_target(SMALL, snapshot, data, base_price=BASE)
+    smaller = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True)
     monkeypatch.setattr(keying_module, "POOL_ONLY_ON_A_RARE", ())
     monkeypatch.setattr(keying_module, "ESSENCE_FROM", Rarity.RARE)
-    full = plan_target(SMALL, snapshot, data, base_price=BASE)
+    full = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True)
     assert smaller.mean_cost == pytest.approx(full.mean_cost, rel=1e-9)
     assert smaller.states < full.states
 
@@ -198,7 +198,7 @@ def test_at_item_level_82_with_the_replacing_essences_offered_two_items_of_one_k
     target = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
     key = search(data, snapshot, target=target).key
     assert key.reader is None and key.crafted
-    replacing = [offer.action for offer in offers_for(data, BOOTS, snapshot).offered if isinstance(offer.action, ReplaceWithEssence)]
+    replacing = [offer.action for offer in offers_for(data, BOOTS, snapshot, replacing_essences=True).offered if isinstance(offer.action, ReplaceWithEssence)]
     assert {action.name for action in replacing} == {
         "CurrencyCorruptedEssenceAbyss",
         "CurrencyCorruptedEssenceHysteria",
@@ -253,29 +253,30 @@ def test_a_group_a_replacing_essence_reads_is_not_junk(data, snapshot):
     assert [slot.groups for slot in key(crafted).slots] == [("ColdResistance",)] and key(crafted).junk[0].crafted
 
 
-def test_movement_speed_on_tasalian_greaves_with_the_corrupted_essences_offered(data):
+def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer_states(data):
     """T1 of the hand count on #1896: rare Tasalian Greaves of item level 82 with movement speed at the top tier, every action of the
     dated snapshot offered (its rare orbs and its base at 7.4 included) and Greater Essence of Ruin at 144 (`RUIN`). Before #1896 the
     search went through 39,537 states (the `state_of` key; 410 s and 5.15 GB on the server) to a mean cost of 91.45391608510009
-    Exalted Orbs (measured on main 506b0de7); #1896's smaller key gave the same plan over 8,095 states. Since #1920 the snapshot's
-    Essence of the Abyss (0.6361), of Hysteria and of Horror are offered too: the plan uses Essence of the Abyss on some rares (a
-    removal and a mark that blocks nothing the target wants, cheaper than an Orb of Annulment) and costs 91.43760168912335, over
-    31,268 states (138 s and 3.49 GB on the server), the crafted mark kept (`Keying.crafted`). The same mean came out of a coarser
-    key that kept every crafted mod as a slot of its own (40,033 states)."""
+    Exalted Orbs (measured on main 506b0de7); the smaller key gives the same plan over 8,095 states, the hand count's figure for it.
+    The Perfect and Corrupted essences are not offered by default (#1920, #1936): with Essence of the Abyss, of Hysteria and of
+    Horror offered (`replacing_essences=True`) the plan costs 91.43760168912335 over 31,268 states (138 s, 3.49 GB on the server)."""
     prices = with_prices(load_price_file(PRICES), {RUIN_NAME: float(RUIN)})
     target = dataclasses.replace(MOVEMENT_SPEED_BOOTS, requirements=(Requirement(("MovementVelocity",)),))
     plan = plan_target(target, prices, data)
-    assert plan.mean_cost == pytest.approx(91.43760168912335, rel=1e-9)
-    assert plan.states == 31268
-    assert any(line.startswith("  Essence of the Abyss (") or line.startswith("Essence of the Abyss (") for line in plan.lines())
+    assert plan.mean_cost == pytest.approx(91.45391608510009, rel=1e-9)
+    assert plan.states == 8095
+    assert not any("Essence of the Abyss" in line for line in plan.lines())
 
 
 def test_the_planner_offers_a_perfect_or_corrupted_essence_as_a_replacement_and_a_lower_one_as_apply(data, snapshot):
-    """`offers_for` (#1920): an essence of tier Perfect or Corrupted as `ReplaceWithEssence`, a lower one as `ApplyEssence`, each
-    named by its English name in the plan."""
+    """`offers_for` (#1920): an essence of tier Perfect or Corrupted as `ReplaceWithEssence` when asked (`replacing_essences`), a
+    lower one as `ApplyEssence`, each named by its English name in the plan; by default no Perfect or Corrupted essence (#1936)."""
+    default = offers_for(data, BOOTS, snapshot).offered
+    assert not any(isinstance(offer.action, ReplaceWithEssence) for offer in default)
+    assert {type(offer.action) for offer in default} >= {ApplyEssence, Exalted}
     from crafting_system_poe2.planner.offers import action_name
 
-    essences = [offer.action for offer in offers_for(data, BOOTS, snapshot).offered if hasattr(offer.action, "essence_id")]
+    essences = [offer.action for offer in offers_for(data, BOOTS, snapshot, replacing_essences=True).offered if hasattr(offer.action, "essence_id")]
     for action in essences:
         tier = data.essences[action.essence_id].tier
         assert isinstance(action, ReplaceWithEssence) is (tier in ("Perfect", "Corrupted")), (action, tier)

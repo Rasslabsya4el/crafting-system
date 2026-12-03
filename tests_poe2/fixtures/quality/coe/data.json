@@ -1,0 +1,386 @@
+coedata={
+ "classes": {
+  "entries": [
+   {
+    "id": 9,
+    "label": 84,
+    "group": 2,
+    "class": 23,
+    "category": 21,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "attr_dex_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 71,
+    "label": 114,
+    "group": 10,
+    "class": 42,
+    "category": 29,
+    "veil": false,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": false,
+    "aspect": false,
+    "upgrade": false,
+    "unmodifiable": null,
+    "icon": "emerald",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": 4
+   },
+   {
+    "id": 33,
+    "label": 124,
+    "group": 5,
+    "class": 5,
+    "category": 8,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "ring",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 35,
+    "label": 126,
+    "group": 5,
+    "class": 21,
+    "category": 19,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "belt",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   },
+   {
+    "id": 36,
+    "label": 128,
+    "group": 6,
+    "class": 20,
+    "category": 18,
+    "veil": true,
+    "corrupt": true,
+    "influence": true,
+    "dblcorrupt": true,
+    "aspect": true,
+    "upgrade": true,
+    "unmodifiable": null,
+    "icon": "quiver_v2",
+    "legacy": false,
+    "subset": null,
+    "rarity": null,
+    "affixes": null
+   }
+  ]
+ },
+ "items": {
+  "entries": [
+   {
+    "id": 2583,
+    "key": "Metadata/Items/Rings/FourRing1",
+    "label": 243,
+    "class": 33,
+    "drop": 1,
+    "implicits": [
+     1586
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     2,
+     0
+    ],
+    "image": "Art/2DItems/Rings/Basetypes/IronRing",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Iron Ring"
+   },
+   {
+    "id": 2687,
+    "key": "Metadata/Items/Rings/FourRingBreach",
+    "label": 267,
+    "class": 33,
+    "drop": 40,
+    "implicits": [
+     1598
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     2,
+     0
+    ],
+    "image": "Art/2DItems/Rings/Basetypes/BreachRing",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Breach Ring"
+   },
+   {
+    "id": 2604,
+    "key": "Metadata/Items/Belts/FourBelt1",
+    "label": 270,
+    "class": 35,
+    "drop": 1,
+    "implicits": [
+     1613
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     26,
+     0
+    ],
+    "image": "Art/2DItems/Belts/Basetypes/Belt01",
+    "dim": [
+     2,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Rawhide Belt"
+   },
+   {
+    "id": 615,
+    "key": "Metadata/Items/Jewels/JewelDex",
+    "label": 114,
+    "class": 71,
+    "drop": 20,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 11,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     134,
+     136,
+     0
+    ],
+    "image": "Art/2DItems/Jewels/EmeraldJewel",
+    "dim": [
+     1,
+     1
+    ],
+    "sockets": 0,
+    "wiki": "Emerald"
+   },
+   {
+    "id": 2457,
+    "key": "Metadata/Items/Armours/Boots/FourBootsDex1",
+    "label": 1518,
+    "class": 9,
+    "drop": 1,
+    "implicits": [],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": {
+     "evasion": 15
+    },
+    "tags": [
+     39,
+     1082,
+     4,
+     7,
+     0
+    ],
+    "image": "Art/2DItems/Armours/Boots/Basetypes/BootsDex01",
+    "dim": [
+     2,
+     2
+    ],
+    "sockets": 1,
+    "wiki": "Rawhide Boots"
+   },
+   {
+    "id": 2553,
+    "key": "Metadata/Items/Quivers/FourQuiver1",
+    "label": 1915,
+    "class": 36,
+    "drop": 1,
+    "implicits": [
+     1553
+    ],
+    "enchants": [],
+    "skills": null,
+    "embed": null,
+    "domain": 1,
+    "corrupt": false,
+    "unmodifiable": false,
+    "reqs": null,
+    "props": null,
+    "tags": [
+     21,
+     0
+    ],
+    "image": "Art/2DItems/Quivers/Basetypes/QuiverBroadhead",
+    "dim": [
+     2,
+     3
+    ],
+    "sockets": 0,
+    "wiki": "Broadhead Quiver"
+   }
+  ]
+ },
+ "mods": {
+  "entries": [
+   {
+    "id": 80,
+    "key": "IncreasedLife3",
+    "label": 2952,
+    "group": 81,
+    "minlvl": 16,
+    "maxlvl": 100,
+    "power": 34.5,
+    "stats": [
+     {
+      "index": 117,
+      "label": 2950,
+      "range": [
+       30,
+       39
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 461,
+    "key": "AddedPhysicalDamage4",
+    "label": 2870,
+    "group": 84,
+    "minlvl": 33,
+    "maxlvl": 100,
+    "power": 14.5,
+    "stats": [
+     {
+      "index": 30,
+      "label": 2981,
+      "range": [
+       4,
+       6
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     },
+     {
+      "index": 31,
+      "label": 2981,
+      "range": [
+       8,
+       11
+      ],
+      "scalable": true,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   },
+   {
+    "id": 4592,
+    "key": "EssenceBreach",
+    "label": 5052,
+    "group": 1159,
+    "minlvl": 1,
+    "maxlvl": 100,
+    "power": 20,
+    "stats": [
+     {
+      "index": 11941,
+      "label": 5053,
+      "range": [
+       20,
+       20
+      ],
+      "scalable": false,
+      "inverted": false,
+      "values": true
+     }
+    ],
+    "desc": null
+   }
+  ]
+ },
+ "classmods": {
+  "9": {
+   "80": 1000
+  },
+  "33": {
+   "80": 1000,
+   "461": 1000
+  },
+  "35": {
+   "80": 1000
+  },
+  "36": {
+   "461": 1000
+  },
+  "71": {}
+ },
+ "essences": {
+  "types": [],
+  "entries": [],
+  "byessences": {}
+ }
+};
