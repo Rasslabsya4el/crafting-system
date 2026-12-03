@@ -106,22 +106,31 @@ class Plan:
 
 
 def plan_target(
-    target: Target, prices: PriceFile, data: GameData, *, base_price: StatedPrice | None = None, budget: Budget | None = None
+    target: Target,
+    prices: PriceFile,
+    data: GameData,
+    *,
+    base_price: StatedPrice | None = None,
+    budget: Budget | None = None,
+    replacing_essences: bool = False,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
     start base's price when the price file has none for the target's item level, with its source (`offers.start_price`). `budget` is
-    the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own."""
+    the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own.
+    `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936)."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
-        return _plan(target, prices, data, base_price, clock)
+        return _plan(target, prices, data, base_price, clock, replacing_essences)
 
 
-def _plan(target: Target, prices: PriceFile, data: GameData, base_price: StatedPrice | None, clock: Clock | None) -> Plan:
+def _plan(
+    target: Target, prices: PriceFile, data: GameData, base_price: StatedPrice | None, clock: Clock | None, replacing_essences: bool
+) -> Plan:
     try:
         goal = resolve_target(target, data)
     except TargetError as error:
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
-    offers = offers_for(data, goal.base_id, prices)
+    offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences)
     bought = base_price_in(prices, base_name, target.item_level)
     if bought is not None:
         price, fact = bought.exalted, bought.words(prices.league)

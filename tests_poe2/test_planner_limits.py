@@ -3,8 +3,7 @@ or states net, gives the best plan over the states it searched and says which li
 and the limit; with no budget it takes the machine's planner settings (`crafting.toml`'s `[planner]`, `crafting_system.config`).
 
 Target and prices: `test_planner_entry.py`'s first proof (`MOVEMENT_SPEED_AND_RUIN` at the snapshot with Greater Essence of Ruin priced),
-whose whole search knows 141 states (751 before #1896's smaller rare key, 135 before #1920 offered the Perfect and Corrupted
-essences) and whose plan costs 284.601 Exalted Orbs (hand-worked there). A states net
+whose whole search knows 135 states (751 before #1896's smaller rare key) and whose plan costs 284.601 Exalted Orbs (hand-worked there). A states net
 (`Budget.in_states`) gives the same plan on every machine; the walk is breadth-first from the start, and builds a state's actions only
 while the states it knows are no more than the net, so it knows at most the net plus the outcomes of the last state it built.
 """
@@ -38,9 +37,9 @@ def holds_its_mean(plan) -> None:
 
 
 def test_with_no_limit_reached_the_plan_is_the_whole_searchs_and_names_no_stop(data, ruin_priced, full):
-    assert full.stopped is None and full.states == 141
+    assert full.stopped is None and full.states == 135
     assert full.mean_cost == pytest.approx(FULL_MEAN, rel=1e-9)
-    roomy = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(141))
+    roomy = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(135))
     assert roomy.stopped is None and roomy.mean_cost == full.mean_cost
     assert not any("stopped" in line for line in roomy.lines())
 
