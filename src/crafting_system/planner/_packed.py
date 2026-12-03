@@ -22,8 +22,8 @@ Locks (the abstraction of `make_plan` has none; `Peek` is solved elsewhere).
 """
 
 import time
-from contextlib import contextmanager
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
