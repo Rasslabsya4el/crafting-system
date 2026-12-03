@@ -1,0 +1,44 @@
+{
+ "Metadata/Items/SoulCores/RuneWarpingAdditionalSuffix": {
+  "categories": {
+   "All": {
+    "stat_text": [
+     "+1 Suffix Modifier allowed"
+    ],
+    "stats": [
+     {
+      "id": "local_maximum_suffixes_allowed_+",
+      "local": true
+     },
+     {
+      "id": "local_maximum_mods_allowed_+",
+      "local": true
+     }
+    ],
+    "target": "All Equipment"
+   }
+  },
+  "limit": "1",
+  "type_id": "Rune",
+  "type_name": "[Rune|Rune]"
+ },
+ "Metadata/Items/SoulCores/RuneWarpingAdditionalCraftedMod": {
+  "categories": {
+   "All": {
+    "stat_text": [
+     "Can have 1 additional Crafted Modifier"
+    ],
+    "stats": [
+     {
+      "id": "local_can_have_additional_crafted_mods",
+      "local": true
+     }
+    ],
+    "target": "All Equipment"
+   }
+  },
+  "limit": "1",
+  "type_id": "Rune",
+  "type_name": "[Rune|Rune]"
+ }
+}
