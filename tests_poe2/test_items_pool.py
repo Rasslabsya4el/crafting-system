@@ -6,7 +6,7 @@ import dataclasses
 from types import MappingProxyType
 
 import pytest
-from test_items_model import AMULET, BOOTS, DESECRATED, JEWEL, data, jewel_data, mods  # noqa: F401  (pytest fixtures)
+from test_items_model import AMULET, BOOTS, DESECRATED, JEWEL, data, mods  # noqa: F401  (pytest fixtures)
 
 from crafting_system_poe2.items import ExplicitMod, Item, LimitRaise, Rarity, Side, pool, weighted_but_refused
 
@@ -56,19 +56,19 @@ def test_a_rare_amulet_with_a_fractured_mod(data):
     assert found.total(P) == 4000 and found.total(S) == 5250
 
 
-def test_a_rare_jewel(jewel_data):
+def test_a_rare_jewel(data):
     """Emerald, rare, item level 30, JewelAttackDamage (prefix) and JewelAttackSpeed (suffix): 1 prefix and 1 suffix free of 2 + 2.
     Every jewel mod of the excerpt has level 1 and Craft of Exile weight 1; the two on the item leave JewelElementalDamage,
     JewelEvasion (prefixes) and JewelAttackCriticalChance, JewelMovementSpeed (suffixes)."""
-    item = Item.build(jewel_data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelAttackSpeed"))
-    assert entries(pool(jewel_data, item)) == [
+    item = Item.build(data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelAttackSpeed"))
+    assert entries(pool(data, item)) == [
         ("JewelElementalDamage", P, 1),
         ("JewelEvasion", P, 1),
         ("JewelAttackCriticalChance", S, 1),
         ("JewelMovementSpeed", S, 1),
     ]
-    full = Item.build(jewel_data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelElementalDamage", "JewelAttackSpeed"))
-    assert entries(pool(jewel_data, full)) == [("JewelAttackCriticalChance", S, 1), ("JewelMovementSpeed", S, 1)]
+    full = Item.build(data, JEWEL, 30, Rarity.RARE, mods("JewelAttackDamage", "JewelElementalDamage", "JewelAttackSpeed"))
+    assert entries(pool(data, full)) == [("JewelAttackCriticalChance", S, 1), ("JewelMovementSpeed", S, 1)]
 
 
 def test_the_base_tags_win_over_a_craft_of_exile_weight_on_a_refused_pair(data):

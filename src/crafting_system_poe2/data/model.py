@@ -33,7 +33,7 @@ class SpawnTag:
 
 @dataclass(frozen=True, slots=True)
 class Mod:
-    """One mod (one tier of one group) of the item, crafted or desecrated domain, prefix or suffix."""
+    """One mod (one tier of one group) of the item, misc (jewel), crafted or desecrated domain, prefix or suffix."""
 
     id: str
     name: str

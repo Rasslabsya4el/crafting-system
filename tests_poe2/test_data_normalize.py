@@ -50,6 +50,18 @@ def test_only_item_crafted_and_desecrated_affixes_are_kept():
     assert not {"LifeCrafted1__", "CorruptionLocalIncreasedEvasionRatingPercent1", "StrongboxChestItemQuantity1"} & set(data.mods)
 
 
+def test_jewel_affixes_of_domain_misc_are_kept_and_its_unique_and_corrupted_mods_dropped():
+    """The jewels' affixes are of domain `misc` (#1858): a misc prefix and suffix are kept, a misc `unique` (a unique jewel's
+    fixed mod) and `corrupted` (Vaal outcome) are dropped like their item-domain kin. Hand-written from the excerpt's Strength1."""
+    raw = raw_files()["mods.json"]
+    for mod_id, generation_type in (("JewelPrefix", "prefix"), ("JewelSuffix", "suffix"), ("JewelUnique", "unique"), ("JewelVaal", "corrupted")):
+        raw[mod_id] = {**copy.deepcopy(raw["Strength1"]), "domain": "misc", "generation_type": generation_type}
+    mods = normalize_mods(raw)
+    assert (mods["JewelPrefix"].domain, mods["JewelPrefix"].generation_type) == ("misc", "prefix")
+    assert (mods["JewelSuffix"].domain, mods["JewelSuffix"].generation_type) == ("misc", "suffix")
+    assert not {"JewelUnique", "JewelVaal"} & set(mods)
+
+
 def test_a_mod_keeps_group_level_stats_essence_flag_and_can_roll_per_tag():
     data = fixture_data()
     speed = data.mods["MovementVelocity5"]
@@ -68,13 +80,15 @@ def test_a_mod_keeps_group_level_stats_essence_flag_and_can_roll_per_tag():
 
 def test_can_roll_agrees_with_the_exports_mods_by_base():
     """The export's own `mods_by_base` lists, per tag set, the prefixes and suffixes that can roll; the spawn tags give the
-    same answer (checked on the whole 0.5.5.10 export too: no disagreement in 1,880 released bases)."""
+    same answer for the mods of the base's own domain (checked on the whole 0.5.5.10 export too: no disagreement in 1,880
+    released item bases and 8 released jewels)."""
     data = fixture_data()
     for pool in data.mod_pools:
         listed = set(pool.mods.get("prefix", ())) | set(pool.mods.get("suffix", ()))
         for base_id in pool.bases:
             tags = data.base_items[base_id].tags
-            rollable = {m.id for m in data.mods.values() if m.domain == "item" and m.can_roll_on(tags)}
+            domain = data.base_items[base_id].domain
+            rollable = {m.id for m in data.mods.values() if m.domain == domain and m.can_roll_on(tags)}
             assert rollable == listed, (pool.item_class_name, base_id)
 
 
