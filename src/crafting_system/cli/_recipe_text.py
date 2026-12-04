@@ -219,7 +219,7 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
     parser.add_argument("--max-over", type=float, default=25.0, help="offer a recipe only within this many percent over the full plan (default 25)")
     parser.add_argument("--seconds", type=float, default=None, help="the search's time budget in seconds (default: the planner's, a setting of the machine)")
     parser.add_argument("--memory-mb", type=float, default=None,
-                        help="the search's memory limit in MB (default: the planner's memory_limit_mb setting); a recipe that does not fit "
+                        help="the search's memory limit in MB (default: the planner's memory limit setting); a recipe that does not fit "
                              "it is answered 'no short recipe: too large for the memory limit'")
     parser.add_argument("--plan-of-older-code", action="store_true",
                         help="read a plan file written by older plan-making code (as the board pipeline reads them); its classes must still load")
