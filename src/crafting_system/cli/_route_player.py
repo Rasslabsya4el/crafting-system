@@ -96,6 +96,13 @@ def how_sure(plan) -> str:
             f"How sure: the best plan found, not proved the cheapest: every method offered was checked, but this plan is proved only to within "
             f"{gap.group(1) if gap else 'more than 1%'} of the cheapest." + (f" {named}" if named else "")
         )
+    if words.case.startswith("best") and named and "no cheaper plan exists" in words.sentence:  # proved over the methods named only (#2090)
+        among = re.search(r"among all ([\d,]+) crafts", words.sentence)
+        return (
+            "How sure: the best plan found, not proved the cheapest over every method: it is the cheapest, to within 1% of the crafting cost, "
+            f"of the methods this run was asked to use{f' (all {among.group(1)} crafts of them)' if among else ''}, each checked to the end. "
+            f"{named} What was not offered is listed at the bottom."
+        )
     if words.case.startswith("best") and PROOF_OUT_OF_TIME not in words.sentence:  # the proof's own reason: a hint's group, imprints left out (#2014)
         reason = words.sentence.split(": ", 1)[1] if ": " in words.sentence else words.sentence
         return f"How sure: the best plan found, not proved the cheapest: {reason} What was not checked is listed at the bottom."

@@ -186,16 +186,16 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
             "a cheaper plan it finds replaces it, and its answer says what it proved."
         )
         return ProofWords(BEST_FOUND, said + against, total, 0, guide)
+    named = named_only(plan)
+    tail = NAMED_OUT if named else ""
     if any(limit.kind == _limits.HINT and limit.what == _limits.HINT_KEPT for limit in plan.limits):  # the hint's group's plan (#1927)
         said = (
             f"Best plan found, not proved to be the cheapest: it comes from the {f'{total:,} ' if total else ''}crafts of the group of methods "
-            "this run was asked to search first, and it was checked only against them; the search over every craft this planner can use on this "
-            "item, run after it, ended with no cheaper plan, so a cheaper plan that uses other crafts may exist."
+            f"this run was asked to search first, and it was checked only against them; the search over every craft {ASKED if named else CAN_USE}, "
+            "run after it, ended with no cheaper plan, so a cheaper plan that uses other crafts may exist."
         )
-        return ProofWords(BEST_FOUND, said + against, total, _tried_together(plan, total), guide)
+        return ProofWords(BEST_FOUND, said + tail + against, total, _tried_together(plan, total), guide)
     gap = _proved_gap(plan)
-    named = named_only(plan)
-    tail = NAMED_OUT if named else ""
     if gap is not None and any(limit.kind == _limits.IMPRINTS for limit in plan.limits):  # the search left imprints out by its rule (#1567, #1580)
         said = (
             f"Best plan found, not proved to be the cheapest: the search checked {_all(total, named)} together to the end, but it would imprint "
@@ -250,6 +250,14 @@ def info_rounds(plan) -> bool:
     return plan.search is not None and bool(plan.search.widening)
 
 
+def finished_over_offered(plan) -> bool:
+    """Whether the search held every action offered together, finished and proved its plan within 1% of the cheapest of them (the imprint rule
+    aside): `PROVED` for a run that left no method out, "proved over the methods it was asked to use" for one that did (#2090). More time
+    would not give a cheaper plan of those actions."""
+    gap = _proved_gap(plan)
+    return gap is not None and gap <= PROOF_GAP + 1e-12 and not any(limit.kind == _limits.IMPRINTS for limit in plan.limits)
+
+
 def unusable_words(plan, label: str, uses: float, line: float) -> ProofWords:
     """The proof sentence of a run whose best plan expects more than `line` uses of its step `label` (`_usable.check_usable`, #1628, OR-12):
     no usable plan, the figure and the step, and what the search considered, in the words of the plan it replaces (OR-59)."""
@@ -259,9 +267,10 @@ def unusable_words(plan, label: str, uses: float, line: float) -> ProofWords:
         f"No usable plan found within the limit: the best plan found costs {_chaos(cost)} and expects about {uses:,.0f} uses of {label}, "
         f"more than the {line:,.0f} uses of one step a player can follow, so it is not shown as a plan."
     )
-    where = ASKED if named_only(plan) else CAN_USE
-    if best.case == PROVED:
-        considered = f" No cheaper plan exists among {_all(best.open)}; a plan that uses one step fewer times, if there is one, costs more."
+    named = named_only(plan)
+    where = ASKED if named else CAN_USE
+    if best.case == PROVED or finished_over_offered(plan):  # a run that named its methods finished over them (#2090, checker)
+        considered = f" No cheaper plan exists among {_all(best.open, named)}; a plan that uses one step fewer times, if there is one, costs more."
     elif best.tried_together:
         considered = (
             f" The search checked only {best.tried_together:,} {f'of the {best.open:,} ' if best.open else ''}crafts {where} "
@@ -280,4 +289,4 @@ def no_plan_words() -> ProofWords:
     return ProofWords(NO_PLAN, NO_PLAN_SENTENCE)
 
 
-__all__ = ["BEST_FOUND", "NO_PLAN", "NO_PLAN_SENTENCE", "NO_USABLE", "PROVED", "ProofWords", "named_only", "no_plan_words", "proof_words", "unusable_words"]
+__all__ = ["BEST_FOUND", "NO_PLAN", "NO_PLAN_SENTENCE", "NO_USABLE", "PROVED", "ProofWords", "finished_over_offered", "named_only", "no_plan_words", "proof_words", "unusable_words"]

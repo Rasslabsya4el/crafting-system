@@ -19,7 +19,17 @@ from test_planner_blocking_crafts import _prices, data, every_shared_kernel_chec
 from test_stop_is_not_unreachable import _settings, _target
 
 import crafting_system.cli._benchmark as benchmark_module
-from crafting_system.planner import PROOF_BEST_FOUND, PROOF_NAMED_OUT, PROOF_PROVED, _growth, named_only, plan_target, proof_words
+from crafting_system.planner import (
+    PROOF_BEST_FOUND,
+    PROOF_NAMED_OUT,
+    PROOF_PROVED,
+    UnusablePlan,
+    _growth,
+    named_only,
+    no_plan_answer,
+    plan_target,
+    proof_words,
+)
 from crafting_system.planner._limits import NAMED_IN_PART, NOT_NAMED
 
 ASKED = "crafts of the methods this run was asked to use"
@@ -89,7 +99,7 @@ def test_a_reference_that_names_its_guide_s_methods_is_planned_with_them_and_its
     assert [(settings.methods, settings.route_actions) for settings in seen] == [(("Harvest Reforge Lightning",), None)]
     entry = entry_of(read_json(path))
     assert entry["methods"] == ["Harvest Reforge Lightning"]
-    assert entry["record"]["stop"].endswith(", over the 1 method named only") or entry["record"]["stop"].startswith("stopped: ")
+    assert entry["record"]["stop"] in ("exact, over the 1 method named only", "proved within 1.00% of the cheapest, over the 1 method named only")
     assert entry["given_route"] is not None  # the guide is judged on the plan of its own methods
 
 
@@ -108,3 +118,17 @@ def test_a_reference_names_its_guide_s_methods_or_none():
         dataclasses.replace(r12, methods="exalted-orb")
     with pytest.raises(ValueError, match="no guide's methods to name"):
         dataclasses.replace(r12, route=None, methods=benchmark_module.GUIDE_METHODS)
+
+
+def test_a_named_run_whose_search_finished_with_an_unusable_plan_says_it_finished_over_the_methods_named(tmp_path, data):
+    # checker on #2090: a finished search over the named methods is no search that ran out of time; more time would not help it
+    settings = dataclasses.replace(_settings(None, methods=("exalted-orb", "bench-craft")), usable_step_uses=0.5)
+    with pytest.raises(UnusablePlan) as raised:
+        plan_target(data, _target(tmp_path, data), _prices(), settings)
+    error = raised.value
+    assert error.proved and error.named and not error.longer
+    assert f"No cheaper plan exists among all {error.words.open:,} {ASKED}" in error.words.sentence
+    assert "ran out of time" not in error.words.sentence and "this planner can use on this item" not in error.words.sentence
+    answer = no_plan_answer(error, _target(tmp_path, data))
+    assert "the crafts of the methods this run was asked to use" in answer.said
+    assert any("The search finished over the crafts of the methods this run was asked to use" in line for line in answer.why)
