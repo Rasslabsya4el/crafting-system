@@ -589,10 +589,20 @@ def one_of(texts) -> str:
     return f"one of: {'; '.join(texts)}" if any(" / " in text for text in texts) else f"one of {' / '.join(texts)}"
 
 
+def one_of_noted(texts, note: str) -> tuple[str, str]:
+    """`one_of(texts)` and the slot's note: a "one of: A; B" line (a hybrid among them) carries the note on each member, "one of: A · T1;
+    B · T1", since one note after the last member read as that member's alone (crafter on R20 step 8, #2112: "...Burning Damage; ... Mine
+    Damage · T1", the Burning line without its tier); a "one of A / B" line keeps the one note after it."""
+    texts = list(texts)
+    if note and any(" / " in text for text in texts):
+        return one_of(f"{text} · {note}" for text in texts), ""
+    return one_of(texts), note
+
+
 def one_of_members(text: str) -> list[str]:
-    """The members of a line `one_of` wrote."""
+    """The members of a line `one_of` wrote (of a "one of: " line, without the note each member carries, `one_of_noted`)."""
     if text.startswith("one of: "):
-        return text.removeprefix("one of: ").split("; ")
+        return [member.split(" · ")[0] for member in text.removeprefix("one of: ").split("; ")]
     return text.removeprefix("one of ").split(" / ")
 
 
@@ -1204,8 +1214,9 @@ def _lower_slots(lower: list[list[Slot]], counts: list[int], room: int) -> list[
             found.append(here[0] if len({row.text for row in here}) == 1 else ANY_MOD)
         elif all(here) and all(row.tone == "wanted" for row in here):
             texts = sorted(dict.fromkeys(row.text for row in here))
-            text = texts[0] if len(texts) == 1 else one_of(texts)
-            found.append(Slot(text, "wanted", (), _note(*dict.fromkeys(row.note for row in here))))
+            note = _note(*dict.fromkeys(row.note for row in here))
+            text, note = (texts[0], note) if len(texts) == 1 else one_of_noted(texts, note)  # a hybrid's "one of:" notes each member (#2112)
+            found.append(Slot(text, "wanted", (), note))
         elif all(here):
             found.append(ANY_MOD)
         elif all(row is not None and row.tone == "wanted" or not full for row, full in zip(here, filled)) and any(here):
@@ -1268,8 +1279,8 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             named = list(dict.fromkeys(row for each in wanted for row in each))
             if not held or len({(row.note, row.marks) for row in named}) != 1 or len(named) < 2:
                 continue
-            text = one_of(sorted(dict.fromkeys(row.text for row in named)))  # one order whatever the states' order
-            rows += [Slot(text, tone, named[0].marks, named[0].note)] * min(held, max(0, limit - len(rows)))
+            text, note = one_of_noted(sorted(dict.fromkeys(row.text for row in named)), named[0].note)  # one order whatever the states' order
+            rows += [Slot(text, tone, named[0].marks, note)] * min(held, max(0, limit - len(rows)))
             rest = [list(each) for each in rest]
             for each, own in zip(rest, wanted):
                 for row in own[:held]:
