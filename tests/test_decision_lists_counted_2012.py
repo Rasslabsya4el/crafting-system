@@ -5,8 +5,6 @@ must be the very lists the one-by-one search gave (`one_by_one` below is that se
 bounded time.
 """
 
-import time
-
 import numpy as np
 import pytest
 
@@ -112,10 +110,12 @@ def test_the_counted_search_gives_the_lists_of_the_one_by_one_search(monkeypatch
     assert counted == before
 
 
-def test_a_list_of_many_patterns_and_conditions_is_made_in_bounded_time():
+def test_a_list_of_many_patterns_and_conditions_weighs_few_candidates_one_by_one(monkeypatch):
     """A step of the size R17's Exalted step gave the probe of #2012: 14,787 patterns of 845,767 items, 91 conditions. Here 15,000
     patterns of 100,000 items, 90 conditions (45 facts with and without), sent by three facts with a few patterns sent elsewhere, so no short
-    row parts what is left and each other item is said by its facts: the one-by-one search took 168 s on the server, the counted one 3 s."""
+    row parts what is left and each other item is said by its facts. The one-by-one search weighed 4,005 pairs and up to 2,024 triples
+    one by one for each row it looked for (168 s on the server); the counted one weighs only the few within reach of the best (3 s). No test
+    reads a clock (ADR-0014): the work is counted instead, and the times are the PR's."""
     rng = np.random.default_rng(7)
     base = rng.random((45, 15000)) < rng.uniform(0.2, 0.8, size=(45, 1))
     rule = base[0].astype(int) + 2 * base[1] + 4 * base[2]
@@ -125,13 +125,25 @@ def test_a_list_of_many_patterns_and_conditions_is_made_in_bounded_time():
     tests = np.concatenate((base[:, pick], ~base[:, pick]))
     labels, mass = rule[pick], rng.random(100000)
     assert np.unique(tests.T, axis=0).shape[0] > 14000
+    searches, weighed = [], []
+    finalists, best_row = _route_decide._finalists, _route_decide._best_row
 
-    started = time.perf_counter()
+    def counted_finalists(*args):
+        found = finalists(*args)
+        weighed.append(len(found))
+        return found
+
+    def counted_best_row(*args, **kwargs):
+        searches.append(1)
+        return best_row(*args, **kwargs)
+
+    monkeypatch.setattr(_route_decide, "_finalists", counted_finalists)
+    monkeypatch.setattr(_route_decide, "_best_row", counted_best_row)
+
     rows = decision_list(tests, labels, mass)
-    took = time.perf_counter() - started
 
     assert rows[-1][0] is None
     sample = rng.choice(labels.size, size=2000, replace=False)
     first = [next(label for conditions, label in rows if conditions is None or tests[list(conditions), i].all()) for i in sample]
     assert (np.array(first) == labels[sample]).all()
-    assert took < 40.0, f"{len(rows)} rows in {took:.1f} s"
+    assert searches and sum(weighed) <= 10 * len(searches), f"{sum(weighed)} candidates weighed one by one in {len(searches)} searches"
