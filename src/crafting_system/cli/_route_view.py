@@ -4039,9 +4039,12 @@ class _View:
                 checked = f"; you check {count(step.uses).replace('≈ ', '≈')} items here in a whole craft on average"
             cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1{again}{checked}")
         free_use = "Cost per use" in old and [line.text for line in old["Cost per use"].lines] == [FREE]
-        if free_use:  # an unveil, a pick: nothing is used, so no price "a use" and no "free for the step" (R24 step 9, the class of #1961)
-            cost.append(f"{FREE}: nothing is used here")
-            old = {key: field for key, field in old.items() if key not in ("Cost per use", "Step cost")}
+        if free_use:  # an unveil, a pick: nothing is used, so no price "a use", no count of uses, no "free for the step" (R24 step 9, the class of #1961)
+            come = ""
+            if step.uses is not None and math.isfinite(step.uses) and step.uses >= 1.05:
+                come = f"; you come to this step {count(step.uses).replace('≈ ', '≈')} times in a whole craft on average"
+            cost.append(f"{FREE}: nothing is used here{come}")
+            old = {key: field for key, field in old.items() if key not in ("Cost per use", "Uses on average", "Step cost")}
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
@@ -4135,10 +4138,10 @@ class _View:
         return list(dict.fromkeys(words)), rerolls
 
     def _group_text(self, members: tuple[int, ...]) -> str:
-        """A k-of-n group's member as the step lists say one: "one of Fire Resistance / Cold Resistance / Lightning Resistance · T1 or T2"."""
+        """A k-of-n group's members as one: "the target's Fire Resistance / Cold Resistance / Lightning Resistance mods · T1 or T2" (the item may hold one or several)."""
         notes = {self.leaf_text(i).rsplit(" · ", 1)[1] for i in members if " · " in self.leaf_text(i)}
         names = " / ".join(dict.fromkeys(self.leaf_name(i) for i in members))
-        return f"one of {names}" + (f" · {notes.pop()}" if len(notes) == 1 else "")
+        return f"the target's {names} mods" + (f" · {notes.pop()}" if len(notes) == 1 else "")  # one or several held: a reroll takes each
 
     def wanted_mod_ids(self) -> frozenset[str]:
         """The ids of the mods of every wanted leaf of the target, at any tier (`Wanted.mod_ids`): a tier gated by item level is one of them."""

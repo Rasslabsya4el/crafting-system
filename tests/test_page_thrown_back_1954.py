@@ -19,6 +19,9 @@ from items_support import DATA, roll
 from route_view_support import COLD_REQ, FRACTURED_COLD, HYSTERIA_REQ, LIFE, belt, crafted_damage, hand_input
 
 from crafting_system.cli._route_view import build_section
+from crafting_system.targets import KOfN, Requirement
+
+FIRE, COLD, LIGHT = "FireResist1", "ColdResist1", "LightningResist1"
 
 
 def remove_then_essence(state, ab):
@@ -46,3 +49,20 @@ def test_a_step_whose_next_step_keeps_what_it_holds_says_nothing():
     start = crafted_damage(belt(FRACTURED_COLD))  # no Life held: the essence throws away nothing wanted (the Cold Resistance is fractured)
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
     assert not [note for row in section.rows for note in _notes(row) if "the item loses what it holds of" in note]
+
+
+def _group_notes(*held: str) -> list[str]:
+    group = KOfN(2, tuple(Requirement(None, mod, frozenset({mod})) for mod in (FIRE, COLD, LIGHT)))
+    section = build_section(hand_input(crafted_damage(belt(*(roll(mod) for mod in held))), (group, HYSTERIA_REQ), remove_then_essence), DATA)
+    remove = next(row for row in section.rows if row.title.endswith("Remove Crafted Mods"))
+    return [note for note in _notes(remove) if "the item loses what it holds of" in note]
+
+
+def test_a_k_of_n_group_is_read_by_the_count_held_and_said_as_the_targets_mods_of_the_group():
+    """Two of Fire, Cold and Lightning Resistance: the abstraction holds the group's members alike (R13: a Fire Resistance read as a Cold
+    one after a Remove Crafted Mods), so what the essence throws away is read by how many members the item meets, never by which, and said
+    as the group's mods, whether the item holds one, two or all three."""
+    for held in ((FIRE,), (FIRE, COLD), (FIRE, COLD, LIGHT)):
+        notes = _group_notes(*held)
+        assert len(notes) == 1, (held, notes)
+        assert "what it holds of the target's " in notes[0] and "Resistance" in notes[0] and " mods" in notes[0], notes[0]
