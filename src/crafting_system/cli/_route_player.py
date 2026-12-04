@@ -49,6 +49,7 @@ HOW_TO_READ = (
 )
 NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+NAMED_UNREACHED = "labels-not-reached"  # `planner._limits.NAMED_UNREACHED`
 _NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-named")  # "unpriced" keeps its own sentence: which price it lacks (OR-23)
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
 GUARANTEE_WORDS = re.compile(r"\b(the plan|the answer|the odds|the mean)\b", re.I)  # what a "not covered" line says the answer still guarantees (OR-13)
@@ -581,6 +582,8 @@ def not_covered(view) -> list[str]:
             tried += [f"{name} (other uses than this plan's own)" if name in used else name for name in names]
         elif limit.kind == CORRUPTING:
             useless.append("corrupting crafts (the target takes no corrupted item)")
+        elif limit.kind == NAMED_UNREACHED:  # named by the run's methods, never takeable from this start (#2120)
+            useless += [f"{label} (no item made from this start item takes it)" for label in labels]
         elif limit.kind == KINDS_NOT_BUILT and "only the sockets" in limit.why:
             useless.append("socket crafts (the target asks for no sockets)")
         elif limit.kind in _NOT_TRIED:

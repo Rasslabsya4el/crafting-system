@@ -226,12 +226,16 @@ def test_a_rare_start_item_is_offered_the_orbs_of_magic_items_only_for_the_item_
     assert MAGIC_ORBS | {"Orb of Alchemy"} <= {offer.label for offer in offers_for(PRICED_DATA, goal, BELT, normal).offers}
 
 
-def test_a_label_of_a_rarity_the_start_never_reaches_is_refused_and_one_it_reaches_is_offered():
-    """#973: a label is checked against the items the start can be turned into, so no named action is left out unsaid (OR-13)."""
+def test_a_label_of_a_rarity_the_start_never_reaches_is_left_out_and_said_and_one_it_reaches_is_offered():
+    """#973: a label is checked against the items the start can be turned into, so no named action is left out unsaid (OR-13); #2120: one
+    no item of this start takes is left out of this start's offers with a limit, never a refusal of the start (the setting is the craft's)."""
     goal = Goal((Wanted(frozenset({LIFE})),))
     fractured = item(roll(LIFE, fractured=True), base_id=BELT)  # a Scouring leaves it Magic, never Normal
-    with pytest.raises(ValueError, match=r"Whispering Essence of Hatred name an action that no item this start item can be turned into takes"):
-        offers_for(PRICED_DATA, goal, BELT, fractured, ["chaos-orb", "Whispering Essence of Hatred"])
+    left = offers_for(PRICED_DATA, goal, BELT, fractured, ["chaos-orb", "Whispering Essence of Hatred"])
+    assert "Chaos Orb" in {offer.label for offer in left.offers} and not any("Essence" in offer.label for offer in left.offers)
+    unreached = only(left.limits, "labels-not-reached")
+    assert unreached.labels == ("Whispering Essence of Hatred",) and "fractured mod is never Normal again" in unreached.why
+    assert unreached.guarantee.startswith("The plan is unaffected")
     plain = offers_for(PRICED_DATA, goal, BELT, item(roll(LIFE), base_id=BELT), ["scouring-orb", "Whispering Essence of Hatred"])
     assert {offer.label for offer in plain.offers} == {"Orb of Scouring", "Whispering Essence of Hatred"}
 
