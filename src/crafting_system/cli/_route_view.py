@@ -2669,7 +2669,7 @@ class _View:
             return ""
         scouring = kind_title("scouring-orb")  # the kind of `actions.scour`
         left_out = any(limit.kind == KINDS_NOT_NAMED and scouring in limit.labels for limit in self.plan.limits)
-        return " (this run's methods leave out the Orb of Scouring, which would wipe the item instead)" if left_out else ""
+        return " (this plan was made without the Orb of Scouring, which would wipe the item instead)" if left_out else ""
 
     def imprint_title(self, label: str, move) -> str:
         """An imprint step in a player's words (#1655): where an item holds one imprint at most, no slot number ("replacing imprint 1",
@@ -4472,7 +4472,7 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
 IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
 # an imprint made where the item already has one: the game makes a new imprint, the plan (one imprint held, ADR-0060) only ever restores the
 # newest; never "replacing", which states the planner's cap as a game rule (#2003). The same purchase as the first (#1655 comment 1)
-IMPRINT_REPLACING = " again (a new imprint: the plan only ever restores the newest one)"
+IMPRINT_REPLACING = " again (a new imprint; this route only ever restores the newest one)"
 IMPRINT_LAST = " (the one you last made, at step "  # the same where several steps make the one imprint the item holds
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
 

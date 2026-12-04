@@ -75,7 +75,7 @@ def test_the_cost_line_names_goods_paid_as_chaos_orbs_as_the_goods():
     step = ReportStep(8, "Imprint with the Fenumal Plagued Arachnid", 1, "rare", cost_parts=(("Fenumal Plagued Arachnid", 1, 95.0, ""), ("Chaos Orb", 3, 1.0, "")),
                       cost=98.0, stand_ins=(("Chaos Orb", "rare beast of any kind", 3),))  # fmt: skip
     (line,) = [text for text in _step_lines(step) if "cost per use" in text]
-    assert line == "  cost per use: 1 Fenumal Plagued Arachnid + 3 rare beast of any kind (paid as 3 Chaos Orb) = 98.00 Chaos"
+    assert line == "  cost per use: 1 Fenumal Plagued Arachnid + 3 rare beast of any kind (a set price of 1.00 Chaos each) = 98.00 Chaos"
 
 
 def test_a_restart_says_the_run_left_out_the_scouring_orb_only_where_it_did():
@@ -85,5 +85,5 @@ def test_a_restart_says_the_run_left_out_the_scouring_orb_only_where_it_did():
     def fake(labels):
         limit = SimpleNamespace(kind="kinds-not-named", labels=labels)
         return SimpleNamespace(inp=SimpleNamespace(label=PLANNER_LABEL), plan=SimpleNamespace(limits=(limit,)))
-    assert "leave out the Orb of Scouring" in _View.no_wipe_words(fake((scouring,)))
+    assert "made without the Orb of Scouring" in _View.no_wipe_words(fake((scouring,)))
     assert _View.no_wipe_words(fake(("Chaos Orb",))) == ""
