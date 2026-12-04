@@ -78,8 +78,13 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   searched with, among the rounds that do not make the plan the cheapest of every method (`RoundRecord.closed`). A beaten last round has no
   round after it and still closes. The proof comes back in one place: when every round closed and groups were set aside so, one last round
   holds them with the base, that is every offer; if it closes the set-aside groups count as closed again and the plan is the cheapest of
-  every method, as when they were carried. That round runs only when the whole proof is in reach; its offers become the plan's only when it
-  makes a cheaper plan, which then needs them. A round its share stopped while a plan was in hand, that did not lower it, is set aside the same
+  every method, as when they were carried. Its offers become the plan's only when it makes a cheaper plan, which then needs them. When a
+  round did not close (it gave way, was refused, or a net stopped it while carried, as on every heavy craft) that round is not due, and
+  until #2141 no round held the set-aside groups together again: the plan then hung on the minute a plan appeared (one craft, one code,
+  27,612 c or 82,892 c in one hour: a middling plan found sooner set a group aside, and the seven groups after it, each searched without
+  it, ended at once, the run stopping at minute 45 of 60). So once the queue ends with a plan in hand, offers the base does not hold and
+  time or states left, one last round holds every offer with the time left after the queue (no share of a round before it is kept for it);
+  it proves no more than a round, and a net that stops it (the memory net, on a round of every offer) leaves the plan in hand. A round its share stopped while a plan was in hand, that did not lower it, is set aside the same
   way (#1500): it proved nothing, so the answer counts it closed only once that last round, which holds its offers with every other, closes.
   Before, it joined no later round and kept the last round from ever being due, so no round held every offer: R12's Harvest likelihood
   round stopped at its share and its 9,297 offers were never searched together, though the missing mods' table of that last round reaches the
@@ -638,6 +643,19 @@ def widen(
             # the last round again holds every offer and its proof is the whole one (a plan joining a set-aside group with a later one is in it)
             queue.append(Group(tuple(sorted({i for _, g in set_aside for i in g.positions})), tuple(sorted({kind for _, g in set_aside for kind in g.kinds})),
                                frozenset().union(*(g.features for _, g in set_aside))))  # fmt: skip
+            closing = len(queue) - 1
+        elif k == len(queue) - 1 and closing is None and best is not None and (missing := sorted(set(range(len(offers))) - set(base))) and not (
+            (still := left()) is not None and still <= 0.0
+        ):
+            # the queue ended with a plan in hand, offers the base does not hold (groups set aside, or stopped after lowering the plan), a round
+            # that did not close (so the round above is not due), and time or states left (#2141): one last round holds every offer, with the
+            # time left after the queue (no round before it had a share kept for it). Without it the plan depended on the minute a plan appeared:
+            # a group set aside against a middling plan found sooner never met the later group a plan three times cheaper needs with it (the
+            # module text's G and H), and the run ended with a quarter of its net unused. It claims nothing more: its group counts as closed only
+            # if it closes, and the plan is proved over every method only when every round closed (`all_closed`). A net that stops it (the memory
+            # net on a round of every offer, #1091) leaves the plan in hand, which it replaces only with a cheaper one
+            named = [g for g in queue[: k + 1] if set(g.positions) & set(missing)]  # the groups its offers came in: they name it
+            queue.append(Group(tuple(missing), tuple(sorted({kind for g in named for kind in g.kinds})), frozenset().union(*(g.features for g in named))))
             closing = len(queue) - 1
         if k == len(queue) - 1 and best is None and gave_way and not ((still := left()) is not None and still <= 0.0):
             # the queue ended with no plan in hand, and rounds gave way on a bound not complete (#1268): each runs again, in its order, with the
