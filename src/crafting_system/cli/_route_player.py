@@ -187,7 +187,7 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
     start = view.plan.start_price.name
     past, capped, unpriced = [], [], []
     for use in uses:
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if use.name == start or not units or not math.isfinite(units) or units <= 0:
             continue
         name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]
@@ -222,7 +222,7 @@ def resting_line(view, uses, counted, whole: float, said: frozenset[str] = froze
     start = view.plan.start_price.name
     parts, carried, beyond = [], 0.0, []
     for use in uses:
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if not units or not math.isfinite(units) or units <= 0 or (use.name == start and not use.marks):
             continue
         past = "" if use.name == start else _beyond(use, units)  # the start item is bought one at a time, its listings said at step 1
@@ -380,21 +380,31 @@ def _counts(view) -> dict[str, float]:
     """The units of each priced resource a run uses on average, by the steps' mean uses (the page's own figures)."""
     found: dict[str, float] = {}
     for step in view.flow.steps:
-        if step.action is None or step.action.label in view.unpriced_labels or step.uses is None or not math.isfinite(step.uses):
+        if step.action is None or step.action.label in view.unpriced_labels or step.uses is None:
             continue
         priced = view.plan.offer_of(step.action)
         stand_ins = priced.offer.action.stand_ins(view.data)  # goods paid as another resource: counted as the goods, not as that resource (R10's beasts)
         for name, units, *_ in priced.parts:
             if name not in stand_ins:
-                found[name] = found.get(name, 0.0) + step.uses * units
+                # a step whose own uses are not finite makes its goods' count not computed (inf), never the sum of the other steps (#2004)
+                found[name] = math.inf if not math.isfinite(step.uses) else found.get(name, 0.0) + step.uses * units
     for step in view.finishing:
         for name, units, *_ in step.priced.parts:
             found[name] = found.get(name, 0.0) + float(step.uses) * units
     start = view.plan.start_price.name
     if start:  # the start item, bought once and again at each restart (rule H9: the money line counts every purchase)
-        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None and math.isfinite(step.uses))
-        found[start] = 1.0 + again
+        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None)
+        found[start] = 1.0 + again if math.isfinite(again) else math.inf  # a restart used without end: not computed, never "1" (#2004)
     return found
+
+
+def units_of(use: PriceUse, counted: dict[str, float]) -> float | None:
+    """The units of `use` a run buys on average: the plan's solved count where it is finite, else the steps' own count (`_counts`, a route
+    whose visits have no finite mean still has finite uses of its steps), else what was solved (None, or not finite: "could not be computed").
+    Since the page solves every good (#2004), a deep market's count is asked too, and an unsolved one must not hide the steps' figure."""
+    if use.uses is not None and math.isfinite(use.uses):
+        return use.uses
+    return counted.get(use.name, use.uses)
 
 
 def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
@@ -407,10 +417,14 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
         if use.name == view.divine_name and use.name not in steps:
             continue
         where = steps.get(use.name, [])
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if not where and not units and any(other.paid_as == use.name for other in uses):  # the currency a stand-in is paid in, bought as that (#1747)
             continue
-        many = "" if units is None else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}"
+        many = (
+            "" if units is None
+            else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}" if math.isfinite(units)
+            else ", how many you use could not be computed"  # the visits were not solved: never "about inf" (#1983)
+        )  # fmt: skip
         at = " (step 1)" if use.name == start else f" (step{'s' if len(where) > 1 else ''} {_names(map(str, where))})" if where else ""
         name = view.start_words() if use.name == start else view.plan_name(use.name) or use.name
         lines.append(f"{name}: {view.money(use.chaos)} each{many}{at}")

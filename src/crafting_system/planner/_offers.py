@@ -637,7 +637,14 @@ def offers_for(
             offer = offer_of(action, label if len(actions) == 1 else f"{label} [{variant}]", data, start_item, kind_of.get(action, ""))
             offers.append(replace(offer, blocks=classes[action]) if action in classes else offer)
 
-    limits = _kind_limits(kinds_named, kind_names, goal, start_item, listing_gaps, _kinds_unsaid(data, goal, start_item))
+    # the kinds a label of the run's methods names one action of: offered in part, never "not named" (#1983: R17's guide labels listed
+    # Imprint, Restore, Bench crafts... as left out while the plan used them)
+    # read off the actions offered, after every filter: a kind whose named action was dropped (unpriced, refused) is offered in no part (checker)
+    partly = frozenset(
+        kind_of[action] for actions in groups.values() for action in actions
+        if action in kind_of and action.label(data) in label_names and kind_of[action] not in (kind_names or ())
+    )  # fmt: skip
+    limits = _kind_limits(kinds_named, kind_names, goal, start_item, listing_gaps, _kinds_unsaid(data, goal, start_item), partly)
     unlisted = (
         tuple(kind_title(entry.name) for entry in kinds(planner_only=True) if entry.corrupting and entry.name not in kind_names)
         if kind_names is not None and not goal.takes_corrupted
@@ -782,6 +789,9 @@ def refusal_gaps(
     return gaps
 
 
+PARTLY_NAMED = "kinds the run's methods setting names single actions of: only the actions it names are offered"  # (#1983)
+
+
 def _kind_limits(
     kinds_named: Collection[str] | None,
     kind_names: frozenset[str] | None,
@@ -789,6 +799,7 @@ def _kind_limits(
     start_item: Item,
     listing_gaps: Collection[ListingGap] = (),
     unsaid: Collection[str] = (),
+    partly: Collection[str] = (),
 ) -> tuple[Limit, ...]:
     """The kinds of the catalog that no plan for this target offers, each group with its reason: not named, opt-in, not built (K1, K2, K4),
     and what the listed kinds left out because the model has no rule for the start item (`listing_gaps`, #511).
@@ -809,6 +820,7 @@ def _kind_limits(
             kind_title(entry.name)
             for entry in kinds(planner_only=True)
             if entry.name not in (kind_names or ())
+            and entry.name not in partly
             and not (entry.corrupting and not goal.takes_corrupted)
             and entry.name not in strands
             and entry.name not in unsaid
@@ -820,6 +832,17 @@ def _kind_limits(
                     "Not offered",
                     "kinds the run's methods setting does not name",
                     labels=not_named,
+                    **claim("the kinds offered"),
+                ),
+            )
+        in_part = tuple(kind_title(entry.name) for entry in kinds(planner_only=True) if entry.name in partly)
+        if in_part:
+            found += (
+                Limit(
+                    _limits.NAMED_IN_PART,
+                    "Offered only as named",
+                    PARTLY_NAMED,
+                    labels=in_part,
                     **claim("the kinds offered"),
                 ),
             )

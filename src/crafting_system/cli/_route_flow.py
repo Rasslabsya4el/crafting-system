@@ -214,6 +214,18 @@ class Chain[S]:
     def m(self) -> int:
         return len(self.states)
 
+    def __getstate__(self) -> dict:
+        """The fields only, and only they are read back (`__setstate__`): what was solved on the chain (`_solved`, `_entries`, `_edges`, the page's own, each a name with a leading `_`) is made
+        again by the code that reads a saved plan, never read back from the file (#2004: R17's hinted plan kept a visits solve that had failed,
+        and every redraw of it said its counts could not be computed though the code of the redraw could solve them)."""
+        return {name: value for name, value in self.__dict__.items() if not name.startswith("_")}
+
+    def __setstate__(self, state: dict) -> None:
+        """The fields of a saved chain; a solve a file of older code kept on it is left out (`__getstate__`, #2004)."""
+        for name, value in state.items():
+            if not name.startswith("_"):
+                object.__setattr__(self, name, value)
+
     @property
     def ptr(self) -> np.ndarray:
         return self._rows()[0]
@@ -933,6 +945,26 @@ def _pull(system: _System, v: np.ndarray) -> np.ndarray:
     return out / system.leave
 
 
+def _sparse(system: _System, transposed: bool, free: np.ndarray | None = None) -> _packed_linear.Sparse:
+    """The system of `_PushTerms` (`transposed`) or `_PullTerms` in the sparse form of the preconditioned solve (`_packed_linear.Sparse`, #1484, #2004):
+    the row of a state `s` is the row `s` of `I - T` times `leave[s]`, so no `1 - p` is formed: `leave[s] x[s] - sum over its terms of p x`. For the visits
+    (`transposed`) the terms of `c` are the edges `r -> c`; for a chance of hitting they are the edges `s -> t` between free states, and a state not
+    free keeps the row `x[s] = b[s]` (scale 1). The preconditioned solve is what is left when the plain iteration stalls and the cycles are too
+    tangled to solve exactly: R17's hinted plan, 306,896 kernel classes and 17,757 cut rows (1.0e9 cells, past `WOODBURY_CELLS`)."""
+    n = system.nt
+    src = system.row
+    dst = system.column.astype(np.int64)
+    p = system.p
+    scale = system.leave.copy()
+    if free is not None:
+        keep = free[src] & free[dst]
+        src, dst, p = src[keep], dst[keep], p[keep]
+        scale = np.where(free, scale, 1.0)
+    row, col = (dst, src) if transposed else (src, dst)
+    diagonal = np.arange(n, dtype=np.int64)
+    return _packed_linear.Sparse(n, np.concatenate((diagonal, row)), np.concatenate((diagonal, col)), np.concatenate((scale, -p)), scale)
+
+
 class _EdgeTerms(Terms):
     """The terms of a linear system `x[s] = b[s] + sum over the edges e with own[e] = s of weight[e] x[dep[e]]` (weights not negative), the edges as arrays."""
 
@@ -969,6 +1001,9 @@ class _PushTerms(Terms):
 
     def apply(self, x: np.ndarray) -> np.ndarray:
         return _push(self.system, x)
+
+    def sparse(self) -> _packed_linear.Sparse:
+        return _sparse(self.system, transposed=True)
 
     def dense(self) -> np.ndarray:
         system, n = self.system, self.system.nt
@@ -1008,6 +1043,9 @@ class _PullTerms(Terms):
 
     def apply(self, x: np.ndarray) -> np.ndarray:
         return self.free * _pull(self.system, self.free * x)
+
+    def sparse(self) -> _packed_linear.Sparse:
+        return _sparse(self.system, transposed=False, free=self.free)
 
     def dense(self) -> np.ndarray:
         system, n = self.system, self.system.nt
