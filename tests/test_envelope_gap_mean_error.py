@@ -74,8 +74,8 @@ def test_the_gap_holds_the_means_error():
 def test_the_interval_ends_at_the_certified_upper_figure_and_the_sentence_names_the_error():
     loose = info(within=0.02, mean_error=5e-4)
     text = certificate_text(loose)
-    assert "The best possible cost lies in [99.00, 100.05] Chaos after the start item" in text
-    assert "The plan costs at most 1.06% more than the best possible cost." in text
+    assert "The least a plan of the methods offered can cost lies in [99.00, 100.05] Chaos after the start item" in text
+    assert "The plan costs at most 1.06% more than the least a plan of those methods can cost." in text
     assert mean_error_text(loose) == (
         "The plan takes so many steps that its average cost is worked out only to within 0.0005 of itself (0.05 Chaos either way); "
         "the gap stated allows for that. "
@@ -92,7 +92,7 @@ def test_no_text_of_a_plan_not_proved_exact_calls_its_mean_exact(ended, error):
     assert not EXACT_WORD.search(text), text
     assert "100.00 Chaos on average after the start item" in text and "the average of the plan shown itself" in text
     assert ("worked out only to within 0.0005 of itself" in text) == (error > 1e-6)
-    assert f"at most {certificate_gap_text(certificate_gap(found))} more than the best possible cost" in text
+    assert f"at most {certificate_gap_text(certificate_gap(found))} more than the least a plan of those methods can cost" in text
     row = _proved(SimpleNamespace(search=found))
     assert not EXACT_WORD.search(row) and f"proved at most {certificate_gap_text(certificate_gap(found))} above the cheapest plan from it" in row
 
@@ -145,8 +145,8 @@ def test_the_text_report_the_json_and_the_page_say_one_gap_and_one_interval(monk
     gap = certificate_gap_text(upper / found.lower - 1.0)
     assert gap != certificate_gap_text(found.upper / found.lower - 1.0)  # the bare mean would state a smaller gap
     said = (
-        f"The best possible cost lies in [{found.lower:,.2f}, {upper:,.2f}] Chaos after the start item",
-        f"The plan costs at most {gap} more than the best possible cost.",
+        f"The least a plan of the methods offered can cost lies in [{found.lower:,.2f}, {upper:,.2f}] Chaos after the start item",
+        f"The plan costs at most {gap} more than the least a plan of those methods can cost.",
         f"worked out only to within 0.0005 of itself ({found.upper * 5e-4:,.2f} Chaos either way); the gap stated allows for that.",
         f"it costs {found.upper:,.2f} Chaos on average after the start item",
     )
@@ -159,7 +159,7 @@ def test_the_text_report_the_json_and_the_page_say_one_gap_and_one_interval(monk
     for sentence in said:
         assert sentence in text, sentence
         assert sentence in entry["guarantee"], sentence
-        assert escape(sentence) in page, sentence
+        assert escape(sentence.replace(" Chaos", " c")) in page, sentence  # the page says a cost as "3.00 c" (#2053)
     assert not EXACT_WORD.search(text) and not EXACT_WORD.search(json.dumps(policy_document(report))) and not EXACT_WORD.search(page)
 
 

@@ -316,6 +316,9 @@ class StepRow:
     # a start over in two orbs (#1912): the kind of its second orb's row and the Chaos of the second orbs it uses there, which the block
     # against the guide counts under this row's kind (the start over), not under the orb's own; None for any other row
     second: tuple[str, float] | None = None
+    # an imprint or a restore that takes items of several kinds (#2058): a card to each kind, under its caption (what the imprint holds, its
+    # share of the step's uses, the steps it comes from), in place of the one `after` card that blended them; () draws `after`
+    kinds: tuple[Branch, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -3212,6 +3215,8 @@ class _View:
         player = self.player_fields(step, row, outcomes)
         price = "" if restart else self.price_word(action)
         row = replace(row, outcomes=outcomes, player=player, caption=self.after_caption(step, row), price=price)
+        if not outcomes:
+            row = replace(row, kinds=self.imprint_kinds(step, row.caption))
         row = replace(row, short=self.short_line(row, outcomes, price, sure))
         return self.wipe_words(step, row, price, sure)
 
@@ -3294,6 +3299,61 @@ class _View:
         if step.edges and all(edge.kind == "goal" for edge in step.edges):
             return "Finished item" if self.finish_row is None else f"After it → step {self.finish_row}"
         return "After it"
+
+    def imprint_kinds(self, step: Step, caption: str) -> tuple[Branch, ...]:
+        """The kinds of item an imprint step (or a restore) takes, each with its card, where they hold different wanted mods (#2058): R17's
+        step 8 took items with +1 Skill Gems alone and with +1 Skill Gems and +1 Lightning Gems, and its one card read "any mod or empty"
+        in every other slot, "holds 1 to 5 mods": a player could not tell what he imprints, nor check "an imprint that holds ..." in the
+        later lists against it. A kind is the wanted mods an item holds (of an imprint: the item's; of a restore: those of the imprint it
+        goes back to), the one sign the later lists read; its share is of the step's uses, and it names the steps its items come from.
+        Empty for any other step, and where every item it takes is one kind."""
+        action = step.action
+        move = None if action is None or action.label == RESTART else self.plan.offer_of(action).offer.action.imprint_move()
+        if move is None:
+            return ()
+
+        def held(state) -> frozenset[int]:
+            return frozenset(i for i, status in enumerate(state.status) if status is Status.PASSING)
+
+        def taken(state) -> frozenset[int] | None:  # the kind of an item the step takes: what it holds after the step
+            if not move.restore:
+                return held(state)
+            kept = getattr(state, "imprints", ())
+            return held(kept[move.index]) if move.index < len(kept) else None
+
+        landing = list(dict.fromkeys(state for edge in step.edges if edge.kind != "again" for state in edge.states))
+        cards: dict[frozenset[int], list] = {}
+        for state in landing:
+            cards.setdefault(held(state), []).append(state)
+        if len(cards) < 2:
+            return ()
+        weights = getattr(step, "weights", None) or (1.0,) * len(step.states)
+        shares: dict = {}
+        for state, weight in zip(step.states, weights):
+            key = taken(state)
+            shares[key] = shares.get(key, 0.0) + weight
+        total = math.fsum(shares.values())
+        sources: dict = {}  # the steps each kind comes from (the step itself, where it loops, is not named: its items are this step's own)
+        for other in self.flow.steps:
+            if other.number == step.number:
+                continue
+            for edge in other.edges:
+                if edge.to == step.number:
+                    for state in edge.states:
+                        sources.setdefault(taken(state), set()).add(other.number + 1)
+        found = []
+        order = sorted(cards, key=lambda key: (-shares.get(key, 0.0), sorted(key)))
+        for k, key in enumerate(order, 1):
+            names = " and ".join(self.leaf_text(i) for i in sorted(key)) if key else ""
+            if move.restore:
+                said = f"back to an imprint that holds {names}" if names else "back to an imprint that holds no wanted mod"
+            else:
+                said = f"the item and its imprint hold {names}" if names else "the item and its imprint hold no wanted mod"
+            rows = sorted(sources.get(key, ()))
+            came = f", items from step{'s' if len(rows) > 1 else ''} {_steps_list(rows)}" if rows else ""
+            share = f" ({chance_text(shares[key] / total)} of uses)" if total > 0 and shares.get(key) else ""
+            found.append(Branch(f"{caption}, kind {k} of {len(order)}{share}{came}: {said}", self.card(cards[key])))
+        return tuple(found)
 
     @staticmethod
     def short_line(row: StepRow, outcomes: tuple[Outcome, ...], price: str, sure: bool) -> str:

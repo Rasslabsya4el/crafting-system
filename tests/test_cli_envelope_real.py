@@ -154,7 +154,7 @@ def test_a_stopped_search_on_a_real_route_certifies_the_exact_cost_between_its_b
     assert gap is not None and gap == pytest.approx(certified_upper(info) / info.lower - 1.0) and gap > 0.0
     low, high = certificate_figures(info.lower, certified_upper(info))
     assert f"[{low}, {high}]" in text and certificate_gap_text(gap) in text
-    assert "including the ones the search did not look at" in text
+    assert "no plan made of those methods costs less than" in text and "items the search never reached" in text
     print(f"{route}: exact {exact:,.4f}, certificate [{info.lower:,.4f}, {info.upper:,.4f}], gap {gap:.4%}")  # visible with -s
 
 

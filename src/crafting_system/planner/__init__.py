@@ -37,6 +37,7 @@ from ._limits import NOT_BUILT as KINDS_NOT_BUILT
 from ._limits import NOT_NAMED as KINDS_NOT_NAMED
 from ._limits import ROUNDS, WITHIN_GAP, kind_title
 from ._limits import SOLVE as LIMIT_SOLVE
+from ._envelope_plan import SOLVE_WITHIN_HEAD
 from ._limits import UNTRIED as KINDS_NOT_TRIED
 from ._rounds import BEATEN as ROUND_BEATEN
 from ._rounds import CLOSED as ROUND_CLOSED
@@ -163,7 +164,7 @@ __all__ = [
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
     "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
-    "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE",
+    "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE", "SOLVE_WITHIN_HEAD",
     "BUDGET_SECONDS",
     "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_hint", "plan_stage",
     "GIVEN_SOURCE",

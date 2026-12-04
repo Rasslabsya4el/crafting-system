@@ -123,8 +123,8 @@ def test_a_stopped_search_prints_the_certificate_next_to_the_point_answer(coarse
     gap = certificate_gap(info)
     assert gap == pytest.approx(info.upper / info.lower - 1.0) and f"{gap:.2%}" in text
     assert info.lower <= full.mean_remaining * (1 + 1e-9) <= info.upper * (1 + 1e-9)
-    assert "including the ones the search did not look at" in text and "rarity" in text  # the bound used, and what it bounds
-    assert "never prices a step above its true cost" in text and "not because it was checked on every item the crafting can reach" in text  # LB rests on the build of the bound, not on a check of every tip
+    assert "no plan made of those methods" in text and "items the search never reached" in text and "rarity" in text  # the bound used, and what it bounds (#2053)
+    assert "never pricing a step above what it really costs" in text and "not because every item the crafting can reach was checked" in text  # LB rests on the build of the bound, not on a check of every tip
     assert not re.search(r"graph|lower bound|lower end|optimistic", text, re.I)  # player words (#481)
     assert "about" not in text and " to " not in text.split("[")[1].split("]")[0]  # never an interval answer (OR-11)
     report = build_report(stopped, COARSE)
@@ -145,7 +145,7 @@ def test_a_nearly_closed_stop_prints_figures_that_differ_and_a_gap_that_is_not_z
     text = certificate_text(info)
     print(text.split(" The lower end")[0])
     assert "[5,784.49, 5,784.49]" not in text and "[5,784.488, 5,784.489]" in text
-    assert "at most 0.000014% more than the best possible cost." in text and "less one" not in text and "0.00%" not in text
+    assert "at most 0.000014% more than the least a plan of those methods can cost." in text and "less one" not in text and "0.00%" not in text
     assert certificate_gap_text(1.4306511020301116e-07) == "0.000014%" and certificate_gap_text(0.0) == "0%"
     assert certificate_gap_text(0.003681416052256692) == "0.37%" and certificate_gap_text(0.0005) == "0.050%" and certificate_gap_text(0.3206) == "32.06%"  # R04 and R05 keep their format
 

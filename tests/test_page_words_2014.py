@@ -67,7 +67,7 @@ def test_how_sure_says_the_proofs_own_reason_and_time_or_memory_only_when_they_r
     assert proof_words(imprints).case == PROOF_BEST_FOUND
     said = how_sure(imprints)
     assert said.startswith("How sure: the best plan found, not proved the cheapest: the search checked all 5 crafts")
-    assert "it made an imprint only of an item worth coming back to" in said
+    assert "it would imprint only an item worth coming back to" in said
     assert "time or memory" not in said and "stopped" not in said
     ran_out = plan_target(data, _target(tmp_path, data), _prices(), _settings(15))  # a group stopped by the net of 15 states
     said = how_sure(ran_out)

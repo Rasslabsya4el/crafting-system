@@ -26,6 +26,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from crafting_system.planner import LIMIT_SOLVE as SOLVE
+from crafting_system.planner import SOLVE_WITHIN_HEAD
 from crafting_system.planner import KINDS_NOT_TRIED, PROVED_UNNEEDED, REACHED, ROUNDS, SHOWN_LABELS, WITHIN_GAP, Limit, Plan, kind_title, limit_text, more_labels
 from crafting_system.planner import ROUND_BEATEN as BEATEN
 from crafting_system.planner import ROUND_CLOSED as CLOSED
@@ -128,7 +129,7 @@ def _proof_of_limits(plan: Plan, start: float) -> Proof:
         if any(limit.kind == REACHED for limit in limits) or any(limit.what == SOLVE_STOPPED for limit in solve):
             return Proof(STOPPED_SEARCH, start=start)
         for limit in solve:
-            if limit.what == SOLVE_WITHIN and (found := _ALLOWS.search(limit.why)) is not None:
+            if limit.what.startswith(SOLVE_WITHIN_HEAD) and (found := _ALLOWS.search(limit.why)) is not None:
                 return Proof(PROVED_WITHIN, gap=float(found.group(1)) / 100, start=start)
     if plan.approximation is not None or any(WITHIN_GAP in limit.guarantee for limit in limits):
         return Proof(APPROXIMATE, start=start)
@@ -136,7 +137,6 @@ def _proof_of_limits(plan: Plan, start: float) -> Proof:
 
 
 SOLVE_STOPPED = "The search was stopped"  # `_envelope_plan.envelope_limits`: a single search a net stopped with a plan in hand
-SOLVE_WITHIN = "The search stopped once the plan was proved close to the cheapest"  # the same, stopped by itself at the run's gap
 _ALLOWS = re.compile(r"the gap this run allows is ([0-9.]+)%")
 
 
@@ -357,11 +357,17 @@ def page_line(limit: Limit, proof: Proof, plan: Plan) -> "Line | None":
     return None
 
 
+_CHAOS = re.compile(r"([\d\]]) Chaos\b")  # "3.00 Chaos", "[2.98, 3.00] Chaos"
+
+
 def page_words(limit: Limit, proof: Proof, plan: Plan) -> tuple[str, str]:
     """(cause, guarantee) of a limit drawn in the planner's own sentence: its claim of cheapness as the proof stands, and a price cut said
-    against the plan shown."""
+    against the plan shown. The search's notes of the plan's figures say a cost as the page does, "3.00 c", not "3.00 Chaos" (#2053)."""
     why = price_cut_why(limit, plan)
-    return (limit.reason() if why is None else why), guarantee_words(limit.guarantee, proof)
+    why, guarantee = (limit.reason() if why is None else why), guarantee_words(limit.guarantee, proof)
+    if limit.kind in (SOLVE, REACHED):
+        why, guarantee = _CHAOS.sub(r"\1 c", why), _CHAOS.sub(r"\1 c", guarantee)
+    return why, guarantee
 
 
 UNTRIED_TITLE = "Methods not searched to the end"
