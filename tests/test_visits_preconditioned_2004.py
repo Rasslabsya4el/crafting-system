@@ -205,3 +205,34 @@ def test_through_the_planners_entry_a_plan_whose_visits_only_the_preconditioned_
     assert total == pytest.approx(cost, rel=0.01)  # the ticket's bar
     # exactly, but for the first draw of the bought item, which buys nothing and is counted at 0.05 c once (ADR-0064, the start is visited once)
     assert total + 0.05 == pytest.approx(cost, rel=1e-9)
+
+
+def test_a_verifying_simulation_whose_workers_pass_the_net_runs_its_blocks_here(monkeypatch):
+    """Inside the report's net (`--verify`, #2004 checker) a pool of simulation workers that passes it is killed (`MemoryNetReached`): the
+    blocks then run in this process, with the same figures as a run of one process, never a traceback after the plan's record is written."""
+    from simulator_support import ITEMS, chain_policy, holds_target
+
+    from crafting_system import parallel
+    from crafting_system.simulator import _simulate, simulate
+
+    coin = {"S": (2.0, (("goal", 1), ("S", 2)))}
+    alone = simulate(DATA, chain_policy(coin), ITEMS["S"], holds_target, runs=40, seed=5, block=10, workers=1)
+
+    class Passed:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def map(self, *args, **kwargs):
+            raise parallel.MemoryNetReached("the workers passed the net")
+
+    monkeypatch.setattr(_simulate.parallel, "WorkerPool", Passed)
+    monkeypatch.setattr(_simulate.parallel, "can_inherit", lambda: True)
+    report = simulate(DATA, chain_policy(coin), ITEMS["S"], holds_target, runs=40, seed=5, block=10, workers=2)
+
+    assert report == alone
