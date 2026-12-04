@@ -33,7 +33,13 @@ reference craft 1: a step just under the mean is about as large as the last one,
 under a time net a step that finds no plan yet may walk until `FIRST_SHARE` of the walk time left (a step at or above a plan's
 `U`, a step of every offer, and the one after a step that stopped, at the tighter ceiling the stopped plan gave, take all that is
 left); a tighter ceiling is a smaller search that goes further in the same time (the
-probe of #2047: reference craft 1 at 600 s, 1,431.00 at a ceiling of 2,916.88, 1,235.45 at 1,486.75). The limits are the run's
+probe of #2047: reference craft 1 at 600 s, 1,431.00 at a ceiling of 2,916.88, 1,235.45 at 1,486.75). The first step at or above
+a plan's `U` under a time net walks only `PROBE_SHARE` of the walk time left (#2078): a step that ends in that time is the same step
+(nothing else differs); one that stops gives a followable plan, whose `U` (still at least `M`, above) is the next step's ceiling and
+pruning figure when it is lower, and otherwise the same step walks again with all the time left. What it costs is at most that share
+of the walk time, on a search the probe could not tighten; what it saves is the states a looser figure lets through (reference craft 1
+with desecration: 164,478 states built at the first plan's 4,367.93, 106,431 in all at the probe's 1,379.66, the same mean). The
+share is not sized to a craft's time: it is a fraction of whatever time the run's net leaves. The limits are the run's
 (OR-39, OR-40): no figure here is sized for a machine. A states net (`Budget.in_states`) is a count per search, so a ladder of
 several searches may count more states in all; it still gives the same plan on every machine.
 """
@@ -58,7 +64,7 @@ class LeftOut:
 
 GROWTH = 4.0  # the ladder of ceilings: the start's price, then this many times the last
 FIRST_SHARE = 0.5  # under a time net, the share of the walk time left a step may take, unless the step before it stopped
-PROBE_SHARE: float | None = None  # under a time net, the share of the walk time left the first search at a plan's figure walks (#2078)
+PROBE_SHARE: float | None = 0.2  # under a time net, the share of the walk time left the first search at a plan's figure walks (#2078)
 
 
 def upper_figure(mean_cost: float, start_price: float, error_bound: float) -> float:

@@ -437,8 +437,8 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
             break
         if upper < ceiling * (1 - PROOF_GAP):  # a plan found under the ceiling: search again under a ceiling lower by 1% at least
             ceiling = upper
-        elif probing:  # the probe found no tighter figure: the same search again, with all the walk time left
-            pass
+        elif probing and (refused is None or len(clock.bindings) > bound_before):  # the probe's walk stopped, no tighter figure:
+            pass  # the same search again, with all the walk time left (a solve past the net, `Late`, binds nothing: it ends below)
         elif not full and upper > ceiling:  # no plan under the ceiling yet: a higher one (`upper` is not below it from here on)
             ceiling = min(ceiling * GROWTH, upper)
         else:  # a ceiling no lower: a search again would go no further
