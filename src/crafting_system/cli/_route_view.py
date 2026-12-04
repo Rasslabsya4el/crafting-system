@@ -3356,8 +3356,9 @@ class _View:
             came = f", items from step{'s' if len(rows) > 1 else ''} {_steps_list(rows)}" if rows else ""
             # a kind's uses in an average craft (the step's own count split by kind; they add up to it), which a player budgets with: a share
             # of the step's uses read as odds per imprint (crafter on #2058's page, #2070); the share only where the flow counts no uses
-            if step.uses is not None and shares.get(key):
-                share = f" ({count(shares[key])} uses in an average craft)"
+            # every craft is counted, those that never take the kind as 0: the figure is no craft's own count (crafter on #2070's fix)
+            if step.uses is not None and math.isfinite(step.uses) and shares.get(key):
+                share = f" ({count(shares[key])} uses a craft on average, crafts that never take this kind counted as 0)"
             else:
                 share = f" ({chance_text(shares[key] / total)} of uses)" if total > 0 and shares.get(key) else ""
             rare = total > 0 and shares.get(key, 0.0) < LOOK_SHOWN * total  # a rarer kind sits in a closed element, as a result's kinds do (R17: 16 kinds)

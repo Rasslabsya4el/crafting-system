@@ -59,7 +59,7 @@ def test_the_imprint_step_draws_a_card_to_each_kind_it_takes_named_by_what_the_i
     captions = [kind.caption for kind in row.kinds]
     assert {caption.rsplit(": the item and its imprint hold ", 1)[1] for caption in captions} == {GEMS, RESIST}
     for k, caption in enumerate(captions, 1):
-        assert caption.startswith(f"{row.caption}, kind {k} of 2 (") and " uses in an average craft), items from step" in caption
+        assert caption.startswith(f"{row.caption}, kind {k} of 2 (") and " uses a craft on average, crafts that never take this kind counted as 0), items from step" in caption
     # the kinds' uses add up to the step's own count (#2070): a player budgets each kind from its figure
     said = [float(caption.split(" (", 1)[1].split(" uses", 1)[0].removeprefix("≈ ").replace(",", "")) for caption in captions]
     assert sum(said) == pytest.approx(row.uses, rel=0.02)
