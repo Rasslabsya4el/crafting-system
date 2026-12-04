@@ -371,7 +371,7 @@ def _steps_of(view, rows) -> dict[str, list[int]]:
         priced = view.plan.offer_of(step.action)
         stand_ins = priced.offer.action.stand_ins(view.data)
         # a start over's second orb is used in the start over's row, its own row only reads what it made (#1961)
-        senders = view.wipe_senders(step) if hasattr(view, "wipe_senders") else []
+        senders = view.wipe_senders(step)
         for name, *_ in priced.parts:
             for each in ([stand_ins[name].goods] if name in stand_ins else [name]):
                 at = found.setdefault(each, [])

@@ -51,7 +51,7 @@ def wider_changes(data: GameData, start: Item, spec: BuySpec) -> str:
         if gained:
             first = min(data.mods[mod].required_level for mod in gained if mod in data.mods)
             parts.append(
-                f"at item level {first} or more up to {_mods(len(gained))} more join the pool, so a draw finds a wanted mod less often than the plan counts"
+                f"at item level {first} or more the pool gains up to {_mods(len(gained))}, which the plan's chances do not hold"
             )
     if spec.base_type is None:
         own = data.base_items[start.base_id]

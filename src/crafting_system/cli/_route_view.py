@@ -4119,11 +4119,12 @@ class _View:
                 place[0].update(lost)
                 place[1] += edge.chance
         lines = []
+        of = "the items go on to" if self.wipe_senders(step) else "uses send the item to"  # a start over's second orb: its row reads what the orb made, no use (#1961)
         for to, (lost, share, rerolls) in sorted(places.items()):
             names = _and(list(dict.fromkeys(self.tier_named(i) for i in sorted(lost))), "or")
             what = "rerolls the item" if rerolls else "takes mods off the item"
             lines.append(
-                f"{chance_text(share)} of uses send the item to step {to + 1}, whose {self.title(self.flow.steps[to - 1].action, self.flow.steps[to - 1])} {what}: "
+                f"{chance_text(share)} of {of} step {to + 1}, whose {self.title(self.flow.steps[to - 1].action, self.flow.steps[to - 1])} {what}: "
                 f"any of {names} the item holds there is thrown away" + (" (the reroll may make it again)" if rerolls else "")
             )
         return lines
