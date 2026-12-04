@@ -74,6 +74,7 @@ CLAUSES: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("abstraction/_pattern.py", "PatternBuilder._move", ("NotApplicableError",), GAME, "the game refuses the imprint at the other member asked (#833): a refusal of the key, so no member of it takes it"),
     ("abstraction/_pattern.py", "PatternBuilder._move", ("OutOfScopeError",), GAP, "a model gap at an imprint or a restore (none reads the mods): the build refuses, as for any action a member can take"),
     ("abstraction/_pattern.py", "_gap_everywhere", ("NotApplicableError", "OutOfScopeError"), EITHER, "asks whether any member of the key can take the action: a member refused by the game or by a gap cannot, whichever family"),
+    ("abstraction/_keeping.py", "_differ", ("OutOfScopeError",), GAP, "an abstraction with no pattern: the kept model is not used and the round builds its own bound, which says the refusal as before (#2051)"),
     ("abstraction/_kernel.py", "Abstraction.reachable", ("NotApplicableError", "OutOfScopeError"), EITHER, "a helper for tests, no caller in src: the states reachable by what can be applied"),
     ("abstraction/_kernel.py", "Abstraction._build", ("NotApplicableError",), GAME, "a game refusal may depend on the family of a fractured mod; a model gap is not asked that"),
     ("abstraction/_kernel.py", "Abstraction._prepare", ("NotApplicableError", "OutOfScopeError"), EITHER, "the refusal of a projection is kept with it and raised again, as it is, for every state that has the projection (#827)"),
