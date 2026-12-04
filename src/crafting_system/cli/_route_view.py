@@ -4222,7 +4222,7 @@ class _View:
             sent = f"{chance_text(share)} of the items go on to" if items else f"{chance_text(share)} of uses send the item to"
             if holding is None:
                 held = f"an item sent there that holds {mods} loses that mod there"
-            elif chance_text(holding) == chance_text(share):
+            elif holding >= share * (1 - 1e-9):  # every item sent holds one: not two figures that only round alike (checker)
                 held = f"every item sent there holds {mods} and loses that mod there"
             elif items:
                 held = f"{chance_text(holding)} of the items go there holding {mods}, and lose that mod there"
