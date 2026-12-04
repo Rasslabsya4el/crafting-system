@@ -199,7 +199,7 @@ def test_first_proof_movement_speed_and_the_essence_mod(data, ruin_priced):
     start = value(GREATER_TRANSMUTATION, (Fraction(1000, 50000), speed), (Fraction(750, 50000), chaos),
                   (Fraction(31000, 50000), other_suffix), (1, retry(17250, 50000)))  # fmt: skip
 
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data)
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, desecration=False)
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
     assert plan.label == NOT_PROVED
     assert plan.start_price == float(BASE) and plan.start_fact == (
@@ -236,7 +236,7 @@ def test_with_the_snapshot_alone_the_essence_is_left_out_and_the_orbs_bring_the_
     chaos = value(PERFECT_AUGMENTATION, (Fraction(1000, 6000), done(GREATER_MIND)), (1, retry(5000, 6000)))
     start = value(GREATER_TRANSMUTATION, (Fraction(1000, 50000), speed), (Fraction(750, 50000), chaos), (1, retry(48250, 50000)))
 
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, snapshot, data)
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, snapshot, data, desecration=False)
     assert RUIN_NAME in [item.name for item in plan.unpriced] and RUIN_NAME not in [name for name, _ in plan.considered]
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
     assert {step.move.action for step in plan.steps if not step.move.restart} == {
@@ -253,7 +253,7 @@ def test_the_whole_reference_target(data, ruin_priced):
     resistance = value(PERFECT_AUGMENTATION, (Fraction(1000, 6000), done(RUIN)), (1, retry(5000, 6000)))
     start = value(PERFECT_TRANSMUTATION, (Fraction(1000, 20100), speed), (Fraction(3000, 20100), resistance), (1, retry(16100, 20100)))
 
-    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
+    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data, desecration=False)
     assert plan.mean_cost == pytest.approx(float(mean_cost(start)), rel=1e-9)
     assert {step.move.action for step in plan.steps if not step.move.restart} == {
         "Perfect Orb of Transmutation", "Perfect Orb of Augmentation", RUIN_NAME,
@@ -268,7 +268,7 @@ def test_the_reference_resistance_is_the_top_tier_and_a_tier_two_starts_again(da
     """#1870, point 1: the guide's "great Resistance Suffix" states no tier, so the target asks the top tier at item level 82
     (OR-1, OR-45), not what the guide's Perfect Augmentation (floor 70) may give: on the boots it gives tier 1 (level 82, 41-45%) or
     tier 2 (level 71, 36-40%). The plan takes Greater Essence of Ruin only on a tier 1 resistance; on a tier 2 one it starts again."""
-    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
+    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data, desecration=False)
     resistance = plan.goal.accepted[1]
     assert dict(resistance.tiers) == {"FireResist8": 1, "ColdResist8": 1, "LightningResist8": 1}
     assert floor_of("orb_of_augmentation", OrbTier.PERFECT) == 70
@@ -294,7 +294,7 @@ def test_the_reference_chaos_resistance_is_the_essence_mod_at_any_roll(data, rui
     above 16%, the lowest roll."""
     assert data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceChaos", BOOTS) == ("ChaosResist4",)
     assert [(stat.min, stat.max) for stat in data.mods["ChaosResist4"].stats] == [(16, 19)]
-    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data)
+    plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data, desecration=False)
     assert dict(plan.goal.accepted[2].tiers) == {"ChaosResist6": 1, "ChaosResist5": 2, "ChaosResist4": 3}
     for roll in (16, 17, 18, 19):
         item = Item.build(data, BOOTS, 82, Rarity.RARE, [
@@ -311,7 +311,7 @@ def test_the_whole_reference_target_without_a_price_for_its_essence_is_refused(d
     """Three mods on a magic-made rare: the orbs give two, so the third must be an essence's; the only one giving chaos resistance
     of tier 3 has no price in the snapshot."""
     with pytest.raises(PlanRefused, match="the most requirements one item met at once was 2 of 3") as refused:
-        plan_target(MOVEMENT_SPEED_BOOTS, snapshot, data)
+        plan_target(MOVEMENT_SPEED_BOOTS, snapshot, data, desecration=False)
     assert "left out for want of a price: " in str(refused.value) and RUIN_NAME in str(refused.value)
 
 
@@ -323,14 +323,14 @@ def test_a_base_with_no_price_and_none_stated_is_refused_not_counted_at_zero(dat
             r"Tasalian Greaves is not in the price file .* no price was stated .* never counts the base at 0.*"
             rf"A normal base of item level {item_level} is priced only from the trade site: .* --trade-bases FILE.*#1892"
         )):  # fmt: skip
-            plan_target(target, prices, data)
+            plan_target(target, prices, data, desecration=False)
 
 
 def test_the_price_files_base_wins_and_a_stated_price_stands_in_only_without_one(data, ruin_priced):
-    from_file = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, base_price=STATED)
+    from_file = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, base_price=STATED, desecration=False)
     assert from_file.start_price == float(BASE) and "pathofexile.com/trade2" in from_file.start_fact
     assert from_file.mean_cost == pytest.approx(from_file.start_price + from_file.steps[0].expected)
-    stated = plan_target(MOVEMENT_SPEED_AND_RUIN, dataclasses.replace(ruin_priced, bases={}), data, base_price=STATED)
+    stated = plan_target(MOVEMENT_SPEED_AND_RUIN, dataclasses.replace(ruin_priced, bases={}), data, base_price=STATED, desecration=False)
     assert stated.start_price == STATED.exalted and STATED.source in stated.start_fact and "stated by the caller" in stated.start_fact
     assert stated.mean_cost < from_file.mean_cost  # the base is bought again on every retry: a cheaper base, a cheaper plan
 
@@ -349,7 +349,7 @@ def test_an_unreachable_target_is_refused_with_the_reason(data, ruin_priced):
     )
     resolve_target(three_prefixes, data)  # the base can hold it: a rare holds three prefixes
     with pytest.raises(PlanRefused, match="no sequence of the offered actions reaches the target") as refused:
-        plan_target(three_prefixes, ruin_priced, data)
+        plan_target(three_prefixes, ruin_priced, data, desecration=False)
     reason = str(refused.value)
     assert "from a normal Tasalian Greaves of item level 82" in reason
     assert "the most requirements one item met at once was 1 of 3" in reason
@@ -362,17 +362,17 @@ def test_a_target_the_base_cannot_hold_is_refused_with_the_reason(data, snapshot
         tuple(Requirement((group,)) for group in ("FireResistance", "ColdResistance", "LightningResistance", "ChaosResistance")),
     )  # fmt: skip
     with pytest.raises(PlanRefused, match="the target cannot be held: 4 suffixes asked"):
-        plan_target(four_suffixes, snapshot, data)
+        plan_target(four_suffixes, snapshot, data, desecration=False)
 
 
 def test_with_no_priced_action_the_target_is_refused_naming_what_was_left_out(data, snapshot):
     empty = dataclasses.replace(snapshot, prices={}, absent={})
     with pytest.raises(PlanRefused, match="Offered: none; left out for want of a price: Orb of Transmutation"):
-        plan_target(MOVEMENT_SPEED_AND_RUIN, empty, data)
+        plan_target(MOVEMENT_SPEED_AND_RUIN, empty, data, desecration=False)
 
 
 def test_offers_are_the_priced_actions_and_the_essences_of_the_base(data, snapshot):
-    offers = offers_for(data, BOOTS, snapshot)
+    offers = offers_for(data, BOOTS, snapshot, desecration=False)
     names = [offer.action.name for offer in offers.offered]
     assert names[:6] == [
         "Orb of Transmutation", "Greater Orb of Transmutation", "Perfect Orb of Transmutation",
@@ -394,7 +394,7 @@ def test_two_items_of_one_state_have_the_same_outcomes_by_state(data, ruin_price
 
     def by_state(item):
         found = {}
-        for offer in offers_for(data, BOOTS, ruin_priced).offered:
+        for offer in offers_for(data, BOOTS, ruin_priced, desecration=False).offered:
             try:
                 outcomes = offer.action.outcomes(data, item)
             except ActionRefused:
@@ -425,4 +425,4 @@ def test_a_target_whose_rarity_no_action_reaches_says_so(data, snapshot):
     no_essences = dataclasses.replace(snapshot, prices={name: entry for name, entry in snapshot.prices.items() if "Essence" not in name})
     speed_only = Target(BOOTS, 82, Rarity.RARE, (Requirement(("MovementVelocity",)),))
     with pytest.raises(PlanRefused, match="was 1 of 1; no reached item is rare"):
-        plan_target(speed_only, no_essences, data)
+        plan_target(speed_only, no_essences, data, desecration=False)

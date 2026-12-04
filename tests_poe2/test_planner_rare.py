@@ -154,7 +154,7 @@ def test_every_rare_orb_on_a_small_rare_target(data, snapshot):
     alchemy_only = plan_target(target, only(snapshot, "Orb of Alchemy"), data, base_price=BASE)
     assert plan.label == NOT_PROVED
     assert plan.mean_cost <= alchemy_only.mean_cost * (1 + 1e-9)
-    assert set(RARE_ORBS) <= {name for name, _ in plan.considered}
+    assert set(RARE_ORBS) <= {name for name, _ in plan.considered} | {item.name for item in plan.dearer}  # dearer than the plan: not searched (#2047)
 
 
 def test_two_rare_items_of_one_state_have_the_same_outcomes_by_state(data, snapshot):

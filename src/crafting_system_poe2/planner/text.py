@@ -2,8 +2,8 @@
 
 `plan_text(plan, data)` gives the lines: the label and the mean cost (with its range and how closely it is certified when a limit
 stopped the search, OR-32's note), the limit that stopped it, the start (the normal base or the bought item, with its price and where
-the price comes from), then numbered steps, then what was considered, what was left out for want of a price and what is offered
-only when asked. `refusal_text(reason)` gives a refusal's.
+the price comes from), then numbered steps, then what was considered, what was left out for want of a price, what the price
+bound left out as dearer a use than a whole plan (#2047) and what is offered only when asked. `refusal_text(reason)` gives a refusal's.
 
 A step is one player action on one item as the player sees it (OR-18): the item as it is, the action and its price a use, then its
 catches, each with where it leads (a later step, or done), and "else" for what starts again. The plan's states that show the player
@@ -52,6 +52,7 @@ def plan_text(plan: Plan, data: GameData) -> tuple[str, ...]:
     found.append(f"Considered: {', '.join(f'{name} ({price:.4g} Exalted Orbs)' for name, price in plan.considered)}.")
     if plan.unpriced:
         found.append(f"Left out, no price in the price file: {', '.join(item.name for item in plan.unpriced)}.")
+    found.extend(plan.bound_lines())  # the offers the price bound left out, dearer than a whole plan (#2047)
     if plan.not_offered:
         found.extend(_not_asked_for(plan.not_offered))
     found.extend(_not_asked_for(plan.not_asked))  # desecration's goods (#2047): its own line, as each group (#2056)

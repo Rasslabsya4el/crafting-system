@@ -20,7 +20,8 @@ with the start's outcomes copied in, which an Orb of Alchemy's thousands of outc
 The run's limits (`limits.py`, #1881): before it builds a state's actions the search asks the run's clock (time, memory) and counts
 the states it knows (a states net: reached once it knows more than the figure); once a limit is reached (`stopped`) every state it builds after keeps only "start again", so the
 walk ends with the states it knows and the solve gives the best plan over them. The walk's time limit is `limits.WALK_SHARE` of the
-run's, the rest left to the solve after it (`limits.py`).
+run's, the rest left to the solve after it (`limits.py`); a search the entry runs as one of several (the price bound's
+ladder, `bound.py`) may be given an earlier end of its walk (`walk_until`, seconds of the run's clock).
 
 One state's build asks the clock too (#1905; time and memory, not the states net, which stays a count of whole states): before each
 offered action after the first, every `KEY_ASK` outcomes it keys, and inside an action's making wherever the making asks
@@ -85,11 +86,21 @@ class Meets:
 class Search:
     """The solver's model of one plan; see the module docstring. `item_of` holds the item of every state met so far."""
 
+    restarts_everywhere = True  # every state but the start has "start again" (`actions`): the premise of the price bound (`bound.py`)
+
     def __init__(
-        self, data: GameData, goal: Goal, offers: tuple[Offer, ...], start_item: Item, base_price: float, clock: Clock | None = None
+        self,
+        data: GameData,
+        goal: Goal,
+        offers: tuple[Offer, ...],
+        start_item: Item,
+        base_price: float,
+        clock: Clock | None = None,
+        walk_until: float | None = None,
     ) -> None:
         self.data = data
         self.clock = clock
+        self.walk_until = walk_until  # the run clock's seconds the walk may reach, below `WALK_SHARE` of its net (`bound.py`)
         self.stopped: Binding | None = None  # the limit that stopped the walk, its `what` empty (the entry words it)
         self.built = 0  # the states whose offered actions were built
         self.goal = goal
@@ -184,7 +195,8 @@ class Search:
         seconds = self.clock.budget.seconds
         if seconds is not None:
             spent = self.clock.elapsed()
-            if spent >= WALK_SHARE * seconds:
+            share = WALK_SHARE * seconds if self.walk_until is None else min(WALK_SHARE * seconds, self.walk_until)
+            if spent >= share:
                 return Binding(STAGE, TIME, seconds, spent)
         return self.clock.over(STAGE)
 

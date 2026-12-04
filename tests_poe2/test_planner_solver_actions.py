@@ -54,7 +54,9 @@ def test_every_action_the_search_yields_to_the_solver_is_a_plain_action_with_no_
         return packing(Recorded(search), starts)
 
     monkeypatch.setattr(entry_module, "pack_model", pack_model)
-    plan = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True, fracturing=True, desecration=True)
+    plan = plan_target(
+        SMALL, snapshot, data, base_price=BASE, replacing_essences=True, fracturing=True, desecration=True, price_bound=False
+    )  # every offer walked, none left out by the price bound (#2047)
 
     assert plan.steps and len(yielded) > 1000
 
