@@ -4841,7 +4841,8 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
         use = (supply or {}).get(name)
         if use is None or name in stand_ins or uses is None or use.uses is None or use.depth is None:
             continue
-        if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
+        market, against = use.market()  # a hand-set price's search: its listings found, not the cheapest it averaged (#2117)
+        if not math.isfinite(use.uses) or use.uses <= market:  # a count that could not be computed says nothing of the market (#2004)
             continue
         here = count_words(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
@@ -4852,7 +4853,7 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
             continue
         lines.append(
             f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against "
-            f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
+            f"{against} in the market reading of its price: more than the market showed on the day of the "
             "prices, so you will pay more or wait for it to refill"
         )
     return lines

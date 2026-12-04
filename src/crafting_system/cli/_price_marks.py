@@ -45,10 +45,24 @@ class PriceUse:
     wider: str | None = None  # what a stand-in price was read for, in words; None for the exact item
     supply: str | None = None  # the supply the reading saw, in words ("399 listings seen that day"); None when none is known (#1597)
     paid_as: str | None = None  # goods no price list holds (`Action.stand_ins`): the resource they are paid as ("Chaos Orb")
+    found: int | None = None  # a price set by hand from a search's cheapest listings: the listings that search found (#2117)
 
     @property
     def approximate(self) -> bool:
         return bool(self.marks)
+
+    def market(self) -> tuple[float, str] | None:
+        """The count the plan's purchases are judged against and its words (#2117): the listings a hand-set price's search found, with the
+        cheapest it averaged, where it found more than it averaged ("the 164 listings its search found (the price is the mean of the 5
+        cheapest)"), never the averaged ones ("against the mean of the 5 cheapest of the 164 ...: more than the market showed" read as
+        the market holding 5); else the reading's depth with its supply words. None without a depth."""
+        if self.depth is None:
+            return None
+        if self.found is not None and self.found > self.depth:
+            n = int(self.depth)
+            averaged = f"the mean of the {n:,} cheapest" if n > 1 else "the cheapest"
+            return float(self.found), f"the {self.found:,} listings its search found (the price is {averaged})"
+        return self.depth, self.supply or units_text(self.depth) + " units"
 
 
 STAND_IN_FEE = "stand-in-fee"  # the mark of goods paid at a fixed price, with no market read (#1597)
@@ -195,7 +209,9 @@ def price_uses(
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")
         marks = price_marks(entry, prices, judged, exact=name if wider else None)  # the line is said as the wider item: name the exact one (#2122)
         listed = (entry.detail or {}).get("listings")  # what the search the price was read from found on the site
-        found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance, listed if isinstance(listed, int) else None)))
+        listed = listed if isinstance(listed, int) else None
+        searched = listed if provenance is not None and provenance.kind == HAND_SET and provenance.listings else None  # #2117
+        found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance, listed), found=searched))
     for (goods, each, why, paid), counts_of in stand_ins.items():  # goods no price list holds, at a fixed price: approximate, no supply known (#1597)
         uses = math.fsum(per_label[label] * count for label, count in counts_of.items()) if per_label else None
         mark = PriceMark(STAND_IN_FEE, "a stand-in price with no market behind it")

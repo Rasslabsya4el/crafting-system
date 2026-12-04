@@ -205,8 +205,8 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
         name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]
         cost = units * use.chaos
         if use.depth is not None and use.paid_as is None:
-            if units > use.depth:
-                supply = use.supply or units_text(use.depth) + " units"
+            market, supply = use.market()  # a hand-set price's search: judged against the listings it found (#2117)
+            if units > market:
                 (capped if supply.startswith("at least ") else past).append((cost, use.name, f"about {uses_text(units)} {name} against {supply}"))
         elif (use.paid_as is not None or use.marks) and cost >= UNPRICED_SHARE * whole:
             unpriced.append((cost, use.name, f"about {uses_text(units)} {name}"))
