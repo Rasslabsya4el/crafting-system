@@ -934,9 +934,10 @@ class Action(ABC):
         such an action the relaxed draw (`abstraction/_relaxed.py`) in place of every member of a key."""
         return None
 
-    def swapped_stat(self) -> str | None:
-        """The word of the stat ids whose mods one use changes into others of the same count and side, nothing else changed (a Harvest
-        resistance swap: "resist", a damage swap: "damage"; the missing mods' table, #1496); None, the default, for any other action."""
+    def swapped_families(self, data: GameData) -> frozenset[str] | None:
+        """The families of the mods one use changes into others of the same count and side, nothing else changed (a Harvest swap: the
+        families of its rows of the game's Mod Equivalencies table, #1872; the missing mods' table, #1496); None, the default, for any
+        other action."""
         return None
 
     def removal(self) -> str | None:

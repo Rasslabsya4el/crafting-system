@@ -1,9 +1,11 @@
 """Load the pinned data from the cache, offline, into the typed model."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .equivalences import load_equivalences
 from .errors import MissingDataError, RawFormatError
 from .fetch import read_verified_files
 from .model import GameData
@@ -19,7 +21,7 @@ from .pin import PIN, RepoePin
 
 
 def load_game_data(pin: RepoePin = PIN, cache_dir: Path | None = None) -> GameData:
-    """Verify the cached files against the pin, parse them and normalize them.
+    """Verify the cached files against the pin, parse them and normalize them, with the committed Mod Equivalencies table.
 
     Never opens a network connection: a missing file raises `MissingDataError` (run the fetch
     command), a changed one `HashMismatchError`, a file that is not the expected JSON shape
@@ -31,7 +33,7 @@ def load_game_data(pin: RepoePin = PIN, cache_dir: Path | None = None) -> GameDa
     if unlisted:
         raise MissingDataError(f"the pin for {pin.version} does not list {', '.join(unlisted)}")
     raw = {name: _parse(name, contents[name]) for name in needed}
-    return normalize_game_data(
+    data = normalize_game_data(
         raw[MODS_FILE],
         raw[BASE_ITEMS_FILE],
         raw[FOSSILS_FILE],
@@ -39,6 +41,7 @@ def load_game_data(pin: RepoePin = PIN, cache_dir: Path | None = None) -> GameDa
         raw[BENCH_OPTIONS_FILE],
         version=pin.version,
     )
+    return replace(data, mod_equivalences=load_equivalences().for_data(data))  # the game's table, not in the export (#1872)
 
 
 def _parse(name: str, data: bytes) -> Any:

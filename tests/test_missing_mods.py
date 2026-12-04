@@ -29,7 +29,7 @@ from veiled_support import veiled_mods
 
 from crafting_system.abstraction import Abstraction, Goal, Status, Wanted
 from crafting_system.abstraction._pattern import PatternOffer
-from crafting_system.actions import NotApplicableError, AlterationOrb, AnnulmentOrb, ChaosOrb, ExaltedOrb
+from crafting_system.actions import NotApplicableError, AlterationOrb, AnnulmentOrb, ChaosOrb, ExaltedOrb, HarvestResistanceSwap
 from crafting_system.actions.beast_mods import BeastSideSwap
 from crafting_system.actions.bench import BenchCraft, RemoveCraftedMods
 from crafting_system.actions.harvest_likelihood import HarvestReforgeLikelihood
@@ -542,3 +542,41 @@ def test_the_planner_reads_the_table_at_a_listing_and_gives_the_exact_plan(monke
     assert searched.search is not None and searched.search.exact
     assert searched.solution.values[searched.start] == pytest.approx(whole.solution.values[whole.start], rel=1e-9)
     assert searched.solution.values[searched.start] == pytest.approx(hand, rel=1e-9)
+
+
+# --- the Harvest swaps: skipped when no leaf shares a family with the swap's rows of the game's table (#1872) -----------------------
+
+SWAP_ACTIONS = {"chaos": TOY_ACTIONS["chaos"], "exalt": TOY_ACTIONS["exalt"], "fire to cold": (HarvestResistanceSwap("fire", "cold"), 0.6)}
+
+
+def _swap_build(leaves):
+    acts = {name: action for name, (action, _) in SWAP_ACTIONS.items()}
+    start = Item.build(TOY, base_id=AMULET, item_level=LEVEL, rarity=Rarity.RARE, mods=(roll(MANA_1),))
+    ab = Abstraction(TOY, Goal(tuple(TOY_LEAVES[name] for name in leaves)), AMULET, LEVEL, tuple(acts.values()))
+    offers = [PricedOffer(Offer(name, action, {name: 1}), cost, ()) for name, (action, cost) in SWAP_ACTIONS.items()]
+    offers.append(PricedOffer(Offer(RESTART, BuyStartItem(start), {}), TOY_RESTART, ()))
+    patterns = [PatternOffer(name, action, cost) for name, (action, cost) in SWAP_ACTIONS.items()] + [PatternOffer(RESTART, None, TOY_RESTART)]
+    first = ab.compress(start)
+    return ab, first, offers, patterns, start
+
+
+def _listed(build, cost: float) -> bool:
+    rows = (*build.erasing, *build.draws, *build.crafts, *build.bounded)
+    return any(cost == c for _s, c in build.cuts) or any(d["cost"] == cost for d in rows)
+
+
+def test_a_resistance_swap_is_skipped_for_a_lightning_goal_and_kept_for_a_cold_or_fire_one():
+    # the fire to cold swap's rows hold the Fire, Cold (and maximum) resistances: the Lightning resistance family is none of them, so the
+    # swap can change no leaf of the lightning goal and the table drops it; the Cold OR Fire leaf is in its families, so it stays
+    swap_cost = SWAP_ACTIONS["fire to cold"][1]
+    families = HarvestResistanceSwap("fire", "cold").swapped_families(TOY)
+    assert TOY.mods[FIRE_RESIST].families[0] in families and TOY.mods[COLD_RESIST].families[0] in families
+    assert TOY.mods[RESIST_3].families[0] not in families
+    for leaves, kept in ((("lightning",), False), (("cold or fire",), True)):
+        ab, first, offers, patterns, start = _swap_build(leaves)
+        build = _missing_mods._Build(OfferFloors(ab, first, offers, start), None)
+        build.prepare()
+        assert _listed(build, swap_cost) is kept
+        table = missing_mods_table(OfferFloors(ab, first, offers, start))
+        exact = exact_values(ab, first, patterns)
+        assert table.off is None and all(table.lower(state) <= value * (1 + TOLERANCE) for state, value in exact.items())
