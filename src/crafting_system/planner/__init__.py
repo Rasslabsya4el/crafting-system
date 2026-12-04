@@ -15,8 +15,8 @@ public while tests and tools still call them by name (issue #883 shrinks this li
 planner only through these names, each by a `from crafting_system.planner import ...` (`tests/test_layering.py`).
 
 `recipe_beside(plan, draft)` gives the short recipe (`short_recipe`) or a `NoShortRecipe` with its reason of a finished plan beside it (#1816, the owner's «Короткий + полный» of 2026-11-30): the
-routing a draft names, priced exactly on its own reach, with its price of simplicity against the plan (`_recipe`, `_recipe_plan`); the
-search that finds a draft for any target is not built yet.
+routing a draft names, priced exactly on its own reach, with its price of simplicity against the plan (`_recipe`, `_recipe_plan`); with no
+draft, the routing is searched for (`_recipe_search`, #1967) within a time budget that is a setting of the machine.
 
 `present_with` is the seam of issue #882: the page's maths still lives in `cli`, and a finished plan lists what the page cannot show.
 Importing `crafting_system.cli` names its page; a plan finished with no presenter named is a `RuntimeError` (`_presenter`).

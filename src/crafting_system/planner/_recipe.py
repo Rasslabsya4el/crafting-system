@@ -13,7 +13,8 @@ the typed value a presenter prints. Before pricing, the draft is brought to the 
 whose items the next step's action refuses goes straight to the step that refusal leads to (rule 10), and lines no item takes are
 dropped. A draft that breaks a rule the price cannot repair is refused (`RecipeRefused`, with the rule and the step in words).
 
-The search that finds a draft for an arbitrary target is not here (#1816, PR 2). Pure: no file, no clock, no print.
+The search that finds a draft for any plan is `_recipe_search` (#1816 PR 2, #1967); `recipe_beside` calls it when no draft is given.
+Pure: no file, no clock, no print.
 """
 
 from __future__ import annotations
@@ -469,6 +470,7 @@ class ShortRecipe:
     catches_cap: int = CATCHES
     signs_cap: int = SIGNS
     flag_names: tuple[tuple[str, str], ...] = ()  # (flag, a player's words for it) of every flag a sign of the recipe names
+    searched: tuple[str, ...] = ()  # what the search that found the draft did, in words (`_recipe_search`); () for a draft given by hand
 
     def flag_name(self, flag: str) -> str:
         return dict(self.flag_names).get(flag, flag)
@@ -486,11 +488,32 @@ LONG = 10  # a recipe over this many steps opens with an outline and a finder (r
 # The reach is kept as pairs (step, item state) and NODES: the pairs of one step whose action has one outcome law share one node (their
 # routing depends on the step and the outcome looks only), so an action whose law is the same on thousands of items (a reforge, an
 # essence) is routed and stored once. The solve is exact on that form (`_solve`).
-@dataclass
+DONE_LINE, OTHERWISE_LINE, REFUSED_LINE, RESTART_LINE = -1, -2, -3, -4  # a node's line codes; a catch is its number, 0 up
+
+
+def _key(j, code: int) -> tuple:
+    if code >= 0:
+        return ("catch", j, code)
+    return {DONE_LINE: ("done", j), OTHERWISE_LINE: ("otherwise", j), REFUSED_LINE: ("refused", j), RESTART_LINE: ("restart",)}[code]
+
+
 class _Node:
-    step: object  # the draft's step id, or ("restart",)
-    kind: str  # "use" | "refused" | "restart"
-    edges: list  # (dst pair index or -1 for done, chance, line key)
+    """A node of the reach: its step, its kind ("use", "refused" or "restart") and its edges as arrays (a big reach holds millions:
+    R17's hinted plan), the destination pair (-1 for done), the chance and the line's code (`_key` gives the line's key)."""
+
+    __slots__ = ("step", "kind", "dst", "p", "line")
+
+    def __init__(self, step, kind: str, dst, p, line) -> None:
+        self.step, self.kind = step, kind
+        self.dst = np.asarray(dst, np.int64)
+        self.p = np.asarray(p, float)
+        self.line = np.asarray(line, np.int32)
+
+    @property
+    def edges(self):
+        """(destination pair or -1 for done, chance, line key) of each edge."""
+        j = self.step
+        return [(d, p, _key(j, c)) for d, p, c in zip(self.dst.tolist(), self.p.tolist(), self.line.tolist())]
 
 
 @dataclass
@@ -500,15 +523,19 @@ class _Walk:
     node_of: list  # per pair: its node
     cost: list  # per pair: the price of one use (0 for a refused one)
     nodes: list  # _Node
-    looks: dict  # state -> Look
+    looks: dict  # state -> Look (one object a look: items that look alike share it)
+
+    def pair_steps(self) -> np.ndarray:
+        """The step id of each pair (-1 for the restart pairs); ids are numbers 0 up."""
+        return np.array([j if isinstance(j, int) else -1 for j, _ in self.pairs], np.int64)
 
     def outcomes(self, j):
         """(state, chance, line key) of every outcome step `j`'s action makes that is not done, node by node (a state may repeat)."""
         for nd in self.nodes:
             if nd.step == j and nd.kind == "use":
-                for d, p, key in nd.edges:
+                for d, p, c in zip(nd.dst.tolist(), nd.p.tolist(), nd.line.tolist()):
                     if d >= 0:
-                        yield self.pairs[d][1], p, key
+                        yield self.pairs[d][1], p, _key(j, c)
 
 
 def _resolve(t: Target, here: int) -> Target:
@@ -516,12 +543,17 @@ def _resolve(t: Target, here: int) -> Target:
 
 
 def _route(step: DraftStep, look: Look) -> tuple[Target | None, tuple]:
+    to, code = _route_code(step, look)
+    return to, _key(step.id, code)
+
+
+def _route_code(step: DraftStep, look: Look) -> tuple[Target | None, int]:
     for i, c in enumerate(step.catches):
         if all(s.holds(look) for s in c.signs):
-            return _resolve(c.to, step.id), ("catch", step.id, i)
+            return _resolve(c.to, step.id), i
     if step.otherwise is None:
-        return None, ("otherwise", step.id)
-    return _resolve(step.otherwise, step.id), ("otherwise", step.id)
+        return None, OTHERWISE_LINE
+    return _resolve(step.otherwise, step.id), OTHERWISE_LINE
 
 
 def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk:
@@ -530,10 +562,14 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk
     node_index: dict = {}
     keep: dict = {}  # law objects by id, kept alive so an id is never reused within a walk
 
+    one_look: dict = {}
+    routed: dict = {}  # (step, look) -> (target, line code)
+
     def look(s):
         lk = w.looks.get(s)
         if lk is None:
-            lk = w.looks[s] = world.look(s)
+            lk = world.look(s)
+            lk = w.looks[s] = one_look.setdefault(lk, lk)
         return lk
 
     def pair(j, s) -> int:
@@ -558,7 +594,7 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk
             k = node_index.get(("restart",))
             if k is None:
                 k = node_index[("restart",)] = len(w.nodes)
-                w.nodes.append(_Node(j, "restart", [(pair(draft.start_step, world.start), 1.0, ("restart",))]))
+                w.nodes.append(_Node(j, "restart", [pair(draft.start_step, world.start)], [1.0], [RESTART_LINE]))
             w.node_of.append(k); w.cost.append(float(world.restart_price))
             continue
         if j not in steps:
@@ -571,7 +607,7 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk
             if st.refused == AGAIN or st.refused == j:
                 raise RecipeRefused("refused line to itself", f"the refused line of '{st.action}' leads back to its own step", j)
             w.node_of.append(len(w.nodes)); w.cost.append(0.0)
-            w.nodes.append(_Node(j, "refused", [(pair(st.refused, s), 1.0, ("refused", j))]))
+            w.nodes.append(_Node(j, "refused", [pair(st.refused, s)], [1.0], [REFUSED_LINE]))
             continue
         cost, outs = got
         keep[id(outs)] = outs
@@ -579,20 +615,24 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk
         k = node_index.get(nkey)
         if k is None:
             tot = sum(p for _, p in outs if p > 0)  # integer weights may pass a float's range: divided as integers
-            es = []
+            ds, ps, cs = [], [], []
             for t, p in outs:
                 if p <= 0:
                     continue
-                p = float(p / tot)
+                ps.append(float(p / tot))
                 if world.is_goal(t):
-                    es.append((-1, p, ("done", j)))
+                    ds.append(-1); cs.append(DONE_LINE)
                     continue
-                to, key = _route(st, look(t))
+                lk = look(t)
+                got_route = routed.get((j, lk))
+                if got_route is None:
+                    got_route = routed[(j, lk)] = _route_code(st, lk)
+                to, code = got_route
                 if to is None:
                     raise RecipeRefused("outcome with no line", f"an outcome of '{st.action}' matches no catch and the step has no otherwise line (rule 2)", j)
-                es.append((pair(to, t), p, key))
+                ds.append(pair(to, t)); cs.append(code)
             k = node_index[nkey] = len(w.nodes)
-            w.nodes.append(_Node(j, "use", es))
+            w.nodes.append(_Node(j, "use", ds, ps, cs))
         w.node_of.append(k); w.cost.append(float(cost))
     return w
 
@@ -613,14 +653,12 @@ def _solve(w: _Walk) -> _Solved:
     from scipy.sparse.csgraph import breadth_first_order
 
     n, nk = len(w.pairs), len(w.nodes)
-    e_node, e_dst, e_p, done = [], [], [], np.zeros(nk, bool)
-    for k, nd in enumerate(w.nodes):
-        for d, p, _ in nd.edges:
-            if d < 0:
-                done[k] = True
-            else:
-                e_node.append(k); e_dst.append(d); e_p.append(p)
-    e_node = np.asarray(e_node, np.int64); e_dst = np.asarray(e_dst, np.int64); e_p = np.asarray(e_p, float)
+    done = np.array([bool((nd.dst < 0).any()) for nd in w.nodes], bool)
+    keep = [nd.dst >= 0 for nd in w.nodes]
+    e_node = np.concatenate([np.full(int(m.sum()), k, np.int64) for k, m in enumerate(keep)] or [np.zeros(0, np.int64)])
+    e_dst = np.concatenate([nd.dst[m] for nd, m in zip(w.nodes, keep)] or [np.zeros(0, np.int64)])
+    e_p = np.concatenate([nd.p[m] for nd, m in zip(w.nodes, keep)] or [np.zeros(0)])
+    del keep
     node_of = np.asarray(w.node_of, np.int64)
     # finishing for certain: every pair must reach done (graph pairs -> nodes -> pairs, walked backwards from done)
     D = n + nk
@@ -635,15 +673,55 @@ def _solve(w: _Walk) -> _Solved:
         raise RecipeRefused("never finishes", "an item the recipe meets can never be finished by it (it loops without the target)", j if isinstance(j, int) else None)
     S = sp.csr_matrix((np.ones(n), (np.arange(n), node_of)), shape=(n, nk))
     E = sp.csr_matrix((e_p, (e_node, e_dst)), shape=(nk, n))
-    C = (sp.identity(nk, format="csc") - (E @ S)).tocsc()
-    lu = spl.splu(C)
+    C = (sp.identity(nk, format="csr") - (E @ S)).tocsr()
     c = np.asarray(w.cost, float)
-    y = lu.solve(np.asarray(E @ c, float))
-    V = c + S @ y
     e0 = np.zeros(n); e0[0] = 1.0
-    Z = lu.solve(np.asarray(S.T @ e0, float), trans="T")
+    b_value, b_visits = np.asarray(E @ c, float), np.asarray(S.T @ e0, float)
+    if nk <= DIRECT_NODES:
+        lu = spl.splu(C.tocsc())
+        y = lu.solve(b_value)
+        Z = lu.solve(b_visits, trans="T")
+    else:  # a big reach (R17's hinted plan: 307k nodes): the factors would not fit; an iterative solve to the float's last digits
+        y = _iterate(C, b_value)
+        Z = _iterate(C.T.tocsr(), b_visits)
+    V = c + S @ y
     N = e0 + E.T @ Z
     return _Solved(V, N, Z, float(V[0]))
+
+
+DIRECT_NODES = 20_000  # up to this many nodes the system is factored (exact); above it, solved by iteration (a cost guard, not a rule)
+RESTART_EVERY = 200  # GMRES's Krylov space before a restart
+ITERATIONS = 100  # GMRES restarts at most: a recipe whose chain needs more is not priced (RuntimeError: never a price)
+RESIDUAL = 1e-9  # the relative residual an iterative answer must reach, after refinement (it aims 100 times lower)
+
+
+def _iterate(A, b: np.ndarray) -> np.ndarray:
+    """x with A x = b for A = I - (a substochastic chain), by restarted GMRES with the diagonal as preconditioner (R17's hinted plan,
+    307k nodes: 5 s, residual 1e-11; BiCGSTAB broke down on the transposed system), refined while the residual falls; RuntimeError
+    where the residual is not reached (the caller gives no price)."""
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spl
+
+    if not np.any(b):
+        return np.zeros_like(b)
+    d = A.diagonal()
+    M = sp.diags(np.where(d != 0, 1.0 / d, 1.0))
+    scale = float(np.linalg.norm(b))
+    x = np.zeros_like(b)
+    for _ in range(3):
+        r = b - A @ x
+        if float(np.linalg.norm(r)) <= RESIDUAL / 100 * scale:
+            return x
+        dx, info = spl.gmres(A, r, rtol=RESIDUAL / 100, atol=0.0, restart=RESTART_EVERY, maxiter=ITERATIONS, M=M)
+        if not np.all(np.isfinite(dx)):
+            break
+        x = x + dx
+        if info != 0:
+            break
+    r = float(np.linalg.norm(b - A @ x))
+    if r <= RESIDUAL * scale:
+        return x
+    raise RuntimeError(f"the chain of {A.shape[0]:,} nodes was not solved within {ITERATIONS:,} restarts (residual {r / scale:.1e})")
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- rules
@@ -672,11 +750,20 @@ def _check_overlap(draft: RecipeDraft, w: _Walk) -> None:
                 raise RecipeRefused("catches overlap", f"an outcome of '{s.action}' matches {len(hit)} of its catches", s.id)
 
 
+def _sums(a: np.ndarray, b: np.ndarray, x: np.ndarray):
+    """((a, b), sum of x) over the distinct pairs of a and b."""
+    if not len(a):
+        return []
+    pairs, inv = np.unique(np.stack([a, b.astype(np.int64)]), axis=1, return_inverse=True)
+    tot = np.bincount(inv.ravel(), weights=x, minlength=pairs.shape[1])
+    return [((int(pairs[0, i]), int(pairs[1, i])), float(tot[i])) for i in range(pairs.shape[1])]
+
+
 def _drop_unused(draft: RecipeDraft, w: _Walk) -> RecipeDraft:
     used = defaultdict(float)
     for nd in w.nodes:
-        for _, p, key in nd.edges:
-            used[key] += p
+        for c in np.unique(nd.line[nd.p > 0]).tolist():
+            used[_key(nd.step, c)] += 1.0
     steps = []
     for s in draft.steps:
         catches = tuple(c for i, c in enumerate(s.catches) if used.get(("catch", s.id, i), 0.0) > 0)
@@ -798,14 +885,18 @@ def _arrivals(draft: RecipeDraft, w: _Walk, refused: bool = True) -> dict:
     False)."""
     out = defaultdict(set)
     out[draft.start_step].add(w.pairs[0][1])
+    pstep = w.pair_steps()
     for nd in w.nodes:
         j = nd.step
-        for d, _, key in nd.edges:
-            if d < 0:
-                continue
+        if not isinstance(j, int):
+            continue
+        to = np.where(nd.dst >= 0, pstep[np.maximum(nd.dst, 0)], -1)
+        m = (to >= 0) & (to != j)
+        if not refused:
+            m &= nd.line != REFUSED_LINE
+        for d in nd.dst[m].tolist():
             k, t = w.pairs[d]
-            if k != j and isinstance(k, int) and (refused or key[0] != "refused"):
-                out[k].add(t)
+            out[k].add(t)
     return out
 
 
@@ -878,9 +969,12 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
     _check_caps(draft, catches, signs)
     if len({st.id for st in draft.steps}) != len(draft.steps):
         raise RecipeRefused("step twice", "the draft names one step id twice")
+    if any(st.id < 0 for st in draft.steps):
+        raise RecipeRefused("step id", "a step id is a number from 0 up")
     w = _walk(world, draft, reach_cap)
     _check_overlap(draft, w)
-    before = _solve(w).mean
+    first = _solve(w)
+    before = first.mean
     draft = _drop_unused(draft, w)
     w = _walk(world, draft, reach_cap)  # the line keys of the walk count the catches that are left
     cache: dict = {}
@@ -903,8 +997,10 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
         w = _walk(world, draft, reach_cap)
         draft = _drop_unused(draft, w)
     w = _walk(world, draft, reach_cap)
-    solved = _solve(w)
-    if not (math.isfinite(solved.mean) and math.isclose(solved.mean, before, rel_tol=1e-9, abs_tol=1e-9)):
+    # the same routing walks to the same pairs and nodes in the same order: without a change of rule 10, the first solve stands
+    solved = first if not notes and len(w.pairs) == len(first.V) else _solve(w)
+    exact = len(w.nodes) <= DIRECT_NODES  # an iterated solve is good to about 1e-9 of its residual, not to the last digit
+    if not (math.isfinite(solved.mean) and math.isclose(solved.mean, before, rel_tol=1e-9 if exact else 1e-6, abs_tol=1e-9)):
         raise RecipeRefused("price not kept", f"bringing the draft to rule 10 moved its price ({before!r} -> {solved.mean!r}): a fault of this code")
     _check_caps(draft, catches, signs)
     _check_overlap(draft, w)
@@ -913,32 +1009,40 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
 
 
 MAX_OVER = 0.25  # a recipe dearer than the full plan by more than this share is not offered as the short recipe (#1816; a setting)
-NOT_SEARCHED = "none has been looked for on this target yet"  # no draft: the search that finds one for any target is not built (#1816)
+NOT_SEARCHED = "none has been looked for on this target yet"  # no draft and a world the search cannot read (no plan in it)
 
 
 @dataclass(frozen=True)
 class NoShortRecipe:
     """The plan has no short recipe, and why, in a player's words: shown beside the full plan, which is then the plan to follow (OR-59's
     label stays the plan's). `rule` names the rule a draft broke (None when no draft was given or it was too dear); `over_plan` is the
-    share a too-dear recipe cost above the plan (None otherwise)."""
+    share a too-dear recipe cost above the plan (None otherwise); `searched` what the search did, in words."""
 
     reason: str
     plan_mean: float
     rule: str | None = None
     over_plan: float | None = None
+    searched: tuple[str, ...] = ()
 
 
 def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,
-                  reach_cap: int = REACH_CAP) -> ShortRecipe | NoShortRecipe:
-    """What the planner gives beside a finished plan: its short recipe, or `NoShortRecipe` with the reason (no draft, a rule the draft
-    breaks, or a recipe dearer than the plan by more than `max_over`). Never raises for a draft; most plans have no short recipe."""
+                  reach_cap: int = REACH_CAP, seconds: float | None = None) -> ShortRecipe | NoShortRecipe:
+    """What the planner gives beside a finished plan: its short recipe, or `NoShortRecipe` with the reason (a rule the draft breaks, a
+    recipe dearer than the plan by more than `max_over`, or a search that found none). With no draft, the recipe is searched for
+    (`_recipe_search.find_recipe`, within `seconds`, a setting of the machine). Never raises for a draft; many plans have no short recipe."""
     if hasattr(world, "abstraction") and hasattr(world, "offers"):
         from ._recipe_plan import plan_world
 
         world = plan_world(world)
     plan_mean = float(world.plan_mean)
     if draft is None:
-        return NoShortRecipe(NOT_SEARCHED, plan_mean)
+        if not (hasattr(world, "plan_action") and hasattr(world, "plan_value")):
+            return NoShortRecipe(NOT_SEARCHED, plan_mean)
+        from ._recipe_search import SECONDS, find_recipe
+
+        found, _ = find_recipe(world, catches=catches, signs=signs, max_over=max_over, reach_cap=reach_cap,
+                               seconds=SECONDS if seconds is None else seconds)
+        return found
     try:
         r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap)
     except RecipeRefused as refused:
@@ -980,20 +1084,24 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         else:
             uses[j] += n
             spend[j] += n * w.cost[i]
+    pstep = w.pair_steps()
     for k, nd in enumerate(w.nodes):
         j = nd.step
         if not isinstance(j, int):
             continue
         z = float(solved.Z[k])
-        for d, p, key in nd.edges:
-            f = z * p
-            if key[0] == "done":
-                done_flow[j] += f
-                continue
-            line_flow[key] += f
-            k = w.pairs[d][0]
-            if isinstance(k, int) and k != j:
-                arrivals[k][(key[0], j, key[2] if key[0] == "catch" else None)] += f
+        f = z * nd.p
+        done = nd.dst < 0
+        done_flow[j] += float(f[done].sum())
+        rest = ~done
+        dst, code, f = nd.dst[rest], nd.line[rest], f[rest]
+        for c in np.unique(code).tolist():
+            line_flow[_key(j, c)] += float(f[code == c].sum())
+        to = pstep[dst]
+        away = (to >= 0) & (to != j)
+        for (kk, c), x in _sums(to[away], code[away], f[away]):
+            key = _key(j, c)
+            arrivals[kk][(key[0], j, key[2] if key[0] == "catch" else None)] += x
     entries[draft.start_step] += 1.0
     for k, arr in arrivals.items():
         for a, f in arr.items():
@@ -1090,10 +1198,13 @@ def _outline(steps: Sequence[RecipeStep], finish: Sequence[FinishLine]) -> tuple
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- record
-def record_world(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP) -> dict:
+def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP,
+                 seconds: float | None = None) -> dict:
     """The world as far as the recipe of `draft` reads it, as plain data (`RecordedWorld.from_dict` reads it back): every state it meets
     with its look and goal mark, and every (state, action) it asks with the answer (a price and outcome chances, or refused). A recipe
-    re-priced on the record equals the one priced on the world, without the plan file (the committed test of #1816)."""
+    re-priced on the record equals the one priced on the world, without the plan file (the committed test of #1816). With no draft, the
+    world as far as the search reads it (`_recipe_search.find_recipe` with these settings), the plan's own action and value on every
+    state included: the same search on the record finds the same recipe (#1967)."""
     ids: dict = {}
     uses: dict = {}
     laws: dict = {}  # an outcome law -> its number: many items share one (an essence's law hardly depends on the item it rerolls)
@@ -1123,15 +1234,21 @@ def record_world(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
         from ._recipe_plan import plan_world
 
         world = plan_world(world)
-    short_recipe(_Logged(), draft, catches=catches, signs=signs, reach_cap=reach_cap)
+    if draft is not None:
+        short_recipe(_Logged(), draft, catches=catches, signs=signs, reach_cap=reach_cap)
+    else:
+        from ._recipe_search import SECONDS, find_recipe
+
+        find_recipe(_Logged(), catches=catches, signs=signs, reach_cap=reach_cap, seconds=SECONDS if seconds is None else seconds)
     looks = []
     for s in ids:
         lk = world.look(s)
         looks.append({"rarity": lk.rarity, "status": list(lk.status), "open_prefixes": lk.open_prefixes, "open_suffixes": lk.open_suffixes,
                       "flags": sorted(lk.flags), "goal": bool(world.is_goal(s))})
-    actions = sorted({x.action for x in draft.steps})
+    actions = sorted({x.action for x in draft.steps} if draft is not None else {k.split("|", 1)[1] for k in uses})
     flags = sorted({f for x in looks for f in x["flags"]})
-    return {
+    plan = [[world.plan_action(s), world.plan_value(s)] for s in ids] if draft is None else None
+    return ({"plan": plan} if plan is not None else {}) | {
         "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
         "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in world.wanted],
         "price_day": world.price_day,
@@ -1163,6 +1280,10 @@ class RecordedWorld:
         self._looks = [Look(x["rarity"], tuple(x["status"]), x["open_prefixes"], x["open_suffixes"], frozenset(x["flags"])) for x in d["states"]]
         laws = [[(int(t), float(p)) for t, p in law] for law in d["laws"]]
         self._uses = {k: (None if v is None else (float(v[0]), laws[int(v[1])])) for k, v in d["uses"].items()}
+        plan = d.get("plan")
+        if plan is not None:  # a record of the search: the plan's own action and value on each state (a record of a draft has none)
+            self.plan_action = lambda state: plan[state][0]
+            self.plan_value = lambda state: None if plan[state][1] is None else float(plan[state][1])
 
     def use(self, state, action):
         return self._uses.get(f"{state}|{action}")

@@ -202,17 +202,18 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
 
 
 def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data=None) -> int:
-    """`recipe PLAN DRAFT`: the short recipe of a saved plan, routed as the draft says (a recipe file of the hand prototype)."""
+    """`recipe PLAN [DRAFT]`: the short recipe of a saved plan, routed as the draft says (a recipe file), or searched for without one."""
     from ..config import load_config
     from ..data import load_game_data
     from ._plan_file import load_plan
 
-    parser = argparse.ArgumentParser(prog="crafting-system recipe", description="Print the short recipe of a saved plan, routed by a draft file.")
+    parser = argparse.ArgumentParser(prog="crafting-system recipe", description="Print the short recipe of a saved plan: searched for, or routed by a draft file.")
     parser.add_argument("plan", help="a plan file written by --save-plan")
-    parser.add_argument("draft", nargs="?", help="the recipe's routing (JSON: steps with action, catches, else, refused); without it the plan has no short recipe yet")
+    parser.add_argument("draft", nargs="?", help="the recipe's routing (JSON: steps with action, catches, else, refused); without it the recipe is searched for")
     parser.add_argument("--catches", type=int, default=3, help="at most this many checks a step (default 3)")
     parser.add_argument("--signs", type=int, default=1, help="at most this many things to look at in one check (default 1, the owner's form)")
     parser.add_argument("--max-over", type=float, default=25.0, help="offer a recipe only within this many percent over the full plan (default 25)")
+    parser.add_argument("--seconds", type=float, default=None, help="the search's time budget in seconds (default: the planner's, a setting of the machine)")
     parser.add_argument("--plan-of-older-code", action="store_true",
                         help="read a plan file written by older plan-making code (as the board pipeline reads them); its classes must still load")
     args = parser.parse_args(list(argv))
@@ -224,5 +225,5 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
     except RecipeRefused as refused:  # a draft file that says a thing no sign says, or hides a refusal
         print(no_recipe_text(NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", float(plan.craft_mean + plan.start_price.chaos), refused.rule)), end="")
         return 0
-    print(recipe_text(recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0)), end="")
+    print(recipe_text(recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0, seconds=args.seconds)), end="")
     return 0

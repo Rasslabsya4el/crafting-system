@@ -91,6 +91,24 @@ class PlanWorld:
     def is_goal(self, state) -> bool:
         return bool(self.plan.is_goal(state))
 
+    # -- the plan itself (what the recipe search reads, `_recipe_search`)
+    def plan_action(self, state) -> str | None:
+        """The label of the plan's own action on `state`, None on a goal or an item the plan does not meet."""
+        pol = self.plan.policy
+        offer = getattr(pol, "offer", None)
+        if offer is not None:  # a packed policy names its offer without building the action
+            try:
+                return str(offer(state).label)
+            except KeyError:
+                return None
+        a = pol.get(state)
+        return None if a is None else str(a.label)
+
+    def plan_value(self, state) -> float | None:
+        """The plan's expected cost of the mods from `state` (the finish, the same on every goal, left out), None where it has none."""
+        v = self.plan.solution.values.get(state)
+        return None if v is None else float(v)
+
     # -- what a player sees
     def _side(self, mod_id: str) -> str | None:
         if mod_id not in self._sides:
