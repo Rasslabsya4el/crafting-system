@@ -126,7 +126,11 @@ def test_the_small_target_prints_its_steps_and_its_hand_worked_cost(data, files)
     tail = text[len(GOLDEN):].splitlines()
     assert tail[0] == "" and tail[1].startswith("Considered: Orb of Transmutation (0.005681 Exalted Orbs), ")
     assert tail[2].startswith("Left out, no price in the price file: Regal Orb, ") and "Greater Essence of Ruin" in tail[2]
-    assert tail[3].startswith("Left out, offered only when asked: Essence of Horror (a thin market")
+    thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
+    assert tail[3] == (
+        f"Left out, offered only when asked: Fracturing Orb, Essence of Horror ({thin.format(2)}), Essence of Hysteria "
+        f"({thin.format(3)}), Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."
+    )
 
 
 def test_the_states_that_differ_only_in_a_mod_the_target_does_not_use_are_one_step(data, files):
