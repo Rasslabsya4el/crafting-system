@@ -147,13 +147,18 @@ def _item(card: ItemCard, target: bool = False, caption: str = "") -> str:
     return "".join(parts)
 
 
+def _others(n: int, what: str) -> str:
+    """The caption of a closed element of cards: "the card of the other result", "the cards of the other 3 results" (#2115: "the other 1 results")."""
+    return f"the card of the other {what}" if n == 1 else f"the cards of the other {n} {what}s"
+
+
 def _branches(branches) -> str:
     """The branch cards, each under its caption; the cards of the rows a step's list folds sit in one closed element, where those rows are."""
     out, folded = [], []
 
     def close() -> None:
         if folded:
-            out.append(f"<details><summary>{escape(f'the cards of the other {len(folded)} rows')}</summary>{''.join(folded)}</details>")
+            out.append(f"<details><summary>{escape(_others(len(folded), 'row'))}</summary>{''.join(folded)}</details>")
             folded.clear()
 
     for branch in branches:
@@ -246,10 +251,10 @@ def _outcome_cards(row) -> str:
         rest = [card for at, card in enumerate(drawn) if at not in open_]
         drawn = [card for at, card in enumerate(drawn) if at in open_]
         if rest:
-            drawn.append(f"<details><summary>{escape(f'the cards of the other {len(rest)} results')}</summary>{''.join(rest)}</details>")
+            drawn.append(f"<details><summary>{escape(_others(len(rest), 'result'))}</summary>{''.join(rest)}</details>")
     elif len(drawn) > SHOWN_CARDS:
         rest = drawn[SHOWN_CARDS - 1 : -1]
-        drawn = [*drawn[: SHOWN_CARDS - 1], f"<details><summary>{escape(f'the cards of the other {len(rest)} results')}</summary>{''.join(rest)}</details>", drawn[-1]]
+        drawn = [*drawn[: SHOWN_CARDS - 1], f"<details><summary>{escape(_others(len(rest), 'result'))}</summary>{''.join(rest)}</details>", drawn[-1]]
     return "".join(drawn)
 
 

@@ -592,7 +592,10 @@ def _uses_words(text: str) -> str:
     text = re.sub(r"^1 uses\b", "1 use", text)
     if not re.search(r"uses|use each|each time|\buse\b", text):
         lead = re.match(r"^(≈ )?[\d.,]+", text)
-        text = f"{lead.group(0)} uses on average{text[lead.end():]}" if lead else text
+        if lead and lead.group(0) == "1":  # a one-use step (a bench craft made once, the opening orb of a bought item): no plural (#2115)
+            return f"used once{text[lead.end():]}"
+        unit = "use" if lead and lead.group(0) == "≈ 1" else "uses"
+        text = f"{lead.group(0)} {unit} on average{text[lead.end():]}" if lead else text
     return text
 
 
@@ -4089,9 +4092,11 @@ class _View:
             _plain("Note", *notes),
         ))
 
-    def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool]:
-        """The wanted mods the items of `edge` hold that the step it leads to throws away there, in words, and whether that step rerolls
-        (#1954).
+    def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool, list[tuple[float, frozenset[str]]] | None]:
+        """The wanted mods the items of `edge` hold that the step it leads to throws away there, in words, whether that step rerolls (#1954),
+        and, per landing state that holds one, its part of the step's uses (the edge's `shares`) with the named mods it holds (#2116: R20
+        step 4 sent ≈45% of its uses to the essence and ≈2.5% held a named mod; the share sent on alone was read as the share that loses
+        one); None when the flow gives no shares.
 
         A use's own loss is the edge's `lost`, said on its "On failure" line; this is what the next step does to what is left: a step that
         rerolls the item (`rerolls`: an essence, a Chaos Orb, a reforge) throws away a held wanted mod that one of its outcomes, from an item
@@ -4101,10 +4106,10 @@ class _View:
         the same mod (R13: a Fire Resistance read as a Cold one after a Remove Crafted Mods); it is said as one of the group. ([], False) for
         a goal, a loop on the step itself, a restart (the item is given up, said as such) and a step with no action."""
         if edge.kind not in ("forward", "failure") or edge.to is None or edge.to == step.number or self.restarts(edge):
-            return [], False
+            return [], False, []
         there = self.flow.steps[edge.to - 1]
         if there.action is None:
-            return [], False
+            return [], False, []
         rerolls = self.rerolls(there)
         leaves: set[int] = set()
         groups: set[tuple[int, ...]] = set()
@@ -4114,33 +4119,34 @@ class _View:
         chain = self.chain
         met = _met(chain)  # rows: the chain's states, then its goals (`m + j`)
         kernels = chain.kernels
-        seen: set[tuple[int, bytes]] = set()
-        for state in edge.states:
+        seen: dict[tuple[int, bytes], frozenset[str]] = {}  # per kernel and leaves met: the named mods the next step throws away
+        parts: list[tuple[float, frozenset[str]]] = []
+        for at, state in enumerate(edge.states):
             row = index.get(state)
             if row is None or chain.kernel[row] < 0:
                 continue
             k = int(chain.kernel[row])
             held = met[row]
-            if (k, held.tobytes()) in seen:  # what the next step throws away depends on the item only through its kernel and the leaves it meets
-                continue
-            seen.add((k, held.tobytes()))
-            span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
-            succ = kernels.k_succ[span][kernels.k_prob[span] > 0]
-            after = succ[succ < chain.m]  # a goal keeps every wanted mod
-            if not len(after):
-                continue
-            for i in np.flatnonzero(held):
-                i = int(i)
-                group = self.leaf_group(i)
-                members = [i] if group is None else list(group[1])
-                if group is not None and tuple(members) in groups:
-                    continue
-                gone = int((met[after][:, members].sum(axis=1) < held[members].sum()).sum())
-                if gone and (rerolls or gone == len(succ)):
-                    (leaves.add(i) if group is None else groups.add(tuple(members)))
-        words = [self.leaf_text(i) for i in sorted(leaves)]  # as the cards say it (OR-15)
+            key = (k, held.tobytes())
+            if key not in seen:  # what the next step throws away depends on the item only through its kernel and the leaves it meets
+                named: set[str] = set()
+                span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
+                succ = kernels.k_succ[span][kernels.k_prob[span] > 0]
+                after = succ[succ < chain.m]  # a goal keeps every wanted mod
+                for i in np.flatnonzero(held) if len(after) else ():
+                    i = int(i)
+                    group = self.leaf_group(i)
+                    members = [i] if group is None else list(group[1])
+                    gone = int((met[after][:, members].sum(axis=1) < held[members].sum()).sum())
+                    if gone and (rerolls or gone == len(succ)):
+                        named.add(self.leaf_text(i) if group is None else self._group_text(tuple(members)))  # as the cards say it (OR-15)
+                        (leaves.add(i) if group is None else groups.add(tuple(members)))
+                seen[key] = frozenset(named)
+            if seen[key] and at < len(edge.shares):
+                parts.append((edge.shares[at], seen[key]))
+        words = [self.leaf_text(i) for i in sorted(leaves)]
         words += [self._group_text(members) for members in sorted(groups)]
-        return list(dict.fromkeys(words)), rerolls
+        return list(dict.fromkeys(words)), rerolls, (parts if len(edge.shares) == len(edge.states) else None)
 
     def _group_text(self, members: tuple[int, ...]) -> str:
         """A k-of-n group's members as one: "the target's Fire Resistance / Cold Resistance / Lightning Resistance mods · T1 or T2" (the item may hold one or several)."""
@@ -4191,30 +4197,72 @@ class _View:
 
     def thrown_lines(self, step: Step) -> list[str]:
         """One note per step the uses of `step` send the item on to that throws away wanted mods it holds (`thrown`): R24 step 4's Exalted
-        Orb sends ≈67% of uses back to step 2's essence, which rerolls the resistance the item held (#1954, #1942, #1800, #1798)."""
+        Orb sends ≈67% of uses back to step 2's essence, which rerolls the resistance the item held (#1954, #1942, #1800, #1798).
+
+        Two figures, each of the step's list's own count (uses, or the items that come here at a sure craft or a start over's second orb):
+        the share sent there, as the list's rows add it up, and the share sent there holding a named mod, the one that loses it (#2116: R20
+        step 4 said ≈45% sent on, read as ≈45% losing the Mine Damage, where ≈0.6% held one); one figure when every item sent holds one."""
         places: dict[int, list] = {}
         if step.action is None or step.action.label == DRAW_LABEL or self.rerolls(step):
             return []  # a bought listing's mods are no progress (its caption says the next step rerolls them); a step that rerolls says so itself
         for edge in step.edges:
-            lost, rerolls = self.thrown(step, edge)
+            lost, rerolls, parts = self.thrown(step, edge)
             if lost:
-                place = places.setdefault(edge.to, [[], 0.0, rerolls])
+                place = places.setdefault(edge.to, [[], 0.0, rerolls, []])
                 place[0].extend(word for word in lost if word not in place[0])
+                place[3] = None if parts is None or place[3] is None else place[3] + parts
         for to, place in places.items():  # the share of every use that goes there, as the step's list counts it (crafter on R14 step 13)
             place[1] = math.fsum(edge.chance for edge in step.edges if edge.to == to)
+        # a start over's second orb reads what the orb made, no use (#1961); a sure craft's list counts the items that come (crafter on R20 step 6)
+        items = bool(self.wipe_senders(step)) or (self.sure(step.action) and step.action.label != RESTART)
         lines = []
-        of = "the items go on to" if self.wipe_senders(step) else "uses send the item to"  # a start over's second orb: its row reads what the orb made, no use (#1961)
-        for to, (lost, share, rerolls) in sorted(places.items()):
+        for to, (lost, share, rerolls, parts) in sorted(places.items()):
+            holding = None
+            if parts is not None:  # a mod held on a sliver of the items sent is no news (crafter on R14 step 12: Attack Speed on ≈0.0012%)
+                said = {word: math.fsum(part for part, words in parts if word in words) for word in lost}
+                lost = [word for word in lost if said[word] >= THROWN_NAMED_MIN]
+                holding = math.fsum(part for part, words in parts if words & set(lost))
+                if not lost:
+                    continue
             there = self.flow.steps[to - 1]
-            locked = rerolls and there.action is not None and self.lock_reroll_note(there.action, there) is not None
-            # under a side lock the reroll keeps the locked side (crafter on R20: "rerolls the item" read as Mine T1 lost too)
-            what = "rerolls the side its lock does not hold, the lock among them" if locked else "rerolls the item" if rerolls else "takes mods off the item"
+            what, side = self._thrown_what(there, rerolls)
+            mods = _and(lost, "or") + (f" among its {side}" if side else "")
+            # several named, or a k-of-n group's members: the one or ones it holds (crafter on R14 step 9, checker on #2116)
+            loses = "that mod" if len(lost) == 1 and not lost[0].startswith("the target's ") else "what it holds of them"
+            sent = f"{chance_text(share)} of the items go on to" if items else f"{chance_text(share)} of uses send the item to"
+            if holding is None:
+                held = f"an item sent there that holds {mods} loses {loses} there"
+            elif holding >= share - THROWN_NAMED_MIN:  # every item sent holds one, but for a sliver too small to name (checkers on #2116)
+                held = f"every item sent there holds {mods} and loses {loses} there"
+            elif items:
+                loses = loses.replace("what it holds", "what they hold")
+                held = f"{chance_text(holding)} of the items go there holding {mods}, and lose {loses} there"
+            else:
+                held = f"{chance_text(holding)} of uses send it there holding {mods}, and it loses {loses} there"
             fractured = rerolls and any(getattr(state, "fractured", ()) for edge in step.edges if edge.to == to for state in edge.states)
             lines.append(
-                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses what it holds of "
-                f"{_and(lost, 'or')}" + ("; a fractured mod stays" if fractured else "")  # said only where an item there holds one (crafter on R20)
+                f"{sent} step {to + 1} ({self.title(there.action, there)}), which {what}; {held}"
+                + ("; a fractured mod stays" if fractured else "")  # said only where an item there holds one (crafter on R20)
             )
         return lines
+
+    def _thrown_what(self, there: Step, rerolls: bool) -> tuple[str, str]:
+        """What step `there` does to the item, in the game's terms, and the side its reroll throws away under a side lock ("" when none).
+
+        Under a side lock the reroll keeps the locked side and rerolls the other, the lock among them: the lock is a mod of that side (the
+        wiki's metamod table, `lock_reroll_note`). #2116: "rerolls the side its lock does not hold, the lock among them" named a lock the
+        sending step does not show and read as a contradiction."""
+        if not rerolls:
+            return "takes mods off the item", ""
+        locks = self._lock_texts(there.states) if there.action is not None and self.lock_reroll_note(there.action, there) else []
+        kept = {"suffixes" if lock.startswith("Suffixes") else "prefixes" if lock.startswith("Prefixes") else "" for lock in locks}
+        if len(kept) != 1 or "" in kept:
+            return "rerolls the item", ""
+        keep = kept.pop()
+        other = "prefixes" if keep == "suffixes" else "suffixes"
+        lock = locks[0]
+        # the lock is itself one of the rerolled side's mods: it goes, and is crafted again (crafter on R20 step 6: "among them" read as kept)
+        return f"keeps the {keep} (the item's {lock} craft holds them) and rerolls the {other}, so the {lock} craft goes too", other
 
     def rerolls(self, step: Step) -> bool:
         """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of
@@ -5130,6 +5178,8 @@ def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Targe
 
 PRICES_FIELD = "Prices"  # the goal card's field of every price the page uses
 AFTER_EACH_USE = "After each use"  # the label of a step's list of what to look at after a use
+THROWN_NAMED_MIN = 1e-4  # a wanted mod held on fewer than one in 10,000 of the step's uses is not named in its thrown note (#2116: R14 step 12
+# named Attack Speed T1 held on ≈0.0012% beside the gems on ≈2.7%, read as the start over costing the Attack Speed)
 FREE_SPEND = 0.005  # Chaos: a spend gap under half a hundredth of a Chaos is the planner's epsilon cost of a free step, not money (#2088)
 
 
@@ -5194,7 +5244,8 @@ def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | Non
 
     def spent(kind: str, cost: dict[str, float], used: dict[str, float]) -> str:
         times = used.get(kind)
-        return money(cost[kind]) + (f" ({count(times)} use{'' if times == 1 else 's'})" if times else "")
+        said = count(times) if times else ""
+        return money(cost[kind]) + (f" ({said} use{'' if said in ('1', '≈ 1') else 's'})" if times else "")  # "≈ 1 use" (#2115)
 
     for kind in named:
         here, there = ours.get(kind, 0.0) > 0, theirs.get(kind, 0.0) > 0

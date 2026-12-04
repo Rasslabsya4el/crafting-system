@@ -21,7 +21,7 @@ from crafting_system.cli._route_view import _Column, _rare_uses, _View, _words, 
 from crafting_system.items import Side
 from crafting_system.planner._offers import Offer, PricedOffer
 from crafting_system.planner._proof_words import _guide_words
-from crafting_system.prices.provenance import HISTORY, OBSERVATIONS, TRADE, Provenance
+from crafting_system.prices.provenance import HISTORY, OBSERVATIONS, TRADE, Provenance, HAND_SET, WIDER
 
 FENUMAL = "Fenumal Plagued Arachnid"
 
@@ -40,6 +40,10 @@ def test_the_supply_a_reading_saw_is_said_by_what_it_counts():
     assert supply_words(Provenance(HISTORY, "Allflame", "2026-07-31", 33_076.0)) == "33,076 units traded that day"
     assert supply_words(Provenance(TRADE, "Allflame", "2026-11-10", 5.0, listings=5)) == "5 units listed"
     assert supply_words(Provenance(TRADE, "Allflame", "2026-11-10")) is None
+    # a price set by hand from a search's cheapest listings: one count, of that search (#2115: "5 units listed" beside "few or none")
+    hand = Provenance(HAND_SET, "Allflame", "2026-11-10", 5.0, listings=5, item=WIDER, for_item="rarity nonunique", exact_listings=0)
+    assert supply_words(hand, 164) == "the mean of the 5 cheapest of the 164 listings its search found"
+    assert supply_words(hand) == "the mean of the 5 cheapest listings its search found"
     line = use_line(use(FENUMAL, 435.07))
     assert line == f"{FENUMAL}: 95 Chaos, poe.ninja daily rows, Allflame, 2026-07-31, 246 listings seen that day, the plan buys about 435"
 

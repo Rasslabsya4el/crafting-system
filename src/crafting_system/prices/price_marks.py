@@ -147,7 +147,7 @@ def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None) ->
         return (PriceMark(ESTIMATED, "an estimate: no market lists this item"),)
     if p.kind == HAND_SET:  # OR-44: set by hand and marked; a number set from a wider item's search names that item and the exact one's listings
         if p.item == WIDER:
-            hand = PriceMark(HAND_SET_MARK, "a price set by hand: the exact item's own listings (few or none) are not what a player pays")
+            hand = PriceMark(HAND_SET_MARK, "a price set by hand: the exact item's own listings are not what a player pays")
             return (hand, PriceMark(STAND_IN, _stand_in_words(p)))
         if p.for_item:  # #1472: the number of the item planned, set from the listings of a wider search that was read (`for_item` names it)
             return (PriceMark(HAND_SET_MARK, HAND_SET_EXACT_WORDS.format(search=p.for_item)),)
