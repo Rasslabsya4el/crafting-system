@@ -1,8 +1,9 @@
 """The one check of the CI run (ticket #165): green only when every shard of every system passed.
 
-Reads the folder the shard jobs uploaded, one subfolder `results-<system>-<shard>` each with `junit.xml`,
+Reads the folder the shard jobs uploaded, one subfolder `<prefix>-<system>-<shard>` each with `junit.xml`,
 `shard.json` (what `--shard-report` wrote) and `durations.json` (what `--record-durations` wrote), and prints a
-Markdown report; the same text goes to `$GITHUB_STEP_SUMMARY` when that is set. Exit 1 when:
+Markdown report; the same text goes to `$GITHUB_STEP_SUMMARY` when that is set. The prefix is `results` for PoE1's shards and
+`results-poe2` for the PoE2 suite's (#2063); `ci.yml` runs this once for each. Exit 1 when:
 
 - a shard of a system is missing, or has no result files (the job died, was cancelled or timed out);
 - a test failed or errored;
@@ -62,7 +63,9 @@ def read_durations(folder: Path) -> dict:
         return {"tests": {}, "groups": {}}
 
 
-def check(results: Path, systems: list[str], shards: int, min_tests: int = 1) -> tuple[list[str], list[str], dict, dict]:
+def check(
+    results: Path, systems: list[str], shards: int, min_tests: int = 1, prefix: str = "results"
+) -> tuple[list[str], list[str], dict, dict]:
     """(problems, report lines, mean seconds per test, mean seconds and tests per group) of the whole run."""
     problems: list[str] = []
     lines = ["| system | shards | tests | passed | skipped | failed | slowest shard |", "|---|---|---|---|---|---|---|"]
@@ -73,7 +76,7 @@ def check(results: Path, systems: list[str], shards: int, min_tests: int = 1) ->
     for system in systems:
         found = {}
         for number in range(1, shards + 1):
-            folder = results / f"results-{system}-{number}"
+            folder = results / f"{prefix}-{system}-{number}"
             shard = read_shard(folder) if folder.is_dir() else None
             if shard is None:
                 problems.append(f"{system} shard {number}/{shards}: no result files (the job did not finish)")
@@ -143,7 +146,9 @@ def check(results: Path, systems: list[str], shards: int, min_tests: int = 1) ->
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("results", type=Path, help="folder holding the results-<system>-<shard> folders")
+    parser.add_argument("results", type=Path, help="folder holding the <prefix>-<system>-<shard> folders")
+    parser.add_argument("--prefix", default="results", help="the shard folders' prefix: results (PoE1), results-poe2 (PoE2)")
+    parser.add_argument("--title", default="CI summary", help="the heading of the report")
     parser.add_argument("--shards", type=int, required=True, help="shards per system")
     parser.add_argument("--systems", required=True, help="comma-separated system names as in the folder names")
     parser.add_argument("--merged-durations", type=Path, help="write the mean seconds and tests per group here")
@@ -151,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--job-result", default="success", help="result of the shard jobs as the workflow knows it")
     args = parser.parse_args(argv)
 
-    problems, lines, mean, mean_groups = check(args.results, args.systems.split(","), args.shards, args.min_tests)
+    problems, lines, mean, mean_groups = check(args.results, args.systems.split(","), args.shards, args.min_tests, args.prefix)
     if args.job_result != "success":
         problems.append(f"the shard jobs ended as '{args.job_result}'")
     if args.merged_durations is not None:
@@ -165,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         lines += [f"- {sec:.1f} s  `{nodeid}`" for nodeid, sec in top]
 
     verdict = "FAILED" if problems else "all shards passed"
-    text = "\n".join([f"## CI summary: {verdict}", "", *lines, *([""] + [f"- PROBLEM: {p}" for p in problems] if problems else [])])
+    text = "\n".join([f"## {args.title}: {verdict}", "", *lines, *([""] + [f"- PROBLEM: {p}" for p in problems] if problems else [])])
     print(text)
     target = os.environ.get("GITHUB_STEP_SUMMARY")
     if target:
