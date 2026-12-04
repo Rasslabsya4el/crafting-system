@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from crafting_system.budget import running
+from crafting_system.budget import active, running
 from crafting_system.actions import sharing
 from crafting_system.data import GameData
 from crafting_system.prices import PriceFile
@@ -39,8 +39,10 @@ from ._envelope import Net
 from ._envelope_plan import certificate_gap, certificate_gap_text
 from ._limits import approximate_limits
 from ._plan import Plan, PlanError, StartPrice, add_risk, as_budget, make_plan, resolve_start_price, with_bindings, with_methods
+from ._fractured_starts import fractured_mod_starts
 from ._start_options import StartContext, StartList, StartSource, combine, vendor_recipe_starts
 from ._start_types import (
+    NOT_PRICED,
     SOURCE_PLAIN,
     ConsideredStart,
     Reading,
@@ -51,7 +53,9 @@ from ._start_types import (
 
 PLAIN_KEY = "plain"
 PLAIN_LABEL = "the target's own start item"
-SOURCES: tuple[StartSource, ...] = (vendor_recipe_starts,)  # a bought-item source (research #337) is one more entry
+SOURCES: tuple[StartSource, ...] = (vendor_recipe_starts, fractured_mod_starts)  # a bought-item source (research #337) is one more entry
+NO_TIME_LEFT = "its break-even was not worked out: the run's limit had ended when its turn came"
+NOT_FOR_A_PLAN = ("watch", "route_actions", "judges_route")  # what a break-even's plan does not take: it is no plan of the answer, and judges no route
 
 
 def plain_candidate(
@@ -196,7 +200,8 @@ def _with_starts(
         return make_plan(data, target, prices, start_price=start_price, offers=offers, **kwargs)
 
     plain = plain_candidate(data, target, prices, start_price, price_source)
-    order = [plain, *sorted(listing.candidates, key=_by_price)]
+    unpriced = [candidate for candidate in listing.candidates if candidate.price is None]  # #354: planned only for their break-even, after the answer
+    order = [plain, *sorted((candidate for candidate in listing.candidates if candidate.price is not None), key=_by_price)]
     outcomes: dict[str, _Outcome] = {}
     skipped: dict[str, str] = {}
     by_reading: list[ReadingChoice] = []
@@ -239,12 +244,47 @@ def _with_starts(
         else:
             state = "chosen" if candidate.key == chosen_key else "planned"
             considered.append(ConsideredStart(candidate, state, outcome.mean_remaining, outcome.total, outcome.approximate, outcome.proved))
+    best = by_reading[0].total  # the answer's total at the plan reading: what an unpriced start must beat
+    considered.extend(break_even(data, target, prices, candidate, best, offers=offers, **kwargs) for candidate in unpriced)
     choice = StartChoice(
         chosen, tuple(considered), listing.refused, listing.axes, tuple(by_reading), _claims(chosen, order, tuple(by_reading))
     )
     # a start whose plan is only proved within a gap can be cheaper than shown by that gap, so the answer is the cheapest only to within it (#826)
     limits = approximate_limits(plan.limits) if any(outcome.proved for outcome in outcomes.values()) else plan.limits
     return dataclasses.replace(plan, starts=choice, limits=limits)
+
+
+def break_even(data: GameData, target: Target, prices: PriceFile, candidate: StartCandidate, total: float, **kwargs: Any) -> ConsideredStart:
+    """The row of a start option with no price (#354): the price under which it beats the answer of total `total` (its break-even).
+
+    The plan from it is made as if it cost `total` (a restart buys it again at that price), crafting cost C. At any price P under `total` the
+    plan from it costs at most P + C, since a cheaper restart is never a dearer option; so it beats `total` whenever P is under `total` - C,
+    and that is the break-even said. Where restarts are never worth their price (each reroll starts over by itself) it is exact; elsewhere the
+    option may still win a little above it. A start that does not win under `total` never wins, so no price above it needs a plan. The search
+    runs on the run's one clock, after the answer and its risk, and takes only what the machine's net leaves (OR-39, OR-40); what stopped it
+    is said on this row and taken off the answer's own limits, which are the answer's plan's. `kwargs` go to `make_plan` (the run's settings).
+    """
+    clock = active()
+    if clock is not None and clock.left() == 0.0:
+        return ConsideredStart(candidate, NOT_PRICED, None, None, False, NO_TIME_LEFT)
+    if not (0.0 < total < math.inf):
+        return ConsideredStart(candidate, NOT_PRICED, None, None, False, "its break-even was not worked out: the answer has no total above 0 to beat")
+    held = len(clock.bindings) if clock is not None else 0
+    settings = {key: value for key, value in kwargs.items() if key not in NOT_FOR_A_PLAN}
+    moved = dataclasses.replace(target, start_item=candidate.item, start=StartKind.BOUGHT)
+    price = StartPrice(candidate.price_name, total, "the answer's total, for the break-even")
+    try:
+        plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, **settings)
+    except PlanError as error:
+        return ConsideredStart(candidate, NOT_PRICED, None, None, False, f"its break-even was not worked out: {error}")
+    finally:
+        stopped = [] if clock is None else clock.bindings[held:]
+        if clock is not None:
+            del clock.bindings[held:]
+    crafting = plan.mean_remaining + plan.finish_value
+    notes = [_proved(plan)] if _proved(plan) else []
+    notes.extend(f"its search stopped: {binding.words()}" for binding in stopped)
+    return ConsideredStart(candidate, NOT_PRICED, crafting, None, plan.approximation is not None, "; ".join(notes), max(total - crafting, 0.0))
 
 
 def _claims(chosen: StartCandidate, order: list[StartCandidate], by_reading: tuple[ReadingChoice, ...]) -> tuple[str, ...]:

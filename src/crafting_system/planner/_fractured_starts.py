@@ -1,0 +1,143 @@
+"""The start bought already holding one of the wanted mods, fractured (ticket #354, #359; OR-7, OR-8, OR-44, OR-55).
+
+A player who wants boots with Life and tier-1 Movement Speed may buy boots whose Movement Speed is already fractured and craft only the Life.
+`fractured_mod_starts` offers that item as a start option, one per wanted mod: for each requirement the target's start item does not meet
+yet, the item is the start item plus the mod the requirement takes, fractured. Nothing here plans: the choice is `_starts.plan_with_starts`.
+
+* **Which mod.** Of the mods the requirement accepts (its tier window, `Requirement.tier_ok`, else its mods), those that can spawn on the base
+  at its item level (`tier_table`, the required level) as a prefix or a suffix, not essence-only: the one of the lowest tier (the cheapest to
+  buy) whose lowest roll meets the requirement, made at that roll. A k-of-n member counts like a requirement.
+* **Which item can hold it fractured.** The listing is a Rare (OR-43: a bought fractured item is a Rare with other mods; the plan holds the
+  fractured mod alone, as R10's start does). No option where the start item is given (OR-6), influenced, corrupted, or already holds a
+  fractured mod (a Fracturing Orb refuses all of these, and the market has no such item), nor for a mod no Rare of the base can roll (a bench
+  or essence-only mod), nor for one the trade site cannot be searched for: each is a refusal with its reason (`CANNOT_BE_FRACTURED`).
+* **The buy spec and the price.** The option's target is the target with this start item, so its buy spec is `targets.buy_spec_of`'s: the
+  base by its implicit where several bases share the name (#1749) and the fractured stat filter (#1716); its key is the price name. The price
+  is `prices.planned_price` of that key under the run's price source: a row of the price file, or the trade path's stored reading. A row that
+  someone stated (hand-set or a hand override, OR-44) is marked as stated on the option; a trade price keeps its OR-8 mark.
+* **No price.** The option is still listed, with `price` None: the choice plans it only to say its break-even (`_starts`), never chooses it.
+"""
+
+import dataclasses
+
+from crafting_system.data import GameData
+from crafting_system.items import ExplicitMod, Item, ItemError, Rarity, tier_table
+from crafting_system.items.words import mod_words_of
+from crafting_system.prices import planned_price, price_marks
+from crafting_system.prices.price_marks import provenance_of
+from crafting_system.prices.provenance import HAND_SET, OVERRIDE
+from crafting_system.targets import Requirement, StartBuyError, StartKind, Target, buy_spec_of, plain_base_names
+
+from ._start_options import StartContext, StartList, leaf_requirements
+from ._start_types import CANNOT_BE_FRACTURED, SOURCE_FRACTURED_MOD, RefusedStart, StartCandidate
+
+SIDES = ("prefix", "suffix")
+STATED = "stated price"  # the head of the mark of a price someone set by hand (OR-44): never shown as a market's price
+
+
+def _why_not_fractured(target: Target) -> str | None:
+    """Why no item of this start can be bought with one more mod fractured, or None when it can."""
+    item = target.start_item
+    if target.start is not StartKind.BOUGHT:
+        return "the start item is given, so nothing is bought"
+    if item.influences:
+        return "the start item is influenced, and no influenced item holds a fractured mod (a Fracturing Orb refuses one)"
+    if item.corrupted:
+        return "the start item is corrupted"
+    if item.fractured_mods:
+        return "the start item already holds a fractured mod, and an item holds one"
+    return None
+
+
+def _lowest_roll(data: GameData, mod_id: str) -> tuple[int, ...]:
+    return tuple(min(stat.min, stat.max) for stat in data.mods[mod_id].stats)
+
+
+def _with_fractured(data: GameData, target: Target, mod_id: str) -> Item:
+    item = target.start_item
+    mods = (*item.mods, ExplicitMod(mod_id, _lowest_roll(data, mod_id), fractured=True))
+    return item.changed(data, rarity=Rarity.RARE, mods=mods)
+
+
+def _mod_for(data: GameData, target: Target, leaf: Requirement) -> tuple[str | None, str]:
+    """The mod a bought item holds fractured for `leaf` (the lowest tier that meets it at its lowest roll), or None and why there is none."""
+    table = tier_table(data, target.base_id)
+    accepted = leaf.tier_ok if leaf.tier_ok is not None else leaf.mod_ids
+    rolled = [
+        mod_id
+        for mod_id in accepted
+        if mod_id in table
+        and data.mods[mod_id].generation_type in SIDES
+        and not data.mods[mod_id].is_essence_only
+        and data.mods[mod_id].required_level <= target.item_level
+    ]
+    if not rolled:
+        return None, "no mod it accepts rolls on this base at this item level (a bench or essence mod is never bought fractured)"
+    for mod_id in sorted(rolled, key=lambda each: (-table[each], each)):  # the lowest tier first: the cheapest item to buy
+        try:
+            if leaf.is_met_by(_with_fractured(data, target, mod_id)):
+                return mod_id, ""
+        except ItemError:
+            continue
+    return None, "no mod it accepts meets it at its lowest roll"
+
+
+def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | None, str]:
+    """The price of `name` under the run's price source, its mark, and where it came from; (None, None, "") when it has none."""
+    planned = planned_price(context.prices, name, context.price_source)
+    if planned is None:
+        return None, None, ""
+    entry = planned.entry
+    provenance = provenance_of(entry, context.prices)
+    reasons = [mark.reason for mark in price_marks(entry, context.prices, 1.0)]
+    if provenance is not None and provenance.kind in (HAND_SET, OVERRIDE):
+        mark = "; ".join([f"{STATED} ({entry.source})", *reasons])  # OR-44: a stated number is said to be one
+    else:
+        mark = "; ".join([*([planned.mark] if planned.mark else []), *reasons]) or None
+    return planned.chaos, mark, entry.source
+
+
+def _label(data: GameData, key: str) -> str:
+    """The option as a player buys it: its price key with the base said in words (its implicit where bases share the name, #1749)."""
+    return f"bought: {plain_base_names(data, key)}"
+
+
+def fractured_mod_starts(context: StartContext) -> StartList:
+    """The start options bought with one wanted mod fractured, one per requirement the start does not meet yet, priced or not, and the refusals."""
+    data, target = context.data, context.target
+    if target.start is not StartKind.BOUGHT:
+        return StartList()
+    if _why_not_fractured(target) is not None:  # the rules rule out the item itself: nothing to offer, and nothing a player would ask about
+        return StartList()
+    candidates: list[StartCandidate] = []
+    refused: list[RefusedStart] = []
+    seen: set[str] = set()
+    base_name = data.base_items[target.base_id].name
+    for leaf in leaf_requirements(target):
+        if leaf.is_met_by(target.start_item):
+            continue
+        mod_id, why = _mod_for(data, target, leaf)
+        if mod_id is None:
+            shown = mod_words_of(data, min(leaf.tier_ok or leaf.mod_ids))
+            refused.append(RefusedStart(f"fractured:{leaf.family or leaf.stat}", f"{base_name} bought with {shown} fractured", CANNOT_BE_FRACTURED, why))
+            continue
+        if mod_id in seen:
+            continue
+        seen.add(mod_id)
+        item = _with_fractured(data, target, mod_id)
+        moved = dataclasses.replace(target, start_item=item)
+        try:
+            spec = buy_spec_of(data, moved)
+        except StartBuyError as error:
+            words = f"{base_name} bought with {mod_words_of(data, mod_id)} fractured"
+            refused.append(RefusedStart(f"fractured:{mod_id}", words, CANNOT_BE_FRACTURED, str(error)))
+            continue
+        label = _label(data, spec.name)
+        chaos, mark, source = _stated_mark(context, spec.name)
+        candidates.append(
+            StartCandidate(
+                key=f"fractured:{mod_id}", source=SOURCE_FRACTURED_MOD, label=label, item=item, price=chaos, price_name=spec.name,
+                price_source=source or "no price", price_mark=mark,
+            )  # fmt: skip
+        )
+    return StartList(tuple(candidates), tuple(refused))

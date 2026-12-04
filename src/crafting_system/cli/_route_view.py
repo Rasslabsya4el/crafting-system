@@ -120,7 +120,10 @@ from ._route_unveil import joined_picks
 from ._route_decide import SHOWN_ROWS, decision_list, staged_list
 from ._route_player import PlayerTop, player_top
 from ._route_trade import BuyStep, buy_step
+from ._start_report import break_even_words
 from ._start_step import ROLE_GEMS, FirstStep, first_step
+
+UNPRICED = "Starts not priced"  # the goal card's field of the starts the planner could buy and has no price for (#354)
 
 # the planner's route, by what it is; how far it is proved the cheapest is the "Proof" field beside it (`_route_proof`, #1161): a plan whose
 # search a net stopped is never called the cheapest
@@ -4380,6 +4383,14 @@ class _View:
             lines.append(f"{head}: {candidate.label}: {money(row.total)} in all (start {start} + crafting {money(row.mean_remaining or 0.0)}{proved})")
         return _plain("Start", *lines)
 
+    def unpriced_field(self) -> Field | None:
+        """The goal card's "Starts not priced" field (#354): each start the planner could buy and has no price for, with the price under which
+        it beats this plan (its break-even); None when there is none."""
+        if self.plan.starts is None:
+            return None
+        rows = [row for row in self.plan.starts.considered if row.unpriced]
+        return _plain(UNPRICED, *(f"{row.candidate.label}: {break_even_words(row)}" for row in rows), tone="warn")
+
     def proof_field(self) -> Field | None:
         """The goal card's "Proof" field: the planner's one proof sentence (`planner.proof_words`, OR-59), the same as the text report's and the
         JSON's; None for a given route."""
@@ -4466,6 +4477,7 @@ class _View:
             _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
+            self.unpriced_field(),
             _plain("Mean", mean),
             _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
             _plain("9 runs in 10", p90),

@@ -59,9 +59,23 @@ def _row(row: ConsideredStart) -> str:
         if row.note:  # a plan the search did not prove the cheapest from this start (#826): what it proved
             words += f" ({row.note})"
         return f"  {'chosen' if row.outcome == 'chosen' else 'planned'}: {head}: {words}"
+    if row.unpriced:
+        return f"  not priced: {head}: {break_even_words(row)}"
     if row.outcome == "failed":
         return f"  failed: {head}: {row.note}"
     return f"  not planned: {head}: {row.note}" if row.note else f"  not planned: {head}"
+
+
+def break_even_words(row: ConsideredStart) -> str:
+    """What a start option with no price is worth to a player (#354): the price under which it beats the plan, and what crafting from it costs."""
+    if row.break_even is None or row.mean_remaining is None:
+        return f"no price for it in the price list; {row.note}" if row.note else "no price for it in the price list"
+    crafting = f"crafting from it costs {money(row.mean_remaining)} Chaos"
+    if row.break_even <= 0:
+        words = f"not cheaper than this plan at any price: {crafting}, more than the whole plan"
+    else:
+        words = f"cheaper than this plan if it costs under {money(row.break_even)} Chaos ({crafting}); no price for it in the price list"
+    return f"{words} ({row.note})" if row.note else words
 
 
 def _refusal(refusal: RefusedStart) -> str:
@@ -141,6 +155,7 @@ def _option(row: ConsideredStart) -> dict:
         "rule_axis": candidate.axis,
         "rule_axis_values": list(candidate.reading_values),
         "note": row.note,
+        **({"break_even_chaos": None if row.break_even is None else _number(row.break_even)} if row.unpriced else {}),
         **({"price": candidate.sourced.document()} if candidate.sourced is not None else {}),
     }
 

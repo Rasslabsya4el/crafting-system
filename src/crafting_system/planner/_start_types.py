@@ -20,6 +20,7 @@ from crafting_system.prices.price_source import SourcedPrice
 SOURCE_PLAIN = "plain"
 SOURCE_VENDOR_RECIPE = "vendor recipe"
 SOURCE_BOUGHT_BASE = "bought base"
+SOURCE_FRACTURED_MOD = "bought with a wanted mod fractured"  # #354: the start item bought already holding one wanted mod, fractured
 
 # why a recipe start is refused (`RefusedStart.reason`)
 NO_TARGET_MOD = "no target mod"
@@ -32,6 +33,8 @@ DOMINATED = "dominated"
 INVALID_ITEM = "the game data refuses the item"
 NO_INFLUENCED_BASE = "no influenced base is listed"  # a bought-base start (#351): the influence set a requirement needs is not listed, and why
 NOT_A_PLAIN_BASE = "the start item is not a plain base"  # a bought-base start (#351): the start item carries what a base row does not price
+CANNOT_BE_FRACTURED = "no item of this start holds the mod fractured"  # #354: the start or the mod rules out a bought fractured item, and why
+NOT_PRICED = "not priced"  # `ConsideredStart.outcome` of a start option with no price (#354): planned only for its break-even, never chosen
 
 Reading = tuple[tuple[str, str], ...]  # one (rule axis, value) per axis, sorted by axis; () when a run reads no axis
 Goods = tuple[tuple[str, int, float, str], ...]  # (price name, count, Chaos for all of them, where the price came from)
@@ -158,11 +161,17 @@ class ConsideredStart:
     """
 
     candidate: StartCandidate
-    outcome: str  # "chosen" | "planned" | "failed" | "not planned"
+    outcome: str  # "chosen" | "planned" | "failed" | "not planned" | "not priced" (#354)
     mean_remaining: float | None
     total: float | None
     approximate: bool
     note: str = ""
+    break_even: float | None = None  # a start option with no price (#354): the plan is beaten when it costs under this many Chaos; None when not worked out
+
+    @property
+    def unpriced(self) -> bool:
+        """A start option with no price (#354): listed with its break-even, never chosen."""
+        return self.outcome == NOT_PRICED
 
 
 @dataclass(frozen=True)
