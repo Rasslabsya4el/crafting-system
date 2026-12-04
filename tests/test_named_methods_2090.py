@@ -132,3 +132,13 @@ def test_a_named_run_whose_search_finished_with_an_unusable_plan_says_it_finishe
     answer = no_plan_answer(error, _target(tmp_path, data))
     assert "the crafts of the methods this run was asked to use" in answer.said
     assert any("The search finished over the crafts of the methods this run was asked to use" in line for line in answer.why)
+
+
+def test_r17_names_its_guide_s_fourteen_methods():
+    # the owner's yes to the guide's hints on R17, 2026-12-04 (#2090): its data names them, so its plans use them only
+    from pathlib import Path
+
+    r17 = next(bench for bench in benchmark_module.REFERENCES if bench.id == "R17")
+    named = benchmark_module.named_methods(Path(__file__).resolve().parents[1], r17)
+    assert r17.methods == benchmark_module.GUIDE_METHODS and len(named) == 14 and "Harvest Add Remove Lightning" in named
+    assert [bench.id for bench in benchmark_module.REFERENCES if bench.methods is not None] == ["R17"]
