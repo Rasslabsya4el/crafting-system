@@ -2759,6 +2759,11 @@ class _View:
         left_out = any(limit.kind == KINDS_NOT_NAMED and scouring in limit.labels for limit in self.plan.limits)
         return " (this plan was made without the Orb of Scouring, which would wipe the item instead)" if left_out else ""
 
+    def _one_imprint_held(self) -> bool:
+        """Whether the plan's imprints hold one at most (a new imprint replaces the one held, ADR-0060)."""
+        moves = [priced.offer.action.imprint_move() for priced in self.plan.offers if getattr(priced.offer, "action", None) is not None]
+        return {move.held for move in moves if move is not None and not move.restore} == {1}
+
     def imprint_title(self, label: str, move) -> str:
         """An imprint step in a player's words (#1655): where an item holds one imprint at most, no slot number ("replacing imprint 1",
         "Restore imprint 1" are the planner's index): the imprint is the one the item holds, said by the steps that make it."""
@@ -3931,6 +3936,9 @@ class _View:
                 mod_id = next(iter(adds.named))
                 side = self.data.mods[mod_id].generation_type if mod_id in self.data.mods else "slot"
                 lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}.")
+        move = priced.offer.action.imprint_move() if priced.offer.action is not None else None
+        if move is not None and self._one_imprint_held():  # one imprint held (#2119): the joined step and the restore say what the imprint is
+            lines.append(IMPRINT_RESTORE_DOES if move.restore else IMPRINT_DOES)
         if label in _ADDS_ONE:
             free = [self._free_slots(state) for state in step.states]
             if free and all(slots is not None for slots in free):
@@ -4806,6 +4814,10 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
     return lines
 
 
+# what an imprint and its restore do where the item keeps one imprint (#2119: the step of an imprint over one held is joined to the first, so its
+# title no longer says that a new one replaces the old; crafter on R17's redrawn page: "nothing now says that a restore uses the imprint up")
+IMPRINT_DOES = "Keeps a copy of the item as it is now (its imprint). The item keeps one imprint: a new one replaces the one it holds."
+IMPRINT_RESTORE_DOES = "Brings the item back to its imprint, the copy made at the last imprint; the imprint is used up, so the item holds none after it."
 IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
 # an imprint made where the item already has one: the game makes a new imprint, the plan (one imprint held, ADR-0060) only ever restores the
 # newest; never "replacing", which states the planner's cap as a game rule (#2003). The same purchase as the first (#1655 comment 1)

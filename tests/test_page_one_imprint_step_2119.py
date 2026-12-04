@@ -95,3 +95,17 @@ def test_the_text_report_names_the_one_step_too(plan):
     text = render_text(build_report(plan, DATA), None, target_name="amulet.yaml")
     assert "again (a new imprint" not in text and "replacing imprint" not in text
     assert len(re.findall(rf"^Step \d+: {BEAST}$", text, re.M)) == 1
+
+
+def test_the_imprint_and_the_restore_say_what_the_one_imprint_held_is(joined):
+    """The crafter on R17's redrawn page: with the 'again (a new imprint ...)' title gone, nothing said a new imprint replaces the one held,
+    nor that a restore uses it up."""
+    from crafting_system.cli._route_view import IMPRINT_DOES, IMPRINT_RESTORE_DOES
+
+    def does(row):
+        fields = row.player if row.player is not None else row.fields
+        return [line.text for field in fields if field.label == "What it does" for line in field.lines]
+
+    (imprint,) = _imprints(joined)
+    (restore,) = [row for row in joined.rows if row.title.startswith("Restore the item to its imprint")]
+    assert IMPRINT_DOES in does(imprint) and IMPRINT_RESTORE_DOES in does(restore)
