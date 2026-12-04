@@ -3310,7 +3310,7 @@ class _View:
                 elif field.label == DOES and field.lines:
                     did = field.lines[0].text
                     field = replace(field, lines=(replace(field.lines[0], text=f"The {row.title} of {steps} {did[:1].lower()}{did[1:]}"), *field.lines[1:]))
-                elif field.label == "After each use":  # the list of what the start over's orb made: read once, after it
+                elif field.label == AFTER_EACH_USE:  # the list of what the start over's orb made: read once, after it
                     lines = tuple(replace(line, text=line.text.replace("After each use look at", "Look at", 1)) for line in field.lines)
                     field = replace(field, label="After it", lines=lines)
                 lines = tuple(replace(line, text=line.text.replace('under "After each use"', 'under "After it"')) for line in field.lines)
@@ -5128,6 +5128,8 @@ def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Targe
     return guide_plan(data, target, plan.prices if prices is None else prices, labels)
 
 
+PRICES_FIELD = "Prices"  # the goal card's field of every price the page uses
+AFTER_EACH_USE = "After each use"  # the label of a step's list of what to look at after a use
 FREE_SPEND = 0.005  # Chaos: a spend gap under half a hundredth of a Chaos is the planner's epsilon cost of a free step, not money (#2088)
 
 
@@ -5246,7 +5248,7 @@ def with_guide_prices(section: RouteSection, data: GameData, uses: tuple[PriceUs
     "Prices" (#1943, OR-7): the block against the guide states the guide's spend on a currency the plan does not use, and a player checks
     that figure by its price, as he checks every price the plan buys. A page that draws the guide's route has them in its own section."""
     fields = list(section.goal.fields)
-    at = next((i for i, field in enumerate(fields) if field.label == "Prices"), None)
+    at = next((i for i, field in enumerate(fields) if field.label == PRICES_FIELD), None)
     if at is None or not uses:
         return section
     listed = {line.text.split(":", 1)[0] for line in fields[at].lines}

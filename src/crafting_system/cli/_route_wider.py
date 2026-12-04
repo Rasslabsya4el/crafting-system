@@ -9,7 +9,7 @@ plan's level cannot have, mods that join the pool above it) and the base (bases 
 
 from __future__ import annotations
 
-from crafting_system.actions.pool import drawable_mod_ids
+from crafting_system.actions import drawable_mod_ids
 from crafting_system.data import GameData
 from crafting_system.items.model import MAX_ITEM_LEVEL, MIN_ITEM_LEVEL, Item
 from crafting_system.prices import BuySpec
@@ -51,8 +51,8 @@ def wider_changes(data: GameData, start: Item, spec: BuySpec, planned: str | Non
         lost = pool - _pool(data, start, low)
         if lost:
             needs = sorted({data.mods[mod].required_level for mod in lost if mod in data.mods})
-            need = f"item level {needs[0]}" if len(needs) == 1 else f"item levels {needs[0]} to {needs[-1]}"
-            parts.append(f"an item of level {low} to {level - 1} lacks up to {_mods(len(lost))} of the plan's pool (they need {need}; {_wanted(lost, wanted)})")
+            need = str(needs[0]) if len(needs) == 1 else f"s {needs[0]} to {needs[-1]}"  # "item level 84", "item levels 76 to 84"
+            parts.append(f"an item of level {low} to {level - 1} lacks up to {_mods(len(lost))} of the plan's pool (they need item level{'' if len(needs) > 1 else ' '}{need}; {_wanted(lost, wanted)})")
     if high > level:
         gained = _pool(data, start, high) - pool
         if gained:
