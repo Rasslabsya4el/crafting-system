@@ -42,12 +42,13 @@ A COMPLETED ROUTE (tickets #599, #628). A guide with a gap never finishes, so th
 file `<route>-restart.yaml`): the guide's rules, in order, plus rules the guide does not have, each marked "NOT IN THE GUIDE" in the file with its reason, and
 `skip_refused: true`. What it may add is any number of rules, each of which fills a gap of the guide with the guide's own loop plus the actions the game forces to take or re-enter that
 loop (R14's removal of the crafts, #619); it never takes the planner's own move; it never spends an action that only adds mods on an item that adding mods can no
-longer make the target (R04's second Exalted Orb after a first one below the top tier, #1928: `_route_completion.walked_waste`); and it never restarts where the
+longer make the target (R04's second Exalted Orb after a first one below the top tier, and R14's, #1928: `_route_completion.walked_waste`); and it never restarts where the
 guide's loop could keep the progress. The last clause is checked
 (`_route_completion.py`): wherever a rule the guide does not have fires a `restart`, every action the guide's rules name must be refused by the game
 there. `tests/test_route_completion.py` runs the check on hand-built items of every completed route in `examples/routes/`; `.github/scripts/completion_check.py`
 runs it on every state the route reaches (R04 and R14, a heavy run). A guide rule that must change to keep the loop from cycling (R04's step 7 asks a free
-prefix, or craft and remove would repeat for ever; its step 8 asks that the first Exalted Orb gave a target mod, or the second is wasted) is
+prefix, or craft and remove would repeat for ever; its step 8 asks that the first Exalted Orb gave a target mod, or the second is wasted, as R14's step 5 asks that no Exalted Orb
+landed a target prefix below the top tier) is
 named in the file's header with the guide's own words.
 """
 

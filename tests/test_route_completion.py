@@ -195,3 +195,22 @@ def test_no_state_a_completed_route_reaches_adds_to_an_item_adding_cannot_finish
     bench = next(b for b in BENCHMARKS if b.id == route_id)
     plan = guide_plan(data, load_target(ROOT / bench.target, data), load_price_file(PRICES), _route_labels(ROOT, bench))
     assert walked_waste(plan, load_route(ROOT / bench.completed, plan, data), data) == ()
+
+
+def test_the_ways_to_meet_a_requirement_by_adding_are_counted_by_hand():
+    """`_needs` on a made-up goal (#1928): a prefix leaf held passing, a 2-of-3 of a prefix below its limit, an absent prefix and an absent suffix,
+    and an absent leaf on either side. The 2-of-3 can only take the two absent members: one prefix and one suffix. The last leaf adds one of either."""
+    from crafting_system.abstraction import AtLeast, Status, Wanted
+    from crafting_system.cli._route_completion import _needs
+    from crafting_system.items import Side
+
+    leaf = Wanted(frozenset({"m"}))
+    two_of_three = AtLeast(2, (leaf, leaf, leaf))
+    kept = (Status.PASSING, Status.BELOW, Status.ABSENT, Status.ABSENT, Status.ABSENT)
+    P, S = frozenset({Side.PREFIX}), frozenset({Side.SUFFIX})
+    sides = (P, P, P, S, P | S)
+
+    assert _needs(leaf, kept, sides, 0) == (frozenset({(0, 0)}), 1)
+    assert _needs(two_of_three, kept, sides, 1) == (frozenset({(1, 1)}), 4)
+    assert _needs(leaf, kept, sides, 4) == (frozenset({(1, 0), (0, 1)}), 5)
+    assert _needs(AtLeast(3, (leaf, leaf, leaf)), kept, sides, 1)[0] == frozenset()  # the member held below has no way
