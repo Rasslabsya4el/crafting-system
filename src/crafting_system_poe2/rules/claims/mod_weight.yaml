@@ -25,6 +25,14 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
 
+  - id: mod_weight.explicit_mods_add_tags
+    statement: An explicit mod on the item adds its own adds_tags to the item's tags that spawn tags are read on (mod_weight.can_roll_by_item_tags), as an implicit's do. In the pinned export 166 prefixes and suffixes add tags, all of them of the five no_fire_spell_mods, no_cold_spell_mods, no_lightning_spell_mods, no_chaos_spell_mods and no_physical_spell_mods - an element's spell damage prefixes (80) and spell gem level mods (65) add the other four, the ignite, freeze and shock chance suffixes (21, of equipment and jewels) three of fire, cold, lightning and chaos, never their own. The weapon spell damage prefixes, the weapon spell gem level mods and the ignite, freeze and shock suffixes of equipment carry their element's tag with weight 0 before the wand or staff tag (a focus's spell damage prefix has the focus tag first). So a wand holding a cold spell damage prefix rolls no ignite or shock chance suffix and no fire, lightning, chaos or physical spell gem level mod, and one holding an ignite chance suffix no cold, lightning or chaos spell damage prefix; on a focus the tags change nothing. A tag of these refuses a whole tier ladder on any base, so the tiers of the mods the item can roll are the same with them and without them.
+    confidence: stated
+    source: "[REPOE]"
+    quote: "ColdDamagePrefixOnWeapon1: adds_tags [no_fire_spell_mods, no_lightning_spell_mods, no_chaos_spell_mods, no_physical_spell_mods]; IgniteChanceIncrease1: spawn_weights no_fire_spell_mods 0, wand 1, staff 1, trap 1, default 0; FireDamagePrefixOnWeapon1: spawn_weights focus 1, no_fire_spell_mods 0, wand 1, trap 1, default 0"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
   - id: mod_weight.no_weight_not_drawn
     statement: A mod the item's tags admit (mod_weight.can_roll_by_item_tags) but Craft of Exile does not weigh there - its base is in no class of the file, or the class has no row for the mod - is never drawn by a random add. This follows from mod_weight.craft_of_exile_absolute - Craft of Exile is the one weight source, so no stand-in weight is made up - and is not the owner's own word on this case. The pool lists such a mod apart, a draw left with nothing names it in its refusal, and an action that names its mod (an essence) needs no weight and may still add it. In the pinned data these are every random add on the 13 traps, the Fishing Rod and the Runemastered Venerable Defender (2,093 pairs; the 46 trap and fishing mods have no weight anywhere).
     confidence: owner
