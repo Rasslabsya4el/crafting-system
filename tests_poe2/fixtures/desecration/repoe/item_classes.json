@@ -1,0 +1,14 @@
+{
+ "Boots": {
+  "category": "Boots",
+  "category_id": "Boots",
+  "name": "Boots",
+  "influence_tags": null
+ },
+ "Ring": {
+  "category": "Ring",
+  "category_id": "Ring",
+  "name": "Rings",
+  "influence_tags": null
+ }
+}

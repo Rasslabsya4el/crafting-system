@@ -133,3 +133,25 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {no_exclusive_prefixes: [shield, buckler]}
+
+  - id: desecration.free_side_even
+    statement: With no Necromancy omen, the unrevealed slot of a bone takes the prefix or the suffix side with equal chance (1/2 each) when both sides have a free slot, and the free side when only one has; on a full item it takes the side of the mod removed (desecration.full_item_removal). With Sinistral or Dextral Necromancy it takes the omen's side, and when that side is full the removed mod is one of that side's. This is how Craft of Exile's PoE2 emulator rolls it (read 2026-12-04 in its code, package.js of the copy of 2026-11-18, unchanged on 2026-12-04); no other source says which side a bone's slot takes.
+    confidence: assumed
+    source: https://www.craftofexile.com/?game=poe2
+    quote: "case 'poe2_desecration': ... if(noSpaceForMod){craftDetail.rem=poec_simRemoveAffix(null,affixType,...)} ... if(affixType==null){if(useiaffbt.prefix>=usecmaxaffgrp.prefix)affixType=\"suffix\";if(useiaffbt.suffix>=usecmaxaffgrp.suffix)affixType=\"prefix\";if(affixType==null){affixType=(Math.random()<0.5)?\"prefix\":\"suffix\"}}"
+    question: When a bone is used on a rare with a free prefix and a free suffix and no Necromancy omen, does the unrevealed mod take either side with equal chance?
+    in_game_check: Use 30 Preserved bones on rares with 2 prefixes and 2 suffixes and no omen, and write down on which side each unrevealed mod sits; about 15 a side fits the equal chance.
+    patch: "0.5.5h"
+    date_read: 2026-12-04
+    value: {prefix: "1/2", suffix: "1/2"}
+
+  - id: desecration.reveal_exclusive_count
+    statement: A reveal first draws how many of its three options are exclusive desecrated mods - one with chance 0.8, two with 0.15, three with 0.05 - draws that many from the exclusive desecrated mods that can roll on the item and side (by weight, without replacement, one per mod group; fewer when they run out), then fills the three with ordinary mods (desecration.reveal_draw), whose mod groups the exclusive options already drawn exclude. Where no exclusive mod can roll (item level below 65, or a side with none), all three are ordinary. An Ancient bone's floor (desecration.ancient_floor_on_reveal) cuts only the ordinary options. This is how Craft of Exile's PoE2 emulator rolls it (read 2026-12-04 in its code, poec_simUnveilMod of package.js of the copy of 2026-11-18, and desecrationModSpawnRate of its js/poe2.js of 2026-12-04); it agrees with the wiki that more than one option may be exclusive.
+    confidence: assumed
+    source: https://www.craftofexile.com/js/poe2.js
+    quote: "desecrationModSpawnRate = [0.8, 0.15, 0.05] ... let unveilModsNumber=3;if(aconsts.game==\"poe2\"){let desecratedModsRoll=Math.random(); ... unveilModsNumber=i+1 ...} ... if(aconsts.game==\"poe2\"&&picks.length<3){tempoModpool=usefmodpool[useaffixes[swapindex].atype][1]; ... if(ilvl>=minimumLevel||(validTiers==0&&tierKey==numberOfTiers-1))"
+    question: On an item of item level 65 or more, how often do two or three of a reveal's three options come up exclusive desecrated mods - about 15% and 5% of reveals, as Craft of Exile's emulator rolls them?
+    in_game_check: Reveal 40 desecrated mods on rings or amulets of item level 65 or more and count the exclusive (Amanamu's, Kurgal's, Ulaman's) options among the three each time; write down how many reveals show one, two and three.
+    patch: "0.5.5h"
+    date_read: 2026-12-04
+    value: {exclusive_count: {"1": "4/5", "2": "3/20", "3": "1/20"}, options: 3}
