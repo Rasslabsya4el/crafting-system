@@ -133,8 +133,8 @@ from ._recipe_plan import PlanWorld, plan_world
 from ._proof_words import BEST_FOUND as PROOF_BEST_FOUND
 from ._proof_words import NO_PLAN as PROOF_NO_PLAN
 from ._proof_words import NO_USABLE as PROOF_NO_USABLE
-from ._proof_words import PROVED as PROOF_PROVED
 from ._proof_words import OUT_OF_TIME as PROOF_OUT_OF_TIME
+from ._proof_words import PROVED as PROOF_PROVED
 from ._proof_words import ProofWords, no_plan_words, proof_words
 from ._made_start import AWAKENERS_ORB, made_start
 from ._start_options import ORB_OF_AUGMENTATION, StartContext, StartList, StartSource, base_kind, good_name, vendor_recipe_starts

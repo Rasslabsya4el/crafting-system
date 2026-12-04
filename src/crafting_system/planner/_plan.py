@@ -757,11 +757,12 @@ def finished_figures(limits: tuple[Limit, ...], steps: tuple[FinishStep, ...], m
     if not steps or not math.isfinite(mods):
         return limits
     added = math.fsum(step.value for step in steps)
-    parts = "; ".join(f"{step.label}, {step.value:,.2f} Chaos on average" for step in steps)
-    tail = (
-        f" These figures are of the mods alone: the last step{'s' if len(steps) > 1 else ''} after them ({parts}) "
-        f"add{'' if len(steps) > 1 else 's'} {added:,.2f} Chaos, so the whole craft costs {mods + added:,.2f} Chaos on average after the start item."
-    )
+    if len(steps) == 1:
+        said = f"the last step after them ({steps[0].label}) adds {added:,.2f} Chaos on average"
+    else:
+        parts = "; ".join(f"{step.label}, {step.value:,.2f} Chaos" for step in steps)
+        said = f"the last steps after them ({parts}) add {added:,.2f} Chaos on average"
+    tail = f" These figures are of the mods alone: {said}, so the whole craft costs {mods + added:,.2f} Chaos on average after the start item."
     return tuple(
         replace(limit, guarantee=limit.guarantee.rstrip() + tail, approximate=limit.approximate and limit.approximate.rstrip() + tail)
         if limit.kind in FIGURES_OF_THE_SEARCH and "after the start item" in limit.guarantee

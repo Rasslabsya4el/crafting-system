@@ -13,7 +13,7 @@ fixture belt of `test_proof_words`. Rules: OR-7, OR-46, OR-59.
 
 import dataclasses
 
-from test_finish_steps_1234 import CRAFTED, _plan
+from test_finish_steps_1234 import CRAFTED, DATA, IMPLICIT, _plan
 from test_planner_blocking_crafts import _prices, data, every_shared_kernel_checked  # noqa: F401 (fixtures)
 from test_proof_words import rounds  # noqa: F401 (fixture)
 from test_stop_is_not_unreachable import _settings, _target
@@ -36,12 +36,28 @@ def test_the_search_s_note_names_the_finish_step_and_adds_up_to_the_plans_cost()
     (note,) = (limit for limit in finished.limits if limit.kind == SOLVE)
     assert "it costs 3.00 Chaos on average after the start item" in note.guarantee  # the search's figure, as before
     assert note.guarantee.endswith(
-        f" These figures are of the mods alone: the last step after them (Intrinsic Catalyst, {step.value:,.2f} Chaos on average) adds "
-        f"{step.value:,.2f} Chaos, so the whole craft costs {plan.craft_mean:,.2f} Chaos on average after the start item."
+        f" These figures are of the mods alone: the last step after them (Intrinsic Catalyst) adds {step.value:,.2f} Chaos on average, so the "
+        f"whole craft costs {plan.craft_mean:,.2f} Chaos on average after the start item."
     )
     assert f"{3.0 + step.value:,.2f}" == f"{plan.craft_mean:,.2f}"  # the parts named add up to the plan's mean, to the digits shown
     # a plan with no finish step: the note is the search's own
     assert with_finishes(dataclasses.replace(bare), None, None).limits == bare.limits
+
+
+def test_two_finish_steps_are_each_named_with_their_cost_and_add_up():
+    text = CRAFTED.replace("start_item:", f"implicits:\n  - family: {DATA.mods[IMPLICIT].families[0]}\n    min_roll: 30\nstart_item:")
+    plan = _plan(text, ("bench-craft", "catalyst", "blessed-orb"))
+    catalysts, orbs = plan.finish_steps
+    mods = plan.solution.values[plan.start]
+    stopped = EnvelopeInfo(False, "the time limit of 600 seconds was reached", 2.5, mods, 4, 30, 20, 25, 60, 0, False, None, 9, 0.0, 0.0, None, restarts=False)
+    bare = dataclasses.replace(plan, quality_finish=None, implicit_finish=None, limits=envelope_limits(stopped))
+    (note,) = (limit for limit in with_finishes(bare, plan.quality_finish, plan.implicit_finish).limits if limit.kind == SOLVE)
+    added = catalysts.value + orbs.value
+    assert note.guarantee.endswith(
+        f" These figures are of the mods alone: the last steps after them (Intrinsic Catalyst, {catalysts.value:,.2f} Chaos; {orbs.label}, "
+        f"{orbs.value:,.2f} Chaos) add {added:,.2f} Chaos on average, so the whole craft costs {mods + added:,.2f} Chaos on average after the start item."
+    )
+    assert f"{mods + added:,.2f}" == f"{plan.craft_mean:,.2f}"
 
 
 def test_how_sure_says_the_proofs_own_reason_and_time_or_memory_only_when_they_ran_out(tmp_path, data, rounds):
