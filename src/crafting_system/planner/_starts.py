@@ -293,7 +293,7 @@ def unworked_words(error: PlanError) -> str:
 def break_even(data: GameData, target: Target, prices: PriceFile, candidate: StartCandidate, total: float, **kwargs: Any) -> ConsideredStart:
     """The row of a start option with no price (#354): the price under which it beats the answer of total `total` (its break-even).
 
-    The plan from it is made as if it cost `total` (a restart buys it again at that price), crafting cost C. At any price P under `total` the
+    The plan from it is made as if it cost `total` (a restart buys it again at that price, or wipes it when that is cheaper, OR-42: the fractured mod stays), crafting cost C. At any price P under `total` the
     plan from it costs at most P + C, since a cheaper restart is never a dearer option; so it beats `total` whenever P is under `total` - C,
     and that is the break-even said. Where restarts are never worth their price (each reroll starts over by itself) it is exact; elsewhere the
     option may still win a little above it. A start that does not win under `total` never wins, so no price above it needs a plan. The search
@@ -334,9 +334,12 @@ def break_even(data: GameData, target: Target, prices: PriceFile, candidate: Sta
     if isinstance(low, str):
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, low)
     crafting, notes = low
-    if LOWEST_PRICE + crafting >= total:  # P + C(P) >= P + C(LOWEST_PRICE) >= total for every price P of LOWEST_PRICE or more
+    if LOWEST_PRICE + crafting >= total and not notes:  # P + C(P) >= P + C(LOWEST_PRICE) >= total for every price P of LOWEST_PRICE or more; only a proved C says so
         return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join(notes), 0.0)
-    words = f"it can be cheaper than this plan only if it costs under {total - crafting:,.2f} Chaos, and the price under which it is was not worked out"
+    if LOWEST_PRICE + crafting >= total:  # the plan at the lowest price was not proved: "at any price" is not said on it
+        words = "its break-even was not worked out: the plan from it at the lowest price was not proved the cheapest, and it costs more than this plan"
+    else:
+        words = f"it can be cheaper than this plan only if it costs under {total - crafting:,.2f} Chaos, and the price under which it is was not worked out"
     return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join([words, *notes]))
 
 

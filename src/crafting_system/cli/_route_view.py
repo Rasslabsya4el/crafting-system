@@ -4384,7 +4384,7 @@ class _View:
         return _plain("Start", *lines)
 
     def unpriced_field(self) -> Field | None:
-        """The goal card's "Starts not priced" field (#354): each start the planner could buy and has no price for, with the price under which
+        """The goal card's "Start items with no price" field (#354): each start the planner could buy and has no price for, with the price under which
         it beats this plan (its break-even); None when there is none."""
         if self.plan.starts is None:
             return None
