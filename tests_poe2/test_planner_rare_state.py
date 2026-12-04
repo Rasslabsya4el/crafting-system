@@ -259,19 +259,15 @@ def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer
     search went through 39,537 states (the `state_of` key; 410 s and 5.15 GB on the server) to a mean cost of 91.45391608510009
     Exalted Orbs (measured on main 506b0de7); the smaller key gives the same plan over 8,095 states, the hand count's figure for it.
     The Perfect and Corrupted essences are not offered by default (#1920, #1936): with Essence of the Abyss, of Hysteria and of
-    Horror offered (`replacing_essences=True`) the plan costs 91.43760168912335 over 31,268 states (138 s, 3.49 GB on the server).
-    The Fracturing Orb (#2034) is taken out of the snapshot here: offered, it gives the same plan over 43,758 states (325 s, 1.3 GB on
-    the server, with the snapshot's bases out), and this test counts #1896's key, not the orb."""
-    snapshot = load_price_file(PRICES)
-    without_fracture = dataclasses.replace(snapshot, prices={k: v for k, v in snapshot.prices.items() if k != "Fracturing Orb"})
-    prices = with_prices(without_fracture, {RUIN_NAME: float(RUIN)})
+    Horror offered (`replacing_essences=True`) the plan costs 91.43760168912335 over 31,268 states (138 s, 3.49 GB on the server)."""
+    prices = with_prices(load_price_file(PRICES), {RUIN_NAME: float(RUIN)})
     target = dataclasses.replace(MOVEMENT_SPEED_BOOTS, requirements=(Requirement(("MovementVelocity",)),))
     plan = plan_target(target, prices, data)
     assert plan.mean_cost == pytest.approx(91.45391608510009, rel=1e-9)
     assert plan.states == 8095
     thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
     assert plan.lines()[-1] == (  # a thin price named with its words (OR-8, #1947)
-        f"Left out, offered only when asked (#1936): Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "
+        f"Left out, offered only when asked (#1936, #2042): Fracturing Orb, Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "
         "Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."  # the omens: #1934
     )
     assert not any("Essence of the Abyss (" in line for line in plan.lines())

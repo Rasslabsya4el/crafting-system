@@ -36,18 +36,27 @@ def rawhide():
     return load("actions")
 
 
-def test_the_fracturing_orb_is_offered_once_at_its_price(data, snapshot):
-    offers = offers_for(data, BOOTS, snapshot)
+def test_the_fracturing_orb_is_offered_once_at_its_price_when_asked(data, snapshot):
+    offers = offers_for(data, BOOTS, snapshot, fracturing=True)
     found = [offer for offer in offers.offered if isinstance(offer.action, Fracture)]
     assert len(found) == 1
     assert found[0].action.name == FRACTURING and found[0].price == pytest.approx(3640.08) and found[0].marked is None
-    assert FRACTURING not in {item.name for item in offers.unpriced}
+    assert FRACTURING not in {item.name for item in offers.unpriced} | {item.name for item in offers.not_offered}
+
+
+def test_not_asked_the_fracturing_orb_stands_once_among_the_goods_offered_only_when_asked(data, snapshot):
+    """Offered, it grows the search 4 to 6 times with no change of plan on the reference boots (#2042), so it is off by default."""
+    offers = offers_for(data, BOOTS, snapshot)
+    assert not any(isinstance(offer.action, Fracture) for offer in offers.offered)
+    (left,) = [item for item in offers.not_offered if item.name == FRACTURING]
+    assert left.issue == "#2042" and left.reason == f"{FRACTURING} grows the search 4 to 6 times and is offered only when asked (#2042)"
 
 
 def test_without_a_price_the_fracturing_orb_stands_in_unpriced(data, snapshot):
     prices = dataclasses.replace(snapshot, prices={name: entry for name, entry in snapshot.prices.items() if name != FRACTURING})
-    offers = offers_for(data, BOOTS, prices)
+    offers = offers_for(data, BOOTS, prices, fracturing=True)
     assert not any(isinstance(offer.action, Fracture) for offer in offers.offered)
+    assert FRACTURING not in {item.name for item in offers.not_offered}
     assert [item.name for item in offers.unpriced].count(FRACTURING) == 1
     (unpriced,) = [item for item in offers.unpriced if item.name == FRACTURING]
     assert unpriced.reason.startswith(f"{FRACTURING} ")
@@ -80,7 +89,7 @@ def test_the_cheapest_plan_fractures_a_wanted_mod_then_chaos_freely(rawhide, sna
     narrowed = only(snapshot, "Orb of Alchemy", "Perfect Chaos Orb", FRACTURING)
     stated = dataclasses.replace(narrowed.prices[FRACTURING], exalted=float(FRACTURE_STATED))
     prices = dataclasses.replace(narrowed, prices={**narrowed.prices, FRACTURING: stated})
-    plan = plan_target(TARGET, prices, rawhide, base_price=BASE)
+    plan = plan_target(TARGET, prices, rawhide, base_price=BASE, fracturing=True)
     assert plan.mean_cost == pytest.approx(float(hand), rel=1e-9)
     assert plan.label == NOT_PROVED
     by_action = {}
@@ -95,6 +104,7 @@ def test_the_cheapest_plan_fractures_a_wanted_mod_then_chaos_freely(rawhide, sna
     )  # Perfect Chaos Orbs only once a mod is fractured
     assert all(step.expected == pytest.approx(float(3 * PERFECT_CHAOS), rel=1e-9) for step in chaos)
 
-    without = plan_target(TARGET, only(snapshot, "Orb of Alchemy", "Perfect Chaos Orb"), rawhide, base_price=BASE)
+    without = plan_target(TARGET, only(snapshot, "Orb of Alchemy", "Perfect Chaos Orb"), rawhide, base_price=BASE, fracturing=True)
+    assert plan_target(TARGET, prices, rawhide, base_price=BASE).mean_cost == pytest.approx(float(hand_without), rel=1e-9)  # not asked
     assert without.mean_cost == pytest.approx(float(hand_without), rel=1e-9)
     assert plan.mean_cost < without.mean_cost

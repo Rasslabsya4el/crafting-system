@@ -51,8 +51,8 @@ def prices():
     return with_prices(load_price_file(PRICES), {RUIN_NAME: float(RUIN)})
 
 
-def searched(data, prices, target, replacing):
-    offers = offers_for(data, BOOTS, prices, replacing_essences=replacing).offered
+def searched(data, prices, target, replacing, fracturing=False):
+    offers = offers_for(data, BOOTS, prices, replacing_essences=replacing, fracturing=fracturing).offered
     start = Item.build(data, BOOTS, target.item_level, Rarity.NORMAL)
     return Search(data, resolve_target(target, data), tuple(offers), start, BASE.exalted), [o.action for o in offers]
 
@@ -151,7 +151,7 @@ def test_pairs_of_one_key_give_every_side_omen_orb_the_same_outcomes_by_key(data
 def test_pairs_of_one_key_give_the_fracturing_orb_the_same_outcomes_by_key(data, prices, goal):
     """#2034: the Fracturing Orb, offered by the planner, stays in `POOL_ONLY_ON_A_RARE` (the key's module docstring says why); on
     pairs of one key, a fractured mod among them half the time, it and every rare orb give the same outcomes by key."""
-    search, offered = searched(data, prices, GOALS[goal], False)
+    search, offered = searched(data, prices, GOALS[goal], False, fracturing=True)
     assert Fracture() in offered and search.key.reader is None
     actions = (Fracture(), *ORBS, *OMEN_ORBS)
     used = check_pairs(data, search.key, actions, BOOTS, f"2034 {goal}", count=PAIRS // 2, fractured=True)

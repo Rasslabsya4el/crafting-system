@@ -156,7 +156,8 @@ class Plan:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         if self.not_offered:
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_offered)
-            found.append(f"Left out, offered only when asked ({NOT_BY_DEFAULT_ISSUE}): {names}.")
+            issues = ", ".join(sorted({item.issue or NOT_BY_DEFAULT_ISSUE for item in self.not_offered}))
+            found.append(f"Left out, offered only when asked ({issues}): {names}.")
         return tuple(found)
 
 
@@ -169,14 +170,16 @@ def plan_target(
     budget: Budget | None = None,
     replacing_essences: bool = False,
     start: BoughtStart | None = None,
+    fracturing: bool = False,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
     start base's price when the price file has none for the target's item level, with its source (`offers.start_price`). `budget` is
     the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own.
     `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936). `start` is an
-    item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read."""
+    item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read. `fracturing` offers the
+    Fracturing Orb too (off by default, #2042)."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
-        return _plan(target, prices, data, base_price, clock, replacing_essences, start)
+        return _plan(target, prices, data, base_price, clock, replacing_essences, start, fracturing)
 
 
 def _plan(
@@ -187,13 +190,14 @@ def _plan(
     clock: Clock | None,
     replacing_essences: bool,
     bought: BoughtStart | None = None,
+    fracturing: bool = False,
 ) -> Plan:
     try:
         goal = resolve_target(target, data)
     except TargetError as error:
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
-    offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences)
+    offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences, fracturing=fracturing)
     if bought is None:
         try:
             price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
