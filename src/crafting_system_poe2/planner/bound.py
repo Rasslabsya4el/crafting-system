@@ -18,7 +18,9 @@ past the built ones only starts again; a state cut mid-build keeps the actions b
 reaction loop that did not settle (a fixed reaction is a choice the player can follow). A figure that is not finite bounds nothing.
 
 **Where it does not hold, it is not applied** (`applies`): a search with a state other than the start that cannot start again (an item
-the player cannot buy again: PoE1's given start, OR-6). No PoE2 search has one today (`Search.restarts_everywhere`). An offer whose
+the player cannot buy again: PoE1's given start, OR-6). No PoE2 search has one today (`Search.restarts_everywhere`). An owned start whose retries buy a normal base instead (#2021) changes
+the premise: "start again" then leads to another start at another price, and `U` must bound that start's mean too before the
+bound is applied there. An offer whose
 price is a sum of goods (an orb with its omen, a bone with a Necromancy omen) is judged by the sum, as it is paid a use. The free
 reveal's token price (`offers.FREE_WORDS`) is set by `offers_for` over every offer and never set again here, so a bounded plan carries
 the same token as an unbounded one.

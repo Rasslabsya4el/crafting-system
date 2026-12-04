@@ -50,7 +50,7 @@ from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
 
-from crafting_system.budget import AFTER_NET, MEMORY, NO_PLAN, PROOF_GAP, Binding, Budget, Clock, running
+from crafting_system.budget import AFTER_NET, MEMORY, NO_PLAN, PROOF_GAP, TIME, Binding, Budget, Clock, running
 from crafting_system.solver import Action as SolverAction
 from crafting_system.solver import ConvergenceError, Late, Outcome, Solution, pack_model, solve_packed
 
@@ -60,10 +60,9 @@ from crafting_system_poe2.items import Item, Rarity
 from crafting_system_poe2.prices.price_file import PriceFile
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
-from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
-from .limits import machine_budget, solve_deadline
 from .bound import FIRST_SHARE, GROWTH, LeftOut, applies, upper_figure, within
-from .limits import WALK_SHARE
+from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
+from .limits import STAGE, WALK_SHARE, machine_budget, solve_deadline
 from .offers import (
     DESECRATION_ISSUE,
     NOT_BY_DEFAULT_ISSUE,
@@ -377,6 +376,7 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
     while True:
         full = ceiling >= dearest
         kept = offers if full else within(offers, ceiling)[0]
+        bound_before = len(clock.bindings) if clock is not None else 0
         try:
             final = last_chance or full or ceiling >= upper  # a search that may end the ladder walks until the walk time is spent
             plan, refused = solve(kept, None if final else _walk_share(clock)), None
@@ -389,9 +389,14 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
                 best, upper, best_ceiling = plan, min(found, upper), (math.inf if full else ceiling)
         stopped = plan.stopped if plan is not None else None
         limited = stopped is not None or (refused is not None and refused.limited)
-        if limited and clock is not None and clock.bindings:
-            limit = clock.bindings[-1]  # the limit that stopped this search (`Search` binds it on the run's clock)
+        if stopped is not None:
+            limit = stopped
+        elif limited and clock is not None:  # the limit this search's walk bound on the run's clock, or a solve past the time net
+            seconds = clock.budget.seconds
+            limit = clock.bindings[-1] if len(clock.bindings) > bound_before else Binding(STAGE, TIME, seconds or 0.0, clock.elapsed())
         plan = None
+        if refused is not None:
+            refused.__traceback__ = None  # it holds the search's frame: let `gc` free that search before the next one
         gc.collect()  # the searches before hold nothing alive: their memory is the next one's (the memory net reads the process)
         if not limited:
             if full or upper <= ceiling:  # every offer the bound keeps was searched: the cheapest plan (`bound.py`)

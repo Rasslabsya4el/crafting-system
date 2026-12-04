@@ -232,6 +232,12 @@ def test_every_state_but_the_start_starts_again(data, snapshot):
                     seen.add(successor)
                     queue.append(successor)
     assert Search.restarts_everywhere and len(seen) >= 300
+    stopped = Search(data, goal, offers, first, 1.0, Budget.in_states(5).start())  # states a limit leaves unbuilt start again too
+    moves = list(stopped.actions(stopped.start))
+    later = next(state for move in moves for state, _ in move.outcomes if not stopped.is_goal(state))
+    assert stopped.stopped is None and len(stopped.item_of) > 5
+    (only,) = list(stopped.actions(later))
+    assert stopped.stopped is not None and only.label == RESTART and only.outcomes == ((stopped.start, 1),)
 
 
 def test_a_ladder_a_time_limit_stops_says_so(data, snapshot):
@@ -246,3 +252,25 @@ def test_a_ladder_a_time_limit_stops_says_so(data, snapshot):
     assert plan.stopped is not None and plan.lines()[1].startswith("The search stopped")
     exact = plan_target(SMALL_RARE, snapshot, data, base_price=BASE)
     assert exact.stopped is None and exact.mean_cost <= plan.mean_cost * (1 + 1e-9)
+
+
+def test_a_solve_past_the_net_after_a_plan_still_says_the_ladder_stopped(data, snapshot, monkeypatch):
+    """The ladder's second search (at the first plan's figure) has its solve stopped past the time net (`Late`, which binds nothing on
+    the run's clock): the first search's plan is given, and it says a limit stopped the search (OR-13), never as the whole search's."""
+    from crafting_system.solver import Late
+
+    from crafting_system_poe2.planner import entry
+
+    real, calls = entry.solve_packed, []
+
+    def late_on_the_second(graph, **kwargs):
+        calls.append(1)
+        if len(calls) > 1:
+            raise Late("stopped by the test", 0.0, "a round")
+        return real(graph, **kwargs)
+
+    monkeypatch.setattr(entry, "solve_packed", late_on_the_second)
+    budget = Budget(aim_seconds=None, seconds=600.0, memory_mb=None)
+    plan = plan_target(SMALL_RARE, snapshot, data, base_price=BASE, budget=budget, desecration=False)
+    assert plan.solves == 2 and plan.stopped is not None and plan.stopped.limit == "time"
+    assert plan.lines()[1].startswith("The search stopped") and plan.untried

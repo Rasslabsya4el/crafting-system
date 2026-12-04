@@ -181,7 +181,7 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
     unlimited = []
     monkeypatch.setattr(entry, "solve_packed", lambda graph, **kwargs: unlimited.append(kwargs["late"]) or solve(graph))
     plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), price_bound=False, desecration=False)
-    assert unlimited and set(unlimited) == {None}  # no time net: no solve is stopped (with reveals, the reaction loop solves again)
+    assert unlimited == [None]  # no time net: the solve is never stopped
 
 
 def test_the_solve_deadline_is_five_percent_past_the_net():
