@@ -79,6 +79,15 @@ class PlanError(ValueError):
     """The target cannot be planned: a price is missing or no policy reaches the goal."""
 
 
+class NoPricedAction(PlanError):
+    """No action offered for the target has a price: `missing` names the prices the file lacks; empty, no method the run may use works on the
+    start item at all, so nothing is missing from the price list (#354: the text never ends on an empty list)."""
+
+    def __init__(self, text: str, missing: tuple[str, ...] = ()) -> None:
+        super().__init__(text)
+        self.missing = tuple(missing)
+
+
 class NotPlannedYet(PlanError):
     """The target asks for something the planner does not plan yet (a deferred method, OR-37): `method` in the game's words, `why` what the
     target asks and where, `to_do` what the player can do instead (`_no_plan`, #1760). Its text is the refusal as it was before #1760."""
@@ -1050,8 +1059,10 @@ def _make_plan(
     if same:
         limits += (same_craft_limit(same),)
     if not priced and not target.is_met_by(target.start_item):  # a start that meets the target needs no action (the mods of a quality finish, #159)
-        names = sorted({name for drop in dropped for name in drop.missing})
-        raise PlanError(f"no action has a price; missing: {', '.join(names)}")
+        names = tuple(sorted({name for drop in dropped for name in drop.missing}))
+        if names:
+            raise NoPricedAction(f"no action has a price; missing: {', '.join(names)}", names)
+        raise NoPricedAction("no action has a price: no method this run may use works on the start item")
     listing = unopened_listing(data, target.start_item) if price_of_start.bought else None
     if listing is not None:  # ADR-0064: the bought item is the one the market sells, so the plan opens with the draw of its mods
         # the price is a Normal base's: the orb that makes it the rarity is used and paid (#1522); of another rarity or of any: an Orb of Scouring first (#1537)

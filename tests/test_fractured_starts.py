@@ -178,3 +178,86 @@ def test_a_start_that_already_holds_a_fractured_mod_or_is_given_offers_none():
 
     for each in (holding, given):
         assert fractured_mod_starts(StartContext(TOY, each, price_file())).candidates == ()
+
+
+MAGIC_TARGET = f"""\
+base: Toy Boots
+item_level: 86
+start_item:
+  rarity: normal
+  mods: []
+start: bought
+requirements:
+  - family: MovementVelocity
+    mod: {SPEED}
+  - family: ChaosResistance
+    mod: ChaosResist1
+"""
+MAGIC_ORBS = PlanSettings(methods=("transmutation-orb", "alteration-orb", "augmentation-orb"))
+
+
+def test_a_break_even_no_method_of_the_run_can_work_out_says_why_in_a_players_words():
+    """V01's case (#354): the run's methods are the orbs of a Magic item, and the bought fractured item is a Rare, so no plan from it exists;
+    the row says that, and never the planner's refusal with an empty list of missing prices."""
+    magic = toy_target(MAGIC_TARGET, methods=None)
+    prices_of = dataclasses.replace(price_file(), prices={**price_file().prices, start_price_key(TOY, magic): PriceEntry(1.0, "fixture", None, None, STATED_ON)})
+
+    plan = plan_target(TOY, magic, prices_of, MAGIC_ORBS)
+
+    speed = row(plan, SPEED_KEY)
+    assert speed.outcome == NOT_PRICED and speed.break_even is None and speed.mean_remaining is None
+    assert speed.note == "its break-even was not worked out: none of the methods this run may use works on that item, so no plan from it exists here"
+    text = render_text(build_report(plan, TOY))
+    assert "missing: \n" not in text and "missing:" not in text.split("not priced:", 1)[1].split("\n", 1)[0]
+    assert "none of the methods this run may use works on that item" in text
+
+
+def test_the_planners_refusal_with_nothing_missing_names_no_empty_list():
+    from crafting_system.planner._plan import NoPricedAction
+
+    magic = toy_target(MAGIC_TARGET.replace("rarity: normal", "rarity: rare"), methods=None)
+    with pytest.raises(NoPricedAction, match=r"no method this run may use works on the start item$") as refused:
+        plan_target(TOY, magic, price_file(), dataclasses.replace(MAGIC_ORBS, recipe_starts=False))
+    assert refused.value.missing == ()
+
+
+def test_the_unpriced_starts_change_nothing_of_the_answer_but_their_own_rows():
+    """The break-even searches run after the answer and take nothing from it: the plan, its cost, its limits and its proof words are those
+    of the run with the source off; the text differs only by the start rows."""
+    from crafting_system.planner import _starts, proof_words
+
+    on = plan_target(TOY, target(), price_file(), CHAOS_ONLY)
+    off_sources = tuple(source for source in _starts.SOURCES if source is not fractured_mod_starts)
+    original = _starts.SOURCES
+    try:
+        _starts.SOURCES = off_sources
+        _starts.plan_with_starts.__kwdefaults__["sources"] = off_sources
+        off = plan_target(TOY, target(), price_file(), CHAOS_ONLY)
+    finally:
+        _starts.SOURCES = original
+        _starts.plan_with_starts.__kwdefaults__["sources"] = original
+
+    assert off.starts is not None and not [each for each in off.starts.considered if each.unpriced]  # the vendor recipe keeps a start block
+    assert on.start_price == off.start_price and on.mean_remaining == off.mean_remaining and on.finish_value == off.finish_value
+    assert on.risk.mean.value == off.risk.mean.value and on.limits == off.limits
+    assert proof_words(on).sentence == proof_words(off).sentence
+    lines_on, lines_off = ([line for line in render_text(build_report(plan, TOY)).splitlines() if not line.startswith("Run time:")] for plan in (on, off))
+    extra = [line for line in lines_on if line not in lines_off]
+    assert extra and all(line.startswith("  not priced: ") for line in extra) and all(line in lines_on for line in lines_off)
+
+
+def test_when_the_craft_s_limit_has_nothing_left_the_rows_say_so_and_the_answer_is_untouched(monkeypatch):
+    """A heavy craft whose search takes its whole limit: the break-evens get no time, each row says it was not worked out because the limit
+    had ended, and the answer is the one of a run with time to spare."""
+    from crafting_system.budget import Budget
+    from crafting_system.planner import _entry
+
+    roomy = plan_target(TOY, target(), price_file(), dataclasses.replace(CHAOS_ONLY, budget=Budget(aim_seconds=None, seconds=3600.0, memory_mb=None)))
+    real = _entry.with_break_evens
+    monkeypatch.setattr(_entry, "with_break_evens", lambda data, target_, prices_, plan, budget, **kw: real(data, target_, prices_, plan, dataclasses.replace(budget, seconds=0.0), **kw))
+    spent = plan_target(TOY, target(), price_file(), dataclasses.replace(CHAOS_ONLY, budget=Budget(aim_seconds=None, seconds=3600.0, memory_mb=None)))
+
+    assert spent.mean_remaining == roomy.mean_remaining and spent.limits == roomy.limits and spent.start_price == roomy.start_price
+    rows = [each for each in spent.starts.considered if each.unpriced]
+    assert rows and all(each.break_even is None and each.note == "its break-even was not worked out: the run's limit had ended when its turn came" for each in rows)
+    assert all(each.break_even is not None for each in roomy.starts.considered if each.unpriced)

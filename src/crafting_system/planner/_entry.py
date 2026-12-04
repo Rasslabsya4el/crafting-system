@@ -25,7 +25,7 @@ from ._limits import Limit
 from ._offers import unmodelled_labels
 from ._plan import Plan, PlanError, StartPrice, make_plan, with_finishes
 from ._proof_words import HELD, PROVED, proof_words
-from ._starts import plan_with_starts
+from ._starts import plan_with_starts, with_break_evens
 from ._usable import USABLE_STEP_USES, UnusablePlan, check_usable
 
 
@@ -260,10 +260,19 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     second limit), its second limit counted from the start of the craft. The answer is the usual search's plan unless the hint's costs
     less (`plan_cost`), and a record of its limits says which gave it and what the other cost (`_hint.hint_record`, `plan_hint`). The hint's
     group is searched with no judged route's actions (`route_actions`: they lead the first group of the usual search, and may name methods
-    the hint does not); the usual search gets them as with no hint. With no hint the run is the one above, to the cent."""
+    the hint does not); the usual search gets them as with no hint. With no hint the run is the one above, to the cent.
+
+    **Starts with no price (#354).** Once the answer is final, each start option it lists with no price gets its break-even, worked out on
+    what is left of the craft's limit (`_break_evens`): nothing of the answer's search, risk or proof waits for it or shares its time."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
     second = second_budget(budget, settings)
     began = time.perf_counter()
+    plan = _answer(data, target, prices, settings, budget, second, began)
+    return _break_evens(data, target, prices, settings, plan, budget, second, began)
+
+
+def _answer(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, budget: Budget | None, second: Budget | None, began: float) -> Plan:
+    """`plan_target`'s answer, before the break-evens of its unpriced start options."""
     if settings.hint is None:
         tell = _Telling(settings.found if second is not None else None, settings.usable_step_uses)
         return _search(data, target, prices, settings, budget, second, began, tell)
@@ -321,7 +330,19 @@ def _with_starts(data: GameData, target: Target, prices: PriceFile, settings: Pl
         data, target, prices, recipe_starts=settings.recipe_starts, start_price=settings.start_price, price_source=settings.price_source,
         price_gap_percent=settings.price_gap_percent, today=settings.today, budget=under, strands=settings.strands,
         solver=settings.solver, judges_route=settings.judges_route, watch=settings.watch,
-        route_actions=route_actions, methods=methods,
+        route_actions=route_actions, methods=methods, break_evens=False,
+    )  # fmt: skip
+
+
+def _break_evens(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, plan: Plan, budget: Budget | None, second: Budget | None, began: float) -> Plan:
+    """The answer with the break-even of each start option it lists with no price (#354), worked out after the whole answer on what is left
+    of the craft's limit (the second limit when the run has one, else the first; OR-39, OR-40), so it takes nothing from the answer."""
+    under = budget
+    limit = second.seconds if second is not None else budget.seconds if budget is not None else None
+    if budget is not None and limit is not None and not budget.counted:
+        under = replace(budget, seconds=max(limit - (time.perf_counter() - began), 0.0))
+    return with_break_evens(
+        data, target, prices, plan, under, price_source=settings.price_source, strands=settings.strands, solver=settings.solver, methods=settings.methods,
     )  # fmt: skip
 
 
