@@ -60,13 +60,14 @@ from crafting_system_poe2.items import Item, Rarity
 from crafting_system_poe2.prices.price_file import PriceFile
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
-from .bound import FIRST_SHARE, GROWTH, LeftOut, applies, upper_figure, within
+from .bound import FIRST_SHARE, GROWTH, PROBE_SHARE, LeftOut, applies, upper_figure, within
 from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
 from .limits import STAGE, WALK_SHARE, machine_budget, solve_deadline
 from .method_bound import ISSUE as METHOD_BOUND_ISSUE
 from .method_bound import MethodBound
 from .offers import (
     DESECRATION_ISSUE,
+    FREE_WORDS,
     NOT_BY_DEFAULT_ISSUE,
     NoStartPrice,
     Offer,
@@ -184,7 +185,7 @@ class Plan:
             where = _described(first.item, self.crafted_kept, self.junk_merged)
             where += f" and {len(steps) - 1} other states" if len(steps) > 1 else ""
             mark = None if move.restart else marks.get(move.action)
-            price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
+            price = FREE_WORDS if mark == FREE_WORDS else f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
             words = move.words(self.base_name) if not (move.restart and self.bought) else "buy another such item and start again"
             found.append(f"{words} ({price}): on {where}.")
             for step in steps:
@@ -196,7 +197,8 @@ class Plan:
                 f"The choice at the reveals was still improving after {self.rounds} solves: the plan is the last one's, its mean exact "
                 "for that choice."
             )
-        found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
+        priced = (f"{name} ({FREE_WORDS if marks.get(name) == FREE_WORDS else f'{price:.4g}'})" for name, price in self.considered)
+        found.append(f"Considered: {', '.join(priced)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         found.extend(self.bound_lines())
@@ -393,6 +395,7 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
     last_chance = False  # the step before stopped: this one walks until the walk time is spent
     limit: Binding | None = None  # the last limit a search of the ladder reached
     exact = False  # the ladder ended on a search that held every offer the bound keeps and reached no limit
+    probed = False  # a search at a plan's figure walked `PROBE_SHARE` of the walk time first (#2078)
     while True:
         full = ceiling >= dearest
         kept = offers if full else within(offers, ceiling)[0]
@@ -402,7 +405,12 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
             # a search holding every offer priced at most `upper` has a cheapest plan of mean at most `upper`: the lower bound per
             # method prunes against it (`method_bound.py`, #2075)
             prune = upper if math.isfinite(upper) and (full or ceiling >= upper) else None
-            plan, refused = solve(kept, None if final else _walk_share(clock), prune), None
+            # the first such search under a time net walks `PROBE_SHARE` of the walk time left: a plan it finds stopped is a tighter
+            # figure, against which the next search prunes more (#2078)
+            probing = final and not last_chance and prune is not None and not probed and _probe_until(clock) is not None
+            probed = probed or probing
+            until = _probe_until(clock) if probing else None if final else _walk_share(clock)
+            plan, refused = solve(kept, until, prune), None
         except PlanRefused as error:
             plan, refused = None, error
         solves += 1
@@ -431,6 +439,8 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
             break
         if upper < ceiling * (1 - PROOF_GAP):  # a plan found under the ceiling: search again under a ceiling lower by 1% at least
             ceiling = upper
+        elif probing and (refused is None or len(clock.bindings) > bound_before):  # the probe's walk stopped, no tighter figure:
+            pass  # the same search again, with all the walk time left (a solve past the net, `Late`, binds nothing: it ends below)
         elif not full and upper > ceiling:  # no plan under the ceiling yet: a higher one (`upper` is not below it from here on)
             ceiling = min(ceiling * GROWTH, upper)
         else:  # a ceiling no lower: a search again would go no further
@@ -465,6 +475,14 @@ def _walk_share(clock: Clock | None) -> float | None:
         return None
     elapsed = clock.elapsed()
     return elapsed + FIRST_SHARE * max(WALK_SHARE * clock.budget.seconds - elapsed, 0.0)
+
+
+def _probe_until(clock: Clock | None) -> float | None:
+    """The end of a probe's walk (`PROBE_SHARE` of the walk time left, #2078); None without a time net or with no probe."""
+    if PROBE_SHARE is None or clock is None or clock.budget.seconds is None:
+        return None
+    elapsed = clock.elapsed()
+    return elapsed + PROBE_SHARE * max(WALK_SHARE * clock.budget.seconds - elapsed, 0.0)
 
 
 def _limit_reached(clock: Clock | None) -> bool:

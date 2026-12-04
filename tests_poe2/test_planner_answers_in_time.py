@@ -131,7 +131,7 @@ def test_a_cut_inside_a_state_keeps_the_actions_built_before_it_and_drops_what_t
     offers = entry.offers_for(data, goal.base_id, ruin_priced, desecration=False).offered
     start = Item.build(data, goal.base_id, 82, Rarity.NORMAL, raised=MOVEMENT_SPEED_AND_RUIN.raised)
     whole = Search(data, goal, offers, start, 1.0, None)
-    every = [(move, set(grouped)) for move, _, grouped in whole.moves(whole.start)]
+    every = [(move, {state for state, _ in weights}) for move, _, weights in whole.moves(whole.start)]
     first, second = (len(offer.action.outcomes(data, start, whole.lump)) for offer in offers[:2])
     assert second >= 2
     asked = []
@@ -142,7 +142,7 @@ def test_a_cut_inside_a_state_keeps_the_actions_built_before_it_and_drops_what_t
 
     monkeypatch.setattr(Search, "_clock_over", clock_over)
     cut = Search(data, goal, offers, start, 1.0, seconds(60.0).start())
-    kept = [(move, set(grouped)) for move, _, grouped in cut.moves(cut.start)]
+    kept = [(move, {state for state, _ in weights}) for move, _, weights in cut.moves(cut.start)]
     assert cut.stopped is not None and cut.stopped.limit == TIME
     assert kept == every[:1] and len(every) > 1
     assert set(cut.item_of) == {cut.start}.union(*(states for _, states in kept))

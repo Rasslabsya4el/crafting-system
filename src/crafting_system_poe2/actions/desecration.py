@@ -69,7 +69,7 @@ from crafting_system_poe2.rules import get_rule
 
 from .draw import Lump, kept, pool_of
 from .marks import mark_refusal
-from .outcomes import ActionRefused, Outcome, merged
+from .outcomes import ActionRefused, Outcome, merged, sums_to_one
 from .rare import FRACTURED, Removal, removable, without
 
 BONES = get_rule("desecration.bones_by_item_class")
@@ -375,7 +375,7 @@ def reveal_options(
                 sets[drawn | rest] += chance * probability * share
     if not any(sets):
         raise ActionRefused(f"no mod can be offered for the unrevealed {side.value} (item level {item.item_level}) ({REVEAL_DRAW.id})")
-    if sum(sets.values()) != 1:
+    if not sums_to_one(sets.values()):
         raise AssertionError(f"reveal probabilities sum to {sum(sets.values())}, not 1")
     return tuple(RevealSet(options, probability) for options, probability in sorted(sets.items(), key=lambda pair: sorted(pair[0])))
 
@@ -431,7 +431,12 @@ class Reveal:
         if not isinstance(side, Side):
             raise ActionRefused(side)
         shown = reveal_options(data, item, side, floor=item.unrevealed_floor, lump=lump)
-        return tuple((tuple(revealed(item, mod_id) for mod_id in sorted(found.options)), found.probability) for found in shown)
+        made: dict[str, Item] = {}  # one item per option, shared by the sets that show it (#2080)
+        for found in shown:
+            for mod_id in found.options:
+                if mod_id not in made:
+                    made[mod_id] = revealed(item, mod_id)
+        return tuple((tuple(made[mod_id] for mod_id in sorted(found.options)), found.probability) for found in shown)
 
     def outcomes(self, data: GameData, item: Item, lump: Lump | None = None) -> tuple[Outcome, ...]:
         """The reveal whose player keeps one shown option at random, each with equal chance (no reroll): see the module docstring."""

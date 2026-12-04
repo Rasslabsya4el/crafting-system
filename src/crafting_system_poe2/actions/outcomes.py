@@ -15,6 +15,8 @@ Probabilities are exact fractions, not floats: the weights are Craft of Exile's 
 `mod_weight.craft_of_exile_absolute`), so a distribution is checked to sum to exactly 1.
 """
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import TYPE_CHECKING, Protocol
@@ -57,6 +59,20 @@ def distribution(weighted: list[tuple[Item, int]]) -> tuple[Outcome, ...]:
 
 def merged(parts: dict[Item, Fraction]) -> tuple[Outcome, ...]:
     """Outcomes from item -> probability, the probabilities summing to 1 (several ways to one item already added up)."""
-    if sum(parts.values()) != 1:
+    if not sums_to_one(parts.values()):
         raise AssertionError(f"probabilities sum to {sum(parts.values())}, not 1")
     return tuple(Outcome(item, probability) for item, probability in parts.items())
+
+
+def counted(parts: dict[Item, int], denominator: int) -> tuple[Outcome, ...]:
+    """Outcomes from item -> integer weight over `denominator`, the weights summing to it (each probability weight / denominator)."""
+    if sum(parts.values()) != denominator:
+        raise AssertionError(f"weights sum to {sum(parts.values())}, not {denominator}")
+    return tuple(Outcome(item, Fraction(weight, denominator)) for item, weight in parts.items())
+
+
+def sums_to_one(probabilities: Iterable[Fraction]) -> bool:
+    """Whether exact fractions sum to exactly 1, in integers over their least common denominator (#2080: no Fraction a term)."""
+    probabilities = tuple(probabilities)
+    denominator = math.lcm(*(probability.denominator for probability in probabilities))
+    return sum(probability.numerator * (denominator // probability.denominator) for probability in probabilities) == denominator

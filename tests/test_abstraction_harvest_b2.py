@@ -245,7 +245,7 @@ def test_a_swap_keeps_the_tier_so_the_state_of_a_source_tells_its_tier():
     fire = HarvestResistanceSwap("lightning", "fire")
     assert dict(ability.kernel(tier_1, fire)) == {ability.compress(world_amulet(world_mod(FIRE_RESIST), world_mod(LIFE_1))): 1}  # tier 1 has a Fire twin
     for refused in (tier_2, tier_3):  # a family of the small pool has one Fire tier, the first
-        with pytest.raises(NotApplicableError, match="same tier"):
+        with pytest.raises(NotApplicableError, match="equivalent in the game.s table"):
             ability.kernel(refused, fire)
 
 

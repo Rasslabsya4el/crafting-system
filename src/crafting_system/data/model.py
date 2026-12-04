@@ -150,7 +150,12 @@ class BenchOption:
 
 @dataclass(frozen=True, slots=True)
 class GameData:
-    """Everything normalized for one pinned version; the mappings are read-only and keep file order."""
+    """Everything normalized for one pinned version; the mappings are read-only and keep file order.
+
+    `mod_equivalences` are the enabled rows of the game's Mod Equivalencies table (`equivalences.py`): per row the fire, cold and
+    lightning mod id, None for an empty cell. The export has no such table; `load_game_data` puts the committed one in, and a world
+    built by hand has none unless it names its own.
+    """
 
     version: str
     mods: Mapping[str, Mod]
@@ -158,6 +163,7 @@ class GameData:
     fossils: Mapping[str, Fossil]
     essences: Mapping[str, Essence]
     bench_options: tuple[BenchOption, ...]
+    mod_equivalences: tuple[tuple[str | None, str | None, str | None], ...] = ()
 
 
 def conflicts(a: Mod, b: Mod) -> bool:

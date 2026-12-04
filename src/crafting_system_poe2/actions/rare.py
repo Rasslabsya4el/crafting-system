@@ -40,6 +40,7 @@ Two side omens of one orb together are never an action (`omen.side_omens_on_orbs
 Orb with Omen of Sinistral Exaltation"). Other omens (Whittling, Homogenising, Catalysing, Greater Annulment) are not modelled here.
 """
 
+import math
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
@@ -50,7 +51,7 @@ from crafting_system_poe2.rules import get_rule
 from .draw import Lump, draws, kept
 from .magic import OrbTier, floor_of, label
 from .marks import mark_refusal
-from .outcomes import ActionRefused, Outcome, distribution, merged
+from .outcomes import ActionRefused, Outcome, counted, distribution, merged
 
 REGAL = get_rule("regal_orb.magic_to_rare")
 EXALTED = get_rule("exalted_orb.adds_to_rare")
@@ -103,7 +104,7 @@ def without(item: Item, removed: Removal) -> Item:
         unrevealed = list(item.unrevealed)
         unrevealed.remove(removed)
         return replace(item, unrevealed=tuple(unrevealed), unrevealed_floor=item.unrevealed_floor if unrevealed else None)
-    return replace(item, mods=tuple(mod for mod in item.mods if mod != removed))
+    return item.with_mods(tuple(mod for mod in item.mods if mod is not removed and mod != removed))
 
 
 def removal_side(data: GameData, removed: Removal) -> Side:
@@ -112,7 +113,7 @@ def removal_side(data: GameData, removed: Removal) -> Side:
 
 
 def _added(item: Item, mod_id: str) -> Item:
-    return replace(item, mods=(*item.mods, ExplicitMod(mod_id)))
+    return item.with_mods((*item.mods, ExplicitMod(mod_id)))
 
 
 def _with_omens(name: str, *omens: str | None) -> str:
@@ -227,7 +228,9 @@ class Exalted(_Orb):
                 total = sum(weight for _, weight in found)
                 for mod_id, weight in found:
                     made_next = _added(made, mod_id)
-                    following[made_next] = following.get(made_next, Fraction(0)) + probability * Fraction(weight, total)
+                    share = probability * Fraction(weight, total)
+                    held = following.get(made_next)
+                    following[made_next] = share if held is None else held + share
             level = following
         return merged(level)
 
@@ -275,17 +278,22 @@ class Chaos(_Orb):
                     f"({ERASURE[self.omen].id}, {SIDE_OMENS.id}, {FRACTURED.id})"
                 )
         floor = floor_of("chaos_orb", self.tier)  # on the added mod only (`chaos_orb.floor_on_added_only`)
-        parts: dict[Item, Fraction] = {}
+        drawn = []
         for removed in removals:
             left = without(item, removed)
             found = draws(data, left, floor, lump)
             if isinstance(found, str):
                 return f"after removing {_named(removed)}, {found}"
-            total = sum(weight for _, weight in found)
+            drawn.append((left, found, sum(weight for _, weight in found)))
+        # each draw's chance, weight / (total x removals), as an integer over one denominator of all (#2080: no Fraction a draw)
+        denominator = math.lcm(*(total for _, _, total in drawn)) * len(removals)
+        parts: dict[Item, int] = {}
+        for left, found, total in drawn:
+            scale = denominator // (total * len(removals))
             for mod_id, weight in found:
                 made = _added(left, mod_id)
-                parts[made] = parts.get(made, Fraction(0)) + Fraction(weight, total * len(removals))
-        return merged(parts)
+                parts[made] = parts.get(made, 0) + weight * scale
+        return counted(parts, denominator)
 
 
 def _one_key(mod_id: str) -> None:  # noqa: ARG001 (every mod of one side and groups is one draw)
@@ -331,7 +339,9 @@ class Alchemy(_Orb):
                 total = sum(weight for _, weight in found)
                 for mod_id, weight in found:
                     following_item = _added(made, mod_id)
-                    following[following_item] = following.get(following_item, Fraction(0)) + probability * Fraction(weight, total)
+                    share = probability * Fraction(weight, total)
+                    held = following.get(following_item)
+                    following[following_item] = share if held is None else held + share
             level = following
         return merged(level)
 
@@ -373,7 +383,8 @@ class Annulment(_Orb):
         parts: dict[Item, Fraction] = {}
         for removed in removals:
             left = without(item, removed)
-            parts[left] = parts.get(left, Fraction(0)) + Fraction(1, len(removals))
+            held = parts.get(left)
+            parts[left] = Fraction(1, len(removals)) if held is None else held + Fraction(1, len(removals))
         return merged(parts)
 
 
