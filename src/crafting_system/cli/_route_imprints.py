@@ -23,7 +23,16 @@ from ._route_flow import Chain
 
 def joined_imprints(chain: Chain, offer_of: Callable[[Hashable], object | None]) -> Chain:
     """`chain` with each imprint step and its replacing twin one step (see the module); `chain` itself where there is none to join.
-    `offer_of(label)` is the priced offer of an action label (None for a label of no offer, as the restart's)."""
+    `offer_of(label)` is the priced offer of an action label (None for a label of no offer, as the restart's). Kept on `chain`, so the views
+    of one chain (the page's, the text report's, the guide's cost rows) read one joined chain and its one solve of the steps."""
+    cached = chain.__dict__.get("_joined_imprints")
+    if cached is None:
+        cached = _joined(chain, offer_of)
+        object.__setattr__(chain, "_joined_imprints", cached)
+    return cached
+
+
+def _joined(chain: Chain, offer_of: Callable[[Hashable], object | None]) -> Chain:
     groups: dict[tuple, list[int]] = {}  # (the purchase, its price) -> the keys of the steps that make it
     replacing: dict[int, bool] = {}
     for k, key in enumerate(chain.keys):
@@ -52,7 +61,7 @@ def joined_imprints(chain: Chain, offer_of: Callable[[Hashable], object | None])
         return chain
     key = remap[chain.key]
     first = {}  # the first state of each joined key: the step's action is the imprint made with no imprint held, whichever state comes first
-    for k in set(remap.tolist()):
+    for k in {int(remap[j]) for j in range(len(remap)) if remap[j] != j}:  # the joined keys only: one pass over the states each
         at = np.flatnonzero(chain.key == k)
         if at.size:
             first[k] = int(at[0])
