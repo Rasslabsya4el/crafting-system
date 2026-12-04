@@ -16,3 +16,31 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-03
     value: {factor_min: 0.78, factor_max: 1.22}
+
+  - id: divine_orb.sanctify_factor_per_mod
+    statement: The sanctification factor is drawn in steps of 0.01 (0.78, 0.79 ... 1.22), once for each mod; every value of a mod with more stats than one is multiplied by that mod's one factor.
+    confidence: stated
+    source: https://www.poe2wiki.net/wiki/Sanctified
+    quote: "a modifier magnitude multiplier of 0.78x to 1.22x (in 0.01 increments) is applied to each modifier independently and then rounds up the value"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {step: 0.01, per: mod}
+
+  - id: divine_orb.sanctify_keeps_fractured
+    statement: Sanctifying leaves a fractured mod's values as they were, as a Divine Orb does (divine_orb.rerolls_values); only the other explicit mods are multiplied.
+    confidence: stated
+    source: "[COE]"
+    quote: "divine(e=1,t=[],a=null){... this._item.rerollValues(!0,e,!0,a)} ... rerollValues(e=!0,t=1,a=!0,i=null,s=!1,r=!0){... if((!a||!l.fractured)&&!l.veiled"
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+
+  - id: divine_orb.sanctify_rounding
+    statement: A sanctified value is the mod's value times its factor rounded to the nearest whole number, a half rounded up (Craft of Exile's Math.round), so a value of 1 stays 1 at any factor.
+    confidence: assumed
+    source: "[COE]"
+    quote: "s=EmulatorManager.randomNumber(a.min,a.max+1,!0)/a.divide ... let a=Math.round(EmulatorManager.randomNumber(e.range[0],e.range[1]+1,!0)*t*s)"
+    question: Does sanctification round a multiplied value to the nearest whole number (Craft of Exile; the wiki's Corrupted page for the same multiplier on uniques, "trunc(value + 0.5)") or always up (the wiki's Sanctified page, "then rounds up the value")?
+    in_game_check: Sanctify 10 rares (wands or amulets) that each carry a mod of exactly +1 to the level of a group of skills, and write down the value after; rounding up turns about half of them into +2, rounding to the nearest keeps every one at +1. Or search the trade site of the live league for sanctified items with such a mod at +2 where its tier rolls only +1.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {rounding: half_up}

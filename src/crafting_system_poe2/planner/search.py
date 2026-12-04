@@ -2,7 +2,10 @@
 
 A state is `abstraction.State`, keyed by the search's `abstraction.Keying` (on a rare item, the crafted mark and which junk mod
 stand behind a slot are dropped where no offered action reads them, #1896); the search keeps the first item it met in each state (`item_of`) and applies the actions to it, which
-is exact because no action and no goal check tells two items of one state apart (`abstraction/state.py`, `abstraction/keying.py`). An action of a state is
+is exact because no action and no goal check tells two items of one state apart (`abstraction/state.py`, `abstraction/keying.py`). Every
+outcome is given the one `State` object first met for its key (`add`), not the equal one just keyed: the solver keeps every outcome
+of every action until the solve, and a fresh key per outcome (its slots, `Slot` and `Junk` objects) was 61% of a rare search's memory
+(#1914: 440 of 725 MB live on movement speed boots, 8,095 states, 966,510 outcomes). An action of a state is
 each offered action that is legal on its item, at its price, its outcomes grouped by state with integer weights (the exact fractions
 of the pool brought to one denominator: the solver takes integer weights). The actions are asked to lump their draws by the
 requirements a mod meets (`actions.draw`: one outcome per side, groups and `meets`), which is what the state holds, so lumping
@@ -88,6 +91,7 @@ class Search:
         self.offers = offers
         self.base_price = base_price
         self.item_of: dict[State, Item] = {}
+        self._known: dict[State, State] = {}  # each state met, to the object first met for it (`add`, #1914)
         self._meets: dict[str, tuple[int, ...]] = {}
         self.lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
         self._constants = _constants(start_item)
@@ -98,8 +102,10 @@ class Search:
         if _constants(item) != self._constants:
             raise RuntimeError(f"an action changed what a search holds constant (base, item level, implicits, raises): {item}")
         state = self.key(item)
-        self.item_of.setdefault(state, item)
-        return state
+        known = self._known.setdefault(state, state)
+        if known is state:
+            self.item_of[state] = item
+        return known
 
     def meets(self, mod_id: str) -> tuple[int, ...]:
         found = self._meets.get(mod_id)
@@ -134,6 +140,7 @@ class Search:
                 except NetReached:
                     for met in list(self.item_of)[known:]:  # the states only this unfinished action had met
                         del self.item_of[met]
+                        del self._known[met]
                     break
                 found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
         return found
@@ -171,6 +178,8 @@ class Search:
         return self._clock_over()
 
     def actions(self, state: State) -> Iterator[SolverAction[State]]:
+        """Plain solver actions only, with no `extra_inputs`: the packed solve refuses a `VariantAction`, a `Peek` or an input with a
+        `ValueError`, not a `PlanRefused` (#1931, `test_planner_solver_actions.py`)."""
         if self.stopped is None:
             reached = self.over()
             if reached is not None:

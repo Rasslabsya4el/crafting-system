@@ -1,18 +1,28 @@
 """How far the weights cover the mods: every pair of a drawn affix and a base it can roll on, with or without a weight.
 
-A pair counts when the base drops (`release_state` "released") and is of a counted domain (`item`: equipment; `misc`: the
-jewels, #1858), and the mod is a prefix or suffix of the base's own domain that can roll on it by its spawn tags. A pair with no
-weight is unmatched; a weight on a pair the spawn tags say cannot roll is listed apart (the two sources disagree there). Desecrated
-and crafted mods are not counted: they are not drawn by base spawn tags (the Well of Souls and essences place them).
+A pair counts when the base drops (`release_state` "released"), is not a placeholder (`is_placeholder`: the "Random X" gamble
+bases of item class HiddenItem and the `[DNT]` bases, which the game never hands out as items to craft, #1847) and is of a counted
+domain (`item`: equipment; `misc`: the jewels, #1858), and the mod is a prefix or suffix of the base's own domain that can roll on it
+by its spawn tags, read on the base's tags and the tags its implicits add (`mod_weight.can_roll_by_item_tags`; a warping rune's tags
+are an item's, not a base's, so not read here). A pair with no weight is unmatched (`mod_weight.no_weight_not_drawn`: never drawn);
+a weight on a pair the spawn tags say cannot roll is listed apart (the two sources disagree there; the tags win). Desecrated and
+crafted mods are not counted: they are not drawn by base spawn tags (the Well of Souls and essences place them).
 """
 
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .model import GameData
+from .model import BaseItem, GameData
 
 COUNTED_DOMAINS = ("item", "misc")
 COUNTED_RELEASE = "released"
+PLACEHOLDER_CLASS = "HiddenItem"
+PLACEHOLDER_PREFIX = "[DNT]"
+
+
+def is_placeholder(base: BaseItem) -> bool:
+    """Whether the base is a placeholder of the export, not an item to craft: a "Random X" gamble base or a `[DNT]` base."""
+    return base.item_class == PLACEHOLDER_CLASS or base.name.startswith(PLACEHOLDER_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -45,9 +55,9 @@ def weight_coverage(data: GameData) -> WeightCoverage:
     unweighted = []
     weighted_not_rollable = []
     for base in data.base_items.values():
-        if base.domain not in mods_by_domain or base.release_state != COUNTED_RELEASE:
+        if base.domain not in mods_by_domain or base.release_state != COUNTED_RELEASE or is_placeholder(base):
             continue
-        tags = frozenset(base.tags)
+        tags = frozenset(base.tags).union(base.implicit_tags)
         count = counts[base.domain]
         for mod in mods_by_domain[base.domain]:
             weight = data.weights.weight(mod.id, base.id)

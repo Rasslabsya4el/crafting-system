@@ -1,19 +1,26 @@
 """The state of a PoE2 search: an item with every mod replaced by what the target and the actions can tell of it.
 
-A `Slot` is one explicit mod seen as: its side, its mod groups, its crafted, fractured and desecrated marks, and `meets`, the
-requirements (by index) the mod is good enough for, which the caller computes from its goal. A `State` is the item's rarity, its
+A `Slot` is one explicit mod seen as: its side, its mod groups, its crafted, fractured and desecrated marks, `meets`, the
+requirements (by index) the mod is good enough for, which the caller computes from its goal, and `tags`, the tags the mod adds to
+the item's (`mod_weight.explicit_mods_add_tags`, #1988: one mod group holds mods that add different tags, the five elements' spell
+damage prefixes, so the groups do not tell them). A `State` is the item's rarity, its
 slots (a sorted tuple, so the order mods were added in is not seen), its unrevealed desecrated slots, its quality and its
 corrupted, sanctified and mirrored marks. The item's base, item level, implicits and limit raises are not in it: they are the
-constants of one search (no action of #1863 or #1891 changes them), and whoever builds the states checks that every item has the start's.
+constants of one search (no action of #1863, #1891 or #1920 changes them), and whoever builds the states checks that every item
+has the start's.
 
-Why two items with one state are one state of the search (exact, not an estimate), for the actions of #1863 and #1891:
+Why two items with one state are one state of the search (exact, not an estimate), for the actions of #1863, #1891 and #1920:
 
-- Transmutation and Augmentation read the rarity, the free slots of each side (the slots per side and the unrevealed ones, against
-  a capacity of the constant base, rarity and raises), and the pool, whose mods are cut only by those free sides and by the mod
-  groups already on the item (`items.pool`); the weights are the constant base's. The mod drawn is the same with the same weight on
-  both items, and the two results again share one state.
-- An essence reads the rarity, the crafted mods against the limit, and whether the item it makes is valid: the essence mod's
-  groups against the item's groups, its side against the free slots. The same on both items, and the results share one state.
+- Transmutation and Augmentation read the rarity, the free slots of each side (the slots per side and the unrevealed ones, against a
+  capacity of the constant base, rarity and raises), and the pool, whose mods are cut only by those free sides, by the mod groups
+  already on the item and by the tags its mods add (`items.pool`); the weights are the constant base's. The mod drawn is the same
+  with the same weight on both items, and the two results again share one state.
+- An essence reads the rarity, the crafted mods against the limit, and which mod it gives (`actions.essence_draw`, #1859): its
+  listed mods cut by the base's tags (a constant of the search), by the mod groups the item holds, by the free sides (for a Perfect
+  or Corrupted essence, #1920, the sides with a free slot or a mod it can remove) and, for the Abyss mark, by a desecrated mod or an
+  unrevealed slot. A Perfect or Corrupted essence then removes one removable slot of the drawn mod's side (when that side is full)
+  or of both, with equal chance, as a Chaos Orb's removal does below. Groups, sides, crafted, fractured and desecrated marks and
+  unrevealed slots are all in the state: the same on both items, and the results share one state.
 - Regal, Exalted, Chaos and the Orb of Alchemy add as Transmutation and Augmentation do (the pool of the item they draw on, its
   free sides and its groups); the Alchemy first drops every mod, so it reads only the rarity. A Chaos Orb and an Orb of Annulment
   remove one of the removable slots with equal chance (every slot but a fractured one, and each unrevealed slot): they read how many
@@ -46,15 +53,18 @@ class Slot:
     crafted: bool = False
     fractured: bool = False
     desecrated: bool = False
+    tags: tuple[str, ...] = ()  # sorted: the tags the mod adds to the item's (`Mod.adds_tags`)
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class Junk:
-    """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, and for each floor of the search
-    the pool weights (prefix, suffix) its mod groups block. `state_of` never makes one; `Keying` does."""
+    """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, for each floor of the search the pool
+    weights (prefix, suffix) its mod groups block, and whether it is crafted (kept only while a Perfect or Corrupted essence is
+    offered, #1920). `state_of` never makes one; `Keying` does."""
 
     side: Side
     weights: tuple[tuple[int, int], ...]
+    crafted: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +87,15 @@ def state_of(item: Item, data: GameData, meets: Callable[[str], tuple[int, ...]]
     for mod in item.mods:
         record = data.mods[mod.mod_id]
         slots.append(
-            Slot(Side(record.generation_type), tuple(sorted(record.groups)), meets(mod.mod_id), mod.crafted, mod.fractured, mod.desecrated)
+            Slot(
+                Side(record.generation_type),
+                tuple(sorted(record.groups)),
+                meets(mod.mod_id),
+                mod.crafted,
+                mod.fractured,
+                mod.desecrated,
+                tuple(sorted(record.adds_tags)),
+            )
         )
     return State(
         item.rarity, tuple(sorted(slots)), item.unrevealed, item.quality, item.corrupted, item.sanctified, item.mirrored

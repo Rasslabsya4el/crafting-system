@@ -42,6 +42,7 @@ from crafting_system.budget import Binding
 from crafting_system.risk._linear import SAID_ABOVE  # one definition: a certified relative error above it is said (4 significant digits; as `cli/_route_flow.STIFF_ERROR` is for the chances of a step)
 
 NOT_NAMED = "kinds-not-named"
+NAMED_IN_PART = "kinds-named-in-part"  # kinds the run's methods name single actions of: only those are offered (#1983)
 OPT_IN = "kinds-opt-in"
 NOT_BUILT = "kinds-not-built"
 LISTING_GAP = "kinds-model-gap"
@@ -66,6 +67,9 @@ START = "start-item"
 SOLVE = "how-solved"
 REACHED = "plan-reached"  # a plan the search walked to when its first plan reached no goal, and a net stopped it there (#1142)
 TIME_STAGES = "time-stages"  # which of the run's two time limits the plan came from (`_entry.plan_target`, #1712)
+HINT = "method-hint"  # which gave the plan: the group of methods the caller named to be searched first, or the search over every method (`_hint`, #1927)
+HINT_KEPT = "The plan of the group of methods searched first"  # its `Limit.what` when the answer is the hint's group's plan
+HINT_BEATEN = "The plan of the search over every method"  # its `Limit.what` when the answer is the usual search's, a hint searched before it
 BUDGET = "time-and-memory"
 DISPLAY = "display"
 STEPS = "step-numbers"
@@ -77,6 +81,7 @@ IMPLICIT_FINISH = "implicit-finish"
 
 GROUPS: tuple[tuple[str, str], ...] = (
     (NOT_NAMED, "Methods this run's setting leaves out"),
+    (NAMED_IN_PART, "Methods this run's setting names only some actions of"),
     (OPT_IN, "Methods offered only when the run's setting names them"),
     (NOT_BUILT, "Methods the planner cannot use yet"),
     (LISTING_GAP, "Methods the model cannot list for this item"),
@@ -104,6 +109,7 @@ GROUPS: tuple[tuple[str, str], ...] = (
     (SOLVE, "How the answer was found"),
     (REACHED, "A plan that reaches the target, not one shown near the best"),
     (TIME_STAGES, "The first and the second time limit"),
+    (HINT, "The group of methods searched first"),
     (BUDGET, "Time and memory limits that stopped a stage"),
     (DISPLAY, "What is shown"),
     (STEPS, "What the steps show"),

@@ -9,6 +9,7 @@ import pytest
 
 import crafting_system.rules as poe1_rules
 import crafting_system_poe2.rules as poe2_rules
+from crafting_system_poe2.data import PIN
 from crafting_system_poe2.rules import Confidence, RegistryError, UnknownRuleError, get_rule, load_registry, rules_by_confidence
 
 CLAIMS_DIR = Path(poe2_rules.__file__).parent / "claims"
@@ -93,7 +94,15 @@ def test_the_open_questions_the_claims_rest_on_are_assumed_claims():
             assert get_rule(rule_id).confidence is Confidence.ASSUMED, rule_id
     weights = get_rule("mod_weight.craft_of_exile_absolute")
     assert weights.confidence is Confidence.OWNER
-    assert weights.value["data_patch"] == "0.5.5.5"
+
+
+def test_the_weights_claim_names_the_pinned_craft_of_exile_data_patch():
+    """#1849: `mod_weight.craft_of_exile_absolute` and the data pin (#1836) name one Craft of Exile source and data patch, in the
+    claim's value and in its statement; a pin moved without the claim (or the claim without the pin) fails here."""
+    weights = get_rule("mod_weight.craft_of_exile_absolute")
+    assert weights.value["source"] == PIN.weights.source
+    assert weights.value["data_patch"] == PIN.weights.data_patch
+    assert f"data patch ({PIN.weights.data_patch} on " in weights.statement
 
 
 def test_capacity_tiers_and_floors_hold_the_ticket_numbers():

@@ -87,7 +87,8 @@ def main() -> None:
 
     bases = {key: base_items[key] for key in BASES}
     write(HERE / "repoe" / "base_items.json", bases)
-    write(HERE / "repoe" / "mods.json", {key: raw_mods[key] for key in mods})
+    implicits = {key: raw_mods[key] for record in bases.values() for key in record["implicits"]}  # their adds_tags (#1846)
+    write(HERE / "repoe" / "mods.json", {**{key: raw_mods[key] for key in mods}, **implicits})
     classes = load("item_classes.json")
     write(HERE / "repoe" / "item_classes.json", {bases[key]["item_class"]: classes[bases[key]["item_class"]] for key in BASES})
     write(HERE / "repoe" / "tags.json", sorted({tag for record in bases.values() for tag in record["tags"]}))

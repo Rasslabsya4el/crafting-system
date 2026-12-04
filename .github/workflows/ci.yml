@@ -76,8 +76,9 @@ jobs:
           python3 .github/scripts/golden_changes.py --base "$BASE_SHA" --summary
 
   # The Path of Exile 2 package's own tests (ADR-0066): `tests_poe2/` is outside PoE1's `testpaths`, so the shards above never run it and
-  # PoE1's test time does not change. One job per system, like the shards (Ubuntu on a PR push, Ubuntu and Windows on a dispatch); it needs
-  # no game data while the package holds none. Its result is part of `CI summary`.
+  # PoE1's test time does not change. One job per system, like the shards (Ubuntu on a PR push, Ubuntu and Windows on a dispatch). It holds
+  # the pinned PoE2 data (#1973): restored from `actions/cache` by a hash of the PoE2 pin, fetched on a miss, checked against the pin, and
+  # `CRAFTING_POE2_DATA_REQUIRED=1` makes a test that finds no export fail instead of skip. Its result is part of `CI summary`.
   poe2:
     name: PoE2 tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -89,13 +90,34 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      CRAFTING_POE2_DATA_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Point the cache directory at the runner's temp folder
+        run: echo "CRAFTING_CACHE_DIR=$RUNNER_TEMP/crafting-cache-poe2" >> "$GITHUB_ENV"
+      # The key holds a hash of the PoE2 pin (repoe-fork's export and Craft of Exile's weights): a new pin is a new key, so the data
+      # is fetched again.
+      - id: data
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/crafting-cache-poe2
+          key: poe2-data-${{ runner.os }}-${{ hashFiles('src/crafting_system_poe2/data/PIN.json') }}
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: "0.13.6"
           enable-cache: true
       - run: uv sync --locked
+      - name: Fetch the pinned PoE2 data (only on a cache miss)
+        if: steps.data.outputs.cache-hit != 'true'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            uv run --no-sync python -m crafting_system_poe2.data fetch && exit 0
+            echo "fetch failed (attempt $attempt)"; sleep $((attempt * 15))
+          done
+          exit 1
+      - name: Check the PoE2 data against the pin
+        run: uv run --no-sync python -m crafting_system_poe2.data verify
       - name: Run tests_poe2
         run: uv run --no-sync pytest tests_poe2 -p no:cacheprovider -q
 

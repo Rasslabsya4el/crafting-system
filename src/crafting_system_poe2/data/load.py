@@ -58,7 +58,7 @@ def provenance_of(weights_pin: WeightsPin) -> WeightProvenance:
 def normalize_game_data(raw: Mapping[str, Any], raw_coe: Any, *, version: str, weights_pin: WeightsPin) -> GameData:
     """The parsed repoe-fork files (by pinned name) and Craft of Exile's parsed object into one `GameData`."""
     mods = normalize_mods(raw[MODS_FILE])
-    base_items = normalize_base_items(raw[BASE_ITEMS_FILE])
+    base_items = normalize_base_items(raw[BASE_ITEMS_FILE], raw[MODS_FILE])
     known_mod_ids = frozenset(raw[MODS_FILE])
     essences, alloys = normalize_essences(raw_coe, mods, base_items, known_mod_ids=known_mod_ids)
     return GameData(

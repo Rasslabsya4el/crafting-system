@@ -254,6 +254,17 @@ rules:
     date_read: 2026-12-03
     value: {item: Omen of Dextral Crystallisation, acts_on: Perfect or Corrupted Essence, drop_enabled: true, effect: {removes_side: suffix}}
 
+  - id: omen.crystallisation_with_essence
+    statement: With a Sinistral or Dextral Crystallisation omen active, a Perfect or Corrupted essence draws its mod as essence.replace_mod_drawn_first says, but only among the mods whose side has room once a mod of the omen's side has left (the omen's side, or a side with a free slot), and then removes one of the removable mods of the omen's side with equal chance, whatever side the drawn mod is of. On an item whose omen side holds no removable mod it is taken as unusable, and the two omens are never used together. Craft of Exile's PoE2 emulator (its code, the copy of 2026-11-18, the poe2_perfect_essence branch of poec_simApplyCraftGO) sets the removal side from the omen, fails the craft with nothing spent when the drawn mod's side then has no room (so drawing only fitting mods gives its outcomes at its cost), removes nothing when the omen's side holds no removable mod and then adds the mod if its side has room (its code logs "Can happen?"; the planner refuses that use instead, a departure an in-game check settles), and fails the craft when both omens are active.
+    confidence: assumed
+    source: "[COE]"
+    quote: "if(checkForActiveOmen(\"dextral_crystallisation\")&&checkForActiveOmen(\"sinistral_crystallisation\")){fail=!0;throwOmenError(override)}else{affixType=(checkForActiveOmen(\"dextral_crystallisation\"))?\"suffix\":\"prefix\"}"
+    question: With a Crystallisation omen, does a Perfect or Corrupted essence always remove a mod of the omen's side, is its mod drawn only among those that fit afterwards, and what does it do on an item whose omen side holds nothing removable?
+    in_game_check: With an Omen of Sinistral Crystallisation active, use an Essence of the Abyss on 20 rares with 2 prefixes and 3 suffixes (no fractured mod); a prefix should leave every time and the mark come as a prefix every time (its suffix form has no room). Then try a Perfect essence with the omen on a rare with no prefix and write down whether the game refuses it, removes nothing, or removes a suffix.
+    patch: "0.5.5h"
+    date_read: 2026-12-03
+    value: {removal_side: omens_side, mod_draw: fits_after_removal, omen_side_without_removable: refused, both_omens: refused}
+
   - id: omen.sinistral_necromancy
     statement: "Omen of Sinistral Necromancy: while active, the next bone adds a desecrated prefix. It still drops."
     confidence: stated

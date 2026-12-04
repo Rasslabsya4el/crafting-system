@@ -9,8 +9,9 @@ are then one draw, of their summed weight, under the first of them in the pool's
 draw reads of an added mod only its side (the free slots) and its groups (the pool drops the groups an item holds), and a removal
 reads only how many removable mods there are. Without `lump`, every mod is a draw of its own.
 
-The pool of an item depends only on its base, item level, the groups it holds and the sides with a free slot (`items.pool`), so it
-is kept per data and per those, and not built again for an item that shares them.
+The pool of an item depends only on its base, item level, warping tags, the groups it holds, the tags its explicit mods add
+(`mod_weight.explicit_mods_add_tags`, #1988) and the sides with a free slot (`items.pool`), so it is kept per data and per those,
+and not built again for an item that shares them.
 
 A draw is one piece of an action's making: `draws` reports it to the run's net when a caller asks one (`budget.asking`, the planner's
 walk under a time or memory limit, #1905), which ends the making at the limit (`budget.NetReached`); nothing outside such a caller.
@@ -51,9 +52,10 @@ def kept(data: GameData, key: Hashable, compute: Callable[[], Any], *, limit: in
 
 
 def pool_of(data: GameData, item: Item, floor: int | None = None) -> Pool:
-    """`items.pool(data, item)` cut by `floor`, kept for items of one base, item level, groups and open sides (see the module
-    docstring)."""
-    key = ("pool", item.base_id, item.item_level, item.groups(data), tuple(side for side in Side if item.free(data, side) > 0), floor)
+    """`items.pool(data, item)` cut by `floor`, kept for items of one base, item level, warping tags, groups, added tags and open
+    sides (see the module docstring)."""
+    open_sides = tuple(side for side in Side if item.free(data, side) > 0)
+    key = ("pool", item.base_id, item.item_level, item.raised.tags, item.groups(data), item.added_tags(data), open_sides, floor)
     return kept(data, key, lambda: floored(data, pool(data, item), floor))
 
 

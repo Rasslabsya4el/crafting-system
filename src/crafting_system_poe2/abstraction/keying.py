@@ -9,10 +9,12 @@ reads of a rare item only what `items.pool` reads (`reads_only_the_pool_on_a_rar
    (`chaos_orb.removal_uniform`, `orb_of_annulment.removal_uniform`), an Exalted or Chaos Orb reads the item's groups and free sides,
    and the goal check reads no mark. No action makes a rare item magic again, so the mark is never read later either.
 2. a junk slot is held only as its side and the pool weights it blocks (`Junk`). A mod group set is junk when no mod of it meets a
-   requirement and it is clean: every mod that can be on the item (the pool of the start made rare, and every essence's mod on the
-   base) whose groups meet it has exactly these groups, and every tier ladder of the pool (`floor.py`'s ladder: type, side, domain)
-   with a mod of it has only mods of it. Its weights are, for each floor an offered Exalted or Chaos Orb draws under (no floor for
-   the plain orb), the pool weight of its mods on each side after that floor's cut.
+   requirement and it is clean: every mod that can be on the item (the pool of the start made rare, the start's own mods and every
+   essence's mod on the base) whose groups meet it has exactly these groups, every tier ladder of the pool (`floor.py`'s ladder:
+   type, side, domain) with a mod of it has only mods of it, and the tags explicit mods add (`mod_weight.explicit_mods_add_tags`,
+   #1988) leave it alone: none of its mods adds a tag that changes whether a mod of the search rolls, and none is a mod whose
+   rolling such a tag changes (`_tag_touched`). Its weights are, for each floor an offered Exalted or Chaos Orb draws under (no
+   floor for the plain orb), the pool weight of its mods on each side after that floor's cut.
 
 Why part 2 is exact. Two rare items X and Y of one key hold the same explicit slots, the same unrevealed slots and the same multiset
 of `Junk` (so the same count of slots per side), and differ only in which clean junk group sets stand behind equal `Junk`. The
@@ -20,19 +22,38 @@ actions that act on a rare item and read the item do it so:
 
 - a removal (Chaos, Annulment) is uniform over the removable slots; X and Y have as many, and removing a slot of one key from each
   leaves items of one key again;
-- an add (Exalted, Chaos after its removal) draws from the pool: the mods of the base, item level and tags (constants of the search)
-  whose side is free (the same on X and Y) and whose groups meet none the item holds, cut by the orb's floor per ladder. A clean set's
-  mods are blocked exactly by holding that set and by nothing else, and its ladders hold only its mods, so the floor cuts them the
-  same whatever else the item holds. The pool of X is then the common part (the same on X and Y) plus the clean sets X does not hold;
-  the junk sets of one weight class that X does not hold are the class's sets less the ones X holds, as many as Y's and of the same
-  weights. Each draw lands in the key of its side and its `Junk` (or its explicit slot), with the same summed weight on X and Y;
+- an add (Exalted, Chaos after its removal) draws from the pool: the mods of the base and item level whose side is free (the same on
+  X and Y), whose groups meet none the item holds and whose spawn tags the item's tags admit, cut by the orb's floor per ladder. The
+  item's tags are the base's, its implicits' and warping runes' (constants of the search) and those its explicit mods add: the same
+  on X and Y, since a slot holds the tags its mod adds and no junk mod adds one that acts. A clean set's mods are blocked exactly by
+  holding that set and by nothing else (no added tag touches them), and its ladders hold only its mods, so the floor cuts them the
+  same whatever else the item holds. The pool of X is then the common part (the same on X and Y) plus the clean sets X does not
+  hold; the junk sets of one weight class that X does not hold are the class's sets less the ones X holds, as many as Y's and of the
+  same weights. Each draw lands in the key of its side and its `Junk` (or its explicit slot), with the same summed weight on X and
+  Y;
 - the goal check reads only which mods meet which requirements, and no junk mod meets one.
 
 So every action gives X and Y the same distribution over keys, and the goal check the same verdict: the search may keep either.
 
-Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists, and only while every offered action is one: one other
-offered action (a Perfect essence that replaces a mod on a rare, #1866; an omen that reads a mod's tags) turns both off, and the
-search keys by `state_of` alone. A test fails when `actions` exports an action this module has not classed.
+Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists. A Perfect or Corrupted essence (`ReplaceWithEssence`,
+#1920) reads of a rare two things more, and while one is offered the key keeps them (`READS_CRAFTED_AND_ITS_GROUPS`):
+
+- it is refused on an item at its crafted-mod limit (`essence.on_item_with_crafted_mod`), so the crafted mark is kept on a rare, on
+  a junk mod too (`Junk.crafted`; part 1 off);
+- which mod it adds, and whether it is refused, reads the item's groups against the groups of the mods it may give (and the
+  desecrated marks and the free sides, which the key holds), so a group set that meets one of those groups is not junk, except on a
+  crafted mod while the crafted limit is one: that item is at its limit, every such essence is refused on it whatever its groups,
+  and once a removal takes the crafted mod its groups are gone with it. Only for a set whose pool weights are zero or shared with no
+  other junk set (`_read_free`): with weights equal to another set's, an Exalted or Chaos Orb would add, on the item holding the
+  other set, a mod of the read set (an explicit slot) and, on the item holding the read set, a mod of the other (junk).
+
+The rest of it is a removal, uniform over the removable slots of one side or of both (`essence.replace_mod_drawn_first`), which the
+key holds as Chaos's removal is held, and the add of a fixed crafted mod, the same on two items of one key. With a Crystallisation
+omen (`ReplaceWithEssence.omen`, #1934) it reads nothing more: the removal is uniform over the removable slots of the omen's side,
+and which mods may be drawn reads whether that side has a removable slot and which sides are free
+(`omen.crystallisation_with_essence`), all of which the key holds (a junk slot is never fractured). So with those two cuts part
+2's argument holds for it too. Any other action (an omen that reads a mod's tags) turns both parts off, and the search keys by
+`state_of` alone. A test fails when `actions` exports an action this module has not classed.
 """
 
 from collections.abc import Callable, Iterable
@@ -47,13 +68,14 @@ from crafting_system_poe2.actions import (
     Chaos,
     Exalted,
     Regal,
+    ReplaceWithEssence,
     Transmutation,
     floor_of,
     floored,
 )
 from crafting_system_poe2.actions.essence import FROM as ESSENCE_FROM
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import Item, Rarity, Side, pool
+from crafting_system_poe2.items import Item, Rarity, Side, crafted_limit, item_tags, pool
 
 from .state import Junk, State, state_of
 
@@ -66,6 +88,9 @@ from .state import Junk, State, state_of
 POOL_ONLY_ON_A_RARE: tuple[type, ...] = (Transmutation, Augmentation, ApplyEssence, Regal, Exalted, Chaos, Alchemy, Annulment)
 # The actions that draw on a rare item, by their key in `currency_tier.floors`: their floors are the floors `Junk` is weighed under.
 DRAWS_ON_A_RARE: dict[type, str] = {Exalted: "exalted_orb", Chaos: "chaos_orb"}
+# The actions that read of a rare item, beyond the pool, its crafted marks and its groups against the mods they add (see the module
+# docstring): the Perfect and Corrupted essences, with or without a Crystallisation omen.
+READS_CRAFTED_AND_ITS_GROUPS: tuple[type, ...] = (ReplaceWithEssence,)
 
 
 def reads_only_the_pool_on_a_rare(data: GameData, action: Action) -> bool:  # noqa: ARG001 (data: for an action classed by its data)
@@ -78,23 +103,47 @@ def reads_only_the_pool_on_a_rare(data: GameData, action: Action) -> bool:  # no
 @dataclass(frozen=True)
 class Keying:
     """The key of one search's states; see the module docstring. `reader` is the first offered action that reads more of a rare
-    than the pool (then the key is `state_of`'s), `floors` the floors the junk weights are taken under, `junk` the weights of each
-    clean junk group set (its sorted groups)."""
+    than the pool and is not of `READS_CRAFTED_AND_ITS_GROUPS` (then the key is `state_of`'s), `floors` the floors the junk weights
+    are taken under, `junk` the weights of each clean junk group set (its sorted groups), `crafted` whether the crafted mark is kept
+    on a rare (an action of `READS_CRAFTED_AND_ITS_GROUPS` is offered), `read` the junk group sets such an action reads (a slot of
+    one is junk only when the slot is crafted and the set is in `read_free`: the crafted limit is one, so the item is at it and
+    every such action is refused whatever its groups; `_read_free` says which sets)."""
 
     data: GameData
     meets: Callable[[str], tuple[int, ...]]
     reader: Action | None
     floors: tuple[int | None, ...]
     junk: dict[tuple[str, ...], tuple[tuple[int, int], ...]]
+    crafted: bool = False
+    read: frozenset[tuple[str, ...]] = frozenset()
+    read_free: frozenset[tuple[str, ...]] = frozenset()
 
     @classmethod
     def of(cls, data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], actions: Iterable[Action]) -> "Keying":
         actions = tuple(actions)
-        reader = next((action for action in actions if not reads_only_the_pool_on_a_rare(data, action)), None)
+        replacing = [action for action in actions if isinstance(action, READS_CRAFTED_AND_ITS_GROUPS)]
+        reader = next(
+            (
+                action
+                for action in actions
+                if not reads_only_the_pool_on_a_rare(data, action) and not isinstance(action, READS_CRAFTED_AND_ITS_GROUPS)
+            ),
+            None,
+        )
         floors = {floor_of(DRAWS_ON_A_RARE[type(action)], action.tier) for action in actions if type(action) in DRAWS_ON_A_RARE}
         ordered = tuple(sorted(floors, key=lambda floor: -1 if floor is None else floor))
+        read_groups = frozenset(
+            group
+            for action in replacing
+            if action.essence_id in data.essences
+            for mod_id in data.essence_mods(action.essence_id, start.base_id)
+            if mod_id in data.mods
+            for group in data.mods[mod_id].groups
+        )
         junk = {} if reader is not None else _clean_junk(data, start, meets, ordered)
-        return cls(data, meets, reader, ordered, junk)
+        read = frozenset(groups for groups in junk if not read_groups.isdisjoint(groups))
+        free = _read_free(junk, read) if crafted_limit(start.raised) == 1 else frozenset()
+        return cls(data, meets, reader, ordered, junk, bool(replacing), read, free)
 
     def __call__(self, item: Item) -> State:
         state = state_of(item, self.data, self.meets)
@@ -103,21 +152,41 @@ class Keying:
         slots, junk = [], []
         for slot in state.slots:
             weights = None if slot.fractured or slot.desecrated else self.junk.get(slot.groups)
+            if weights is not None and slot.groups in self.read and not (slot.crafted and slot.groups in self.read_free):
+                weights = None
             if weights is None:
-                slots.append(replace(slot, crafted=False))
+                slots.append(slot if self.crafted else replace(slot, crafted=False))
             else:
-                junk.append(Junk(slot.side, weights))
+                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted))
         return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
 
 
+def _read_free(
+    junk: dict[tuple[str, ...], tuple[tuple[int, int], ...]], read: frozenset[tuple[str, ...]]
+) -> frozenset[tuple[str, ...]]:
+    """The read group sets a crafted slot of which may be junk at a crafted limit of one: those whose pool weights are zero under
+    every floor (no pool draw tells them apart) or shared with no other junk set (no other set's `Junk` is the same). A read set of
+    nonzero weights equal to another set's stays explicit even crafted: an Exalted or Chaos Orb would add the other set's mods on one
+    item and the read set's (an explicit slot, not crafted) on the other, and the two would not be of one key."""
+    free = set()
+    for groups in read:
+        weights = junk[groups]
+        if all(weight == 0 for pair in weights for weight in pair) or sum(other == weights for other in junk.values()) == 1:
+            free.add(groups)
+    return frozenset(free)
+
+
 def _clean_junk(
-    data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], floors: tuple[int | None, ...]
+    data: GameData,
+    start: Item,
+    meets: Callable[[str], tuple[int, ...]],
+    floors: tuple[int | None, ...],
 ) -> dict[tuple[str, ...], tuple[tuple[int, int], ...]]:
     """The weights of each clean junk group set of the search (see the module docstring)."""
     found = pool(data, replace(start, rarity=Rarity.RARE, mods=(), unrevealed=()))
     in_pool = {entry.mod_id for entry in found.entries}
     essence_mods = {mod_id for essence_id in data.essences for mod_id in data.essence_mods(essence_id, start.base_id)}
-    on_item = in_pool | essence_mods
+    on_item = in_pool | essence_mods | {mod.mod_id for mod in start.mods}  # the start's own mods too (#1988 checker)
     by_groups: dict[tuple[str, ...], set[str]] = {}
     for mod_id in on_item:
         by_groups.setdefault(tuple(sorted(data.mods[mod_id].groups)), set()).add(mod_id)
@@ -130,10 +199,13 @@ def _clean_junk(
     for mod_id in in_pool:
         ladders.setdefault(ladder(mod_id), set()).add(mod_id)
     cut = [floored(data, found, floor) for floor in floors]
+    touched = _tag_touched(data, start, on_item)
+    if touched is None:
+        return {}
     junk = {}
     for groups, mods in by_groups.items():
         touching = {mod_id for mod_id in on_item if not set(groups).isdisjoint(data.mods[mod_id].groups)}
-        if touching != mods or any(meets(mod_id) for mod_id in mods):
+        if touching != mods or any(meets(mod_id) for mod_id in mods) or not touched.isdisjoint(mods):
             continue
         if any(not ladders[ladder(mod_id)] <= mods for mod_id in mods & in_pool):
             continue
@@ -142,3 +214,31 @@ def _clean_junk(
             for pool_cut in cut
         )
     return junk
+
+
+def _tag_touched(data: GameData, start: Item, on_item: set[str]) -> frozenset[str] | None:
+    """The mods of `on_item` that the tags explicit mods add touch (`mod_weight.explicit_mods_add_tags`, #1988), or None.
+
+    An added tag acts when some mod of the base's domain reads it among its spawn tags before the first of the search's constant tags
+    (the base's, its implicits', its warping runes'), so that holding a mod that adds it changes whether that mod rolls. Touched are
+    the mods of `on_item` that read an acting tag so and those that add one. None when an added tag would let a mod roll that the
+    constant tags refuse (the pool would grow by mods outside `on_item`; no mod of the pinned export does): the key keeps no junk."""
+    constant = item_tags(data, start.base_id, start.raised)
+    added = {tag for mod_id in on_item for tag in data.mods[mod_id].adds_tags} - constant
+    acting: set[str] = set()
+    touched: set[str] = set()
+    domain = data.base_items[start.base_id].domain
+    for mod in data.mods.values():
+        if mod.domain != domain:
+            continue
+        for spawn in mod.spawn_tags:
+            if spawn.tag in constant:
+                break
+            if spawn.tag in added:
+                if spawn.can_roll:
+                    return None
+                acting.add(spawn.tag)
+                if mod.id in on_item:
+                    touched.add(mod.id)
+    touched.update(mod_id for mod_id in on_item if not acting.isdisjoint(data.mods[mod_id].adds_tags))
+    return frozenset(touched)

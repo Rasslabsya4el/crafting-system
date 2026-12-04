@@ -18,7 +18,7 @@ rules:
     date_read: 2026-12-03
 
   - id: mod_tier.ladder_scope
-    statement: The tiers of a mod are counted among the mods of one mod type, one generation type (prefix or suffix) and one domain that the base's tags let roll, as on PoE1; counted so, a Dexterity helmet (Shabby Hood) has 8 tiers of "+# to Dexterity", tier 1 at level 74, as the wiki's example says. In the repoe-fork export 0.5.5.10 no mod type spans two mod groups, and only two ladders, both of desecrated mods (AttackSkillCostEfficiency suffixes on maces, FlaskChanceToNotConsumeCharges prefixes on belts), hold two mods of one required level on some base.
+    statement: The tiers of a mod are counted among the mods of one mod type, one generation type (prefix or suffix) and one domain that the base's tags let roll, as on PoE1; counted so, a Dexterity helmet (Shabby Hood) has 8 tiers of "+# to Dexterity", tier 1 at level 74, as the wiki's example says. In the repoe-fork export 0.5.5.10 no mod type spans two mod groups, and only three ladders hold two mods of one required level (so of one tier) on some base. Two are of desecrated mods (AttackSkillCostEfficiency suffixes on maces, FlaskChanceToNotConsumeCharges prefixes on belts), the third is the radius size prefixes of the Time-Lost jewels (JewelRadiusLargerRadius, domain misc, both of level 1).
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Modifier
     quote: "For example, a Dexterity helmet can have a \"+# to Dexterity\" modifier. The lowest tier of that mod, Tier 8, is +(5–8) Dex. The highest tier, Tier 1, is +(31–33) Dex. However, the Tier 1 mod can only roll on items that are level 74 or higher."

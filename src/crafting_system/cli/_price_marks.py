@@ -91,12 +91,19 @@ def _labels(plan: Plan, policy: Mapping) -> dict[str, Action]:
 
 
 def _counts(plan: Plan, labels: Mapping[str, Action]) -> dict[str, dict[str, int]]:
-    """Resource -> {offer label -> units one use of the offer consumes}, for the resources of the labels."""
+    """Resource -> {offer label -> units one use of the offer consumes}, for the resources of the labels.
+
+    A resource an action pays in place of goods no price list holds (`Action.stand_ins`: a beast recipe's rare beasts, paid as Chaos Orbs) is
+    counted as those goods (`_stand_ins`), never also as the resource (it is listed with no uses of its own): the rows of the list then add up to the plan's cost once (#2004: R17's hinted
+    plan listed its 679.57 rare beasts again as 679.57 Chaos Orbs), as the page's shopping list counts them (`_route_player._counts`)."""
+    data = getattr(getattr(plan, "abstraction", None), "data", None)
     counts: dict[str, dict[str, int]] = {}
     for label, action in labels.items():
-        for name, count, _, _ in plan.offer_of(action).parts:
-            if count:
-                counts.setdefault(name, {})[label] = count
+        priced = plan.offer_of(action)
+        paid = priced.offer.action.stand_ins(data)
+        for name, count, _, _ in priced.parts:
+            if count:  # the resource stays listed, as the currency the goods are paid in, with none of its own uses
+                counts.setdefault(name, {})[label] = 0 if name in paid else count
     return counts
 
 
@@ -146,6 +153,7 @@ def price_uses(
         depth = judged_depth(entry, prices)  # a recipe price is as deep as the market price it rests on (#885)
         if depth is not None and depth < ceiling / entry.chaos:
             need.append(name)
+    deep = set(names) - set(need)  # a market too deep for the plan's whole cost to reach: its mark is judged on that ceiling (checker, #1983)
     if all_uses:
         need = list(names)
     stand_ins = _stand_ins(plan, labels) if labels else {}
@@ -154,7 +162,7 @@ def price_uses(
     if (need or stand_ins) and solve_uses and policy is not None and labels:
         per_label = expected_uses(chain if chain is not None else chain_of_policy(plan.start, policy, plan.is_goal), labels)
         for name in need:
-            total = math.fsum(per_label[label] * count for label, count in counts.get(name, {}).items())
+            total = math.fsum(per_label[label] * count for label, count in counts.get(name, {}).items() if count)  # (a stand-in's currency: none)
             total += first.get(name, 0)  # the first purchase of the start item (or of its recipe's goods), before any restart
             solved[name] = total + finishing.get(name, 0.0)
     for name in need:
@@ -171,7 +179,9 @@ def price_uses(
             continue
         entry = prices.prices[name]
         provenance = provenance_of(entry, prices)
-        marks = price_marks(entry, prices, uses if uses is not None or name in need else ceiling / entry.chaos)
+        # a count asked only for the report (`all_uses`) that could not be solved judges no depth the ceiling already clears
+        judged = ceiling / entry.chaos if name in deep and (uses is None or not math.isfinite(uses)) else uses if uses is not None or name in need else ceiling / entry.chaos
+        marks = price_marks(entry, prices, judged)
         source = "no source recorded" if provenance is None else provenance.words
         depth = None if provenance is None else provenance.depth
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")
@@ -197,20 +207,28 @@ def expected_uses(chain: Chain, labels) -> dict[str, float]:
     return {label: float(per_key[index[("action", label)]]) if ("action", label) in index else 0.0 for label in labels}
 
 
+UNCOUNTED = "how many the plan buys could not be computed"  # a count whose visits were not solved: never "about inf" (#1983)
+
+
+def bought_words(uses: float | None) -> str:
+    """", the plan buys about N" of a price line; "" with no count asked; the words of `UNCOUNTED` where the count is not finite (#1983)."""
+    if uses is None:
+        return ""
+    return f", the plan buys about {units_text(uses)}" if math.isfinite(uses) else f", {UNCOUNTED}"
+
+
 def use_line(use: PriceUse) -> str:
     """One price as a person reads it: "Prismatic Fossil: 5.87 Chaos, poe.ninja exchange, Allflame, 2026-11-07; approximate: price on 3.3 units"."""
     if use.paid_as is not None:  # goods no price list holds (#1597): the fixed price, what they are paid as, no supply known
         line = f"{use.name}: {chaos_text(use.chaos)} Chaos each, {use.source}, {NO_SUPPLY}"
-        if use.uses is not None:
-            line += f", the plan buys about {units_text(use.uses)}"
+        line += bought_words(use.uses)
         return line + "; approximate: " + "; ".join(mark.reason for mark in use.marks)
     line = f"{use.name}: {chaos_text(use.chaos)} Chaos, {use.source}"
     if use.wider is not None:
         line += ", taken for a wider item" + (f" ({use.wider})" if use.wider else "")
     if use.supply is not None or use.depth is not None:
         line += f", {use.supply or units_text(use.depth or 0) + ' units behind it'}"
-        if use.uses is not None:
-            line += f", the plan buys about {units_text(use.uses)}"
+        line += bought_words(use.uses)
     elif use.source not in (UNIT_WORDS,) and not use.source.startswith(RATE_WORDS):
         line += ", no supply recorded"
     if use.marks:

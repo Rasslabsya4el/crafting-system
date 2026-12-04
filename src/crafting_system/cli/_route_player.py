@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_PROVED, STRANDS, proof_words
+from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text
 
@@ -53,6 +53,10 @@ _NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-na
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
 GUARANTEE_WORDS = re.compile(r"\b(the plan|the answer|the odds|the mean)\b", re.I)  # what a "not covered" line says the answer still guarantees (OR-13)
 _GAPS = ("model-gap", "kinds-model-gap")  # what the planner cannot work out: always said, whatever its words
+# a purchase with no market count behind its price that carries this share of the mean cost is marked as one (#1501; the 5% cut of
+# `resting_line`'s parts): a player buying that much of a good no reading saw for sale cannot count on its price
+UNPRICED_SHARE = 0.05
+PAST_MARKET = "more than the market showed on the day of the prices, so you will pay more or wait for it to refill"  # #1501, option A
 STAND_IN_SHARE = 0.2  # a stand-in price behind at least this share of the mean cost is said beside the total (rule 3)
 
 
@@ -119,9 +123,12 @@ def player_top(view, rows) -> PlayerTop:
     uses = view.price_uses()
     counted = _counts(view)
     if math.isfinite(mean):  # rule 3: a cost that rests on prices no market reading backs, or on more than a market holds
-        line = resting_line(view, uses, counted, mean + shift)
+        market, named = market_line(view, uses, counted, mean + shift)  # a plan that buys past what the market showed: a lower figure (#1501)
+        line = resting_line(view, uses, counted, mean + shift, said=named)
         if line:
             short.append(line)
+        if market:
+            short.append(market)
     if view.inp.label == view.planner_label:
         short.append(how_sure(plan))
         if view.inp.guide is not None:  # the plan's cost against the guide's, as the proof sentence says it (OR-59); the steps in the facts card
@@ -165,14 +172,57 @@ def _beyond(use, units: float) -> str:
     return ""
 
 
-def resting_line(view, uses, counted, whole: float) -> str:
+def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]:
+    """One plain line of "In short" (#1501, option A), and the goods it names: what the plan buys over a whole craft past its price's market
+    reading (`PriceUse.depth`), and the large purchases with no market count behind their price, each with its count, and what that means
+    to a player. No cost changes: the price of a unit stays the reading's.
+
+    * Past a count the reading made (a day's trade, the listings of a trade search): more than the market showed, so a player pays more
+      or waits; the average cost is then a lower figure.
+    * Past a count the reading stopped at (poe.ninja's listings stop at 399: "at least 399"): the market may not hold that many.
+    * No market count (a stand-in, a vendor recipe's share: a marked price, or goods paid as another resource) on a purchase that
+      carries at least `UNPRICED_SHARE` of the mean cost `whole`: nothing says the market holds it. The Chaos Orb, the unit every price is
+      in, has neither a mark nor a depth and is never one.
+    The start item is bought one listing at a time and said at step 1. ("", empty) when the plan buys nothing so."""
+    start = view.plan.start_price.name
+    past, capped, unpriced = [], [], []
+    for use in uses:
+        units = units_of(use, counted)
+        if use.name == start or not units or not math.isfinite(units) or units <= 0:
+            continue
+        name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]
+        cost = units * use.chaos
+        if use.depth is not None and use.paid_as is None:
+            if units > use.depth:
+                supply = use.supply or units_text(use.depth) + " units"
+                (capped if supply.startswith("at least ") else past).append((cost, use.name, f"about {units_text(units)} {name} against {supply}"))
+        elif (use.paid_as is not None or use.marks) and cost >= UNPRICED_SHARE * whole:
+            unpriced.append((cost, use.name, f"about {units_text(units)} {name}"))
+    if not past and not capped and not unpriced:
+        return "", frozenset()
+    order = lambda parts: [text for _, _, text in sorted(parts, key=lambda part: -part[0])]  # noqa: E731
+    said = []
+    if past:
+        said.append(f"{_names(order(past))}: {PAST_MARKET}")
+    if capped:
+        said.append(f"{_names(order(capped))}: past the count of listings seen, which stops there, so the market may not hold that many")
+    if unpriced:
+        said.append(f"{_names(order(unpriced))}, whose price no market count backs: nothing shows the market holds that many")
+    # the direction first: "may be a lower figure" was read as "may cost less" (crafter on R20, R17)
+    head = "The average cost above is too low, a lower figure" if past else "The average cost above may be too low, a lower figure"
+    tail = "the craft costs more than this page says" if past else "the craft may cost more than this page says"
+    names = frozenset(name for parts in (past, capped, unpriced) for _, name, _ in parts)
+    return f"{head}: over the whole craft the plan buys {'; and '.join(said)}. If so, {tail}, by an amount no price reading shows.", names
+
+
+def resting_line(view, uses, counted, whole: float, said: frozenset[str] = frozenset()) -> str:
     """One plain line of "In short" (rule 3, #1695, #1680, #1655, #1682): when prices no market reading backs (a stand-in, a recipe's
     share of another price, a thin or wider reading: a marked price), or a count past what the market was seen to hold, carry at least
     `STAND_IN_SHARE` of the mean cost, the share and the count of each, and that the total moves with them. "" otherwise."""
     start = view.plan.start_price.name
     parts, carried, beyond = [], 0.0, []
     for use in uses:
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if not units or not math.isfinite(units) or units <= 0 or (use.name == start and not use.marks):
             continue
         past = "" if use.name == start else _beyond(use, units)  # the start item is bought one at a time, its listings said at step 1
@@ -185,7 +235,7 @@ def resting_line(view, uses, counted, whole: float) -> str:
         name = view.start_words() if use.name == start else (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]  # the short name: the shopping list says what it is
         why = player_text("; ".join(dict.fromkeys(mark.reason.split("; ")[0] for mark in use.marks))) if use.marks else "a market price"
         parts.append((cost, f"{units_text(units)} {name} at {view.money(use.chaos)} each ({why})"))
-        if past:
+        if past and use.name not in said:  # a good `market_line` names is said there (#1501)
             beyond.append(f"about {units_text(units)} {name} in all ({past})")
     if not parts or carried < STAND_IN_SHARE * whole:
         return ""
@@ -220,6 +270,11 @@ def onward_link(row) -> int | None:
     return None
 
 
+def _way(outcome) -> tuple:
+    """Where a result sends the item: its link, or its words where it has none ("done")."""
+    return (outcome.to, outcome.place if outcome.to is None else "")
+
+
 def usual_path(rows) -> str:
     """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
     "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps."""
@@ -241,7 +296,13 @@ def usual_path(rows) -> str:
             continue
         if not onward:
             break
-        best = max(onward, key=lambda outcome: outcome.chance)
+        # the commonest result is the way on most uses take, summed over the list lines that go there (crafter on R17: step 5 sent 53% of
+        # its uses to step 11 over many lines and 43% to step 8, yet its single largest line, to step 8, named the arrow)
+        ways: dict[tuple, float] = {}
+        for outcome in onward:
+            ways[_way(outcome)] = ways.get(_way(outcome), 0.0) + outcome.chance
+        way = max(ways, key=lambda key: ways[key])
+        best = next(outcome for outcome in onward if _way(outcome) == way)
         if best.to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
             if best.place == "done":
                 parts.append("done")
@@ -250,7 +311,52 @@ def usual_path(rows) -> str:
     else:
         if number in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
             parts.append(f"back to {number}")
-    return "Usual path: steps " + " → ".join(parts) + ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+    said = "Usual path: steps " + " → ".join(parts) + "."
+    if parts and parts[-1].startswith("back to "):  # a loop of commonest results never ends by itself: say what leaves it (crafter on R17)
+        start = int(parts[-1].removeprefix("back to "))
+        loop = [by_number[int(part.split()[0])] for part in parts[[p.split()[0] for p in parts].index(str(start)):-1]]
+        ends = [row.number for row in rows if row.final]
+        last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
+        # the arrow chain keeps its own sentence before "(The arrows", which the page lint reads (checker): the loop's words come after
+        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop)}.{last}"
+    return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+
+
+LOOP_EXITS_NAMED = 4  # the most ways out of a usual path's loop its line names one by one; the rest are "another step"
+LOOP_EXIT_SHARE = 0.01  # a way out under this share of the loop's exits is "another step"
+
+
+def loop_exits(loop) -> str:
+    """Where the rarer results of a usual path's loop send the item (crafter on R17: the loop named only the step that finishes the item,
+    where almost every exit went to the imprint steps): each step a result outside the loop goes to, by its share of the loop's exits (a
+    result's share of its step's uses times the step's expected uses in a run), commonest first. "" where the loop's rows show no way out."""
+    inside = {row.number for row in loop}
+    weights: dict[str, float] = {}
+    for row in loop:
+        for outcome in row.outcomes:
+            if outcome.place == "use it again" or outcome.to in inside:
+                continue
+            where = f"step {outcome.to}" if outcome.to is not None else (FINISHED if outcome.final or outcome.place == "done" else None)
+            if where is not None:
+                weights[where] = weights.get(where, 0.0) + outcome.chance * (row.uses if row.uses else 1.0)
+    whole = math.fsum(weights.values())
+    if whole <= 0:
+        return ""
+    ranked = sorted(weights.items(), key=lambda item: -item[1])
+    named = [(where, weight / whole) for rank, (where, weight) in enumerate(ranked[:LOOP_EXITS_NAMED]) if rank == 0 or weight / whole >= LOOP_EXIT_SHARE]
+    if FINISHED in weights and all(where != FINISHED for where, _ in named):  # the way out that ends the craft is always named (checker)
+        named.append((FINISHED, weights[FINISHED] / whole))
+    left = [(where, weight) for where, weight in ranked if all(where != kept for kept, _ in named)]
+    if len(left) == 1:  # one way out left: named, whatever its share
+        named.append((left[0][0], left[0][1] / whole))
+    elif left:
+        named.append(("another step", math.fsum(weight for _, weight in left) / whole))
+    texts = [f"{'< 1%' if share < 0.01 else f'≈{share:.0%}'} {'end with the item finished' if where == FINISHED else f'to {where}'}" for where, share in named]
+    texts[0] = texts[0].replace(" end with", " of the times it leaves end with", 1) if named[0][0] == FINISHED else texts[0].replace(" to ", " of the times it leaves go to ", 1)
+    return ": " + (texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} and {texts[-1]}")
+
+
+FINISHED = "finished"  # a way out of a loop that ends the craft (`loop_exits`)
 
 
 def _steps_of(view, rows) -> dict[str, list[int]]:
@@ -274,21 +380,31 @@ def _counts(view) -> dict[str, float]:
     """The units of each priced resource a run uses on average, by the steps' mean uses (the page's own figures)."""
     found: dict[str, float] = {}
     for step in view.flow.steps:
-        if step.action is None or step.action.label in view.unpriced_labels or step.uses is None or not math.isfinite(step.uses):
+        if step.action is None or step.action.label in view.unpriced_labels or step.uses is None:
             continue
         priced = view.plan.offer_of(step.action)
         stand_ins = priced.offer.action.stand_ins(view.data)  # goods paid as another resource: counted as the goods, not as that resource (R10's beasts)
         for name, units, *_ in priced.parts:
             if name not in stand_ins:
-                found[name] = found.get(name, 0.0) + step.uses * units
+                # a step whose own uses are not finite makes its goods' count not computed (inf), never the sum of the other steps (#2004)
+                found[name] = math.inf if not math.isfinite(step.uses) else found.get(name, 0.0) + step.uses * units
     for step in view.finishing:
         for name, units, *_ in step.priced.parts:
             found[name] = found.get(name, 0.0) + float(step.uses) * units
     start = view.plan.start_price.name
     if start:  # the start item, bought once and again at each restart (rule H9: the money line counts every purchase)
-        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None and math.isfinite(step.uses))
-        found[start] = 1.0 + again
+        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None)
+        found[start] = 1.0 + again if math.isfinite(again) else math.inf  # a restart used without end: not computed, never "1" (#2004)
     return found
+
+
+def units_of(use: PriceUse, counted: dict[str, float]) -> float | None:
+    """The units of `use` a run buys on average: the plan's solved count where it is finite, else the steps' own count (`_counts`, a route
+    whose visits have no finite mean still has finite uses of its steps), else what was solved (None, or not finite: "could not be computed").
+    Since the page solves every good (#2004), a deep market's count is asked too, and an unsolved one must not hide the steps' figure."""
+    if use.uses is not None and math.isfinite(use.uses):
+        return use.uses
+    return counted.get(use.name, use.uses)
 
 
 def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
@@ -301,10 +417,14 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
         if use.name == view.divine_name and use.name not in steps:
             continue
         where = steps.get(use.name, [])
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if not where and not units and any(other.paid_as == use.name for other in uses):  # the currency a stand-in is paid in, bought as that (#1747)
             continue
-        many = "" if units is None else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}"
+        many = (
+            "" if units is None
+            else f", you {'buy' if use.name == start else 'use'} about {units_text(units)}" if math.isfinite(units)
+            else ", how many you use could not be computed"  # the visits were not solved: never "about inf" (#1983)
+        )  # fmt: skip
         at = " (step 1)" if use.name == start else f" (step{'s' if len(where) > 1 else ''} {_names(map(str, where))})" if where else ""
         name = view.start_words() if use.name == start else view.plan_name(use.name) or use.name
         lines.append(f"{name}: {view.money(use.chaos)} each{many}{at}")
@@ -397,6 +517,10 @@ def trust_lines(view) -> list[str]:
 _SEARCH_LOG = re.compile(r"\bstates?\b|\bbuilt \d[\d,]* of the [\d,]+ actions\b|\bthe model\b")  # planner counts a player cannot use (checker)
 BUDGET, RISK = "time-and-memory", "risk"  # the kinds of `planner._limits.budget_limit` and `risk_limits`
 _RISK_WHY = re.compile(r" \(the run's time limit was reached[^()]*(?:\([^()]*\)[^()]*)*\)")
+# what a stopped search keeps, as the page says it: the planner's words (`planner.SEARCH_KEPT`) name "the figure below which no plan can cost",
+# a figure the stop note does not give (OR-59: a floor of the methods searched proves nothing over every method), and that the plan shown is
+# the best found by then the note's own first sentence says: the page drops them (#1908, crafters on R13 and R09)
+PAGE_KEPT = {SEARCH_KEPT: ""}
 _LIMIT_FIGURE = re.compile(r"(time|memory) limit of ([\d,.]+ ?(?:s|GB|MB|KB|GiB|MiB))")
 
 
@@ -405,6 +529,7 @@ def budget_words(limit) -> str:
     found = list(dict.fromkeys(_LIMIT_FIGURE.findall(" ".join(limit.names))))
     said = _names([f"its {kind} limit ({_seconds(figure) if kind == 'time' else figure})" for kind, figure in found]) if found else "its time or memory limit"
     kept = [name.split("): ", 1)[1] for name in limit.names if "): " in name]  # what each stopped part kept, by its own words (checker, OR-13)
+    kept = [PAGE_KEPT.get(said, said) for said in kept if PAGE_KEPT.get(said, said)]
     tail = f" What each part that stopped kept: {'; '.join(dict.fromkeys(kept))}." if kept else ""
     return (
         f"The run stopped at {said}, before every method was checked: the plan shown is the best found by then, and its mean cost is "

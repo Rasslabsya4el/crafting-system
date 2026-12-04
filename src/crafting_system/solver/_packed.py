@@ -242,14 +242,84 @@ def assemble(
     )
 
 
+class PackedActions[S](Sequence[Action[S]]):
+    """The model's actions by number, rebuilt from the graph when asked (#1963): `pack_model` keeps no `Action` of the caller.
+
+    Action `a` comes back with the caller's label and cost and its outcomes in the caller's order, equal to the action offered
+    except that repeated successors are merged into one outcome (at the first position, with the summed weight) and zero-weight
+    outcomes are dropped, as `Graph.original_action` does. Each access builds a new object.
+    """
+
+    __slots__ = ("_graph", "_states", "_labels", "_order", "_order_ptr")
+
+    def __init__(self, graph: PackedGraph, states: list[S], labels: list, order: array, order_ptr: array) -> None:
+        self._graph = graph
+        self._states = states
+        self._labels = labels
+        self._order = order  # each action's successor states (numbers) in the caller's order, merged, back to back
+        self._order_ptr = order_ptr  # action a's are order[order_ptr[a]:order_ptr[a + 1]]
+
+    def __len__(self) -> int:
+        return len(self._labels)
+
+    def __getitem__(self, a):  # type: ignore[override]
+        if isinstance(a, slice):
+            return [self[i] for i in range(*a.indices(len(self)))]
+        count = len(self._labels)
+        a = a.__index__()
+        if a < 0:
+            a += count
+        if not 0 <= a < count:
+            raise IndexError(f"action {a} of {count}")
+        graph = self._graph
+        kernel = int(graph.act_kernel[a])
+        lo = int(graph.k_ptr[kernel])
+        weights = graph.kernel_weights(kernel)
+        position = {int(t): i for i, t in enumerate(graph.k_succ[lo : lo + len(weights)])}
+        states = self._states
+        order = self._order[self._order_ptr[a] : self._order_ptr[a + 1]]
+        outcomes = tuple(Outcome(states[t], weights[position[t]]) for t in order)
+        return Action(self._labels[a], float(graph.act_cost[a]), outcomes)
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class PackedModel[S]:
-    """A generic `Model` walked into a packed graph: `states[i]` is state `i`, `actions[a]` the model's action `a`."""
+    """A generic `Model` walked into a packed graph: `states[i]` is state `i`, `actions[a]` the model's action `a` (rebuilt
+    from the graph, `PackedActions`)."""
 
     graph: PackedGraph
     states: list[S]
     index: dict[S, int]
-    actions: list[Action[S]]
+    actions: PackedActions[S]
+
+
+def _shared_kernel(builder: PackedBuilder, kernels: dict, successors: list[int], weights: list[int]) -> int:
+    """The kernel of these sorted successors and weights: one added earlier with the very same edges, else a new one.
+
+    `kernels` maps a hash of the edges to the kernel (or the list of kernels) with that hash; a hit is compared edge by edge, so
+    two distributions share a kernel exactly when their successors and weights are equal. The hash and the arrays it reads take a
+    few bytes a kernel where a tuple of `(successor, weight)` tuples took about 3 KB on a PoE2 rare search (#1963)."""
+    succ = np.asarray(successors, dtype=np.int32)
+    total = 0
+    for w in weights:
+        total += w
+    if total < BIG_TOTAL:
+        sign = hash((succ.tobytes(), np.asarray(weights, dtype=np.int64).tobytes()))
+    else:
+        sign = hash((succ.tobytes(), tuple(weights)))
+    found = kernels.get(sign)
+    if found is not None:
+        for kernel in (found,) if isinstance(found, int) else found:
+            if builder.kernel_edges(kernel) == (successors, tuple(weights)):
+                return kernel
+    kernel = builder.kernel(succ, weights)
+    if found is None:
+        kernels[sign] = kernel
+    elif isinstance(found, int):
+        kernels[sign] = [found, kernel]
+    else:
+        found.append(kernel)
+    return kernel
 
 
 def pack_model[S](model: Model[S], starts: Iterable[S]) -> PackedModel[S]:
@@ -257,7 +327,8 @@ def pack_model[S](model: Model[S], starts: Iterable[S]) -> PackedModel[S]:
 
     Kernels are shared between actions with the same successors and weights. Repeated successors of an action are
     merged by summing, zero weights dropped. Actions with `extra_inputs`, `VariantAction`s and `Peek`s are refused
-    (`ValueError`): those stay with the object solver.
+    (`ValueError`): those stay with the object solver. The caller's `Action` objects are not kept: of each one only its label
+    and the order of its successors are, and `PackedModel.actions` rebuilds it from the graph (#1963).
     """
     states: list[S] = []
     index: dict[S, int] = {}
@@ -272,8 +343,10 @@ def pack_model[S](model: Model[S], starts: Iterable[S]) -> PackedModel[S]:
     for start in starts:
         intern(start)
     builder = PackedBuilder()
-    kernels: dict[tuple, int] = {}
-    kept: list[Action[S]] = []
+    kernels: dict[int, int | list[int]] = {}
+    labels: list = []
+    order = array("i")
+    order_ptr = array("q", [0])
     i = 0
     while i < len(states):
         state = states[i]
@@ -289,15 +362,17 @@ def pack_model[S](model: Model[S], starts: Iterable[S]) -> PackedModel[S]:
                     if outcome.weight:
                         target = intern(outcome.state)
                         merged[target] = merged.get(target, 0) + outcome.weight
-                key = tuple(sorted(merged.items()))
-                kernel = kernels.get(key)
-                if kernel is None:
-                    kernel = kernels[key] = builder.kernel([t for t, _ in key], [w for _, w in key])
-                builder.action(len(kept), action.cost, kernel)
-                kept.append(action)
+                successors = sorted(merged)
+                kernel = _shared_kernel(builder, kernels, successors, [merged[t] for t in successors])
+                builder.action(len(labels), action.cost, kernel)
+                labels.append(action.label)
+                order.extend(merged)
+                order_ptr.append(len(order))
         builder.close_state(goal)
         i += 1
-    return PackedModel(builder.build(), states, index, kept)
+    del kernels
+    graph = builder.build()
+    return PackedModel(graph, states, index, PackedActions(graph, states, labels, order, order_ptr))
 
 
 def kernel_sums(graph: PackedGraph, f: np.ndarray) -> np.ndarray:

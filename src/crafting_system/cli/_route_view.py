@@ -93,6 +93,7 @@ from crafting_system.prices.price_names import canonical_influences
 from crafting_system.targets import KOfN, Target, plain_base_names
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
+from crafting_system.planner import KINDS_NOT_NAMED, kind_title
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
 from ._interval import IntervalAnswer
@@ -104,7 +105,7 @@ from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_li
 from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
-from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
+from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, Slot, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
 from ._route_card import _below_text, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
@@ -244,6 +245,14 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+def _rows_said(rows) -> str:
+    """The end of a failure line tied to the step's list (`_View.failure_rows`): "; line 8 of the list above takes it"; "" for no line."""
+    rows = list(rows)
+    if not rows:
+        return ""
+    return FAILURE_ROW.format(rows=rows[0]) if len(rows) == 1 else FAILURE_ROWS.format(rows=_and([str(row) for row in rows], "and"))
+
+
 @dataclass(frozen=True)
 class Look:
     """One kind of item a result holds (#1725, the craft board's merge rule): items whose cost to finish and whose next result shares agree
@@ -261,6 +270,7 @@ class Look:
 
 LOOK_VALUE_TOL = 0.01  # two kinds of item are one when their costs to finish are within 1% (the board's V_TOL)
 LOOK_SHARE_TOL = 0.01  # and the shares of their next results within 1 point (the board's P_TOL)
+NAMED_ON_CARD = 2  # the most mods a result card names in one slot as its sign (`named_cards`); more are the row's list, by reference
 LOOK_SHOWN = 0.05  # a kind under 5% of its result's uses is drawn folded (the board draws classes at 5% of an action's uses or more)
 
 
@@ -288,6 +298,9 @@ class StepRow:
     caption: str = ""  # the caption inside the card after the step when the step has no outcome list ("The ring you buy", "Finished item")
     short: str = ""  # the step as one line of the page's "In short" list (#1709 rule 1)
     price: str = ""  # one use's price as the "In short" list says it ("3.22 c"); "" for a step with no price
+    # a start over in two orbs (#1912): the kind of its second orb's row and the Chaos of the second orbs it uses there, which the block
+    # against the guide counts under this row's kind (the start over), not under the orb's own; None for any other row
+    second: tuple[str, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -600,6 +613,11 @@ LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts a
 # said in a row that says "no X T1" of items some of which hold a lower tier of X the plan counts unwanted (#1805: R20 step 4 read "no Mine Damage
 # mod of any roll ... and exactly one unwanted suffix", and a reader holding a T2 Mine sent the item to the lock, which the plan never does)
 LOWER_IN_ROW = " (a lower tier of {names} counts as an unwanted {side})"
+# a failure line tied to the line of the step's list that takes its item (#1806, part B of #1805: R20 step 8's "one of these lost ... (≈16%) → step 4" was matched
+# by its share to line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's other result; the list's line 8 takes it)
+FAILURE_ROW = "; line {rows} of the list above takes it"
+FAILURE_ROWS = "; lines {rows} of the list above take it"
+KEPT_IN_ROW = " (such an item still holds {names})"
 SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
     "On this page a lower tier of {names} than the target asks is one of the unwanted mods: the target takes no other tier of it, and the "
@@ -2281,6 +2299,7 @@ class _View:
         uses that lose the item, then why: R13's Fracturing Orb, 44% of the plan's cost, loses the belt on about half of its uses (#1602)."""
         lines: list[Line] = []
         merged: dict[str, list[tuple[str, Edge]]] = {}  # one loss said once, with each place its items go on to (crafters on R06: four lines alike)
+        rows = self.failure_rows(step, failing)  # per failing edge, the lines of the step's list that take its items, where they are tied (#1806)
         for edge, (what, _) in zip(failing, self.phrases(step, failing)):
             if self.restarts(edge):
                 lines.append(self.link(f"{chance_text(edge.chance)} of uses: {what}", edge.to + 1))
@@ -2291,17 +2310,137 @@ class _View:
                     lines.append(Line(base))  # its place, filled below
                 merged.setdefault(base, []).append((what[len(base) + 2 :], edge))
             else:
-                lines.append(self.link(f"{what} ({self.loss_share(step, edge)})", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
+                lines.append(self.link(f"{what} ({self.loss_share(step, edge)}){self.rows_said(step, edge, rows, failing)}", edge.to + 1))  # a share of the uses, as the list's (crafter on R06, #1696)
         for base, tails in merged.items():
             at = next(i for i, line in enumerate(lines) if line.text == base and line.href is None)
+            taken = sorted({row for _, edge in tails for row in rows.get(id(edge), ())})
             if len(tails) == 1:
                 tail, edge = tails[0]
-                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)})", edge.to + 1)
+                lines[at] = self.link(f"{base}, {tail} ({self.loss_share(step, edge)}){self.rows_said(step, edge, rows, failing)}", edge.to + 1)
             else:
-                text = f"{base}; the item then goes on: " + "; ".join(f"{tail} ({self.loss_share(step, edge)})" for tail, edge in tails)
+                # each way on with its own list line, in its place: "lines 4, 5 and 6" after three ways read as pairing them in order (crafter on R04)
+                text = f"{base}; the item then goes on: " + "; ".join(
+                    f"{tail} ({self.loss_share(step, edge)}{self.rows_said(step, edge, rows, failing, tell=False)})" for tail, edge in tails
+                )
                 places = {edge.to for _, edge in tails}
                 lines[at] = self.link(text, places.pop() + 1) if len(places) == 1 else Line(text)  # one place: its link, as a single tail has (checker)
         return lines
+
+    def rows_said(self, step: Step, edge: Edge, rows: dict[int, tuple[int, ...]], failing: list[Edge], tell: bool = True) -> str:
+        """The end of a failure line tied to the step's list (#1978): the list lines that take its items, each paired with the mod lost where
+        the line loses one of several and its lines differ by which (R20 step 8: "where Area Damage T1 is the one lost, line 2 ...; where
+        Burning Damage T1 is, line 5"); and a line's own words where another failure line loses the same mod and goes on by another list
+        line (R20 step 8: Mine Damage lost goes by line 3 or line 4, told apart by what else the item holds)."""
+        taken = rows.get(id(edge), ())
+        if not taken:
+            return ""
+        paired = self._loss_pairs(step, edge, taken)
+        if paired:
+            return paired
+        said = _rows_said(taken)
+        if tell and len(taken) == 1 and self._loss_shared(edge, rows, failing):
+            words = self.decision_said(step)[taken[0] - self._first_row(step)]  # the line as the list prints it (crafter on R20)
+            if words:
+                said += f" (its items: {words})"
+        return said
+
+    def _first_row(self, step: Step) -> int:
+        """The number of the first decision row of the step's list: 2 where the target is its line 1."""
+        return 2 if any(edge.kind == "goal" for edge in step.edges) else 1
+
+    def _loss_pairs(self, step: Step, edge: Edge, taken: tuple[int, ...]) -> str:
+        """`rows_said`'s pairs: where a loss of one of several mods lands on several list lines, each kind of item it leaves (by the lost
+        mods it is left without) with the lines that take it: "; lines 2 and 5 of the list above take it: an item left without Area Damage
+        T1, line 2; one left without Burning Damage T1 and Area Damage T1, lines 2 and 5". An item may lack a mod it never held (R20 step
+        8: line 5's items lack both), so the words say what the item is left without, never which mod the use took. "" where the lost
+        mods are fewer than two, the lines fewer than two, or every item is left without the same mods."""
+        lost = sorted(edge.lost)
+        if len(taken) < 2 or len(lost) < 2:
+            return ""
+        items = self.decision_items(step)
+        first, landing = self._first_row(step), set(edge.states)
+        kinds: dict[tuple[int, ...], set[int]] = {}
+        for row in taken:
+            for state in landing.intersection(items[row - first]):
+                kinds.setdefault(tuple(i for i in lost if state.status[i] is not Status.PASSING), set()).add(row)
+        kinds.pop((), None)
+        if len(kinds) < 2:
+            return ""
+        order = sorted(kinds.items(), key=lambda pair: (min(pair[1]), len(pair[0]), pair[0]))
+        parts = []
+        for at, (without, rows) in enumerate(order):
+            names = _and([self.tier_named(i) for i in without], "and")
+            lines = sorted(rows)
+            where = f"line {lines[0]}" if len(lines) == 1 else f"lines {_and([str(n) for n in lines], 'and')}"
+            parts.append(f"{'an item' if at == 0 else 'one'} left without {names}, {where}")
+        return _rows_said(taken) + ": " + "; ".join(parts)
+
+    def _loss_shared(self, edge: Edge, rows: dict[int, tuple[int, ...]], failing: list[Edge]) -> bool:
+        """Whether another failure line of the step loses a mod this edge loses and goes on by another list line (#1978 point 2)."""
+        mine = set(rows.get(id(edge), ()))
+        return any(
+            other is not edge and set(other.lost) & set(edge.lost) and rows.get(id(other)) and not set(rows[id(other)]) <= mine
+            for other in failing
+            if not self.restarts(other)
+        )
+
+    def failure_rows(self, step: Step, failing: list[Edge]) -> dict[int, tuple[int, ...]]:
+        """Per failing edge (by `id`), the numbers of the lines of the step's list ("After each use") that take the items it lands on, where
+        the step's failure lines are tied to the list (`failure_tied`); empty otherwise. A line's number is its place in `outcomes`: the
+        target first when the step can make it, then the rows of `decisions`."""
+        rows = self.decisions(step)
+        if not rows or not self.failure_tied(step, failing):
+            return {}
+        first = 2 if any(edge.kind == "goal" for edge in step.edges) else 1
+        found = {}
+        for edge in failing:
+            if self.restarts(edge) or not edge.states:
+                continue
+            landing = set(edge.states)
+            found[id(edge)] = tuple(first + r for r, items in enumerate(self.decision_items(step)) if landing.intersection(items))
+        return found
+
+    def failure_tied(self, step: Step, failing: list[Edge]) -> bool:
+        """Whether a step's failure lines name the lines of its list that take their items (#1805): where a failure line's share, as the
+        page prints it, is the share of a line of the list that takes none of its items. A player matches the two blocks by their shares
+        (R20 step 8: "one of these lost ... (≈16%)" read as line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's
+        other result; line 8, "anything else", takes it)."""
+        rows = self.decisions(step)
+        items = self.decision_items(step)
+        if not rows or any(stage is not None for stage in self.decision_stages(step)[1]):
+            return False  # a list said group by group: its items are matched by their group first, the lines are many (R04)
+        for edge in failing:
+            if self.restarts(edge) or not edge.states:
+                continue
+            shown = chance_text(edge.chance).lstrip("≈")  # "≈16%" and "16%" read alike
+            if any(chance_text(row[3]).lstrip("≈") == shown and not set(taken).intersection(edge.states) for row, taken in zip(rows, items, strict=True)):
+                return True
+        return False
+
+    def kept_words(self, step: Step, failing: list[Edge]) -> str:
+        """The words that say what the list's last line ("anything else") takes, on a step whose failure lines are tied to its list
+        (`failure_tied`), where the line takes no failure line's item and every item of it
+        holds a wanted mod a failure line of the step speaks of losing (R20 step 4: the same use's other result, the mod kept; that its items come
+        from the same use is not checked, only that the words hold on every one of them, checker); " (such an
+        item holds Mine Damage T1 or Burning Damage T1)"; "" otherwise (#1806, part B of #1805)."""
+        items = self.decision_items(step)
+        said = self.decision_said(step)
+        if not items or said[-1] or not items[-1] or not self.failure_tied(step, failing):
+            return ""
+        _, stage_of = self.decision_stages(step)
+        if stage_of[-1] is not None:
+            return ""
+        last = items[-1]
+        if any(set(last).intersection(edge.states) for edge in failing if not self.restarts(edge)):
+            return ""  # the line takes a failure line's items: that line names it (`failure_rows`), and its items are no other result
+        lost = sorted({i for edge in failing if not self.restarts(edge) for i in edge.lost})
+        every = [i for i in lost if all(state.status[i] is Status.PASSING for state in last)]
+        some = [i for i in lost if i not in every and any(state.status[i] is Status.PASSING for state in last)]
+        if some:  # "or" with a mod every item holds would say nothing (R20 step 4's essence mod): the line is said by the mods some hold
+            if not all(any(state.status[i] is Status.PASSING for i in some) for state in last):
+                return ""
+            return KEPT_IN_ROW.format(names=_and(list(dict.fromkeys(self.tier_named(i) for i in some)), "or"))
+        return KEPT_IN_ROW.format(names=_and(list(dict.fromkeys(self.tier_named(i) for i in every)), "and")) if every else ""
 
     def loss_share(self, step: Step, edge: Edge) -> str:
         """The share of the uses a loss line says, "≈23% of uses", and, where uses that lose no wanted mod go to the same step too, those
@@ -2445,10 +2584,14 @@ class _View:
                 if edge.kind == "goal":
                     found.append(Branch(f"{what} ({chance_text(edge.chance)})", self.card(list(edge.states)), not self.finishing))
             many = len(rows) > SHOWN_ROWS
-            for at, ((words, went, _, share), states) in enumerate(zip(rows, self.decision_items(step))):
+            items = self.decision_items(step)
+            places = [went[0][0].to if len(went) == 1 else None for _, went, _, _ in rows]
+            said = self.decision_said(step)  # the rows in item terms, as the outcomes say them: the mods a row names (#1910)
+            cards = self.named_cards([(self.card(states) if states else None, place, states, words) for place, states, words in zip(places, items, said)])
+            for at, ((words, went, _, share), states, card) in enumerate(zip(rows, items, cards)):
                 if states:  # the rows `decision_field` folds have their cards folded too
                     folded = many and SHOWN_ROWS - 2 <= at < len(rows) - 1
-                    found.append(Branch(self.row_words(step, words, went, share), self.card(states), folded=folded))
+                    found.append(Branch(self.row_words(step, words, went, share), card, folded=folded))
             return tuple(found)
         found = []  # a card to each branch, each under its caption: an uncaptioned card above them was read as one of them (#1683)
         for edge, (what, _) in zip(edges, self.phrases(step, edges)):
@@ -2467,10 +2610,14 @@ class _View:
         return priced_lines(self.data, self.plan.offer_of(action), self.supply() if uses is not None else None, uses)
 
     def supply(self) -> dict[str, PriceUse]:
-        """The plan's priced resources by name (`price_uses`, made once for the page): the steps say a part bought past its market (#1597)."""
+        """The plan's priced resources by name (`price_uses`, made once for the page): the steps say a part bought past its market (#1597).
+        Each count is the one the shopping list reads (`_route_player.units_of`): the solved count, else the steps' own (#2004)."""
         found = self.__dict__.get("_supply")
         if found is None:
-            found = {use.name: use for use in self.price_uses()}
+            from ._route_player import _counts, units_of  # the count a run buys, read as the shopping list reads it (#2004)
+
+            counted = _counts(self)
+            found = {use.name: replace(use, uses=units_of(use, counted)) for use in self.price_uses()}
             self._supply = found
         return found
 
@@ -2478,7 +2625,8 @@ class _View:
         """Each price the policy buys with, its source, supply and marks (#616, OR-7, OR-23), solved once for the page."""
         found = self.__dict__.get("_price_uses")
         if found is None:
-            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, chain=self.chain)
+            # every good's count, not only those whose market depth could matter: the shopping list says how many of each a craft uses (#2004)
+            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, all_uses=True, chain=self.chain)
             self._price_uses = found
         return found
 
@@ -2558,7 +2706,8 @@ class _View:
             if self.plan.start_price.made is not None:
                 return f"Restart: make the start item again with an {self.plan.start_price.made.orb}"
             name = self.start_name()
-            return f"Restart: buy {name} again" if name else "Restart: buy the start item again"
+            said = f"Restart: buy {name} again" if name else "Restart: buy the start item again"
+            return said + self.no_wipe_words()
         if action.label == DRAW_LABEL:  # the first draw of a bought item (ADR-0064): the player reads what the listing came with, he uses nothing
             made = self.plan.start_price.made is not None
             if step is not None and self.draw_one_way(step) is not None:
@@ -2571,7 +2720,34 @@ class _View:
             return f"Benchcraft: {self._mod(next(iter(adds.named)))}"
         if action.reads(self.data).needs_crafted:  # Remove Crafted Mods
             return f"Benchcraft: {offer.label}"
+        move = action.imprint_move()
+        if move is not None:
+            return self.imprint_title(offer.label, move)
         return fossil_name(offer.label)  # a fossil set by its fossils' game names (#1514)
+
+    def no_wipe_words(self) -> str:
+        """Why a restart buys the start item where a player would wipe it (OR-42, #1983): the run's methods leave out the Orb of Scouring,
+        so the plan could not wipe; "" where the run could use it (the restart is then the cheaper of the two, as the planner chose)."""
+        if self.inp.label != PLANNER_LABEL:
+            return ""
+        scouring = kind_title("scouring-orb")  # the kind of `actions.scour`
+        left_out = any(limit.kind == KINDS_NOT_NAMED and scouring in limit.labels for limit in self.plan.limits)
+        return " (this plan was made without the Orb of Scouring, which would wipe the item instead)" if left_out else ""
+
+    def imprint_title(self, label: str, move) -> str:
+        """An imprint step in a player's words (#1655): where an item holds one imprint at most, no slot number ("replacing imprint 1",
+        "Restore imprint 1" are the planner's index): the imprint is the one the item holds, said by the steps that make it."""
+        moves = [priced.offer.action.imprint_move() for priced in self.plan.offers]
+        if {move.held for move in moves if move is not None and not move.restore} != {1}:
+            return label  # several imprints held: the number tells them apart (in the order the item keeps them)
+        made = sorted({step.number + 1 for step in self.flow.steps if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL)
+                       and (other := self.plan.offer_of(step.action).offer.action.imprint_move()) is not None and not other.restore})  # fmt: skip
+        # one imprint held: a later imprint replaces it, so a restore goes back to the one last made, at one of the steps that make one
+        # (crafter on R17: "made at steps 4, 9 and 10" read as three imprints)
+        where = (f"{IMPRINT_MADE}step {made[0]})" if len(made) == 1 else f"{IMPRINT_LAST}{', '.join(map(str, made[:-1]))} or {made[-1]})") if made else ""
+        if move.restore:
+            return f"Restore the item to its imprint{where}"
+        return re.sub(r", replacing imprint \d+$", IMPRINT_REPLACING, label)
 
     def trade_field(self) -> Field | None:
         if self.buy is None or self.first is not None or self.plan.start_price.made is not None:  # the buy spec describes the bought start item, not a recipe-made one
@@ -3037,37 +3213,40 @@ class _View:
         """A start over in two orbs said as one action (#1885): its row gives the price of both orbs and sends the player to the second
         orb's row to read what that orb made, never to use it again; that row says its orb is the start over's second, used there."""
         there = self.wipe_onward(step)
-        if there is not None and not self.wipe_senders(there):  # the second orb's row is also reached from elsewhere: it is used there (checker)
-            over = self.start_over(step)
-            both = f"{money(over[1])} for both"
-            orb = self.title(there.action)
-            go = f"then go to step {there.number + 1} and use its {orb} once"
-            player = tuple(
-                replace(field, lines=tuple(replace(line, text=go) for line in field.lines[:1])) if field.label == THEN else field
-                for field in (row.player or ())
-            )
-            short = f"{row.title} ({both}): the {self.plan.offer_of(step.action).label} here, then go to step {there.number + 1} and use its {orb} once."
-            return replace(row, player=player or row.player, price=both, short=short)
         if there is not None:
             over = self.start_over(step)
             both = f"{money(over[1])} for both"
             orb = self.title(there.action)
-            read = f"then the {orb}, once; what it made is read under step {there.number + 1}"
+            pure = bool(self.wipe_senders(there))  # False: the second orb's row is also reached from elsewhere, and used there (checker)
+            seconds = self._second_orbs(step, there, pure)
             second = self.does_lines(there)
             orb_cost = money(self.plan.offer_of(there.action).cost)
+            # what the start over costs in a whole craft with its second orbs (#1912: the step cost is of its own orb; R13 read "≈ 387 c for
+            # the step" and "0.357 c for both" with the ≈ 11.7 c of Transmutations under step 12 alone)
+            whole = None if row.cost is None or seconds is None else f"; {money(row.cost + seconds)} for the step with both orbs"
+            if pure:
+                counted = f"The {orb}, {orb_cost} a use, is counted under step {there.number + 1}; both orbs {money(over[1])} a start over{whole or ''}"
+                then = f"then the {orb}, once; what it made is read under step {there.number + 1}"
+            else:  # the orb's row is a step of its own, reached from elsewhere too: the player goes there to use it once (#1912 point 3)
+                counted = f"The {orb} of step {there.number + 1}, {orb_cost} a use, is counted under that step; both orbs {money(over[1])} a start over{whole or ''}"
+                then = f"then go to step {there.number + 1} and use its {orb} once"
             fields = []
             for field in row.player or ():
                 if field.label == THEN:
-                    field = replace(field, lines=tuple(replace(line, text=read) for line in field.lines[:1]))
+                    field = replace(field, lines=tuple(replace(line, text=then) for line in field.lines[:1]))
                 elif field.label == DOES and second:
                     field = replace(field, lines=(*field.lines, Line(f"Then the {orb}: {second[0][0].lower()}{second[0][1:]}")))
                 elif field.label == COST:
-                    field = replace(field, lines=(*field.lines, Line(f"The {orb}, {orb_cost} a use, is counted under step {there.number + 1}; both orbs {money(over[1])} a start over")))
+                    field = replace(field, lines=(*field.lines, Line(counted)))
                 fields.append(field)
             player = tuple(fields)
+            kind = None if seconds is None else (spend_kind(self.title(there.action, there)), seconds)
+            if not pure:
+                short = f"{row.title} ({both}): the {self.plan.offer_of(step.action).label} here, then go to step {there.number + 1} and use its {orb} once."
+                return replace(row, player=player or row.player, price=both, short=short, second=kind)
             short = f"{row.title} ({both}): both orbs here, one of each. Then go to step {there.number + 1}, which says what to do with what the {orb} made."
             caption = f"After the {self.plan.offer_of(step.action).label}, before the {orb} → step {there.number + 1}"
-            return replace(row, player=player or row.player, price=both, short=short, caption=caption)
+            return replace(row, player=player or row.player, price=both, short=short, caption=caption, second=kind)
         senders = self.wipe_senders(step)
         if senders and step.action is not None:
             title = f"{row.title}{SECOND_ORB}{_steps_list(senders)}"
@@ -3075,8 +3254,25 @@ class _View:
             head = f"{row.title}{said}"
             rest = row.short[len(head):] if row.short.startswith(head) else f". {row.short}"
             short = f"{title}: already used there, do not use it again{said}" + rest.replace(". After each use, look at", ". Look at", 1)
-            return replace(row, title=title, short=short)
+            # its cost is in the start over's figure for both orbs: a player adding the steps adds it once (crafter on R13, #1912)
+            within = f"this orb's cost is in the figure for both orbs of step{'s' if len(senders) > 1 else ''} {_steps_list(senders)}; do not add it again"
+            player = tuple(replace(field, lines=(*field.lines, Line(within))) if field.label == COST else field for field in (row.player or ()))
+            return replace(row, title=title, short=short, player=player or row.player)
         return row
+
+    def _second_orbs(self, step: Step, there: Step, pure: bool) -> float | None:
+        """The Chaos of the second orbs (`there`'s) the start over of `step` uses in a whole craft: one a use of `step`. Where every item
+        `there` takes comes from starts over (`pure`), its step cost, split between them by their uses, so the parts add up to it; None where
+        a figure is missing."""
+        cost = there.step_cost
+        if step.uses is None or cost is None or not math.isfinite(step.uses) or not math.isfinite(cost):
+            return None
+        if pure:
+            uses = [other.uses for other in self.flow.steps if self.wipe_onward(other) is there]
+            if any(each is None or not math.isfinite(each) for each in uses) or not math.fsum(uses) > 0:
+                return None
+            return cost * step.uses / math.fsum(uses)
+        return min(step.uses * self.plan.offer_of(there.action).cost, cost)
 
     def price_word(self, action: Action) -> str:
         """One use's price as the "In short" list says it: "3.22 c", "free"; "" when the step has none."""
@@ -3166,7 +3362,12 @@ class _View:
         rows = self.decisions(step)
         if rows:
             stages, stage_of = self.decision_stages(step)
-            for (words, went, _, share), said, states, at in zip(rows, self.decision_said(step), self.decision_items(step), stage_of, strict=True):
+            items = [[] for _ in found]
+            sure = self.sure(action)
+            kept = self.kept_words(step, [edge for edge in step.edges if edge.kind == "failure" and not (sure and self.removes(edge))])
+            for row_at, ((words, went, _, share), said, states, at) in enumerate(zip(rows, self.decision_said(step), self.decision_items(step), stage_of, strict=True)):
+                if kept and row_at == len(rows) - 1:
+                    said = "anything else" + kept  # the list's last line says what its items hold, the same use's other result (#1806)
                 if len(went) == 1:
                     place, to = self.place_words(step, went[0][0].to)
                 else:  # items a player sees alike that the plan sends on differently: the plan's question, said as it is
@@ -3174,7 +3375,8 @@ class _View:
                     to = None
                 stage = stages[at] if at is not None else None
                 found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states), stage=stage))
-            return tuple(found)
+                items.append(list(states))
+            return self._named_twins(found, items)
         others: dict[int, list[Edge]] = {}
         for edge in step.edges:
             if edge.kind != "goal" and edge.to is not None and edge.states:
@@ -3186,6 +3388,43 @@ class _View:
             states = list(dict.fromkeys(state for edge in edges for state in edge.states))
             found.append(Outcome(self._short_held(states), math.fsum(edge.chance for edge in edges), place, link, self.card(states) if states else None, looks=self.looks(step, states)))
         return tuple(found)
+
+    def _named_twins(self, outcomes: list[Outcome], items: list[list]) -> tuple[Outcome, ...]:
+        """`outcomes` with each card `named_cards` names a sign on; `items` are each outcome's items ([] for none)."""
+        cards = self.named_cards([(None if outcome.looks else outcome.card, (outcome.to, outcome.place), states, outcome.words) for outcome, states in zip(outcomes, items)])
+        return tuple(outcome if card is None or card == outcome.card else replace(outcome, card=card) for outcome, card in zip(outcomes, cards))
+
+    def named_cards(self, entries: list[tuple]) -> list:
+        """The cards of a step's results, each `(card, where it goes, its items, its row's words)` (a card of None is not drawn), with the
+        card of a result that draws the same card as another result going another way naming, in one of its "any mod" slots, the unwanted
+        mods of a side that each of its items holds one of and no item of the other holds, where its row names them: the sign the row tells
+        it apart by (#1910: R06 step 2's results 3 and 4 drew one card, "use it again" and "go to step 3", told apart only by the named
+        prefix in the row). A row that names no mod ("anything else") keeps its card."""
+        found = [card for card, _, _, _ in entries]
+        for at, (card, where, states, words) in enumerate(entries):
+            if card is None or not states:
+                continue
+            twins = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other != at and theirs and each == card and place != where]
+            if not twins:
+                continue
+            others = set().union(*(self._junk_types(state) for theirs in twins for state in theirs))
+            held = [self._junk_types(state) for state in states]
+            for side, field in (("prefix", "prefixes"), ("suffix", "suffixes")):
+                kinds = {kind for each in held for own, kind in each if own == side} - {kind for own, kind in others if own == side}
+                if not kinds or not all(any((side, kind) in each for kind in kinds) for each in held):
+                    continue
+                names = self._type_names(Side(side), kinds)
+                slots = list(getattr(card, field))
+                free = next((n for n, slot in enumerate(slots) if slot.text == ANY_MOD.text), None)
+                if not names or free is None or not all(name in words for name in names):
+                    continue
+                # one sign on the card (the owner's rule of 2026-12-02): the mod itself, or for more than two the row's list by reference,
+                # never a slot of "A, B, ... or G" that reads as several mods (checker)
+                said = _or_names(names) if len(names) <= NAMED_ON_CARD else f"one of the {len(names)} unwanted {side}es this result's row names"
+                slots[free] = Slot(said, "any", (), f"the unwanted {side} this result turns on")
+                card = replace(card, **{field: tuple(slots)})
+            found[at] = card
+        return found
 
     def lower_as_junk(self, states) -> list[int]:
         """The wanted leaves a junk slot of `states` may be a lower tier of: a slot the plan holds by a family type ("~n", no contribution to
@@ -3405,7 +3644,8 @@ class _View:
     def _read_below(self, step: Step) -> tuple[int, ...]:
         """The columns of `step`'s table a row of its list reads ("no lower tier of Life", "an unwanted suffix"): items that differ on one are
         two kinds even where the plan goes on with them alike, or their joined card draws an item the list sends to another row (the board's
-        rule: a count merges only where nothing depends on it; readers of R09 step 3 and R04 step 4, #1725)."""
+        rule: a count merges only where nothing depends on it; readers of R09 step 3 and R04 step 4, #1725). Where every kind of a result goes
+        one way and the plan goes on with them alike, the split it makes is undone (`looks`, #1910): the row already sends them all one way."""
         rows = self.decisions(step)
         if not rows:
             return ()
@@ -3433,6 +3673,10 @@ class _View:
                     break
             else:
                 kinds.append([value, after, to, [state], chance, mark])
+        if len({kind[2] for kind in kinds}) == 1 and all(_agree(kinds[0][0], kind[0], kinds[0][1], kind[1]) for kind in kinds[1:]):
+            # kinds that go one way and that the plan goes on with alike, told apart only by the columns the step's list reads, are one: the
+            # result's row already sends them all one way, and R06's essence drew 20 and 39 kinds of a plain "use it again" (#1910)
+            kinds = [[kinds[0][0], kinds[0][1], kinds[0][2], [state for kind in kinds for state in kind[3]], math.fsum(kind[4] for kind in kinds), ()]]
         kinds = [split for kind in kinds for split in self._by_count(kind, landing)]
         if len(kinds) < 2:
             return ()
@@ -4271,23 +4515,37 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
     lines.extend(f"{name}: {mark}" for name, mark in priced.marks)  # OR-8: a part priced from a thin market carries its mark
     for name, count_, _, _ in priced.parts:
         use = (supply or {}).get(name)
-        if use is None or name in stand_ins or uses is None or use.uses is None or use.depth is None or use.uses <= use.depth:
+        if use is None or name in stand_ins or uses is None or use.uses is None or use.depth is None:
+            continue
+        if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
             continue
         here = units_text(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
             lines.append(
                 f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against {use.supply} in the "
-                "market reading of its price: whether the market holds that many is not known"
+                "market reading of its price: whether the market holds that many is not known; if it does not, you will pay more or wait for it to refill"
             )
             continue
         lines.append(
             f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against "
-            f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than that market showed, so the price may not hold"
+            f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
+            "prices, so you will pay more or wait for it to refill"
         )
     return lines
 
 
+IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
+# an imprint made where the item already has one: the game makes a new imprint, the plan (one imprint held, ADR-0060) only ever restores the
+# newest; never "replacing", which states the planner's cap as a game rule (#2003). The same purchase as the first (#1655 comment 1)
+IMPRINT_REPLACING = " again (a new imprint; this route only ever restores the newest one)"
+IMPRINT_LAST = " (the one you last made, at step "  # the same where several steps make the one imprint the item holds
 FINISH_UNTIL = " until the "  # what joins a finish step's catalyst or orb to its goal in the row's title (`finish_title`)
+
+
+def spend_kind(title: str) -> str:
+    """The kind of step a row of `title` is in the block against the guide (`against_guide`): its title, without a finish step's goal and
+    without the words that make an orb a start over's second (the orb's own kind, #1885)."""
+    return title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0].split(IMPRINT_MADE)[0].split(IMPRINT_LAST)[0].split(IMPRINT_REPLACING)[0]  # a restore by its action, not by the steps of one route (R17)
 OPEN_NOTE = (
     "the finished item may keep an open prefix or suffix: a further bench craft of the player's choice can fill it (guides often end so); "
     "the target asks for none, so the plan does not pay for one"
@@ -4618,10 +4876,26 @@ def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | Non
             if row.cost is None or not math.isfinite(row.cost):
                 return None  # a gap ("No action") or a row that never finishes: the route has no cost to split
             # a finish step's row is the kind of its catalyst or orb, as a guide's own row of it is titled (#1234)
-            kind = START_SPEND if row.number == 1 or row.title.startswith("Restart") else row.title.split(FINISH_UNTIL)[0].split(SECOND_ORB)[0]  # the orb's own kind (#1885)
+            kind = START_SPEND if row.number == 1 or row.title.startswith("Restart") else spend_kind(row.title)
             found[kind] = found.get(kind, 0.0) + row.cost
             if kind != START_SPEND and row.uses is not None and math.isfinite(row.uses):
                 uses[kind] = uses.get(kind, 0.0) + row.uses
+        for row in rows or ():  # a start over in two orbs counts its second orbs, taken from that orb's own kind (#1912)
+            if row.second is None:
+                continue
+            orb, moved = row.second
+            kind = spend_kind(row.title)
+            if orb not in found or orb == kind:
+                continue
+            found[kind] += moved
+            left = found[orb] - moved
+            if left > 1e-9 * max(found[orb], 1.0):
+                found[orb] = left
+                if orb in uses and row.uses is not None and math.isfinite(row.uses):
+                    uses[orb] = max(uses[orb] - row.uses, 0.0)  # one second orb a use of the start over
+            else:  # every one of its orbs was a start over's
+                del found[orb]
+                uses.pop(orb, None)
         return (found, uses) if found else None
 
     mine_rows, theirs_rows = spend(planned), spend(given)

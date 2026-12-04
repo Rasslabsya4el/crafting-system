@@ -47,8 +47,13 @@ workflow by hand: `gh workflow run ci.yml --ref main`.
   and the slowest tests, and it uploads the measured seconds as the artifact `shard-durations` (on a PR push these are
   the Ubuntu seconds alone, not the mean of both systems).
 - **The PoE2 tests** (ADR-0066): `tests_poe2/` is outside PoE1's `testpaths`, so no shard runs it. The job `poe2` runs
-  `pytest tests_poe2` once per system (Ubuntu on a PR push, Ubuntu and Windows on a dispatch), with no game data while
-  the PoE2 package holds none, and `CI summary` is red when it did not pass. Locally: `uv run --no-sync pytest tests_poe2`.
+  `pytest tests_poe2` once per system (Ubuntu on a PR push, Ubuntu and Windows on a dispatch), and `CI summary` is red
+  when it did not pass. It holds the pinned PoE2 data (#1973) the way the shards hold PoE1's: restored from `actions/cache`,
+  keyed by the system and a hash of `src/crafting_system_poe2/data/PIN.json`, fetched on a miss with
+  `python -m crafting_system_poe2.data fetch` (five tries) and checked with `data verify`. The job sets
+  `CRAFTING_POE2_DATA_REQUIRED=1`, so a test that needs the export (the fixture `pinned_export` of `tests_poe2/conftest.py`)
+  fails there when it is missing instead of skipping. Locally: `uv run --no-sync pytest tests_poe2`; without the data in the
+  cache those tests skip.
 
 The tests that cannot run on GitHub skip, and the summary lists them: those of `tests/test_proto_coe_comparison.py`
 need a local copy of Craft of Exile, which is third-party data that stays out of the repo (ADR-0003).
