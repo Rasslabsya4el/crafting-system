@@ -37,6 +37,7 @@ import math
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -50,6 +51,9 @@ from ._offer_floor import CLASSES, INSIDE, OTHER, OUTSIDE, UNOPENED, FloorsStopp
 from ._missing_mods import TABLE_SHARE, MissingModsTable, missing_mods_table
 from ._offer_kinds import SLACK
 from ._offers import BuyStartItem, PricedOffer
+
+if TYPE_CHECKING:
+    from ._kept import KeptModel
 
 FAKE = -1  # the tag of the floor action
 FLOOR_COST = 1e-200  # a floor action of cost 0 is carried at this cost, as the envelope search carries a fake action
@@ -179,6 +183,7 @@ def pattern_lower_bound(
     pieces: int | None = None,
     room: Room | None = None,
     closes: Callable[[float], bool] | None = None,
+    keeper: "KeptModel | None" = None,
 ) -> PatternBound:
     """Build and solve the optimistic model of the key for the offers `priced`, from the state `start`.
 
@@ -202,10 +207,19 @@ def pattern_lower_bound(
     With the offers' floors, the missing mods' table of the round is built from them (`_missing_mods`, #1496) and rides on the bound
     (`PatternBound.table`). `closes` (a round with a plan in hand) says whether a figure at the start already ends the round, by the search's own
     rule (`_envelope.Search._beaten`): when the table's value at the start does, no model is grown and the start is a tip (phase "table").
+
+    `keeper` (a growth round, `_kept`, #2051): a bound on the plain path (no offers' floors, no pieces) extends the builder it keeps when `keeper.take`
+    gave the round its abstraction, and a complete plain build from nothing is kept for the next round.
     """
     say = progress or (lambda _text: None)
     all_offers = pattern_offers(priced)
     began = time.perf_counter()
+    plain = not (item is not None and len(priced) >= MIN_OFFERS) and pieces is None
+    if keeper is not None and not plain:
+        keeper.drop()  # only a plain build is kept: its builder holds every offer at every key
+        keeper = None
+    if keeper is not None and keeper.serves(abstraction):
+        return _kept_bound(keeper, all_offers, priced, stop, refuse_above, say, began)
     clock = stop  # the net of the clock and memory: the table's (`missing_mods_table`), which counts no pieces
     table = None
     tally = None if pieces is None else Tally(pieces, _pieces_words, stop, room=room)
@@ -304,6 +318,8 @@ def pattern_lower_bound(
             )
             if model.stopped is not None or floors is None or not (outside or holders):  # every offer built at every key: nothing can join
                 phase = "table" if floors_stopped == TABLE_CLOSED else "floors" if floors_stopped else "model" if model.stopped else "complete"
+                if keeper is not None and model.stopped is None:
+                    keeper.adopt(builder, abstraction)  # the next growth round may extend it (`_kept`, #2051)
                 return _bound(model, value, float(solved.error_bound), phases, began, order, floors, rounds, model.stopped, phase, tally, watched, holders.copy(), table=table)
             try:
                 needs, limits = _binding(graph, solved, model, floors, outside, holders, say)
@@ -334,6 +350,27 @@ def pattern_lower_bound(
                 net.grown(Growth(len(order), len(priced), first, len(kept[3])), net.used())
     finally:
         builder.close()  # the keys' pool kept from pass to pass (`abstraction._build_ahead`, #1384)
+
+
+def _kept_bound(kept, offers: list[PatternOffer], priced: Sequence[PricedOffer], stop, refuse_above, say, began: float) -> PatternBound:
+    """The bound of a growth round from the builder `kept` keeps (`_kept`, #2051): extended by the offers it lacks, masked to `offers`, solved as
+    the plain path solves its model."""
+    model, stopped = kept.extend(offers, stop, say)
+    built = time.perf_counter()
+    graph = pack_pattern_model(model, offers, _tip_floor(priced))
+    try:
+        solved = solve_packed(graph, progress=None, refuse_above=refuse_above)
+    except ConvergenceError:
+        if refuse_above == math.inf:
+            raise
+        solved = solve_packed(graph, progress=None, refuse_above=math.inf)
+    phases = {"floors": 0.0, "model": built - began, "solve": time.perf_counter() - built}
+    value = np.asarray(solved.value[: len(model.keys) + 1])
+    say(
+        f"model 1: {len(offers):,} offers, {len(model.keys):,} keys of the kept model ({sum(model.expanded):,} expanded), {model.stats.kernels:,} kernels, "
+        f"start value {float(solved.value[0])!r} (extended {phases['model']:.1f} s, solve {phases['solve']:.1f} s)" + (f"; STOPPED: {stopped}" if stopped else "")
+    )
+    return _bound(model, value, float(solved.error_bound), phases, began, list(range(len(offers))), None, 1, stopped, "model" if stopped else "complete", narrow=Held())
 
 
 def _bound(model, value, error, phases, began, order, floors, rounds, stopped, phase, tally: Tally | None = None, watched=(), narrow=None, table=None) -> PatternBound:

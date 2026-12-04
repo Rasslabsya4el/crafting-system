@@ -59,7 +59,7 @@ from . import _packed
 from ._envelope import ACCEPT_BOUND, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
 from ._packed import SOLVERS, PackedResult, packed_result
-from ._pattern_bound import MIN_OFFERS, offers_floor
+from ._pattern_bound import MIN_OFFERS, offers_floor, pattern_offers
 from ._presenter import presenter_limits
 from ._price_cut import price_cut_limit, restart_dominated
 from . import _growth, _rounds
@@ -1295,6 +1295,9 @@ def _make_plan(
             limits += (twins_limit(twins),)  # G17: the dearer twins are left out of the search and the walk
         if envelope:
             net = search_net(clock, round_call.searches, round_call.give_way, round_call.states, round_call.held, round_call.walked, round_call.blind, round_call.floor) if round_call is not None else search_net(clock)
+            keeper = None if round_call is None else round_call.keeper
+            if keeper is not None:  # a growth round: it runs on the kept model's abstraction when that model serves it (`_kept`, #2051)
+                abstraction, start = keeper.take(abstraction, start, listing or target.start_item, pattern_offers(offered))
             try:
                 with stage(SEARCH_STAGE, SEARCH_KEPT, stops=False):  # the search stops at its own net (`search_net`) and keeps its plan
                     gap, gap_after = search_gap(clock)
@@ -1302,7 +1305,7 @@ def _make_plan(
                         abstraction, start, offered, prune_corrupting=PRUNE_CORRUPTING, incumbent=incumbent,
                         net=net, item=target.start_item if many else None, gap=gap,
                         gap_after=gap_after, watch=watch if round_call is None or round_call.watched else None,
-                        beaten_at=round_call.upper if round_call is not None else None,
+                        beaten_at=round_call.upper if round_call is not None else None, keeper=keeper,
                     )  # fmt: skip
             except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
                 if round_call is None and clock is not None:  # a round's states are counted by the rounds (`_rounds.StatesMeter`)

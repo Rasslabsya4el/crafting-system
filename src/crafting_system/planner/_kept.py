@@ -1,0 +1,172 @@
+"""The growth keeps its pattern model across rounds (#2051, board #1434 H94).
+
+Each growth round (`_rounds.widen`) built its bound from nothing, though most rounds offer what the round before offered and a few offers
+more or fewer: on R20 four rounds of about 1,000 s each rebuilt the same 4,000 keys. A `KeptModel` lives for one growth and holds the builder
+of the last round whose bound was built on the plain path (no offers' floors, no pieces: `_pattern_bound.pattern_lower_bound`), with the
+abstraction and the start it was built on.
+
+A round asks it for its abstraction (`take`) before its search. The kept builder serves the round when:
+
+* the abstraction keeps it (`abstraction._keeping.keeps`): enabling the round's actions on the kept abstraction changes no key or kernel it made,
+  whether the round's own states are the same or coarser;
+* the start is the kept start, the offers of one label are one action, and the ruined keys' test still holds with the round's offers;
+* the size rule: extending costs at most what a build from nothing costs, in the build's own unit, a (key, offer) pair (`_pattern.Tally`).
+  Extending gives each expanded key of the kept model the offers added; a build from nothing gives each key its model reaches every offer of
+  the round, and its model reaches at least the kept keys that the round's held offers reach from the start. So the kept builder is extended
+  when `expanded keys x offers added <= keys reached x offers of the round`. A kept model much larger than the round needs (R04's round 3:
+  38,780 keys where the round reaches 8,099; 139 s by reuse against 41 s) is built again.
+
+Served, the round runs on the kept abstraction, its actions enabled (`_keeping.enable`): its bound, its search and its plan, so the keys the
+search reads are the model's by construction. The bound is the kept builder extended by the offers it lacks, its rows masked to the round's
+offers (the offer numbers renumbered to their positions in the round), and solved as the plain path solves its model. A key reached only
+through a dropped offer stays, unreachable: it changes no value the round reaches. Not served, the kept builder is let go before the round
+builds (two never sit in memory), and the round's own complete plain build is kept in its place.
+
+`KEEPS` False turns it off: every round builds from nothing, as before (the tests compare the two).
+"""
+
+import dataclasses
+import time
+from collections.abc import Callable, Sequence
+
+import numpy as np
+
+from crafting_system.abstraction import Abstraction, CompressedState
+from crafting_system.abstraction._keeping import FINER, enable, keeps
+from crafting_system.abstraction._packed_rows import Held, Rows
+from crafting_system.abstraction._pattern import CHOICE, PatternBuilder, PatternModel, PatternOffer, Ruin
+
+KEEPS = True  # the growth keeps its model across rounds (#2051); False: every round builds its bound from nothing
+
+
+class KeptModel:
+    """The pattern builder a growth keeps from round to round (see the module text)."""
+
+    def __init__(self, say: Callable[[str], None] | None = None) -> None:
+        self.say = say or (lambda _text: None)
+        self.builder: PatternBuilder | None = None
+        self.ab: Abstraction | None = None
+        self.armed: Abstraction | None = None  # the abstraction `take` gave the round whose bound is to extend the kept builder
+        self.asked = 0.0  # when the last round asked (`take`)
+        self.reused = 0  # rounds whose bound extended the kept builder (for the tests and the run's lines)
+        self.verdicts: list[str] = []  # each round's verdict, in order: "same", "finer", "refused: ...", "rebuilt: ...", "none kept"
+
+    def drop(self) -> None:
+        if self.builder is not None:
+            self.builder.close()
+        self.builder = self.ab = self.armed = None
+
+    def take(self, own: Abstraction, start: CompressedState, item, offers: Sequence[PatternOffer]) -> tuple[Abstraction, CompressedState]:
+        """The abstraction and start the round runs on: the kept ones when the kept builder serves it (`armed`), else its own (`own`, `start`)."""
+        self.armed = None
+        if self.builder is None:
+            self.verdicts.append("none kept")
+            return own, start
+        self.asked = time.perf_counter()
+        keeping = keeps(self.ab, own)
+        if keeping.verdict is None:
+            return self._refuse(f"refused: {keeping.why}", own, start)
+        kept_start = self.ab.compress(item)
+        if kept_start != self.builder.start:
+            return self._refuse("refused: another start", own, start)
+        held = {offer.label: offer for offer in self.builder.offers}
+        if any(offer.label in held and held[offer.label].action != offer.action for offer in offers):
+            return self._refuse("refused: a label names another action", own, start)
+        adding = [offer for offer in offers if offer.label not in held]
+        work, scratch = self._sizes(offers, len(adding))
+        if work > scratch:
+            return self._refuse(f"rebuilt: extending costs {work:,} key-offer pairs, a build from nothing at least {scratch:,}", own, start)
+        actions = [offer.action for offer in adding if offer.action is not None]
+        enable(self.ab, actions)
+        twin = self.builder.pattern._twin
+        if twin is not None:
+            enable(twin, actions)
+        if self.builder.ruin is not None and Ruin.of(self.ab, [*self.builder.offers, *adding]) is None:
+            return self._refuse("refused: the ruined keys' test does not hold with the round's offers", own, start)
+        self.verdicts.append(keeping.verdict)
+        self.say(
+            f"kept model: the round's states are {'finer in' if keeping.verdict == FINER else 'those of'} the kept model's; it is extended by "
+            f"{len(adding):,} offers ({work:,} key-offer pairs, against at least {scratch:,} from nothing; asked in {time.perf_counter() - self.asked:.1f} s)"
+        )
+        self.armed = self.ab
+        return self.ab, kept_start
+
+    def _refuse(self, why: str, own: Abstraction, start: CompressedState) -> tuple[Abstraction, CompressedState]:
+        self.verdicts.append(why)
+        self.say(f"kept model: not used, {why}; the bound is built from nothing (asked in {time.perf_counter() - self.asked:.1f} s)")
+        self.drop()
+        return own, start
+
+    def _sizes(self, offers: Sequence[PatternOffer], adding: int) -> tuple[int, int]:
+        """The key-offer pairs of extending the kept builder by `adding` offers, and of a build from nothing of `offers` (a lower count: the
+        kept keys the round's held offers reach from the start, each given every offer of the round)."""
+        builder = self.builder
+        work = int(sum(builder.expanded)) * adding
+        if adding == 0:
+            return 0, 0
+        rows = builder.rows.frozen()
+        labels = {offer.label for offer in offers}
+        ok = np.array([offer.label in labels for offer in builder.offers] + [True], dtype=bool)  # the last: CHOICE, a step of a relaxed draw
+        offer = np.where(rows.offer == CHOICE, len(builder.offers), rows.offer)
+        usable = ok[offer]
+        seen = np.zeros(len(rows), dtype=bool)
+        seen[builder.start_id] = True
+        frontier, kernels, met = [builder.start_id], builder.kernels, set()
+        while frontier:
+            found = []
+            for k in frontier:
+                a, b = int(rows.ptr[k]), int(rows.ptr[k + 1])
+                for j in range(a, b):
+                    kernel = int(rows.kernel[j])
+                    if not usable[j] or kernel in met:
+                        continue
+                    met.add(kernel)
+                    for successor in kernels[kernel][0]:
+                        if successor >= 0 and not seen[successor]:
+                            seen[successor] = True
+                            found.append(successor)
+            frontier = found
+        return work, int(seen.sum()) * len(offers)
+
+    def adopt(self, builder: PatternBuilder, abstraction: Abstraction) -> None:
+        """Keep `builder`, whose complete model a round built from nothing on the plain path."""
+        if self.builder is not builder:
+            self.drop()
+        self.builder, self.ab = builder, abstraction
+
+    def serves(self, abstraction: Abstraction) -> bool:
+        """Whether the bound of a round on `abstraction` extends the kept builder (`take` armed it for that abstraction)."""
+        return self.armed is not None and self.armed is abstraction and self.builder is not None
+
+    def extend(self, offers: Sequence[PatternOffer], stop, say) -> tuple[PatternModel, str | None]:
+        """The kept builder extended by the offers of `offers` it lacks, its model masked to `offers` (offer number = position in `offers`), and
+        the reason a net stopped the extension (the model is then the start alone, and the kept builder is let go)."""
+        builder = self.builder
+        self.armed = None
+        held = {offer.label for offer in builder.offers}
+        adding = [offer for offer in offers if offer.label not in held]
+        builder.stop, builder.progress, builder.began, builder.grow = stop, say, time.perf_counter(), True
+        try:
+            model = builder.extend(adding)
+        finally:
+            builder.close()
+        if model.stopped is not None:  # the kept keys do not all hold the offers added: only the start stands (every key a tip)
+            reason = model.stopped
+            self.drop()
+            start = model.keys[0]
+            alone = dataclasses.replace(
+                model, keys=[start], goal=[model.goal[0]], actions=Rows.of([[]]), kernels=[], index={start: 0}, expanded=[False], narrow=Held(),
+                ruined=None,
+            )  # fmt: skip
+            return alone, reason
+        self.reused += 1
+        where = {offer.label: p for p, offer in enumerate(offers)}
+        position = np.array([where.get(offer.label, -1) for offer in builder.offers] + [CHOICE], dtype=np.int64)
+        rows = model.actions
+        mapped = position[np.where(rows.offer == CHOICE, len(builder.offers), rows.offer)]
+        keep = mapped != -1
+        owner = rows.owner()[keep]
+        ptr = np.zeros(len(rows) + 1, dtype=np.int64)
+        np.cumsum(np.bincount(owner, minlength=len(rows)), out=ptr[1:])
+        masked = dataclasses.replace(model, actions=Rows(ptr, mapped[keep].astype(rows.offer.dtype), rows.kernel[keep]), narrow=Held())
+        return masked, None
