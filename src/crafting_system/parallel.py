@@ -473,6 +473,7 @@ class WorkerPool:
 
     def close(self) -> None:
         try:
+            self._measure(ending=True)
             if self._executor is not None:
                 self._executor.shutdown(wait=True, cancel_futures=True)
                 self._executor = None
@@ -496,14 +497,20 @@ class WorkerPool:
             if _frozen[0] == 0 and _frozen[1]:
                 gc.unfreeze()
 
-    def _measure(self) -> None:
+    def _measure(self, ending: bool = False) -> None:
         """Note the share of this process each live worker holds of its own (`record_worker`), once, `COPY_SECONDS` after the fork, where a net
         asked the fork (#2074). What a worker holds then is what it copied of this process at once (about 1.6 GB a second, done within seconds)
         and the first of what it made; what it makes later grows at the pace of its work, which the wait's readings follow, and is not charged
         at the next fork: noted at the close it held R06's first keys build at 83% of its parent and cut every later keys build to 2 or 3
-        workers (the branch's first R06 run, 4 Dec), where its workers' copy was a tenth of that."""
+        workers (the branch's first R06 run, 4 Dec), where its workers' copy was a tenth of that.
+
+        With `ending` (the pool closes or is abandoned) a pool not yet measured that lived under `COPY_SECONDS` is measured now: what its workers
+        hold is what they copied at once and under `COPY_SECONDS` of work, the same figure, and a kind made of short pools is measured at all
+        (R24 on 938e5aa3: its pools of a 2.9 GB parent ended within 10 s, were never noted, and forked 3 of 6 at a full copy for eight minutes
+        and more). Not at its first look instead: a look half a second after the fork comes before the copy is done (1.6 GB a second a worker).
+        A pool that lived longer and was not looked at after `COPY_SECONDS` is not measured at its end: its workers hold what they made too."""
         executor, parent, forked = self._executor, self._parent_mb, self._forked_at
-        if executor is None or parent is None or forked is None or _now() - forked < COPY_SECONDS:
+        if executor is None or parent is None or forked is None or (_now() - forked < COPY_SECONDS) != ending:
             return
         self._forked_at = None
         for pid in list((executor._processes or {}).keys()):
@@ -514,6 +521,7 @@ class WorkerPool:
     def abandon(self) -> None:
         """Kill the workers and drop the pool without waiting on them (a worker that does not return must not hold the caller, #535)."""
         try:
+            self._measure(ending=True)  # (a pool the net stopped within its first seconds copied the most: R14's search of #1813)
             executor, self._executor = self._executor, None
             if executor is not None:
                 results = executor._result_queue  # (the shutdown below drops it)
@@ -542,6 +550,7 @@ class WorkerPool:
                 copyreg.pickle(MappingProxyType, _pickle_mapping_proxy)
             else:  # the workers are forked at the first submit, after this: their parent's objects are frozen by then (#1345)
                 self.workers = fork_room(self.workers, self.kind)  # (raises `MemoryNetReached` when the net leaves room for none, before anything is forked)
+                self._parent_mb, self._forked_at = None, None
                 if _memory_net is not None or _watched_clock() is not None:
                     self._parent_mb, self._forked_at = budget.process_mb(), _now()
                 self._freeze()

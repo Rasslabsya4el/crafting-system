@@ -158,13 +158,52 @@ def test_the_planner_s_progress_sink_hears_a_cut_pool(monkeypatch):
     assert parallel.say_to(None) is before
 
 
-def test_a_pool_notes_its_workers_once_after_the_fork_not_at_its_close(monkeypatch):
-    # what a worker makes after its first seconds is the wait's to follow, not the next fork's to charge (R06's first keys build: 83% at its
-    # close, which cut every later keys build of the run to 2 or 3 workers)
+class _Clock:
+    """`parallel._now` moved by hand."""
+
+    def __init__(self) -> None:
+        self.t = 1_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory is read from /proc")
+@pytest.mark.parametrize("lived", [3.0, 10.0, 60.0])
+def test_a_pool_is_measured_once_at_ten_seconds_or_at_its_end_when_it_lived_less(monkeypatch, lived):
+    # a pool looked at 10 s after its fork is measured then (what its workers copied at once and one window of work), once; one that ends
+    # sooner is measured at its end, the same figure (R24 on 938e5aa3: short pools of a kind never measured forked 3 of 6 at a full copy); one
+    # that lived longer with no look after 10 s is not measured at its end, when its workers hold what they made too
+    monkeypatch.setattr(parallel, "SHARE_FROM_MB", 0.0)
+    clock = _Clock()
+    monkeypatch.setattr(parallel, "_now", clock)
+    noted: list[float] = []
+    real = parallel.record_worker
+    monkeypatch.setattr(parallel, "record_worker", lambda kind, own, parent: (noted.append(own), real(kind, own, parent)))
+    rows = [(i, i, str(i)) for i in range(10_000)]
+    with parallel.memory_net(parallel.held_mb() + 40.0 * budget.process_mb()):
+        with WorkerPool(lambda: rows, (), workers=2) as pool:
+            pool.map(walks, [0, 1], chunk=1)  # forked at t, looked at as it waits: under 10 s on the clock, nothing yet
+            assert noted == []
+            if lived == 10.0:
+                clock.t += lived
+                pool.map(walks, [0, 1], chunk=1)  # the first look at 10 s: measured
+                assert len(noted) == 2
+                pool.map(walks, [0, 1], chunk=1)  # and never again
+                assert len(noted) == 2
+            else:
+                clock.t += lived  # no look after the fork's first seconds, and the pool ends
+            kind = pool.kind
+    assert len(noted) == {3.0: 2, 10.0: 2, 60.0: 0}[lived]
+    assert (parallel.worker_share(kind)[0] == 1.0) is (lived == 60.0)
+
+
+def test_a_pool_abandoned_in_its_first_seconds_is_measured(monkeypatch):
     monkeypatch.setattr(parallel, "SHARE_FROM_MB", 0.0)
     rows = [(i, i, str(i)) for i in range(10_000)]
     with parallel.memory_net(parallel.held_mb() + 40.0 * budget.process_mb()):
         with WorkerPool(lambda: rows, (), workers=2) as pool:
-            pool.map(walks, [0, 1], chunk=1)  # done well within COPY_SECONDS (10 s): nothing noted, now or at the close
+            pool.map(walks, [0, 1], chunk=1)
             kind = pool.kind
-    assert parallel.worker_share(kind)[0] == 1.0
+            pool.abandon()
+    assert parallel.worker_share(kind)[1] != "no worker of this kind measured yet: a full copy" or not sys.platform.startswith("linux")
