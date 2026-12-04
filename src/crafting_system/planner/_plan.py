@@ -1296,7 +1296,9 @@ def _make_plan(
         if envelope:
             net = search_net(clock, round_call.searches, round_call.give_way, round_call.states, round_call.held, round_call.walked, round_call.blind, round_call.floor) if round_call is not None else search_net(clock)
             keeper = None if round_call is None else round_call.keeper
-            if keeper is not None:  # a growth round: it runs on the kept model's abstraction when that model serves it (`_kept`, #2051)
+            if keeper is not None and donors:  # donors were solved on the round's own states (`_awakener`): it builds its own
+                keeper.drop()
+            elif keeper is not None:  # a growth round: it runs on the kept model's abstraction when that model serves it (`_kept`, #2051)
                 abstraction, start = keeper.take(abstraction, start, listing or target.start_item, pattern_offers(offered))
             try:
                 with stage(SEARCH_STAGE, SEARCH_KEPT, stops=False):  # the search stops at its own net (`search_net`) and keeps its plan

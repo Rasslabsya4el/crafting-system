@@ -176,11 +176,12 @@ def test_each_round_on_the_kept_model_has_notes_of_its_own(data, tmp_path, monke
     def take(self, own, start, item, offers):
         found = real(self, own, start, item, offers)
         seen.append(found[0])
+        assert found[0].gaps is own.gaps and found[0].prunings is own.prunings  # what was noted on the round's own before it asked stays its
         return found
 
     with monkeypatch.context() as patch:
         patch.setattr(_kept.KeptModel, "take", take)
         _run(data, tmp_path, monkeypatch, [{EXALT, FILLER}, {EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO, DAMAGE}], True)
     second, third = seen[1:3]
-    assert second is not third and second.gaps is not third.gaps and second.prunings is not third.prunings
+    assert second is not third and second.gaps is not third.gaps and second.prunings is not third.prunings  # each its own round's (`own`)
     assert second._contexts is third._contexts  # one model: the same kinds and numbers

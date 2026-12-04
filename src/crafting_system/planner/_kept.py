@@ -41,7 +41,6 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from crafting_system.abstraction import Abstraction, CompressedState
-from crafting_system.abstraction._gaps import ModelGaps, Prunings
 from crafting_system.abstraction._keeping import FINER, enable, keeps
 from crafting_system.abstraction._packed_rows import Held, Rows
 from crafting_system.abstraction._pattern import CHOICE, PatternBuilder, PatternModel, PatternOffer, Ruin
@@ -100,7 +99,8 @@ class KeptModel:
         # the round's own view of the kept abstraction: the same kinds, numbers and memos (one object each), and notes of its own, so the model
         # gaps and prunings its search meets are its plan's alone (`_plan.finished` reads them off the plan's abstraction), as on a round of its own
         mine = copy.copy(self.ab)
-        mine.gaps, mine.prunings = ModelGaps(), Prunings()
+        mine.gaps, mine.prunings = own.gaps, own.prunings  # the round's own notes (what was solved on `own` before, its donors', included)
+        mine.__dict__.pop("prime_stopped", None)  # a stop of the side-by-side work is said of the round it stopped
         self.armed = mine
         return mine, kept_start
 
