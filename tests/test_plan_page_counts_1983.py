@@ -72,7 +72,7 @@ def test_a_count_that_could_not_be_solved_is_never_printed_about_inf():
 def test_the_cost_line_names_goods_paid_as_chaos_orbs_as_the_goods():
     from crafting_system.cli._report import ReportStep, _step_lines
 
-    step = ReportStep(8, "Imprint with the Fenumal Plagued Arachnid", 1, "rare", cost_parts=(("Fenumal Plagued Arachnid", 1, 95.0, ""), ("Chaos Orb", 3, 1.0, "")),
+    step = ReportStep(8, "Imprint with the Fenumal Plagued Arachnid", 1, "rare", cost_parts=(("Fenumal Plagued Arachnid", 1, 95.0, ""), ("Chaos Orb", 3, 3.0, "")),
                       cost=98.0, stand_ins=(("Chaos Orb", "rare beast of any kind", 3),))  # fmt: skip
     (line,) = [text for text in _step_lines(step) if "cost per use" in text]
     assert line == "  cost per use: 1 Fenumal Plagued Arachnid + 3 rare beast of any kind (a set price of 1.00 Chaos each) = 98.00 Chaos"

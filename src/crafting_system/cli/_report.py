@@ -673,7 +673,7 @@ def _step_lines(step: ReportStep) -> list[str]:
     if step.acts:
         goods = {resource: (name, count) for resource, name, count in step.stand_ins}
         parts = " + ".join(
-            f"{count} {resource}" if resource not in goods else f"{goods[resource][1]} {goods[resource][0]} (a set price of {money(chaos * count / goods[resource][1])} Chaos each)"
+            f"{count} {resource}" if resource not in goods else f"{goods[resource][1]} {goods[resource][0]} (a set price of {money(chaos / goods[resource][1])} Chaos each)"
             for resource, count, chaos, _ in step.cost_parts
         )
         if step.title == DRAW_LABEL:  # the first draw of a bought item (ADR-0064): the listing's price is paid in step 1 and again by each restart
