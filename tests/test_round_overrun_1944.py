@@ -72,3 +72,17 @@ def test_counted_in_states_no_round_has_a_floor():
         meter=_rounds.StatesMeter(600),
     )  # fmt: skip
     assert [call.floor for call in calls] == [None, None, None]
+
+
+def test_the_search_s_minimum_never_passes_the_round_s_room_and_a_floors_call_keeps_none():
+    # `_envelope_plan.search_seconds`: a share of 10 s with room for a quarter more (`late` 0.25, a room of 12.5 s). A build and problem that
+    # took 12 s leave the search what is left of the room, 0.5 s, not its minimum of 5 s (OR-40); one that took 4 s leaves 6 s, more than
+    # the minimum; one that took 8 s leaves 4.5 s of the room, less than the minimum; one that took 6 s leaves the minimum, 5 s. A floors call
+    # (`Net.search_after` False) keeps no minimum: its build keeps its whole net.
+    from crafting_system.planner import _envelope, _envelope_plan
+
+    net = _envelope.Net(seconds=10.0, held=True, late=0.25)
+    assert [_envelope_plan.search_seconds(net, used) for used in (12.0, 4.0, 8.0, 6.0)] == [0.5, 6.0, 4.5, 5.0]
+    floors = _envelope.Net(seconds=10.0, held=True, late=0.25, search_after=False)
+    assert _envelope_plan.keeps(net) == 0.5 and _envelope_plan.keeps(floors) == 0.0
+    assert _envelope_plan.build_net(net) == 7.5 and _envelope_plan.build_net(floors) == 10.0
