@@ -544,11 +544,6 @@ def offers_for(
     left_out_unwanted: list[str] = []
     listing_gaps: list[ListingGap] = []
     kind_of = _listed(data, start_item, kind_names, label_names, listing_gaps)
-    # a label of the catalog that no item this start reaches takes (an essence of a Normal item, on a Rare start no wipe can make Normal; an Orb of
-    # Transmutation on a start bought with a fractured mod, which no Scouring makes Normal again): left out of this start's offers and said
-    # (#2120). The methods setting names actions for the whole craft, not for each start option: a start that can never take one of them is
-    # planned with the others, which is exact (no state from it could use the action), never refused whole (#973 refused it)
-    unreached = tuple(sorted(label_names - {action.label(data) for action in kind_of}))
     if kind_names is None and not goal.takes_corrupted:  # dropped by the corruption filter below with its limit, as for every such target
         corrupting = frozenset(entry.name for entry in kinds(planner_only=True) if entry.corrupting and entry.opt_in)
         for action, kind in _listed(data, start_item, corrupting, frozenset(), listing_gaps).items():
@@ -564,6 +559,12 @@ def offers_for(
                     kind_of.setdefault(action, kind)
     if any(kind == AWAKENER_KIND for kind in kind_of.values()):
         kind_of = _with_wanted_donors(data, start_item, kind_names, label_names, named, kind_of)
+    # a label of the catalog that no item this start reaches takes (an essence of a Normal item, on a Rare start no wipe can make Normal; an Orb of
+    # Transmutation on a start bought with a fractured mod, which no Scouring makes Normal again): left out of this start's offers and said
+    # (#2120). The methods setting names actions for the whole craft, not for each start option: a start that can never take one of them is
+    # planned with the others, which is exact (no state from it could use the action), never refused whole (#973 refused it)
+    # read after the donor branches above: an action they list for a donor item is offered, so it is not unreached (checker on #2120)
+    unreached = tuple(sorted(label_names - {action.label(data) for action in kind_of}))
     if goal.allow_corrupted and not goal.asks_corrupted:  # a target that only allows corruption gets each corrupting action as it uses it (ADR-0037)
         kind_of = {_allowing(data, start_item, action): kind for action, kind in kind_of.items()}
     listed = list(kind_of)
@@ -751,7 +752,7 @@ def offers_for(
     return OfferSet(tuple(offers), limits)
 
 
-UNREACHED_WHY = "the run's methods setting names it, but no item this start item can be turned into takes it"
+UNREACHED_WHY = "the run's methods setting names it, but no item this start item can be turned into with the methods named takes it"
 FRACTURED_WHY = " (an item that holds a fractured mod is never Normal again, and an Orb of Scouring leaves it Magic at most)"
 
 

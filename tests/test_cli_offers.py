@@ -236,6 +236,17 @@ def test_a_label_of_a_rarity_the_start_never_reaches_is_left_out_and_said_and_on
     unreached = only(left.limits, "labels-not-reached")
     assert unreached.labels == ("Whispering Essence of Hatred",) and "fractured mod is never Normal again" in unreached.why
     assert unreached.guarantee.startswith("The plan is unaffected")
+
+
+def test_a_label_a_recombinator_donor_takes_is_offered_and_never_said_unreached():
+    """Checker on #2120: the donor of a recombinator is a Normal item of the base, so a named Orb of Transmutation is offered for it even on a
+    fractured start, and the limit of the labels no item takes must not name it."""
+    goal = Goal((Wanted(frozenset({LIFE})),))
+    fractured = item(roll(LIFE, fractured=True), base_id=BELT)
+    listed = offers_for(PRICED_DATA, goal, BELT, fractured, ["chaos-orb", "Orb of Transmutation", "recombinator"])
+    assert any(offer.kind == "recombinator" for offer in listed.offers)
+    assert "Orb of Transmutation" in {offer.label for offer in listed.offers}
+    assert not [limit for limit in listed.limits if limit.kind == "labels-not-reached"]
     plain = offers_for(PRICED_DATA, goal, BELT, item(roll(LIFE), base_id=BELT), ["scouring-orb", "Whispering Essence of Hatred"])
     assert {offer.label for offer in plain.offers} == {"Orb of Scouring", "Whispering Essence of Hatred"}
 
