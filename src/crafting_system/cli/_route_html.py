@@ -291,7 +291,9 @@ def _player_section(section, heading: bool) -> str:
             head = f'<div class="cd"><div class="cap">{escape(row.caption)}: {len(row.kinds)} kinds of item, each its card below</div></div>'
             rest = [_item(kind.card, caption=kind.caption) for kind in row.kinds if kind.folded]
             told = "the rarer kind" if len(rest) == 1 else f"the {len(rest)} rarer kinds"
-            more = f"<details><summary>{escape(f'{told} of step {row.number}')}</summary>{''.join(rest)}</details>" if rest else ""
+            # each rarer kind's line stays in sight, only its card is closed: the later lists name these imprints too (crafter on R17)
+            lines = "".join(f'<div class="sd">{escape(kind.caption)}</div>' for kind in row.kinds if kind.folded)
+            more = f"{lines}<details><summary>{escape(f'the cards of {told} of step {row.number}')}</summary>{''.join(rest)}</details>" if rest else ""
             cards = head + "".join(_item(kind.card, caption=kind.caption) for kind in row.kinds if not kind.folded) + more
         else:
             cards = _item(row.after, target=row.final, caption=row.caption)

@@ -116,5 +116,7 @@ def test_a_kind_under_its_share_of_the_steps_uses_sits_in_a_closed_element(monke
     (row,) = [row for row in section.rows if row.title.startswith("Imprint with the Craicic Croaker")]
     assert [kind.folded for kind in row.kinds] == [False, True]
     page = render_page(Page("x", (section,)))
-    closed = page.split(escape(f"the rarer kind of step {row.number}"), 1)[1].split("</details>", 1)[0]
+    before, closed = page.split(escape(f"the cards of the rarer kind of step {row.number}"), 1)
+    closed = closed.split("</details>", 1)[0]
     assert escape(row.kinds[1].caption) in closed and escape(row.kinds[0].caption) not in closed
+    assert escape(row.kinds[1].caption) in before.rsplit("<details>", 1)[0]  # its line stays in sight above the closed cards
