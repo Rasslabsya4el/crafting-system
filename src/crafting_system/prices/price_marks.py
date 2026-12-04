@@ -32,6 +32,7 @@ the model's own numbers and need no record.
 Pure: no I/O, no clock; the plan's expected uses are the caller's number.
 """
 
+import math
 from dataclasses import dataclass
 from datetime import date
 
@@ -103,6 +104,25 @@ def units_text(depth: float) -> str:
         return f"{depth:,.0f}"
     text = f"{depth:.1f}"
     return text[:-2] if text.endswith(".0") else text
+
+
+def significant_text(value: float, digits: int = 3) -> tuple[str, bool]:
+    """`value` to `digits` significant digits with thousands commas, and whether that is exact (the route page's rounding)."""
+    if value == 0:
+        return "0", True
+    rounded = float(f"{value:.{digits}g}")
+    decimals = max(0, digits - 1 - math.floor(math.log10(abs(rounded))))
+    text = f"{rounded:,.{decimals}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text, math.isclose(rounded, value, rel_tol=1e-9)
+
+
+def uses_text(uses: float) -> str:
+    """How many of a good the plan uses, as every line of a page says it: three significant digits ("3,620", "36.8", "9.53"), the rounding of
+    the steps' own counts (`_route_view.count`), so one count reads one way on the buy list, the prices and the step (#2014: Alteration "about
+    3,625" beside "≈ 3,620 uses"). A market's depth is another figure and keeps `units_text`."""
+    return significant_text(uses)[0]
 
 
 def chaos_text(chaos: float) -> str:

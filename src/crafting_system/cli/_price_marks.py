@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from crafting_system.prices import CHAOS_ORB, DIVINE_ORB
-from crafting_system.prices.price_marks import PriceMark, chaos_text, judged_depth, price_marks, provenance_of, units_text
+from crafting_system.prices.price_marks import PriceMark, chaos_text, judged_depth, price_marks, provenance_of, units_text, uses_text
 from crafting_system.prices.provenance import HAND_SET, OBSERVATIONS, TRADE, WIDER, Provenance, capped
 import numpy as np
 
@@ -214,7 +214,7 @@ def bought_words(uses: float | None) -> str:
     """", the plan buys about N" of a price line; "" with no count asked; the words of `UNCOUNTED` where the count is not finite (#1983)."""
     if uses is None:
         return ""
-    return f", the plan buys about {units_text(uses)}" if math.isfinite(uses) else f", {UNCOUNTED}"
+    return f", the plan buys about {uses_text(uses)}" if math.isfinite(uses) else f", {UNCOUNTED}"
 
 
 def use_line(use: PriceUse) -> str:
