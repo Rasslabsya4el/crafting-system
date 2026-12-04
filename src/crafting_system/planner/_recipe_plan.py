@@ -16,6 +16,24 @@ from ._offers import RESTART
 from ._plan import Plan, offer_action
 from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
 
+UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
+LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
+FULL_SHARE = 0.85  # `memory_full`: the share of the net a walk may fill
+PEEK_BUILDS_PER_MB = 2.857  # kernels `peek` builds beyond the plan's graph between two `let_go` calls, per MB of the run's memory net
+# (a memory guard of the machine, not a rule: 20,000 at a 7,000 MB net; the share check `_over_share` stops it earlier on large kernels)
+
+
+def net_mb() -> float:
+    """The run's memory net in MB: the one the run set (`parallel.memory_net`), else `budget.default_memory_mb()` (a share of the
+    machine), else 8,192 where the machine does not say (OR-40: a setting of the machine, not a constant of one)."""
+    from .. import budget, parallel
+
+    return parallel.active_memory_net() or budget.default_memory_mb() or 8_192.0
+
+
+def peek_builds() -> int:
+    return int(PEEK_BUILDS_PER_MB * net_mb())
+
 
 def _generic(line: str) -> str:
     return re.sub(r"\(?[\d.]+-[\d.]+\)?|[\d.]+", "#", line)
@@ -36,6 +54,8 @@ class PlanWorld:
         self.offers = {str(o.label): o for o in plan.offers}
         self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
         self._laws: dict = {}
+        self._built = 0  # kernels `peek` built since the last `let_go`
+        self._builds = 0  # kernels built beyond the walked graph in all
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
@@ -67,7 +87,7 @@ class PlanWorld:
                 law = self._laws.get(k)
                 if law is None:  # one list per kernel: items that share a law share it (the recipe routes it once)
                     succ = g.k_succ[g.k_ptr[k] : g.k_ptr[k + 1]].tolist()
-                    law = self._laws[k] = [(W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0]
+                    law = self._laws[k] = tuple((W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0)
                 return float(g.act_cost[a]), law
         return None
 
@@ -77,6 +97,7 @@ class PlanWorld:
             return None
         if (got := self._graph(state, action)) is not None:
             return got
+        self._builds += 1
         try:
             a = offer_action(self.plan.abstraction, o, state, self.plan.start)
         except NotApplicableError:
@@ -85,11 +106,74 @@ class PlanWorld:
             raise RecipeRefused("not modelled", f"'{action}' meets an item no admitted rule covers ({error}); no price is given") from error
         if a.extra_inputs:
             raise RecipeRefused("second item", f"'{action}' takes a second item: not a step of a short recipe")
-        law = tuple((t, w) for t, w in a.outcomes if w > 0)
-        return float(a.cost), self._laws.setdefault((action, law), list(law))  # one list per law, as the graph's
+        return float(a.cost), tuple((t, w) for t, w in a.outcomes if w > 0)  # not kept here: a big search builds many (R17, 8 GB)
+
+    def peek(self, state: Hashable, action: str):
+        """What the search may ask without building a kernel: the action's (cost, outcomes) where the plan's walked graph holds it, None
+        where the game refuses it; where the graph does not hold it (a state the plan never walked, an action pruned there) the kernel is
+        built, up to `peek_builds()` since the last `let_go`, then `UNKNOWN` (R17: unbounded, those kernels filled 8 GB)."""
+        if self._walked is None:
+            return self.use(state, action)
+        got = self._graph(state, action)
+        if got is not None:
+            return got
+        if self._built >= peek_builds():
+            return UNKNOWN
+        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: an essence's kernel is large
+            self._built = peek_builds()
+            return UNKNOWN
+        self._built += 1
+        return self.use(state, action)
+
+    def built(self) -> int:
+        """How many kernels this world built beyond the plan's walked graph so far."""
+        return self._builds
+
+    @staticmethod
+    def memory_full() -> bool:
+        """Whether the process holds `FULL_SHARE` of its memory net (a walk stops there: a draft whose reach does not fit is not priced)."""
+        from .. import parallel
+
+        held = parallel.own_mb()
+        return held is not None and held >= FULL_SHARE * net_mb()
+
+    @staticmethod
+    def _over_share() -> bool:
+        from .. import parallel
+
+        held = parallel.own_mb()
+        return held is not None and held >= LET_GO_SHARE * net_mb()
+
+    def let_go(self) -> None:
+        """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's
+        memos (the label distributions its kernels are built from) once the process holds `LET_GO_SHARE` of its memory net."""
+        self._built = 0
+        if not self._over_share():
+            return  # the memos are what makes the next kernels cheap (R17: dropping them each time cut a walk to 50 pairs a second)
+        release = getattr(self.plan.abstraction, "release_memos", None)
+        if release is not None:
+            release()
 
     def is_goal(self, state) -> bool:
         return bool(self.plan.is_goal(state))
+
+    # -- the plan itself (what the recipe search reads, `_recipe_search`)
+    def plan_action(self, state) -> str | None:
+        """The label of the plan's own action on `state`, None on a goal or an item the plan does not meet."""
+        pol = self.plan.policy
+        offer = getattr(pol, "offer", None)
+        if offer is not None:  # a packed policy names its offer without building the action
+            try:
+                return str(offer(state).label)
+            except KeyError:
+                return None
+        a = pol.get(state)
+        return None if a is None else str(a.label)
+
+    def plan_value(self, state) -> float | None:
+        """The plan's expected cost of the mods from `state` (the finish, the same on every goal, left out), None where it has none."""
+        v = self.plan.solution.values.get(state)
+        return None if v is None else float(v)
 
     # -- what a player sees
     def _side(self, mod_id: str) -> str | None:
