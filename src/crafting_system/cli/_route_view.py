@@ -3081,7 +3081,9 @@ class _View:
             cost.append(price.taken_for)
             cost.append(self.wider_advice())
             if self.buy is not None and self.buy.spec is not None:  # one line: what the item the link finds changes against the plan's (#1956)
-                cost.append(wider_changes(self.data, self.plan.target.start_item, self.buy.spec))
+                # where the price is of the link's items, no "worked out on" line names the plan's item: this line does (#1956, crafter on R14)
+                planned = None if "wider item" in price.taken_for else self.plan_name(price.name)
+                cost.append(wider_changes(self.data, self.plan.target.start_item, self.buy.spec, planned, self.wanted_mod_ids()))
         accepts, name = self.start_accepts(), self.start_name()
         reforge = reforged_start(self.data, self.plan)
         if reforge is not None:  # the first step reforges a Rare one alike: buy either (#1673)
@@ -3111,7 +3113,7 @@ class _View:
         price = replace(cost, label="Price") if cost is not None else None
         taken = self.plan.start_price.taken_for or ""
         if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
-            price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith(("what to do: ", "what the wider item changes: "))))
+            price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
             price = replace(price, lines=(*price.lines, Line("the price is of the items this link finds")))
         if price is not None:  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
             price = replace(price, lines=(*price.lines, Line(f"where this price comes from: {self.start_price_source()}")))
@@ -4036,6 +4038,10 @@ class _View:
             if self.draw_one_way(step) is None and step.uses is not None and math.isfinite(step.uses) and step.uses >= 1.05:
                 checked = f"; you check {count(step.uses).replace('≈ ', '≈')} items here in a whole craft on average"
             cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1{again}{checked}")
+        free_use = "Cost per use" in old and [line.text for line in old["Cost per use"].lines] == [FREE]
+        if free_use:  # an unveil, a pick: nothing is used, so no price "a use" and no "free for the step" (R24 step 9, the class of #1961)
+            cost.append(f"{FREE}: nothing is used here")
+            old = {key: field for key, field in old.items() if key not in ("Cost per use", "Step cost")}
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
@@ -4092,7 +4098,6 @@ class _View:
         if there.action is None:
             return [], False
         rerolls = self.rerolls(there)
-        own = set(edge.lost)
         leaves: set[int] = set()
         groups: set[tuple[int, ...]] = set()
         index = self.__dict__.get("_state_index")
@@ -4118,8 +4123,6 @@ class _View:
                 continue
             for i in np.flatnonzero(held):
                 i = int(i)
-                if i in own:
-                    continue
                 group = self.leaf_group(i)
                 members = [i] if group is None else list(group[1])
                 if group is not None and tuple(members) in groups:
@@ -4127,9 +4130,22 @@ class _View:
                 gone = int((met[after][:, members].sum(axis=1) < held[members].sum()).sum())
                 if gone and (rerolls or gone == len(succ)):
                     (leaves.add(i) if group is None else groups.add(tuple(members)))
-        words = [self.tier_named(i) for i in sorted(leaves)]
-        words += ["a " + " / ".join(dict.fromkeys(self.leaf_name(i) for i in members)) + " mod of the asked tier" for members in sorted(groups)]
+        words = [self.leaf_text(i) for i in sorted(leaves)]  # as the cards say it (OR-15)
+        words += [self._group_text(members) for members in sorted(groups)]
         return list(dict.fromkeys(words)), rerolls
+
+    def _group_text(self, members: tuple[int, ...]) -> str:
+        """A k-of-n group's member as the step lists say one: "one of Fire Resistance / Cold Resistance / Lightning Resistance · T1 or T2"."""
+        notes = {self.leaf_text(i).rsplit(" · ", 1)[1] for i in members if " · " in self.leaf_text(i)}
+        names = " / ".join(dict.fromkeys(self.leaf_name(i) for i in members))
+        return f"one of {names}" + (f" · {notes.pop()}" if len(notes) == 1 else "")
+
+    def wanted_mod_ids(self) -> frozenset[str]:
+        """The ids of the mods of every wanted leaf of the target, at any tier (`Wanted.mod_ids`): a tier gated by item level is one of them."""
+        found: set[str] = set()
+        for leaf in self.ab.goal.leaves:
+            found.update(getattr(leaf, "mod_ids", None) or ())
+        return frozenset(found)
 
     def thrown_lines(self, step: Step) -> list[str]:
         """One note per step the uses of `step` send the item on to that throws away wanted mods it holds (`thrown`): R24 step 4's Exalted
@@ -4142,7 +4158,8 @@ class _View:
             if lost:
                 place = places.setdefault(edge.to, [[], 0.0, rerolls])
                 place[0].extend(word for word in lost if word not in place[0])
-                place[1] += edge.chance
+        for to, place in places.items():  # the share of every use that goes there, as the step's list counts it (crafter on R14 step 13)
+            place[1] = math.fsum(edge.chance for edge in step.edges if edge.to == to)
         lines = []
         of = "the items go on to" if self.wipe_senders(step) else "uses send the item to"  # a start over's second orb: its row reads what the orb made, no use (#1961)
         for to, (lost, share, rerolls) in sorted(places.items()):
@@ -4150,7 +4167,7 @@ class _View:
             what = "rerolls the item" if rerolls else "takes mods off the item"
             lines.append(
                 f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses any of "
-                f"{_and(lost, 'or')} it holds" + (" (the reroll may make it again)" if rerolls else "")
+                f"{_and(lost, 'or')} it holds" + ("; a fractured mod stays" if rerolls else "")
             )
         return lines
 
@@ -5325,7 +5342,7 @@ def route_page(
     if guide is not None:
         cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)  # the plan's cost as the proof sentence says it (`proof_words`)
         policy = with_block(policy, against_guide(policy.rows, guide_rows, (cost, guide), reading))
-        policy = with_guide_prices(policy, data, guide_uses)
+        policy = with_guide_prices(policy, data, tuple(use for use in guide_uses if use.name != plan.start_price.name))  # the start is the plan's (#1956)
     elif beside is not None and beside.refused:  # the guide's route could not be priced and its file records no figure: the block says why (#1699)
         policy = with_block(policy, Field(AGAINST_GUIDE, (Line(f"not compared with the guide's route: {beside.refused}"),)))
     sections = (policy,)

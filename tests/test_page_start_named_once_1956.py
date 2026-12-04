@@ -42,11 +42,13 @@ WIDER = dataclasses.replace(SPEC, base_type=None, item_level_min=75, item_level_
 
 
 def test_a_lower_item_level_and_any_base_are_said_with_what_they_change():
-    words = wider_changes(DATA, TARGET.start_item, WIDER)
-    assert words == (
-        "what the wider item changes: an item of level 75 to 83 lacks up to 4 mods of the plan's pool (they need item levels 76 to 84); "
-        "any base: the game data holds no other base of the kind"
+    words = wider_changes(DATA, TARGET.start_item, WIDER, wanted=frozenset({"LightningResist8", "LightningResist1"}))
+    assert words == (  # LightningResist8 (item level 84) is a tier of the wanted Lightning Resistance; LightningResist1 is in both pools
+        "what the wider item changes: an item of level 75 to 83 lacks up to 4 mods of the plan's pool (they need item levels 76 to 84; "
+        "1 of them a tier of a wanted mod); any base: the game data holds no other base of the kind"
     )
+    planned = wider_changes(DATA, TARGET.start_item, dataclasses.replace(SPEC, item_level_min=84, item_level_max=84), "Paua Amulet, item level 84")
+    assert planned == "what the wider item changes against the item the plan is worked out on, Paua Amulet, item level 84: nothing the plan's chances depend on"
 
 
 def test_the_items_own_search_changes_nothing():
@@ -85,4 +87,4 @@ def test_the_page_names_the_start_once_and_says_what_the_wider_item_changes(tmp_
     assert f"The price of {key}" not in text and f"{key}: 4 Chaos" not in text  # no second name in the approximate inputs or the Prices
     assert f"{bought}: 4 Chaos" in text and "taken for a wider item (" not in text.split("Prices league", 1)[1].split("Divine Orb")[0]
     assert text.count("what the wider item changes: ") == 1  # one line, under step 1's price
-    assert "what the wider item changes: an item of level 75 to 83 lacks up to 4 mods of the plan's pool (they need item levels 76 to 84)" in text
+    assert "what the wider item changes: an item of level 75 to 83 lacks up to 4 mods of the plan's pool (they need item levels 76 to 84; 1 of them a tier of a wanted mod)" in text

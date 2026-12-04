@@ -26,10 +26,17 @@ def _mods(count: int) -> str:
     return f"{count} mod{'' if count == 1 else 's'}"
 
 
-def wider_changes(data: GameData, start: Item, spec: BuySpec) -> str:
+def _wanted(mods: frozenset[str], wanted: frozenset[str]) -> str:
+    count = len(mods & wanted)
+    return "none of them a wanted mod" if not count else f"{count} of them a tier of a wanted mod"
+
+
+def wider_changes(data: GameData, start: Item, spec: BuySpec, planned: str | None = None, wanted: frozenset[str] = frozenset()) -> str:
     """One line: what buying `spec` instead of `start` changes for the plan, or that it changes nothing the chances depend on.
 
-    `start` is the item the plan works on (`Target.start_item`); `spec` is the search the price was taken with (`searched_spec`).
+    `start` is the item the plan works on (`Target.start_item`); `spec` is the search the price was taken with (`searched_spec`). `planned` names
+    the plan's item where no other line of the step does; `wanted` are the ids of the target's wanted mods at any tier: each count of mods the
+    item level adds or takes says how many of them are wanted, which is what moves the plan's chances (crafter on R12).
     """
     parts: list[str] = []
     rarity = start.rarity.value
@@ -45,13 +52,13 @@ def wider_changes(data: GameData, start: Item, spec: BuySpec) -> str:
         if lost:
             needs = sorted({data.mods[mod].required_level for mod in lost if mod in data.mods})
             need = f"item level {needs[0]}" if len(needs) == 1 else f"item levels {needs[0]} to {needs[-1]}"
-            parts.append(f"an item of level {low} to {level - 1} lacks up to {_mods(len(lost))} of the plan's pool (they need {need})")
+            parts.append(f"an item of level {low} to {level - 1} lacks up to {_mods(len(lost))} of the plan's pool (they need {need}; {_wanted(lost, wanted)})")
     if high > level:
         gained = _pool(data, start, high) - pool
         if gained:
             first = min(data.mods[mod].required_level for mod in gained if mod in data.mods)
             parts.append(
-                f"at item level {first} or more the pool gains up to {_mods(len(gained))}, which the plan's chances do not hold"
+                f"at item level {first} or more the pool gains up to {_mods(len(gained))} ({_wanted(gained, wanted)}), which the plan's chances do not count"
             )
     if spec.base_type is None:
         own = data.base_items[start.base_id]
@@ -67,6 +74,5 @@ def wider_changes(data: GameData, start: Item, spec: BuySpec) -> str:
             parts.append(f"any base: another base has its own implicit, and {apart} of the {len(others)} other bases have another mod pool")
         else:
             parts.append("any base: another base has its own implicit and the same mod pool")
-    if not parts:
-        return "what the wider item changes: nothing the plan's chances depend on"
-    return "what the wider item changes: " + "; ".join(parts)
+    head = "what the wider item changes" + (f" against the item the plan is worked out on, {planned}" if planned else "") + ": "
+    return head + ("; ".join(parts) if parts else "nothing the plan's chances depend on")

@@ -38,7 +38,7 @@ def test_a_step_that_sends_the_item_to_a_reroll_names_the_wanted_mods_it_throws_
     assert len(thrown) == 1, _notes(remove)
     note = thrown[0]
     assert note.startswith(f"100% of uses send the item to step {essence.number} (Essence of Hysteria), which rerolls the item: there the item loses any of "), note
-    assert "Life" in note and "Cold" not in note and note.endswith("it holds (the reroll may make it again)")
+    assert "+# to maximum Life · any tier" in note and "Cold Resistance" not in note and note.endswith("it holds; a fractured mod stays")
     assert not [note for note in _notes(essence) if "the item loses any of" in note]  # a step that rerolls says so itself
 
 
