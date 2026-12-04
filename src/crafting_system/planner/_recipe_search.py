@@ -587,13 +587,14 @@ class _Tried:
     refused: str | None
     rule: str | None = None
     step: int | None = None
+    steps: tuple = ()  # a draft that never finishes: every step an item is stuck at
 
 
 def _price(world, draft: RecipeDraft, catches: int, signs: int, reach_cap: int) -> _Tried:
     try:
         r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap)
     except RecipeRefused as refused:
-        return _Tried(_INF, None, f"{refused.rule}: {refused.words}", refused.rule, refused.step)
+        return _Tried(_INF, None, f"{refused.rule}: {refused.words}", refused.rule, refused.step, getattr(refused, "steps", ()))
     except (RuntimeError, MemoryError) as failed:  # a factor that could not be made: no answer for this draft (never a price)
         return _Tried(_INF, None, f"no exact price: {failed}")
     return _Tried(r.mean, r, None)
@@ -604,7 +605,7 @@ NEVER = "never finishes"
 FIXES = 6  # a draft that breaks rule 7 or loops is mended step by step at most this many times before it is dropped
 
 
-def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, start, catches, signs, reach_cap, deadline):
+def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, start, catches, signs, reach_cap, deadline, say=lambda words: None):
     """Price the draft of `cand`; where it breaks rule 7 at a step, that step's lines are chosen again with the items that now enter it
     kept (rule 7 is judged on the draft's own arrivals, which only the draft knows); where an item loops for ever at a step, that step's
     otherwise line may no longer keep items. Returns (tried, draft, lists, solves)."""
@@ -620,18 +621,79 @@ def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, star
         tried = _price(world, draft, catches, signs, reach_cap)
         solves += 1
         j = tried.step
-        if tried.recipe is not None or j is None or j not in views or tried.rule not in (STAY, NEVER):
+        if tried.recipe is not None or tried.rule not in (STAY, NEVER):
             break
-        view, dests = views[j]
         mends[tried.rule] += 1
         if tried.rule == STAY:
+            if j is None or j not in views:
+                break
+            view, dests = views[j]
+            say(f"draft mended at step '{actions[j]}' ({tried.rule})")
             arr = _entering_looks(_walk(world, draft, reach_cap), start).get(j, set())
             entering[j] = entering.get(j, set()) | arr
             view = replace(view, entering=np.array([lk in entering[j] for lk in view.looks], bool))
-        else:
-            own_free[j] = own_free.get(j, 0) + 1
-        cand[j] = (_choose(view, signs, catches, dests.index(j), own_free.get(j, 0)), dests, cand[j][2])
+            cand[j] = (_choose(view, signs, catches, dests.index(j), own_free.get(j, 0)), dests, cand[j][2])
+            continue
+        # never finishes: every step an item is stuck at keeps items no more (its otherwise first, then every line), and at last sends
+        # what no catch takes to start over, which always finishes
+        stuck = [x for x in (tried.steps or ((j,) if j is not None else ())) if x in cand]
+        if not stuck:
+            break
+        say(f"draft mended at {len(stuck)} step(s) where items loop ({', '.join(actions[x] for x in stuck)})")
+        for x in stuck:
+            own_free[x] = own_free.get(x, 0) + 1
+            lst, dests, ref = cand[x]
+            if x in views:
+                view = views[x][0]
+                if own_free[x] >= 3:
+                    lst = _choose_one(view, signs, catches, dests.index(x), 2, dests.index(START_OVER))
+                else:
+                    lst = _choose(view, signs, catches, dests.index(x), own_free[x])
+            else:
+                lst = replace(lst, otherwise=dests.index(START_OVER))
+            cand[x] = (lst, dests, ref)
     return tried, draft, cand, solves
+
+
+CONVERT_TRIES = 3  # a step's cheapest lists tried, each priced exactly, when the plan's routing is turned into signs one step at a time
+
+
+def _convert(world, lists: dict, views: dict, actions, start, wish, signs, catches, reach_cap, deadline, say):
+    """A base that finishes, where every step's new lists at once do not (R17: items sent into a loop before they hold what it needs):
+    the plan's routing by item is turned into signs one step at a time, the step of most flow first; each step takes the cheapest of its
+    lists whose mixed draft (the steps not yet turned still routed item by item) finishes, priced exactly on its own reach; a step none
+    of whose lists finishes keeps its first list and the next steps go on. Returns the lists and the number of prices."""
+    out = dict(lists)
+    plain = {j: (lambda t: _plain_target(wish(t))) for j in lists}
+    solves = 0
+    for j in sorted(views, key=lambda j: -views[j][0].flow.sum()):
+        if time.monotonic() > deadline:
+            break
+        view, dests = views[j]
+        best = None
+        for alt in _alternatives(view, signs, catches, dests.index(j))[:CONVERT_TRIES]:
+            trial = dict(out); trial[j] = (alt, dests, lists[j][2])
+            rest = {k: f for k, f in plain.items() if k != j}
+            try:
+                w = _walk(world, _draft_of(trial, actions, start), reach_cap, by_item=rest)
+                mean = _solve(w).mean
+            except (RecipeRefused, RuntimeError, MemoryError):
+                continue
+            finally:
+                solves += 1
+            if best is None or mean < best[0]:
+                best = (mean, alt)
+        if best is not None:
+            out[j] = (best[1], dests, lists[j][2])
+            plain.pop(j, None)
+            say(f"step '{actions[j]}' turned into signs: {best[0]:,.2f} c before the start item and finish")
+        else:
+            say(f"step '{actions[j]}': none of its lists finishes with the other steps as the plan routes them")
+    return out, solves
+
+
+def _plain_target(x):
+    return START_OVER if x is None else x
 
 
 def _drop_dead(draft: RecipeDraft, world, reach_cap: int) -> RecipeDraft:
@@ -775,12 +837,24 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
                 if cur_lists is None or (prop[0] in cur_lists and _same(prop[1], cur_lists[prop[0]])):
                     continue
                 cand = dict(cur_lists); cand[prop[0]] = prop[1]
-            tried, draft, cand, n = _settle(world, cand, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline)
+            tried, draft, cand, n = _settle(world, cand, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
             solves += n
             say(f"round {rnd + 1}: proposal {'all steps' if prop is None else prop[0] if prop[0] == 'all' else actions[prop[0]]!r} priced: "
                 + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
             if tried.recipe is None:
                 last_refusal = tried.refused
+                if prop is None and best is None and cur_lists is None:  # no base: the plan's routing turned into signs step by step
+                    conv, n = _convert(world, lists, views, actions, start, wish, signs, catches, reach_cap, deadline, say)
+                    solves += n
+                    tried, draft, conv, n = _settle(world, conv, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
+                    solves += n
+                    say(f"round {rnd + 1}: the step-by-step base priced: " + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
+                    if tried.recipe is not None:
+                        best, best_draft, cur_lists = tried, draft, conv
+                        notes.append(f"round {rnd + 1}: a recipe of {len(tried.recipe.steps)} steps, {tried.mean:,.2f} c (turned into signs step by step)")
+                        improved = True
+                    else:
+                        last_refusal = tried.refused
                 continue
             if best is None or tried.mean < best.mean - 1e-9 * max(1.0, best.mean):
                 best, best_draft, cur_lists = tried, draft, cand

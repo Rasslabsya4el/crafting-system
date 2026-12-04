@@ -17,6 +17,8 @@ from ._plan import Plan, offer_action
 from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
 
 UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
+LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
+DEFAULT_NET_MB = 8_192.0  # the net assumed where the run set none (the server's 8 GB scope of a search run)
 PEEK_BUILDS = 20_000  # kernels `peek` builds beyond the plan's graph between two `let_go` calls (a memory guard, not a rule)
 
 
@@ -106,8 +108,15 @@ class PlanWorld:
         return self.use(state, action)
 
     def let_go(self) -> None:
-        """Drop the kernels built since the last call (the abstraction's memos): a search between its stages."""
+        """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's
+        memos (the label distributions its kernels are built from) once the process holds `LET_GO_SHARE` of its memory net."""
         self._built = 0
+        from .. import parallel
+
+        net = parallel.active_memory_net() or DEFAULT_NET_MB
+        held = parallel.own_mb()
+        if held is not None and held < LET_GO_SHARE * net:
+            return  # the memos are what makes the next kernels cheap (R17: dropping them each time cut a walk to 50 pairs a second)
         release = getattr(self.plan.abstraction, "release_memos", None)
         if release is not None:
             release()

@@ -557,8 +557,10 @@ def _route_code(step: DraftStep, look: Look) -> tuple[Target | None, int]:
     return _resolve(step.otherwise, step.id), OTHERWISE_LINE
 
 
-def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk:
+def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None) -> _Walk:
+    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs."""
     steps = {s.id: s for s in draft.steps}
+    by_item = by_item or {}
     w = _Walk([], {}, [], [], [], {})
     node_index: dict = {}
     keep: dict = {}  # law objects by id, kept alive so an id is never reused within a walk
@@ -628,10 +630,13 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk
                     ds.append(-1); cs.append(DONE_LINE)
                     continue
                 lk = look(t)
-                got_route = routed.get((j, lk))
-                if got_route is None:
-                    got_route = routed[(j, lk)] = _route_code(st, lk)
-                to, code = got_route
+                if j in by_item:
+                    to, code = by_item[j](t), OTHERWISE_LINE
+                else:
+                    got_route = routed.get((j, lk))
+                    if got_route is None:
+                        got_route = routed[(j, lk)] = _route_code(st, lk)
+                    to, code = got_route
                 if to is None:
                     raise RecipeRefused("outcome with no line", f"an outcome of '{st.action}' matches no catch and the step has no otherwise line (rule 2)", j)
                 ds.append(pair(to, t)); cs.append(code)
@@ -672,9 +677,13 @@ def _solve(w: _Walk) -> _Solved:
     can = np.zeros(D + 1, bool)
     can[breadth_first_order(rev, D, return_predecessors=False)] = True
     if not can[:n].all():
-        bad = int(np.flatnonzero(~can[:n])[0])
-        j = w.pairs[bad][0]
-        raise RecipeRefused("never finishes", "an item the recipe meets can never be finished by it (it loops without the target)", j if isinstance(j, int) else None)
+        stuck = np.flatnonzero(~can[:n])
+        j = w.pairs[int(stuck[0])][0]
+        steps = sorted({w.pairs[i][0] for i in stuck.tolist() if isinstance(w.pairs[i][0], int)})
+        refused = RecipeRefused("never finishes", f"an item the recipe meets can never be finished by it (it loops without the target; "
+                                f"{len(stuck):,} of {n:,} pairs, at {len(steps)} step(s))", j if isinstance(j, int) else None)
+        refused.steps = tuple(steps)  # every step an item can be stuck at (the search mends them all at once)
+        raise refused
     S = sp.csr_matrix((np.ones(n), (np.arange(n), node_of)), shape=(n, nk))
     E = sp.csr_matrix((e_p, (e_node, e_dst)), shape=(nk, n))
     C = (sp.identity(nk, format="csr") - (E @ S)).tocsr()
