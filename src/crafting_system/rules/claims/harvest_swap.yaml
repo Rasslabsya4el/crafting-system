@@ -68,7 +68,7 @@ rules:
     date_checked: 2026-12-04
     approximate: true
     approximate_reason: "The game's table pairs the mods, but it names no craft: that the damage swap takes exactly its enabled rows with a damage mod is an inference, not checked in the game."
-    page_statement: "The mods a Harvest damage swap accepts are the game's own table of equivalent fire, cold and lightning mods; that the craft takes every enabled row of it is not checked in the game."
+    page_statement: "The mods a Harvest resistance or damage swap accepts, and what each becomes, are the game's own table of equivalent fire, cold and lightning mods; that a resistance swap takes exactly the resistance mods of it and a damage swap the damage mods is not checked in the game."
     page_source: "the game's table, read through poedb; which craft takes which row is inferred"
     value: damage
     history:
