@@ -103,7 +103,10 @@ def _start(recipe: ShortRecipe) -> str:
 
 
 def no_recipe_text(no: NoShortRecipe) -> str:
-    return f"No short recipe for this plan: {no.reason}. Follow the full plan ({no.plan_mean:,.2f} c a craft).\n"
+    text = f"No short recipe for this plan: {no.reason}. Follow the full plan ({no.plan_mean:,.2f} c a craft).\n"
+    if no.searched:  # what the search did, so a search stopped by its time or memory limit does not read as one that finished
+        text += "What the search did:\n" + "".join(f"- {line}\n" for line in no.searched)
+    return text
 
 
 def recipe_text(recipe: ShortRecipe | NoShortRecipe) -> str:
@@ -203,7 +206,8 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
 
 def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data=None) -> int:
     """`recipe PLAN [DRAFT]`: the short recipe of a saved plan, routed as the draft says (a recipe file), or searched for without one."""
-    from ..config import load_config
+    from ..budget import default_memory_mb
+    from ..config import MEMORY_SHARE_SETTING, load_config
     from ..data import load_game_data
     from ._plan_file import load_plan
 
@@ -214,6 +218,9 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
     parser.add_argument("--signs", type=int, default=1, help="at most this many things to look at in one check (default 1, the owner's form)")
     parser.add_argument("--max-over", type=float, default=25.0, help="offer a recipe only within this many percent over the full plan (default 25)")
     parser.add_argument("--seconds", type=float, default=None, help="the search's time budget in seconds (default: the planner's, a setting of the machine)")
+    parser.add_argument("--memory-mb", type=float, default=None,
+                        help="the search's memory limit in MB (default: the planner's memory_limit_mb setting); a recipe that does not fit "
+                             "it is answered 'no short recipe: too large for the memory limit'")
     parser.add_argument("--plan-of-older-code", action="store_true",
                         help="read a plan file written by older plan-making code (as the board pipeline reads them); its classes must still load")
     args = parser.parse_args(list(argv))
@@ -225,5 +232,9 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
     except RecipeRefused as refused:  # a draft file that says a thing no sign says, or hides a refusal
         print(no_recipe_text(NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", float(plan.craft_mean + plan.start_price.chaos), refused.rule)), end="")
         return 0
-    print(recipe_text(recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0, seconds=args.seconds)), end="")
+    memory = args.memory_mb if args.memory_mb is not None else config.memory_limit_mb
+    if memory == MEMORY_SHARE_SETTING:
+        memory = default_memory_mb()
+    print(recipe_text(recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0, seconds=args.seconds,
+                                    memory_mb=memory)), end="")
     return 0

@@ -38,6 +38,8 @@ import numpy as np
 from ._recipe import (
     AGAIN,
     CATCHES,
+    MEMORY_RULE,
+    RecipeTooLarge,
     MAX_OVER,
     REACH_CAP,
     SIGNS,
@@ -58,6 +60,8 @@ from ._recipe import (
     _Walk,
     _walk,
     candidate_signs,
+    memory_full,
+    too_large,
     known_after,
     short_recipe,
 )
@@ -356,6 +360,10 @@ def _gather(j: int, vals: _Values, Q: _Q, flow_of: dict, dests: list, deadline: 
         refused.append(row)
         if time.monotonic() > deadline:
             return None
+        if memory_full():  # the weighing's kernel asks fill the run's memory: the search stops and says so
+            from .. import parallel
+
+            raise too_large(parallel.active_memory_net())
     return _Gathered(j, looks, flow, dests, taken, refused)
 
 
@@ -810,117 +818,127 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
     last_refusal: str | None = None
     cur_lists: dict | None = None
 
-    for rnd in range(rounds):
-        if time.monotonic() > deadline:
-            notes.append(f"the time budget ({seconds:,.0f} s) ended in round {rnd + 1}")
-            break
-        Q = _Q(world, vals, actions)
-        lists: dict = {}
-        views: dict = {}
-        own_free: dict = {}
-        flows = _step_flows(vals.w, vals.Z)
-        outs, goes = _outcome_flows(vals.w, vals.Z)
-        gathered: dict = {}
-        for j in sorted(actions, key=lambda j: -flows.get(j, 0.0)):
-            dests = _dests(j, outs.get(j, {}), goes.get(j, set()), wish)
-            g = _gather(j, vals, Q, outs.get(j, {}), dests, deadline)
-            if g is not None:
-                gathered[j] = g
-                say(f"round {rnd + 1}: step '{actions[j]}' weighed: {len(g.looks):,} looks, {len(dests)} destinations, {Q.calls:,} kernel asks so far")
-        refused_to = _refused_lines(gathered, actions, Q)
-        chain = chain_price * plan_mean
-        for j in sorted(actions, key=lambda j: -flows.get(j, 0.0)):
-            g = gathered.get(j)
-            if g is None:
-                if cur_lists is not None and j in cur_lists:
-                    lists[j] = cur_lists[j]
-                elif flows.get(j, 0.0) > 0 or rnd == 0:
-                    dests = [j, START_OVER]
-                    lists[j] = (_List((), 1, _INF), dests, refused_to.get(j, START_OVER))
-                continue
-            view = _step_view(g, refused_to, Q, chain)
-            views[j] = (view, g.dests)
-            lists[j] = (_choose(view, signs, catches, g.dests.index(j)), g.dests, refused_to[j])
-        if time.monotonic() > deadline and best is None:
-            notes.append(f"the time budget ({seconds:,.0f} s) ended while the lines of round {rnd + 1} were chosen")
-        del Q, gathered, outs, goes, vals  # the choice is made: the walk it read and its kernel asks are let go before pricing
-        if hasattr(world, "let_go"):
-            world.let_go()
-        # proposals: every step's new list at once, then each step's new list alone and its other lists (every other otherwise line),
-        # each applied to the best lists kept so far (first improvement: a kept change is the base of the next proposal)
-        proposals: list = [None]
-        fewer = {}  # where two signs a catch are allowed, the lists of one sign too: a recipe of fewer signs is one of the form
-        if signs > 1:
-            fewer = {j: (_choose(v, 1, catches, d.index(j)), d, lists[j][2]) for j, (v, d) in views.items()}
-            fewer = {j: x for j, x in fewer.items() if not _same(x, lists[j])}
-            if fewer:
-                proposals.append(("all", {**lists, **fewer}))
-        for j in sorted(lists, key=lambda j: -flows.get(j, 0.0)):
-            proposals.append((j, lists[j]))
-            if j in fewer:
-                proposals.append((j, fewer[j]))
-        for j in sorted(views, key=lambda j: -flows.get(j, 0.0))[:ALTERNATIVES]:
-            view, dests = views[j]
-            for cap in sorted({signs, 1}, reverse=True):
-                for alt in _alternatives(view, cap, catches, dests.index(j)):
-                    if not _same((alt, dests, lists[j][2]), lists[j]):
-                        proposals.append((j, (alt, dests, lists[j][2])))
-        improved = False
-        for prop in proposals:
+    too_large_words = None
+    try:
+        for rnd in range(rounds):
             if time.monotonic() > deadline:
                 notes.append(f"the time budget ({seconds:,.0f} s) ended in round {rnd + 1}")
                 break
-            if prop is None:
-                cand = lists
-            elif prop[0] == "all":
-                cand = prop[1]
-            else:
-                if cur_lists is None or (prop[0] in cur_lists and _same(prop[1], cur_lists[prop[0]])):
+            Q = _Q(world, vals, actions)
+            lists: dict = {}
+            views: dict = {}
+            own_free: dict = {}
+            flows = _step_flows(vals.w, vals.Z)
+            outs, goes = _outcome_flows(vals.w, vals.Z)
+            gathered: dict = {}
+            for j in sorted(actions, key=lambda j: -flows.get(j, 0.0)):
+                dests = _dests(j, outs.get(j, {}), goes.get(j, set()), wish)
+                g = _gather(j, vals, Q, outs.get(j, {}), dests, deadline)
+                if g is not None:
+                    gathered[j] = g
+                    say(f"round {rnd + 1}: step '{actions[j]}' weighed: {len(g.looks):,} looks, {len(dests)} destinations, {Q.calls:,} kernel asks so far")
+            refused_to = _refused_lines(gathered, actions, Q)
+            chain = chain_price * plan_mean
+            for j in sorted(actions, key=lambda j: -flows.get(j, 0.0)):
+                g = gathered.get(j)
+                if g is None:
+                    if cur_lists is not None and j in cur_lists:
+                        lists[j] = cur_lists[j]
+                    elif flows.get(j, 0.0) > 0 or rnd == 0:
+                        dests = [j, START_OVER]
+                        lists[j] = (_List((), 1, _INF), dests, refused_to.get(j, START_OVER))
                     continue
-                cand = dict(cur_lists); cand[prop[0]] = prop[1]
-            tried, draft, cand, n = _settle(world, cand, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
-            solves += n
-            say(f"round {rnd + 1}: proposal {'all steps' if prop is None else prop[0] if prop[0] == 'all' else actions[prop[0]]!r} priced: "
-                + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
-            if tried.recipe is None:
-                last_refusal = tried.refused
-                if prop is None and best is None and cur_lists is None:  # no base: the plan's routing turned into signs step by step
-                    conv, n = _convert(world, lists, views, actions, start, wish, signs, catches, reach_cap, deadline, say)
-                    solves += n
-                    tried, draft, conv, n = _settle(world, conv, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
-                    solves += n
-                    say(f"round {rnd + 1}: the step-by-step base priced: " + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
-                    if tried.recipe is not None:
-                        best, best_draft, cur_lists = tried, draft, conv
-                        notes.append(f"round {rnd + 1}: a recipe of {len(tried.recipe.steps)} steps, {tried.mean:,.2f} c (turned into signs step by step)")
-                        improved = True
-                    else:
-                        last_refusal = tried.refused
-                continue
-            if best is None or tried.mean < best.mean - 1e-9 * max(1.0, best.mean):
-                best, best_draft, cur_lists = tried, draft, cand
-                notes.append(f"round {rnd + 1}: a recipe of {len(tried.recipe.steps)} steps, {tried.mean:,.2f} c")
-                improved = True
-        if not improved:
-            break
-        # values of the kept draft for the next round
-        try:
-            w2 = _walk(world, best_draft, reach_cap)
-            vals = _values(world, w2, _solve(w2), _draft_route(best_draft, world, w2.looks))
-            del w2
-            solves += 1
-        except (RecipeRefused, RuntimeError, MemoryError) as failed:
-            notes.append(f"the kept recipe could not be solved again for the next round: {failed}")
-            break
+                view = _step_view(g, refused_to, Q, chain)
+                views[j] = (view, g.dests)
+                lists[j] = (_choose(view, signs, catches, g.dests.index(j)), g.dests, refused_to[j])
+            if time.monotonic() > deadline and best is None:
+                notes.append(f"the time budget ({seconds:,.0f} s) ended while the lines of round {rnd + 1} were chosen")
+            del Q, gathered, outs, goes, vals  # the choice is made: the walk it read and its kernel asks are let go before pricing
+            if hasattr(world, "let_go"):
+                world.let_go()
+            # proposals: every step's new list at once, then each step's new list alone and its other lists (every other otherwise line),
+            # each applied to the best lists kept so far (first improvement: a kept change is the base of the next proposal)
+            proposals: list = [None]
+            fewer = {}  # where two signs a catch are allowed, the lists of one sign too: a recipe of fewer signs is one of the form
+            if signs > 1:
+                fewer = {j: (_choose(v, 1, catches, d.index(j)), d, lists[j][2]) for j, (v, d) in views.items()}
+                fewer = {j: x for j, x in fewer.items() if not _same(x, lists[j])}
+                if fewer:
+                    proposals.append(("all", {**lists, **fewer}))
+            for j in sorted(lists, key=lambda j: -flows.get(j, 0.0)):
+                proposals.append((j, lists[j]))
+                if j in fewer:
+                    proposals.append((j, fewer[j]))
+            for j in sorted(views, key=lambda j: -flows.get(j, 0.0))[:ALTERNATIVES]:
+                view, dests = views[j]
+                for cap in sorted({signs, 1}, reverse=True):
+                    for alt in _alternatives(view, cap, catches, dests.index(j)):
+                        if not _same((alt, dests, lists[j][2]), lists[j]):
+                            proposals.append((j, (alt, dests, lists[j][2])))
+            improved = False
+            for prop in proposals:
+                if time.monotonic() > deadline:
+                    notes.append(f"the time budget ({seconds:,.0f} s) ended in round {rnd + 1}")
+                    break
+                if prop is None:
+                    cand = lists
+                elif prop[0] == "all":
+                    cand = prop[1]
+                else:
+                    if cur_lists is None or (prop[0] in cur_lists and _same(prop[1], cur_lists[prop[0]])):
+                        continue
+                    cand = dict(cur_lists); cand[prop[0]] = prop[1]
+                tried, draft, cand, n = _settle(world, cand, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
+                solves += n
+                say(f"round {rnd + 1}: proposal {'all steps' if prop is None else prop[0] if prop[0] == 'all' else actions[prop[0]]!r} priced: "
+                    + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
+                if tried.recipe is None:
+                    last_refusal = tried.refused
+                    if prop is None and best is None and cur_lists is None:  # no base: the plan's routing turned into signs step by step
+                        conv, n = _convert(world, lists, views, actions, start, wish, signs, catches, reach_cap, deadline, say)
+                        solves += n
+                        tried, draft, conv, n = _settle(world, conv, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
+                        solves += n
+                        say(f"round {rnd + 1}: the step-by-step base priced: " + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
+                        if tried.recipe is not None:
+                            best, best_draft, cur_lists = tried, draft, conv
+                            notes.append(f"round {rnd + 1}: a recipe of {len(tried.recipe.steps)} steps, {tried.mean:,.2f} c (turned into signs step by step)")
+                            improved = True
+                        else:
+                            last_refusal = tried.refused
+                    continue
+                if best is None or tried.mean < best.mean - 1e-9 * max(1.0, best.mean):
+                    best, best_draft, cur_lists = tried, draft, cand
+                    notes.append(f"round {rnd + 1}: a recipe of {len(tried.recipe.steps)} steps, {tried.mean:,.2f} c")
+                    improved = True
+            if not improved:
+                break
+            # values of the kept draft for the next round
+            try:
+                w2 = _walk(world, best_draft, reach_cap)
+                vals = _values(world, w2, _solve(w2), _draft_route(best_draft, world, w2.looks))
+                del w2
+                solves += 1
+            except (RecipeRefused, RuntimeError, MemoryError) as failed:
+                notes.append(f"the kept recipe could not be solved again for the next round: {failed}")
+                break
+    except RecipeTooLarge as large:  # the run's memory limit reached: the search ends here; a recipe kept before it still stands
+        too_large_words = large.words
+        notes.append(f"the search stopped: {large.words}")
     secs = time.monotonic() - began
     if mends:
         notes.append("drafts mended: " + ", ".join(f"{n} for '{rule}'" for rule, n in sorted(mends.items())))
+    if best is None and too_large_words is not None:
+        return stop(too_large_words, None)
     if best is None:
         why = f"; the last draft broke this rule: {last_refusal}" if last_refusal else ""
         return stop(f"the search found no recipe of at most {catches} checks a step that keeps every rule within {secs:,.0f} s{why}", None)
     r = best.recipe
     assert r is not None
-    best_draft = _drop_dead(best_draft, world, reach_cap)  # the routing as a recipe file: only the steps a craft meets
+    try:
+        best_draft = _drop_dead(best_draft, world, reach_cap)  # the routing as a recipe file: only the steps a craft meets
+    except RecipeTooLarge:
+        pass  # the memory limit is reached: the file keeps every step of the draft (the price is the draft's own either way)
     note = SearchNote(tuple(notes), secs, solves, r.mean, best_draft)
     if r.over_plan > max_over:
         reason = (f"the cheapest recipe of at most {catches} checks a step the search found costs {r.mean:,.2f} c, {100 * r.over_plan:.1f}% over "

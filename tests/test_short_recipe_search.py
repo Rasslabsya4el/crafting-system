@@ -215,3 +215,18 @@ def test_an_iterated_solve_that_does_not_agree_with_itself_gives_no_price(monkey
     r, note = find_recipe(four_fixes(), catches=5)
     assert isinstance(r, NoShortRecipe) and note.best is None
     assert "does not agree with itself" in r.reason
+
+
+def test_a_recipe_too_large_for_the_memory_limit_says_so_and_gives_no_price():
+    # a memory limit of 1 MB: the first weighing finds the process over it, the search stops and says so (never killed, never a price),
+    # and the words say what the search did before it stopped
+    from crafting_system.cli._recipe_text import recipe_text
+
+    r = recipe_beside(four_fixes(), catches=3, memory_mb=1.0)
+    assert isinstance(r, NoShortRecipe)
+    assert r.reason == "too large for the memory limit (1 MB)"
+    text = recipe_text(r)
+    assert text.startswith("No short recipe for this plan: too large for the memory limit (1 MB). Follow the full plan (7.25 c")
+    assert "What the search did:" in text and "the search stopped: too large for the memory limit (1 MB)" in text
+    # the same plan with room finds its recipe
+    assert isinstance(recipe_beside(four_fixes(), catches=3, memory_mb=1e9), ShortRecipe)

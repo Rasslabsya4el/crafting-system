@@ -62,6 +62,37 @@ class RecipeRefused(ValueError):
         self.rule, self.words, self.step = rule, words, step
 
 
+MEMORY_RULE = "memory limit"  # `RecipeRefused.rule` of a draft or a search stopped by the run's memory limit
+MEMORY_SHARE_FULL = 0.85  # a walk or a weighing stops once the process holds this share of the run's memory net
+
+
+def memory_full() -> bool:
+    """Whether the process holds `MEMORY_SHARE_FULL` of the run's memory net (`parallel.memory_net`); False where no net is set or the
+    process's memory cannot be read. A walk or a weighing that reaches it stops and says so (no short recipe), instead of being killed."""
+    from .. import parallel
+
+    net = parallel.active_memory_net()
+    if net is None:
+        return False
+    held = parallel.own_mb(MEMORY_SHARE_FULL * net)
+    return held is not None and held >= MEMORY_SHARE_FULL * net
+
+
+class RecipeTooLarge(Exception):
+    """A walk or a weighing reached the run's memory limit: not a broken rule of one draft (no draft is tried after it) but the end of
+    the search, said as "no short recipe: too large for the memory limit" beside the full plan."""
+
+    rule = MEMORY_RULE
+
+    def __init__(self, words: str) -> None:
+        super().__init__(words)
+        self.words = words
+
+
+def too_large(net: float | None) -> RecipeTooLarge:
+    return RecipeTooLarge(f"too large for the memory limit ({net:,.0f} MB)" if net is not None else "too large for the memory limit")
+
+
 # ----------------------------------------------------------------------------------------------------------------------------------- signs
 @dataclass(frozen=True)
 class Look:
@@ -607,6 +638,10 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
+        if q % 200 == 0 and memory_full():
+            from .. import parallel
+
+            raise too_large(parallel.active_memory_net())
         if built is not None and q % 200 == 0 and built() - built0 > builds_cap:
             raise RecipeRefused("reach too large", f"the recipe's reach needs over {builds_cap:,} kernels the plan never built, after {len(w.pairs):,} pairs "
                                 "(a memory guard of the machine: a kernel takes up to about 0.4 MB)")
@@ -1086,10 +1121,17 @@ class NoShortRecipe:
 
 
 def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,
-                  reach_cap: int = REACH_CAP, seconds: float | None = None) -> ShortRecipe | NoShortRecipe:
+                  reach_cap: int = REACH_CAP, seconds: float | None = None, memory_mb: float | None = None) -> ShortRecipe | NoShortRecipe:
     """What the planner gives beside a finished plan: its short recipe, or `NoShortRecipe` with the reason (a rule the draft breaks, a
     recipe dearer than the plan by more than `max_over`, or a search that found none). With no draft, the recipe is searched for
-    (`_recipe_search.find_recipe`, within `seconds`, a setting of the machine). Never raises for a draft; many plans have no short recipe."""
+    (`_recipe_search.find_recipe`, within `seconds`, a setting of the machine). `memory_mb` is the run's memory limit (a setting, OR-40;
+    None keeps the net the caller set): a plan whose recipe does not fit it gets `NoShortRecipe` "too large for the memory limit".
+    Never raises for a draft; many plans have no short recipe."""
+    if memory_mb is not None:
+        from .. import parallel
+
+        with parallel.memory_net(memory_mb):
+            return recipe_beside(world, draft, catches=catches, signs=signs, max_over=max_over, reach_cap=reach_cap, seconds=seconds)
     if hasattr(world, "abstraction") and hasattr(world, "offers"):
         from ._recipe_plan import plan_world
 
@@ -1105,6 +1147,8 @@ def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CAT
         return found
     try:
         r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap)
+    except RecipeTooLarge as large:
+        return NoShortRecipe(large.words, plan_mean, MEMORY_RULE)
     except RecipeRefused as refused:
         return NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", plan_mean, refused.rule)
     if r.over_plan > max_over:
