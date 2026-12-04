@@ -32,6 +32,7 @@ from ._start_options import StartContext, StartList, leaf_requirements
 from ._start_types import CANNOT_BE_FRACTURED, SOURCE_FRACTURED_MOD, RefusedStart, StartCandidate
 
 SIDES = ("prefix", "suffix")
+OTHER_MODS_CLAIM = "fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods"  # OR-43: the listing's other mods are not drawn, marked approximate
 STATED = "stated price"  # the head of the mark of a price someone set by hand (OR-44): never shown as a market's price
 
 
@@ -100,7 +101,7 @@ def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | 
 def _label(data: GameData, key: str, tier: int) -> str:
     """The option as a player buys it: its price key with the base said in words (its implicit where bases share the name, #1749), the
     fractured mod's tier, and that the listing is a Rare with other mods (OR-43; the crafter on #354)."""
-    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, its other mods whatever the listing has)"
+    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, with other random mods; approximate: the plan counts the fractured mod alone)"
 
 
 def fractured_mod_starts(context: StartContext) -> StartList:
@@ -138,7 +139,7 @@ def fractured_mod_starts(context: StartContext) -> StartList:
         candidates.append(
             StartCandidate(
                 key=f"fractured:{mod_id}", source=SOURCE_FRACTURED_MOD, label=label, item=item, price=chaos, price_name=spec.name,
-                price_source=source or "no price", price_mark=mark,
+                price_source=source or "no price", price_mark=mark, claims=(OTHER_MODS_CLAIM,),
             )  # fmt: skip
         )
     return StartList(tuple(candidates), tuple(refused))

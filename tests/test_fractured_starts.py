@@ -28,7 +28,7 @@ from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_view import UNPRICED, Page, build_section, route_input
 from crafting_system.items import ExplicitMod, Rarity
 from crafting_system.planner import PlanSettings, plan_target
-from crafting_system.planner._fractured_starts import STATED, fractured_mod_starts
+from crafting_system.planner._fractured_starts import OTHER_MODS_CLAIM, STATED, fractured_mod_starts
 from crafting_system.planner._start_options import StartContext
 from crafting_system.planner._start_types import CANNOT_BE_FRACTURED, NOT_PRICED, SOURCE_FRACTURED_MOD
 from crafting_system.prices import PriceEntry
@@ -110,6 +110,11 @@ def test_a_stated_price_under_the_break_even_makes_the_bought_start_the_plan():
     assert row(plan, "plain").total == pytest.approx(total, rel=1e-9) and row(plan, "plain").outcome == "planned"
     assert chosen.price_mark.startswith(f"{STATED} (hand-set)")  # OR-44: a stated number is said to be one
     assert "fractured 30% increased Movement Speed" in chosen.label and plan.target.start_item.fractured_mods  # the buy spec is the fractured item's
+    # OR-43: a bought fractured item is a Rare with random other mods, marked approximate: in its row's words and in the plan's approximate inputs
+    assert "with other random mods; approximate" in chosen.label and OTHER_MODS_CLAIM in plan.starts.claims
+    text = render_text(build_report(plan, TOY))
+    assert "the plan counts it as holding the fractured mod alone, so its crafting cost is approximate" in render_page(Page("x", (build_section(route_input(plan), TOY),)))
+    assert "approximate" in text.split("chosen: ", 1)[1].split("\n", 1)[0]
 
 
 def test_a_stated_price_above_the_break_even_leaves_the_plain_start():
@@ -146,7 +151,7 @@ def test_with_no_price_the_plan_is_unchanged_and_the_page_says_the_break_even():
 
     words = f"on average cheaper than this plan if it costs under {even:,.2f} Chaos (crafting from it costs {crafting:,.2f} Chaos)"
     text = render_text(build_report(plan, TOY))
-    assert f"not priced: Toy Boots, item level 86-100, fractured 30% increased Movement Speed (a Rare, its fractured mod tier 2, its other mods whatever the listing has): {words}" in text
+    assert f"not priced: Toy Boots, item level 86-100, fractured 30% increased Movement Speed (a Rare, its fractured mod tier 2, with other random mods; approximate: the plan counts the fractured mod alone): {words}" in text
     page = render_page(Page("x", (build_section(route_input(plan), TOY),)))
     assert UNPRICED in page and "fractured 30% increased Movement Speed" in page and f"{even:,.2f}" in page
     options = {option["key"]: option for option in start_document(plan.starts)["options"]}
