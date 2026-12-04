@@ -4735,6 +4735,7 @@ def build_section(
                 row,
                 after=_any_base(row.after, base),
                 branches=tuple(dataclasses.replace(b, card=_any_base(b.card, base)) for b in row.branches),
+                kinds=tuple(dataclasses.replace(k, card=_any_base(k.card, base)) for k in row.kinds),  # an imprint's kinds too (#2058)
                 outcomes=tuple(
                     dataclasses.replace(
                         o,
@@ -4777,7 +4778,7 @@ def _trade_stats(cache_dir: Path | None) -> TradeStats | None:
 
 def _row_key(row: StepRow) -> tuple:
     """What a row says, without where it links: two rows with the same key can be the same step."""
-    return (row.title, tuple((f.label, tuple(line.text for line in f.lines)) for f in row.fields), row.after, row.branches)
+    return (row.title, tuple((f.label, tuple(line.text for line in f.lines)) for f in row.fields), row.after, row.branches, row.kinds)
 
 
 def _targets(row: StepRow, prefix: str) -> list[int | None]:

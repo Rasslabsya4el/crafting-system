@@ -78,3 +78,17 @@ def test_the_imprint_proof_sentence_says_a_rule_of_the_search_not_an_imprint_mad
     assert words.case == PROOF_BEST_FOUND
     assert "it would imprint only an item worth coming back to" in words.sentence and "made an imprint" not in words.sentence
     assert "it would imprint only an item worth coming back to" in how_sure(plan)
+
+
+def test_a_plan_saved_with_the_older_title_of_the_note_still_reads_as_proved_within_its_gap(proved_within):
+    """A plan file written before #2053 holds the note titled "... close to the cheapest" with no "of the methods offered": the proof read
+    off its limits (no search record) still finds the gap the run allowed (checker on #2053)."""
+    from crafting_system.cli._route_proof import PROVED_WITHIN, proof_of
+
+    old = tuple(
+        dataclasses.replace(limit, what="The search stopped once the plan was proved close to the cheapest") if limit.kind == SOLVE else limit
+        for limit in proved_within.limits
+    )
+    saved = dataclasses.replace(proved_within, limits=old, packed=None)  # no search record, as a plan read back from its file may be
+    proof = proof_of(saved)
+    assert proof.how == PROVED_WITHIN and proof.gap == pytest.approx(0.2)

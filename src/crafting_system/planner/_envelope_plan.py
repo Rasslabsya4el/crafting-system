@@ -730,13 +730,13 @@ def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
                 _limits.SOLVE,
                 SOLVE_WITHIN,
                 # no restart is named (#2053): a tip of the search restarts only in its own figures, and a restart the plan makes is a step of it
-                f"the search stopped by itself, after {info.rounds:,} rounds and {info.expanded:,} states looked at, "
+                f"by itself, after {info.rounds:,} rounds and {info.expanded:,} states looked at, "
                 f"as soon as its plan was proved to cost at most {certificate_gap_text(proved)} more than the cheapest plan of the methods offered "
                 f"(the gap this run allows is {certificate_gap_text(info.within)})"
                 + waited,
-                f"The plan is {_limits.WITHIN_GAP} plan of the methods offered, at most {certificate_gap_text(proved)} above it: it costs "
-                f"{info.upper:,.2f} Chaos on average after the start item, and that figure is the average of the plan shown itself, not an estimate of "
-                "the cheapest. "
+                # the gap proved is said once, by the figures below (crafter on #2053's page: the same claim three times)
+                f"The plan is {_limits.WITHIN_GAP} plan of the methods offered: it costs {info.upper:,.2f} Chaos on average after the start "
+                "item, the average of the plan shown itself, not an estimate of the cheapest. "
                 + mean_error_text(info)
                 + certificate_text(info),
             ),
@@ -860,17 +860,16 @@ def certificate_text(info: EnvelopeInfo) -> str:
     low, high = certificate_figures(lower, upper)
     head = (  # a floor of the methods offered, never of every way of crafting the item (#2053, OR-59): a method not offered is not in it
         f"The least a plan of the methods offered can cost lies in [{low}, {high}] Chaos after the start item: no plan made of those methods costs less "
-        f"than {low} on average, even one through items the search never reached. "
+        f"than {low} Chaos on average, even one through items the search never reached. "
     )
     gap_text = (
-        f"The plan costs at most {certificate_gap_text(gap)} more than the least a plan of those methods can cost. "
+        f"So the plan costs at most {certificate_gap_text(gap)} more than the least a plan of those methods can cost. "
         if gap is not None
         else "No gap can be stated: the lower figure is not above zero. "
     )
     bound = (  # the bound used and why it holds (OR-13), in a player's words (#2053): the item's rarity and mod counts, no step dearer than it is
-        f"{low} is worked out by counting only the item's rarity, how many mods it has on each side and its fractured and crafted mods, and "
-        "by never pricing a step above what it really costs; the steps the search did try raise it. It holds by how it is worked out, not because "
-        "every item the crafting can reach was checked."
+        f"{low} Chaos is a floor no plan of these methods can beat: it counts only the item's rarity, its number of mods on each side and its "
+        "fractured and crafted mods, and never prices a step above what it costs, so it holds without every item the crafting can reach being tried."
     )
     cut = (
         f" The count itself was stopped before it was finished ({info.bound_stopped}): it was built for {info.bound_expanded:,} of the {info.bound_keys:,} "

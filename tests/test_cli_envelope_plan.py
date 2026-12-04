@@ -124,7 +124,7 @@ def test_a_stopped_search_prints_the_certificate_next_to_the_point_answer(coarse
     assert gap == pytest.approx(info.upper / info.lower - 1.0) and f"{gap:.2%}" in text
     assert info.lower <= full.mean_remaining * (1 + 1e-9) <= info.upper * (1 + 1e-9)
     assert "no plan made of those methods" in text and "items the search never reached" in text and "rarity" in text  # the bound used, and what it bounds (#2053)
-    assert "never pricing a step above what it really costs" in text and "not because every item the crafting can reach was checked" in text  # LB rests on the build of the bound, not on a check of every tip
+    assert "never prices a step above what it costs" in text and "without every item the crafting can reach being tried" in text  # LB rests on the build of the bound, not on a check of every tip
     assert not re.search(r"graph|lower bound|lower end|optimistic", text, re.I)  # player words (#481)
     assert "about" not in text and " to " not in text.split("[")[1].split("]")[0]  # never an interval answer (OR-11)
     report = build_report(stopped, COARSE)
@@ -152,7 +152,7 @@ def test_a_nearly_closed_stop_prints_figures_that_differ_and_a_gap_that_is_not_z
 
 def test_a_lower_figure_rounded_just_above_the_plan_is_clipped_to_it():
     info = EnvelopeInfo(False, "the time limit of 1 seconds was reached", 10.0000000001, 10.0, 2, 5, 3, 3, 4, 0, True, None, 9, 0.0, 0.0, None)
-    assert "[10.00, 10.00]" in certificate_text(info) and "costs less than 10.00 on average" in certificate_text(info)
+    assert "[10.00, 10.00]" in certificate_text(info) and "costs less than 10.00 Chaos on average" in certificate_text(info)
 
 
 def test_the_guarantee_of_a_stopped_search_is_in_player_words_like_every_limit(coarse, fine_build):

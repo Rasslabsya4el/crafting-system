@@ -75,7 +75,7 @@ def test_the_interval_ends_at_the_certified_upper_figure_and_the_sentence_names_
     loose = info(within=0.02, mean_error=5e-4)
     text = certificate_text(loose)
     assert "The least a plan of the methods offered can cost lies in [99.00, 100.05] Chaos after the start item" in text
-    assert "The plan costs at most 1.06% more than the least a plan of those methods can cost." in text
+    assert "So the plan costs at most 1.06% more than the least a plan of those methods can cost." in text
     assert mean_error_text(loose) == (
         "The plan takes so many steps that its average cost is worked out only to within 0.0005 of itself (0.05 Chaos either way); "
         "the gap stated allows for that. "
@@ -146,7 +146,7 @@ def test_the_text_report_the_json_and_the_page_say_one_gap_and_one_interval(monk
     assert gap != certificate_gap_text(found.upper / found.lower - 1.0)  # the bare mean would state a smaller gap
     said = (
         f"The least a plan of the methods offered can cost lies in [{found.lower:,.2f}, {upper:,.2f}] Chaos after the start item",
-        f"The plan costs at most {gap} more than the least a plan of those methods can cost.",
+        f"So the plan costs at most {gap} more than the least a plan of those methods can cost.",
         f"worked out only to within 0.0005 of itself ({found.upper * 5e-4:,.2f} Chaos either way); the gap stated allows for that.",
         f"it costs {found.upper:,.2f} Chaos on average after the start item",
     )

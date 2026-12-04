@@ -170,13 +170,13 @@ def test_the_limit_of_a_stop_at_a_gap_says_so_with_the_plans_mean_the_proof_figu
     assert limit.kind == SOLVE and limit.what == "The search stopped once the plan was proved close to the cheapest of the methods offered"
     proved = certificate_gap_text(certificate_gap(info))
     assert certificate_gap(info) < 1.0 and proved != "100.00%"  # the gap proved is not the gap allowed: the text must say the one proved (#925)
-    assert "the search stopped by itself" in text and f"proved to cost at most {proved} more than the cheapest plan of the methods offered" in text
+    assert "by itself, after" in text and f"proved to cost at most {proved} more than the cheapest plan of the methods offered" in text
     assert "(the gap this run allows is 100.00%)" in text
-    assert f"The plan is {WITHIN_GAP} plan of the methods offered, at most {proved} above it:" in text
+    assert f"The plan is {WITHIN_GAP} plan of the methods offered: it costs" in text and f"at most {proved} above it" not in text  # the gap said once (#2053)
     assert "buying the start item again" not in text  # a restart of the search's own figures, not a step of the plan (#2053)
-    assert f"it costs {info.upper:,.2f} Chaos on average after the start item, and that figure is the average of the plan shown itself, not an estimate of the cheapest." in text
-    assert f"[{info.lower:,.2f}, {info.upper:,.2f}]" in text and f"costs less than {info.lower:,.2f} on average" in text and "no plan made of those methods" in text
-    assert f"The plan costs at most {certificate_gap_text(certificate_gap(info))} more than the least a plan of those methods can cost." in text
+    assert f"it costs {info.upper:,.2f} Chaos on average after the start item, the average of the plan shown itself, not an estimate of the cheapest." in text
+    assert f"[{info.lower:,.2f}, {info.upper:,.2f}]" in text and f"costs less than {info.lower:,.2f} Chaos on average" in text and "no plan made of those methods" in text
+    assert f"So the plan costs at most {certificate_gap_text(certificate_gap(info))} more than the least a plan of those methods can cost." in text
     assert "not shown to be the best" not in text and "was stopped" not in text  # a net's words
     assert "is the cheapest" not in limit.guarantee
     assert limit.guarantee.endswith(".") and limit.guarantee[0].isupper()
@@ -190,7 +190,7 @@ def test_the_limit_says_when_the_stop_waited_for_a_cost_it_could_certify_and_whe
     assert "in 2 of its rounds the plan in hand could not be worked out to a certified cost, and the search went on until one could" in text
     assert "buying the start item again" not in text
     assert "proved to cost at most 0.70% more than the cheapest plan of the methods offered (the gap this run allows is 1.00%)" in text
-    assert "within the stated gap of the cheapest plan of the methods offered, at most 0.70% above it" in text and "at most 0.70% more than the least a plan of those methods can cost" in text
+    assert "within the stated gap of the cheapest plan of the methods offered: it costs" in text and "at most 0.70% more than the least a plan of those methods can cost" in text
     stopped = EnvelopeInfo(False, "the time limit of 600 seconds was reached", 99.3, 100.0, 4, 30, 20, 25, 60, 0, False, None, 9, 0.0, 0.0, None, restarts=False)
     text = limit_text(envelope_limits(stopped)[0])
     assert "The search was stopped" in text and "restarts from the start item" not in text and "100.00 Chaos on average after the start item, the average of the plan shown itself" in text

@@ -82,3 +82,19 @@ def test_a_step_of_one_kind_keeps_its_one_card(section):
     for row in section.rows:
         if not row.title.startswith(("Imprint", "Restore")):
             assert row.kinds == ()
+
+
+def test_a_start_priced_as_any_base_names_no_planned_base_on_the_kinds_cards(monkeypatch):
+    """#937's rule on the kinds' cards too (checker on #2058): where the start is priced as any base of its kind, no card promises the
+    planned base's name or implicit."""
+    from crafting_system.cli import _route_view
+
+    monkeypatch.setattr(_route_view._View, "any_base", lambda self: ("Paua Amulet", "Amulet, any base"))
+    prices = price_file()
+    for name, chaos in (("Craicic Croaker", 0.05), ("Orb of Alteration", 1.0), ("Orb of Augmentation", 0.5)):
+        prices.prices[name] = PriceEntry(chaos, "poe.ninja")
+    settings = PlanSettings(recipe_starts=False, solver="envelope", methods=("alteration-orb", "augmentation-orb", "imprint", "restore"))
+    monkeypatch.setattr(_plan, "IMPRINTS_WORTH_SAVING", False)
+    plan = plan_target(DATA, parse_target(TARGET, DATA, source="amulet.yaml"), prices, settings)
+    (row,) = [row for row in build_section(route_input(plan), DATA).rows if row.title.startswith("Imprint with the Craicic Croaker")]
+    assert len(row.kinds) == 2 and all(kind.card.name == "Amulet, any base" and kind.card.implicits == () for kind in row.kinds)
