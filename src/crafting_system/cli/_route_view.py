@@ -2881,8 +2881,8 @@ class _View:
             # Orb of Scouring carried the Harvest reforge's words, and "crafted again before the next use" where its next step is an Exalted Orb)
             return (
                 f"{' and '.join(locks)} is itself a mod of the other side (Suffixes Cannot Be Changed is a prefix, Prefixes Cannot Be Changed a "
-                "suffix): this orb keeps every mod of the locked side, crafted ones too, and removes every mod of the other side, the lock among "
-                "them, so after it the lock is gone (the wiki's metamod table and Craft of Exile's emulator agree)"
+                "suffix): this orb keeps every mod of the locked side, crafted ones too, and removes every mod of the other side but a fractured "
+                "one, the lock among them, so after it the lock is gone (the wiki's metamod table and Craft of Exile's emulator agree)"
             )
         return (
             f"{' and '.join(locks)} is itself a mod of the other side (Suffixes Cannot Be Changed is a prefix, Prefixes Cannot Be Changed a "
@@ -3281,7 +3281,19 @@ class _View:
             short = f"{title}: already used there; nothing is used here, read what it made" + rest.replace(". After each use, look at", ". Look at", 1)
             steps = f"step{'s' if len(senders) > 1 else ''} {_steps_list(senders)}"
             within = f"{FREE}: nothing is used here; the {row.title} was used in {steps}, and its cost is in the figure for both orbs there"
-            player = tuple(replace(field, lines=(Line(within),)) if field.label == COST else field for field in (row.player or ()))
+            fields = []
+            for field in row.player or ():  # every field says what the orb of the start over did, never a use to make here (checker, #1961)
+                if field.label == COST:
+                    field = replace(field, lines=(Line(within),))
+                elif field.label == DOES and field.lines:
+                    did = field.lines[0].text
+                    field = replace(field, lines=(replace(field.lines[0], text=f"The {row.title} of {steps} {did[:1].lower()}{did[1:]}"), *field.lines[1:]))
+                elif field.label == "After each use":  # the list of what the start over's orb made: read once, after it
+                    lines = tuple(replace(line, text=line.text.replace("After each use look at", "Look at", 1)) for line in field.lines)
+                    field = replace(field, label="After it", lines=lines)
+                lines = tuple(replace(line, text=line.text.replace('under "After each use"', 'under "After it"')) for line in field.lines)
+                fields.append(replace(field, lines=lines))
+            player = tuple(fields)
             return replace(row, title=title, short=short, player=player or row.player, price="")
         return row
 

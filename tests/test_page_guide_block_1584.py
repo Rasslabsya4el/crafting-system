@@ -142,8 +142,9 @@ def test_a_currency_only_the_guide_s_route_spends_is_in_the_price_list_with_its_
         # its price and its source: the price file's, with its date, or a set price that says so (a stand-in no price list holds)
         assert line.split(":", 1)[0] not in plan_names and " Chaos" in line and ("2026-07-31" in line or "a set price" in line), line
     assert any("2026-07-31" in line for line in guide_only), guide_only  # the guide's own currency of the price file, not only stand-ins
-    unused = [line for line in _block(page) if line.endswith("this plan does not use it")]
-    for line in unused:  # every currency the block says the plan does not use, when it is bought, has its price listed
-        kind = line.split(" on ", 1)[1].split(";", 1)[0]
-        if kind in {line.split(":", 1)[0] for line in guide_only}:
-            assert any(price.startswith(f"{kind}:") for price in prices)
+    guide_names = {line.split(":", 1)[0] for line in guide_only}
+    unused = [line.split(" on ", 1)[1].split(";", 1)[0] for line in _block(page) if line.endswith("this plan does not use it")]
+    assert unused, _block(page)  # the block names a kind of step only the guide's route takes
+    for kind in unused:  # a kind named by a currency of the price file has its price listed, as the guide's
+        if kind in plan.prices.prices:
+            assert kind in guide_names, (kind, prices)

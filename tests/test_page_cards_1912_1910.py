@@ -86,6 +86,9 @@ def test_a_start_over_in_two_orbs_gives_the_step_with_both_orbs():
     # the second orb's row has no figure of its own: its orbs are in step 6's (#1961, OR-18)
     assert "free: nothing is used here; the Orb of Transmutation was used in step 6, and its cost is in the figure for both orbs there" in seven
     assert " c for the step" not in seven and " a use" not in seven and "you come to this step" not in seven
+    # and every field of the row says what the start over's orb did, never a use to make here (checker on #1961)
+    assert "What it does The Orb of Transmutation of step 6 makes a normal item magic" in seven
+    assert "After each use" not in seven and "After it Look at the item" in seven
 
 
 def _row(number: int, title: str, cost: float, uses: float | None = None, second=None) -> StepRow:

@@ -195,7 +195,7 @@ def test_a_reroll_under_a_side_lock_says_the_lock_goes_and_is_crafted_again(monk
         said = _View.lock_reroll_note(view, offer, locked)
         assert said and said.startswith("Suffixes Cannot Be Changed is itself a mod of the other side")
         if offer.label == "Orb of Scouring":  # a removal: it rerolls nothing, fills no slot, and its next step is not itself (#1949, R20 step 12)
-            assert "removes every mod of the other side, the lock among them" in said
+            assert "removes every mod of the other side but a fractured one, the lock among them" in said
             assert "reroll" not in said and "open slot" not in said and "crafted again" not in said
         else:
             assert "this reroll keeps every mod of the locked side" in said and "crafted again" in said  # R04 step 13, R24 step 8
