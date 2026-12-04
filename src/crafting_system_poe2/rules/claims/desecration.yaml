@@ -89,7 +89,7 @@ rules:
     date_read: 2026-12-03
 
   - id: desecration.reveal_draw
-    statement: The three options of a reveal are drawn one after another without replacement (three different mods, at most one per mod group) by the mods' weights (mod_weight.craft_of_exile_absolute), with one exclusive desecrated option forced when desecration.reveal_one_of_three says so.
+    statement: The three options of a reveal are drawn one after another without replacement (three different mods, at most one per mod group) by the mods' weights (mod_weight.craft_of_exile_absolute), with exclusive desecrated options forced when desecration.reveal_one_of_three says so (desecration.reveal_exclusive_count says how many).
     confidence: assumed
     source: https://www.poe2wiki.net/wiki/Desecrated_modifier
     quote: "It is possible to have more than one option to offer an exclusive desecrated modifier. Regular affixes appear to use their usual weights, while exclusive modifiers appear to have uneven weights."
@@ -135,7 +135,7 @@ rules:
     value: {no_exclusive_prefixes: [shield, buckler]}
 
   - id: desecration.free_side_even
-    statement: With no Necromancy omen, the unrevealed slot of a bone takes the prefix or the suffix side with equal chance (1/2 each) when both sides have a free slot, and the free side when only one has; on a full item it takes the side of the mod removed (desecration.full_item_removal). With Sinistral or Dextral Necromancy it takes the omen's side, and when that side is full the removed mod is one of that side's. This is how Craft of Exile's PoE2 emulator rolls it (read 2026-12-04 in its code, package.js of the copy of 2026-11-18, unchanged on 2026-12-04); no other source says which side a bone's slot takes.
+    statement: With no Necromancy omen, the unrevealed slot of a bone takes the prefix or the suffix side with equal chance (1/2 each) when both sides have a free slot, and the free side when only one has; on a full item it takes the side of the mod removed (desecration.full_item_removal). With Sinistral or Dextral Necromancy it takes the omen's side, and when that side is full the removed mod is one of that side's; when the bone replaces a Mark of the Abyssal Lord (desecration.mark_of_abyssal_lord_replaced) the slot takes the mark's side, or the omen's when that side has room once the mark is gone (the emulator has no mark, so this part is the reading of the code). This is how Craft of Exile's PoE2 emulator rolls it (read 2026-12-04 in its code, package.js of the copy of 2026-11-18, unchanged on 2026-12-04); no other source says which side a bone's slot takes.
     confidence: assumed
     source: https://www.craftofexile.com/?game=poe2
     quote: "case 'poe2_desecration': ... if(noSpaceForMod){craftDetail.rem=poec_simRemoveAffix(null,affixType,...)} ... if(affixType==null){if(useiaffbt.prefix>=usecmaxaffgrp.prefix)affixType=\"suffix\";if(useiaffbt.suffix>=usecmaxaffgrp.suffix)affixType=\"prefix\";if(affixType==null){affixType=(Math.random()<0.5)?\"prefix\":\"suffix\"}}"

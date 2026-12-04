@@ -144,6 +144,11 @@ def test_the_mark_of_the_abyssal_lord_is_replaced_not_a_random_mod(data):
     assert outcome.item.unrevealed == (Side.SUFFIX,)
     with pytest.raises(ActionRefused, match="mark_of_abyssal_lord_replaced"):
         Desecrate("Preserved Rib", SINISTRAL).outcomes(data, item)  # the prefixes are full; no claim says a second mod goes
+    two_prefixes = rare(data, mods=(*PREFIXES[:2], SUFFIXES[0], mark))
+    (outcome,) = Desecrate("Preserved Rib", SINISTRAL).outcomes(data, two_prefixes)
+    assert mark not in outcome.item.mods and outcome.item.unrevealed == (Side.PREFIX,) and outcome.probability == 1
+    (outcome,) = Desecrate("Preserved Rib").outcomes(data, two_prefixes)  # no omen: the mark's side, though a prefix is free
+    assert outcome.item.unrevealed == (Side.SUFFIX,) and outcome.probability == 1
 
 
 @pytest.mark.parametrize(
@@ -156,6 +161,7 @@ def test_the_mark_of_the_abyssal_lord_is_replaced_not_a_random_mod(data):
         ("Preserved Rib", {"mods": (ExplicitMod("AbyssModBootsUlamanSuffixLifeRegenMoving", desecrated=True),)}, "a desecrated mod"),
         ("Preserved Rib", {"corrupted": True}, "corrupted item"),
         ("Preserved Rib", {"mirrored": True}, "mirrored item"),
+        ("Preserved Rib", {"sanctified": True}, "sanctified item"),
     ],
 )
 def test_refusals_name_their_reason(data, bone, item_args, reason):
@@ -234,6 +240,18 @@ def test_ring_reveal_at_65_holds_at_least_one_exclusive_mod_one_to_three_by_the_
     assert all(len(found.options) == 3 and exclusive(data, found.options) >= 1 for found in sets)
     assert by_count(data, sets) == {1: Fraction(4, 5), 2: Fraction(3, 20), 3: Fraction(1, 20)} == EXCLUSIVE_COUNTS
     assert not any(option.startswith("GenesisTree") for found in sets for option in found.options)
+
+
+def test_one_ring_prefix_set_by_hand_through_both_stages(data):
+    """Ring of item level 82, an unrevealed prefix, nothing else: 7 exclusive prefixes of weight 1 and two ordinary ladders,
+    IncreasedLife1..8 and IncreasedMana1..12 (1000 each). The set {AttackDamageWhileLowLife, Life1, Mana1} comes only with one
+    exclusive option (4/5), that one drawn first among 7 (1/7), then the two ordinary draws take both ladders whatever their order,
+    the tiers 1/8 and 1/12: 4/5 * 1/7 * 1/8 * 1/12 = 1/840."""
+    item = rare(data, base=RING, level=82, unrevealed=(Side.PREFIX,))
+    table = {found.options: found.probability for found in reveal_options(data, item, Side.PREFIX)}
+    attack = "AbyssModRingAmuletUlamanPrefixAttackDamageWhileLowLife"
+    assert table[frozenset({attack, "IncreasedLife1", "IncreasedMana1"})] == Fraction(1, 840)
+    assert sum(table.values()) == 1
 
 
 def test_ring_prefix_exclusive_mods_of_one_group_never_come_together(data):

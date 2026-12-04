@@ -12,8 +12,9 @@ choice of one of three options. Mechanics only: the planner does not offer them 
 
   Where the slot goes (`desecration.adds_unrevealed`, `desecration.full_item_removal`, `desecration.free_side_even`):
   - an item with the Mark of the Abyssal Lord loses the mark, never a random mod, and the slot takes the mark's side
-    (`desecration.mark_of_abyssal_lord_replaced`), or the omen's side when it has room once the mark is gone (refused when it has
-    none: no claim says a second mod would go). The "higher tier" the claim gives that slot is not modelled: the slot holds no tier;
+    (`desecration.mark_of_abyssal_lord_replaced`), or a Necromancy omen's side when it has room once the mark is gone
+    (`desecration.free_side_even`: the omen names the side; refused when that side is still full, as no claim says a second mod
+    would go). The "higher tier" the claim gives that slot is not modelled: the slot holds no tier;
   - with Omen of Sinistral (Dextral) Necromancy (`omen.sinistral_necromancy`, `omen.dextral_necromancy`) the slot is a prefix
     (suffix); when that side is full, one of that side's removable mods (`rare.removable`: not fractured) is removed first, each
     with equal chance; refused when it has none;
@@ -96,8 +97,8 @@ TIERS = {  # tier word -> the kinds it exists for (the claims name Gnawed and An
 
 def _parsed(bone: str) -> tuple[str, str]:
     """(tier word, kind) of the bone named `bone`; `ValueError` for a name that is no bone this module models."""
-    tier, _, kind_word = bone.partition(" ")
-    kind = KINDS.get(kind_word)
+    tier, _, word = bone.partition(" ")
+    kind = KINDS.get(word)
     if kind is None or kind not in TIERS.get(tier, ()):
         known = ", ".join(f"{t} {w}" for t, kinds in TIERS.items() for w, k in KINDS.items() if k in kinds)
         raise ValueError(f"{bone!r} is not a bone desecration models ({known}); the Vertebrae no longer drops "
