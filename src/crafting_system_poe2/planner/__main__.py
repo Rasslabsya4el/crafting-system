@@ -1,4 +1,5 @@
-"""`python -m crafting_system_poe2.planner TARGET PRICES [--start FILE] [--memory-mb N] [--seconds N]`: print a PoE2 plan (#2035).
+"""`python -m crafting_system_poe2.planner TARGET PRICES [--start FILE] [--[no-]desecration] [--[no-]fracturing]
+[--[no-]replacing-essences] [--memory-mb N] [--seconds N]`: print a PoE2 plan (#2035).
 
 The command only reads its arguments and prints: the plan is `plan_target`'s (`entry.py`), its words `text.py`'s.
 
@@ -6,6 +7,10 @@ The command only reads its arguments and prints: the plan is `plan_target`'s (`e
     PRICES   a price file (`prices.price_file`, written by `python -m crafting_system_poe2.prices`)
     --start FILE    begin at an item bought with mods on it, at the price the file states (`start.BoughtStart`, #2016); without it the
                     plan begins at a normal base priced from the price file
+    --desecration, --fracturing, --replacing-essences (and --no-... of each)
+                    offer, or not, the goods of `plan_target`'s `desecration`, `fracturing` and `replacing_essences`: the bones,
+                    the reveal and Omen of Light; the Fracturing Orb; the Perfect and Corrupted essences. Without the option,
+                    `plan_target`'s default stands. A plan names the option of each group it left out (`text.ASKING_OPTIONS`, #2056)
     --seconds N     the run's time limit; --memory-mb N its memory limit. Without them, the planner settings of this machine
                     (`limits.machine_budget`, the `[planner]` table of `crafting.toml`; OR-40)
 
@@ -53,6 +58,11 @@ _REQUIREMENT_KEYS = {"groups", "worst_tier", "ladder"}
 _RAISE_KEYS = {"prefix", "suffix", "crafted", "tags"}
 _START_KEYS = {"base", "item_level", "rarity", "mods", "unrevealed", "quality", "raised", "price"}
 _MOD_KEYS = {"id", "fractured", "crafted", "desecrated"}
+_ASKING = {  # `plan_target`'s options for goods offered only when asked, each with its goods in words (#2056)
+    "desecration": "the bones, the reveal and Omen of Light",
+    "fracturing": "the Fracturing Orb",
+    "replacing_essences": "the Perfect and Corrupted essences",
+}
 
 
 class FileError(ValueError):
@@ -87,7 +97,8 @@ def main(argv: Sequence[str] | None = None, *, data: GameData | None = None, out
                                 "fills the cache"), sep="\n", file=out)  # fmt: skip
             return REFUSED
     try:
-        plan = plan_target(target, prices, data, budget=budget, start=start)
+        asked = {name: getattr(args, name) for name in _ASKING if getattr(args, name) is not None}  # absent: `plan_target`'s default
+        plan = plan_target(target, prices, data, budget=budget, start=start, **asked)
     except PlanRefused as refused:
         print(*refusal_text(str(refused)), sep="\n", file=out)
         return REFUSED
@@ -103,6 +114,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("target", help="a target file (JSON) or the name of a reference target: " + ", ".join(REFERENCE_TARGETS))
     parser.add_argument("prices", help="a price file (JSON, python -m crafting_system_poe2.prices)")
     parser.add_argument("--start", metavar="FILE", help="an item bought with mods on it to begin at, with its price (JSON)")
+    for name, goods in _ASKING.items():
+        option = "--" + name.replace("_", "-")
+        parser.add_argument(option, action=argparse.BooleanOptionalAction, help=f"use {goods}, or not (default: the planner's)")
     parser.add_argument("--memory-mb", type=_positive, metavar="N", help="the run's memory limit in MB (default: this machine's)")
     parser.add_argument("--seconds", type=_positive, metavar="N", help="the run's time limit in seconds (default: this machine's)")
     return parser
