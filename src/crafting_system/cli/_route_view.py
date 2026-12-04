@@ -98,6 +98,7 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
+from ._route_wider import wider_changes
 from crafting_system.prices.price_marks import provenance_of, significant_text, units_text, uses_text as count_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
@@ -2642,6 +2643,15 @@ class _View:
             self._price_uses = found
         return found
 
+    def named_uses(self, uses: tuple[PriceUse, ...]) -> tuple[PriceUse, ...]:
+        """`uses` with the start item named as every other line of the page names it (#1956): a start priced as a wider item is the item
+        its search finds (`start_name`, #937), not the price key of the item the chances are of; the step that buys it says once what the
+        wider item changes (`wider_changes`), so its price line says no "taken for a wider item" of its own."""
+        key, name = self.plan.start_price.name, self.start_name()
+        if not key or not name or name == self.plan_name(key):
+            return uses
+        return tuple(replace(use, name=name, wider=None) if use.name == key else use for use in uses)
+
     def plan_name(self, price_name: str | None) -> str | None:
         """A price name as the page shows it: the base by its game name, never its id (#553, #481); words tell it from a base of its name."""
         if price_name == RARE_BEAST:  # what a player holds or buys, not the planner's goods (#1655): any rare beast of his Menagerie
@@ -3070,6 +3080,8 @@ class _View:
         if price.taken_for:
             cost.append(price.taken_for)
             cost.append(self.wider_advice())
+            if self.buy is not None and self.buy.spec is not None:  # one line: what the item the link finds changes against the plan's (#1956)
+                cost.append(wider_changes(self.data, self.plan.target.start_item, self.buy.spec))
         accepts, name = self.start_accepts(), self.start_name()
         reforge = reforged_start(self.data, self.plan)
         if reforge is not None:  # the first step reforges a Rare one alike: buy either (#1673)
@@ -3099,7 +3111,7 @@ class _View:
         price = replace(cost, label="Price") if cost is not None else None
         taken = self.plan.start_price.taken_for or ""
         if price is not None and taken and "wider item" not in taken:  # the link is the search the price is of: no "other item" to buy (#1709 rule 12, #1616)
-            price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith("what to do: ")))
+            price = replace(price, lines=tuple(line for line in price.lines if line.text != taken and not line.text.startswith(("what to do: ", "what the wider item changes: "))))
             price = replace(price, lines=(*price.lines, Line("the price is of the items this link finds")))
         if price is not None:  # where the start price comes from, by its own record, and its date (#891, #1046; 10 of 11 unseen pages had none)
             price = replace(price, lines=(*price.lines, Line(f"where this price comes from: {self.start_price_source()}")))
@@ -4568,7 +4580,7 @@ class _View:
         p90 = said if said is not None else f"{total(risk.p90.value)} or less" if math.isfinite(risk.p90.value) else "no finish in 9 runs of 10"
         success = risk.success_probability.value
         interval = self.inp.interval
-        uses = self.price_uses()  # each price the policy buys with, its source and marks (#616, OR-7, OR-23)
+        uses = self.named_uses(self.price_uses())  # each price the policy buys with, its source and marks (#616, OR-7, OR-23)
         if interval is None:
             approximate = approximate_page_lines(approximate_inputs(plan, self.inp.policy, self.data, uses))
             rule = ()
