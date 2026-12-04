@@ -259,12 +259,16 @@ def test_movement_speed_on_tasalian_greaves_costs_what_it_cost_before_over_fewer
     search went through 39,537 states (the `state_of` key; 410 s and 5.15 GB on the server) to a mean cost of 91.45391608510009
     Exalted Orbs (measured on main 506b0de7); the smaller key gives the same plan over 8,095 states, the hand count's figure for it.
     The Perfect and Corrupted essences are not offered by default (#1920, #1936): with Essence of the Abyss, of Hysteria and of
-    Horror offered (`replacing_essences=True`) the plan costs 91.43760168912335 over 31,268 states (138 s, 3.49 GB on the server)."""
+    Horror offered (`replacing_essences=True`) the plan costs 91.43760168912335 over 31,268 states (138 s, 3.49 GB on the server).
+    The 8,095 states are the search of every offer at once (`price_bound=False`); the price bound (#2047) gives the same mean over
+    fewer."""
     prices = with_prices(load_price_file(PRICES), {RUIN_NAME: float(RUIN)})
     target = dataclasses.replace(MOVEMENT_SPEED_BOOTS, requirements=(Requirement(("MovementVelocity",)),))
-    plan = plan_target(target, prices, data)
+    plan = plan_target(target, prices, data, price_bound=False)  # every offer at once: the key's own count
     assert plan.mean_cost == pytest.approx(91.45391608510009, rel=1e-9)
     assert plan.states == 8095
+    bounded = plan_target(target, prices, data)  # the price bound (#2047): the same plan over the offers no dearer than it
+    assert bounded.mean_cost == pytest.approx(plan.mean_cost, rel=1e-9) and bounded.states < plan.states
     thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
     assert plan.lines()[-1] == (  # a thin price named with its words (OR-8, #1947)
         f"Left out, offered only when asked (#1936, #2042): Fracturing Orb, Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "

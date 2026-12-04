@@ -133,7 +133,9 @@ def test_a_time_net_reached_mid_walk_gives_the_plan_found_and_says_so(data, ruin
         return Binding(STAGE, TIME, 60.0, 61.0) if len(asked) > 50 else None
 
     monkeypatch.setattr(Search, "over", over)
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget(aim_seconds=None, seconds=60.0, memory_mb=None))
+    plan = plan_target(
+        MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget(aim_seconds=None, seconds=60.0, memory_mb=None), price_bound=False
+    )  # one walk, not the price bound's ladder (#2047)
     assert plan.stopped.limit == TIME and len(asked) == 51
     assert plan.lines()[1] == (
         "The search stopped at the time limit of 60 s (61 s spent): the plan is the best found over the 50 states it built, "

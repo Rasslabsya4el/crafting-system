@@ -172,7 +172,7 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
         return solve(graph, **kwargs)
 
     monkeypatch.setattr(entry, "solve_packed", solve_packed)
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0))
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0), price_bound=False)  # one walk (#2047)
     assert plan.stopped.limit == TIME and plan.stopped.reached == 54.5
     assert plan.lines()[1].startswith(
         "The search stopped 6 s before the time limit of 60 s, to leave room for what follows (54 s spent): the plan is the best found"
@@ -180,7 +180,7 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
     assert late[0]() is False  # 54.5 s is not 63 s
     unlimited = []
     monkeypatch.setattr(entry, "solve_packed", lambda graph, **kwargs: unlimited.append(kwargs["late"]) or solve(graph))
-    plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
+    plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), price_bound=False)
     assert unlimited == [None]  # no time net: the solve is never stopped
 
 
@@ -202,7 +202,7 @@ def test_a_cut_inside_a_state_still_gives_the_plan_found_with_its_exact_mean(dat
     with_slow(monkeypatch, Slow(rare_only=True))
     net = 4.0
     began = time.perf_counter()
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net))
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net), price_bound=False)  # one walk (#2047)
     assert time.perf_counter() - began <= net * (1 + AFTER_NET)
     assert plan.stopped.limit == TIME and plan.lines()[1].startswith("The search stopped 0.")
     assert "Slow Orb" not in {step.move.action for step in plan.steps}
