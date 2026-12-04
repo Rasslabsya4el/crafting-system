@@ -4051,6 +4051,7 @@ class _View:
             lost = math.fsum(edge.chance for edge in step.edges if edge.kind == "failure")
             notes.insert(0, f"Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈{chance_text(lost).lstrip('≈')} of uses lose one). That is expected; the list above says where the item goes.")
             failure = None
+        notes.extend(self.thrown_lines(step))  # what a step the item is sent to rerolls or takes off of the wanted mods it holds (#1954)
         tiers = old.get("Tier chances")
         if tiers is not None:
             some = {i for state in step.states for i, status in enumerate(state.status) if status is Status.PASSING} - self._passing_in_all(step.states)
@@ -4073,6 +4074,59 @@ class _View:
             failure,
             _plain("Note", *notes),
         ))
+
+    def thrown(self, step: Step, edge: Edge) -> tuple[list[int], bool]:
+        """The wanted mods the items of `edge` hold that the step it leads to throws away there, and whether that step rerolls (#1954).
+
+        A use's own loss is the edge's `lost`, said on its "On failure" line; this is what the next step does to what is left: a step that
+        rerolls the item (`rerolls`: an essence, a Chaos Orb, a reforge) throws away a held wanted mod that one of its outcomes, from an item
+        of the edge, lacks (one it always keeps, a fractured mod or the essence's own, stays); any other step one that every outcome lacks
+        (an Orb of Scouring). Read from the plan's own outcomes of the next step's action on each item. ([], False) for a goal, a loop on
+        the step itself, a restart (the item is given up, said as such) and a step with no action."""
+        if edge.kind not in ("forward", "failure") or edge.to is None or edge.to == step.number or self.restarts(edge):
+            return [], False
+        there = self.flow.steps[edge.to - 1]
+        if there.action is None:
+            return [], False
+        rerolls = self.rerolls(there)
+        thrown: set[int] = set()
+        for state in edge.states:
+            action = self.inp.policy.get(state)
+            if action is None or self.ab.is_goal(state):
+                continue
+            after = [successor for successor, weight in action.outcomes if weight > 0 and not self.ab.is_goal(successor)]
+            if not after:
+                continue
+            every = sum(1 for successor, weight in action.outcomes if weight > 0)
+            for i, status in enumerate(state.status):
+                if status is not Status.PASSING:
+                    continue
+                gone = sum(1 for successor in after if successor.status[i] is not Status.PASSING)
+                if gone and (rerolls or gone == every):
+                    thrown.add(i)
+        return sorted(thrown - set(edge.lost)), rerolls
+
+    def thrown_lines(self, step: Step) -> list[str]:
+        """One note per step the uses of `step` send the item on to that throws away wanted mods it holds (`thrown`): R24 step 4's Exalted
+        Orb sends ≈67% of uses back to step 2's essence, which rerolls the resistance the item held (#1954, #1942, #1800, #1798)."""
+        places: dict[int, list] = {}
+        if step.action is None or step.action.label == DRAW_LABEL or self.rerolls(step):
+            return []  # a bought listing's mods are no progress (its caption says the next step rerolls them); a step that rerolls says so itself
+        for edge in step.edges:
+            lost, rerolls = self.thrown(step, edge)
+            if lost:
+                place = places.setdefault(edge.to, [set(), 0.0, rerolls])
+                place[0].update(lost)
+                place[1] += edge.chance
+        lines = []
+        for to, (lost, share, rerolls) in sorted(places.items()):
+            names = _and(list(dict.fromkeys(self.tier_named(i) for i in sorted(lost))), "or")
+            what = "rerolls the item" if rerolls else "takes mods off the item"
+            lines.append(
+                f"{chance_text(share)} of uses send the item to step {to + 1}, whose {self.title(self.flow.steps[to - 1].action, self.flow.steps[to - 1])} {what}: "
+                f"any of {names} the item holds there is thrown away" + (" (the reroll may make it again)" if rerolls else "")
+            )
+        return lines
 
     def rerolls(self, step: Step) -> bool:
         """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of

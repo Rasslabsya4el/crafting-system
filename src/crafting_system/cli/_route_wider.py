@@ -19,7 +19,7 @@ ANY_RARITY = "nonunique"  # the trade site's word for an item of any rarity but 
 
 def _pool(data: GameData, item: Item, level: int, base_id: str | None = None) -> frozenset[str]:
     """The ids of the mods a draw could give `item` at item level `level` (and on `base_id`, when given), with no mod held."""
-    return drawable_mod_ids(data, item.changed(data, item_level=level, base_id=base_id or item.base_id, mods=(), veil_offer=()))
+    return drawable_mod_ids(data, item.changed(data, item_level=level, base_id=base_id or item.base_id, mods=(), veil_offer=(), implicits=()))
 
 
 def _mods(count: int) -> str:
