@@ -13,7 +13,13 @@ with the Sinistral, Dextral and Greater Exaltation omens and with Greater and on
 each Chaos Orb with the Sinistral and Dextral Erasure omens, the Orb of Annulment with the Sinistral and Dextral Annulment omens, each
 offered when the orb and every omen it names are priced, at the sum of the prices (an omen is used up by the orb,
 `omen.consumed_by_next_match`), with the words of each price that is not a market price; they follow the other offers. An omen with
-no price stands once in `unpriced` and no offer names it. An action is priced by
+no price stands once in `unpriced` and no offer names it. Desecration (#2025, `actions/desecration.py`), after those: each bone of
+the base's kind (Gnawed, Preserved, Ancient) alone and with Omen of Sinistral or Dextral Necromancy, at the sum of the prices; when
+one is offered, the reveal at the Well of Souls (free, `desecration.reveal_costs_nothing`, given `choice.FREE_SHARE` of the
+cheapest offer, as the solver needs a cost above zero), the reveal with Omen of Abyssal Echoes at the omen's price, and the Orb of
+Annulment with Omen of Light at the sum of the two; a bone or omen with no price stands once in `unpriced`. Desecration is offered
+only when the caller asks (`desecration`): offered, it grows the search 5 to 7 times on the excerpt's boots (#2047); not asked,
+each of its priced offers stands in `not_offered`, and its goods with no price are not listed. An action is priced by
 its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
 name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
 A price that is not a market price is offered at its figure and marked (OR-8, #1947): a thin line (`PriceEntry.thin`, fewer trades
@@ -34,24 +40,31 @@ from dataclasses import dataclass
 from crafting_system_poe2.actions import (
     Action,
     Alchemy,
+    AnnulDesecrated,
     Annulment,
     ApplyEssence,
     Augmentation,
     Chaos,
+    Desecrate,
     Exalted,
     OrbTier,
     Regal,
     ReplaceWithEssence,
+    Reveal,
     Transmutation,
 )
+from crafting_system_poe2.actions.desecration import ECHOES_OMEN, LIGHT, OMEN_SIDES, bones_for
 from crafting_system_poe2.actions.essence import CRYSTALLISATION, REPLACING
 from crafting_system_poe2.actions.rare import ANNULMENT_OMENS, ERASURE, EXALTATION, GREATER_EXALTATION
 from crafting_system_poe2.items import Side
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.prices.price_file import PriceEntry, PriceFile, base_price, is_price
 
+from .choice import FREE_SHARE
+
 NO_BASE_PRICE_ISSUE = "#1876"
 NOT_BY_DEFAULT_ISSUE = "#1936"
+DESECRATION_ISSUE = "#2047"
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,9 +93,11 @@ class Offers:
     not_offered: tuple[Unpriced, ...] = ()  # priced, but left out unless the caller asks (the Perfect and Corrupted essences, #1936)
 
 
-def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_essences: bool = False) -> Offers:
+def offers_for(
+    data: GameData, base_id: str, prices: PriceFile, *, replacing_essences: bool = False, desecration: bool = False
+) -> Offers:
     """The actions a plan on `base_id` may use at `prices`, in a fixed order: orbs by tier, then essences by name. A Perfect or
-    Corrupted essence only with `replacing_essences` (see the module docstring)."""
+    Corrupted essence only with `replacing_essences`, desecration only with `desecration` (see the module docstring)."""
     orbs: list[Action] = [orb(tier) for orb in (Transmutation, Augmentation, Regal, Exalted, Chaos) for tier in OrbTier]
     orbs += [Alchemy(), Annulment()]
     actions: list[tuple[Action, str]] = [(orb, orb.name) for orb in orbs]
@@ -112,7 +127,39 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_ess
                 why = f"{omen} acts with a Perfect or Corrupted essence ({rule.id}) and is offered only with one ({NOT_BY_DEFAULT_ISSUE})"
                 not_offered.append(Unpriced(omen, why, price_words(entry, prices)))
     side_offers, side_unpriced = _orb_omens(prices)
-    return Offers(tuple(offered + side_offers), tuple(unpriced + side_unpriced), tuple(not_offered))
+    bone_offers, bone_unpriced = _desecration(data, base_id, prices, offered + side_offers)
+    if not desecration:
+        why = f"desecration is offered only when asked: it grows the search 5 to 7 times ({DESECRATION_ISSUE})"
+        not_offered += [Unpriced(action_name(data, offer.action), why, offer.marked) for offer in bone_offers]
+        bone_offers, bone_unpriced = [], []
+    return Offers(tuple(offered + side_offers + bone_offers), tuple(unpriced + side_unpriced + bone_unpriced), tuple(not_offered))
+
+
+def _desecration(data: GameData, base_id: str, prices: PriceFile, paid: list[Offer]) -> tuple[list[Offer], list[Unpriced]]:
+    """Desecration's offers (#2025, see the module docstring), after the others, and each of its goods with no price, once."""
+    bones = bones_for(data, base_id)
+    omens = tuple(OMEN_SIDES)
+    actions: list[tuple[Action, tuple[str, ...]]] = [(Desecrate(bone), (bone,)) for bone in bones]
+    actions += [(Desecrate(bone, omen), (bone, omen)) for bone in bones for omen in omens]
+    offered = _priced(actions, prices)
+    if offered:
+        cheapest = min(offer.price for offer in paid + offered)
+        offered.append(Offer(Reveal(), FREE_SHARE * cheapest))
+        offered += _priced([(Reveal(True), (ECHOES_OMEN.value["item"],)), (AnnulDesecrated(), (Annulment().name, LIGHT.value["item"]))], prices)
+    names = [*bones, *omens, ECHOES_OMEN.value["item"], LIGHT.value["item"]]
+    return offered, [Unpriced(name, _why_unpriced(prices, name)) for name in names if name not in prices.prices]
+
+
+def _priced(actions: list[tuple[Action, tuple[str, ...]]], prices: PriceFile) -> list[Offer]:
+    """Each action whose goods are all priced, at the sum of their prices, with the words of each price that is not a market price."""
+    offered = []
+    for action, goods in actions:
+        entries = [(good, prices.prices.get(good)) for good in goods]
+        if any(entry is None for _, entry in entries):
+            continue
+        marked = "; ".join(f"{good}: {said}" for good, said in ((good, price_words(entry, prices)) for good, entry in entries) if said)
+        offered.append(Offer(action, sum(entry.exalted for _, entry in entries), marked or None))
+    return offered
 
 
 def _orb_omens(prices: PriceFile) -> tuple[list[Offer], list[Unpriced]]:

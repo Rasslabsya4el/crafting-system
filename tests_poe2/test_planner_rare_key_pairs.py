@@ -13,7 +13,10 @@ other tags), and half the time its crafted mark moved to a random mod or taken o
 (~1,440 pairs, no difference); this keeps it, at 1,440 pairs. #1988 adds an Attuned Wand of the pinned export, where explicit mods
 add tags that refuse mods of other groups, for two goals, at 180 pairs each. #2015 adds the side omens of the rare orbs (Exalted with
 Sinistral, Dextral and Greater Exaltation and Greater with a side, Chaos with Sinistral and Dextral Erasure, Annulment with
-Sinistral and Dextral Annulment, every tier), offered as the planner offers them, for the two goals at 90 pairs each (the Greater omen makes each pair dear).
+Sinistral and Dextral Annulment, every tier), offered as the planner offers them, for the two goals at 90 pairs each (the Greater omen makes each pair dear). #2025 adds desecration
+as the planner offers it on the Greaves (the Preserved and Ancient Ribs alone and with each Necromancy omen, the Orb of Annulment with
+Omen of Light, and the reveal, compared by the distribution over the sets of keys its shown options lead to, `Reveal.choices`), on
+pairs given the same unrevealed slot (of either floor) or the same desecrated mark, for the two goals at 90 pairs each.
 """
 
 import dataclasses
@@ -25,7 +28,7 @@ from test_planner_entry import BOOTS, PRICES, RUIN, RUIN_NAME, data, with_prices
 from test_planner_rare import BASE
 
 from crafting_system_poe2.abstraction import Keying
-from crafting_system_poe2.actions import Annulment, Chaos, Exalted, OrbTier, ReplaceWithEssence
+from crafting_system_poe2.actions import AnnulDesecrated, Annulment, Chaos, Desecrate, Exalted, OrbTier, ReplaceWithEssence, Reveal
 from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, Side, pool
 from crafting_system_poe2.planner import offers_for
 from crafting_system_poe2.planner.search import Search
@@ -48,8 +51,8 @@ def prices():
     return with_prices(load_price_file(PRICES), {RUIN_NAME: float(RUIN)})
 
 
-def searched(data, prices, target, replacing):
-    offers = offers_for(data, BOOTS, prices, replacing_essences=replacing).offered
+def searched(data, prices, target, replacing, desecration=False):
+    offers = offers_for(data, BOOTS, prices, replacing_essences=replacing, desecration=desecration).offered
     start = Item.build(data, BOOTS, target.item_level, Rarity.NORMAL)
     return Search(data, resolve_target(target, data), tuple(offers), start, BASE.exalted), [o.action for o in offers]
 
@@ -114,6 +117,11 @@ def by_key(data, key, item, action):
     if reason is not None:
         return reason
     found: dict = {}
+    if isinstance(action, Reveal):  # the player's choice: the sets of keys shown, each with its chance (#2025)
+        for options, probability in action.choices(data, item, key.meets):
+            shown = frozenset(key(option) for option in options)
+            found[shown] = found.get(shown, Fraction(0)) + probability
+        return found
     for outcome in action.outcomes(data, item, key.meets):
         state = key(outcome.item)
         found[state] = found.get(state, Fraction(0)) + outcome.probability
@@ -140,8 +148,39 @@ def test_pairs_of_one_key_give_every_side_omen_orb_the_same_outcomes_by_key(data
     check_pairs(data, search.key, OMEN_ORBS, BOOTS, f"2015 {goal}", count=PAIRS // 4)
 
 
-def check_pairs(data, key, actions, base, seed, count=PAIRS):
-    """`count` pairs of rares of `base` (item level 82) of one key, each giving every action of `actions` the same outcomes by key."""
+DESECRATION = (
+    *(Desecrate(bone, omen) for bone in ("Preserved Rib", "Ancient Rib") for omen in (None, "Omen of Sinistral Necromancy", "Omen of Dextral Necromancy")),
+    AnnulDesecrated(), Reveal(), Reveal(True),
+)  # fmt: skip
+
+
+def desecrated(data, rng):
+    """A change made to both items of a pair alike (#2025): an unrevealed slot on a free side with either floor, the desecrated mark
+    on the mod at one place, or nothing."""
+    pick, side, floor, place = rng.random(), rng.choice(list(Side)), rng.choice((None, 40)), rng.randrange(6)
+
+    def change(item):
+        if pick < 0.45 and item.free(data, side) > 0:
+            return dataclasses.replace(item, unrevealed=(side,), unrevealed_floor=floor)
+        if pick < 0.75 and place < len(item.mods):
+            mods = [dataclasses.replace(m, crafted=False, desecrated=i == place) for i, m in enumerate(item.mods)]
+            return dataclasses.replace(item, mods=tuple(mods))
+        return item
+
+    return change
+
+
+@pytest.mark.parametrize("goal", GOALS)
+def test_pairs_of_one_key_give_desecration_the_same_outcomes_by_key(data, prices, goal):
+    """#2025: the bones, Light and the reveal stay in `POOL_ONLY_ON_A_RARE` with the key's cuts (its module docstring says why)."""
+    search, offered = searched(data, prices, GOALS[goal], False, desecration=True)
+    assert set(DESECRATION) <= set(offered) and search.key.reader is None and 40 in search.key.floors
+    check_pairs(data, search.key, DESECRATION, BOOTS, f"2025 {goal}", count=PAIRS // 4, change=True)
+
+
+def check_pairs(data, key, actions, base, seed, count=PAIRS, change=False):
+    """`count` pairs of rares of `base` (item level 82) of one key, each giving every action of `actions` the same outcomes by key;
+    with `change`, each pair given one change of `desecrated` alike."""
     by_weights: dict = {}
     for groups, weights in sorted(key.junk.items()):  # sorted: the key's dict order follows the hash seed
         by_weights.setdefault(weights, []).append(groups)
@@ -156,6 +195,9 @@ def check_pairs(data, key, actions, base, seed, count=PAIRS):
         assert tries < 20 * count, f"only {pairs} pairs in {tries} tries"
         first = random_rare(data, rng, base)
         second = partner(data, key, first, rng, by_weights, mods_of, base)
+        if second is not None and change:
+            made = desecrated(data, rng)
+            first, second = made(first), made(second)
         if second is None or key(first) != key(second):
             continue
         for action in actions:

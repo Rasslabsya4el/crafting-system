@@ -102,7 +102,7 @@ def without(item: Item, removed: Removal) -> Item:
     if isinstance(removed, Side):
         unrevealed = list(item.unrevealed)
         unrevealed.remove(removed)
-        return replace(item, unrevealed=tuple(unrevealed))
+        return replace(item, unrevealed=tuple(unrevealed), unrevealed_floor=item.unrevealed_floor if unrevealed else None)
     return replace(item, mods=tuple(mod for mod in item.mods if mod != removed))
 
 

@@ -49,6 +49,24 @@ only the pool and the slots per side:
   refused reads the free slots and whether some order of draws finds an empty pool, both of the key. Its floor is the orb's, among
   the floors `Junk` is weighed under.
 
+Desecration (#2025, `actions/desecration.py`) is in `POOL_ONLY_ON_A_RARE` too, with two cuts the key makes while it is offered
+(`_desecration_cuts`):
+
+- a bone (`Desecrate`) reads the rarity, the base's kind and item level (constants), whether the item holds a desecrated mod or an
+  unrevealed slot (in the key: a desecrated slot is never junk, an unrevealed slot is held by its side), the free slots per side and
+  the removable slots of a side (as the side-restricted removal above), and whether it holds the Mark of the Abyssal Lord: so a
+  group set holding the mark's group is never junk while a bone is offered. The slot it adds keeps the bone's reveal floor, which
+  the key holds (`State.unrevealed_floor`);
+- a reveal (`Reveal`) draws its ordinary options from the pool of the item without its slot, cut by the slot's floor, as an
+  Exalted Orb draws (the argument of part 2, with the floors of the offered bones among the floors `Junk` is weighed under), and its
+  exclusive options from the desecrated mods that can roll on the base, blocked by the groups held: those mods count among the mods
+  that can be on the item when a group set is judged clean (a set one of them touches is not junk), and the tags they add or read
+  among the tags that may touch a mod (`_tag_touched`). The option kept is a desecrated slot; one of a junk group set is held as
+  `Junk` with its desecrated mark (`Junk.desecrated`): two items of one key show sets of options that lead to the same keys, a junk
+  option of one set's groups on X where Y shows another set of the same weights, which is junk again with the same mark. Which
+  option the player keeps reads only the values of those keys;
+- an Orb of Annulment with Omen of Light (`AnnulDesecrated`) removes the one desecrated slot or unrevealed slot, both in the key.
+
 Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists. A Perfect or Corrupted essence (`ReplaceWithEssence`,
 #1920) reads of a rare two things more, and while one is offered the key keeps them (`READS_CRAFTED_AND_ITS_GROUPS`):
 
@@ -76,17 +94,22 @@ from dataclasses import dataclass, replace
 from crafting_system_poe2.actions import (
     Action,
     Alchemy,
+    AnnulDesecrated,
     Annulment,
     ApplyEssence,
     Augmentation,
     Chaos,
+    Desecrate,
     Exalted,
     Regal,
     ReplaceWithEssence,
+    Reveal,
     Transmutation,
+    bone_floor,
     floor_of,
     floored,
 )
+from crafting_system_poe2.actions.desecration import ABYSS_MARK, DESECRATED_DOMAIN
 from crafting_system_poe2.actions.essence import FROM as ESSENCE_FROM
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item, Rarity, Side, crafted_limit, item_tags, pool
@@ -99,7 +122,10 @@ from .state import Junk, State, state_of
 # Alchemy make one from a magic or normal item, Exalted and Chaos add from the pool (Chaos after a uniform removal), Annulment
 # removes uniformly. A test checks that every essence of the data is refused on a rare, and that `actions` exports no action
 # this tuple leaves out.
-POOL_ONLY_ON_A_RARE: tuple[type, ...] = (Transmutation, Augmentation, ApplyEssence, Regal, Exalted, Chaos, Alchemy, Annulment)
+# Desecration's three (#2025) with the cuts of `_desecration_cuts` (module docstring).
+POOL_ONLY_ON_A_RARE: tuple[type, ...] = (
+    Transmutation, Augmentation, ApplyEssence, Regal, Exalted, Chaos, Alchemy, Annulment, Desecrate, Reveal, AnnulDesecrated,
+)  # fmt: skip
 # The actions that draw on a rare item, by their key in `currency_tier.floors`: their floors are the floors `Junk` is weighed under.
 DRAWS_ON_A_RARE: dict[type, str] = {Exalted: "exalted_orb", Chaos: "chaos_orb"}
 # The actions that read of a rare item, beyond the pool, its crafted marks and its groups against the mods they add (see the module
@@ -145,6 +171,7 @@ class Keying:
             None,
         )
         floors = {floor_of(DRAWS_ON_A_RARE[type(action)], action.tier) for action in actions if type(action) in DRAWS_ON_A_RARE}
+        floors |= _reveal_floors(actions)
         ordered = tuple(sorted(floors, key=lambda floor: -1 if floor is None else floor))
         read_groups = frozenset(
             group
@@ -154,7 +181,7 @@ class Keying:
             if mod_id in data.mods
             for group in data.mods[mod_id].groups
         )
-        junk = {} if reader is not None else _clean_junk(data, start, meets, ordered)
+        junk = {} if reader is not None else _clean_junk(data, start, meets, ordered, _desecration_cuts(data, start, actions))
         read = frozenset(groups for groups in junk if not read_groups.isdisjoint(groups))
         free = _read_free(junk, read) if crafted_limit(start.raised) == 1 else frozenset()
         return cls(data, meets, reader, ordered, junk, bool(replacing), read, free)
@@ -165,13 +192,13 @@ class Keying:
             return state
         slots, junk = [], []
         for slot in state.slots:
-            weights = None if slot.fractured or slot.desecrated else self.junk.get(slot.groups)
+            weights = None if slot.fractured else self.junk.get(slot.groups)
             if weights is not None and slot.groups in self.read and not (slot.crafted and slot.groups in self.read_free):
                 weights = None
             if weights is None:
                 slots.append(slot if self.crafted else replace(slot, crafted=False))
             else:
-                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted))
+                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted, slot.desecrated))
         return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
 
 
@@ -190,17 +217,50 @@ def _read_free(
     return frozenset(free)
 
 
+@dataclass(frozen=True)
+class _Cuts:
+    """What desecration adds to the junk test (module docstring): the exclusive desecrated mods that can be on the item, and the
+    mod groups no junk set may hold (the Abyss mark's, while a bone is offered)."""
+
+    exclusive: frozenset[str] = frozenset()
+    never_junk: frozenset[str] = frozenset()
+
+
+def _reveal_floors(actions: tuple[Action, ...]) -> set[int | None]:
+    """The reveal floors of the offered bones (`bone_floor`: None or an Ancient bone's 40) when a reveal is offered."""
+    if not any(isinstance(action, Reveal) for action in actions):
+        return set()
+    return {bone_floor(action.bone) for action in actions if isinstance(action, Desecrate)}
+
+
+def _desecration_cuts(data: GameData, start: Item, actions: tuple[Action, ...]) -> _Cuts:
+    """The cuts of `_Cuts` for the offered actions."""
+    never = frozenset({ABYSS_MARK.value["group"]}) if any(isinstance(action, Desecrate) for action in actions) else frozenset()
+    if not any(isinstance(action, Reveal) for action in actions):
+        return _Cuts(never_junk=never)
+    base = data.base_items[start.base_id]
+    tags = frozenset(base.tags) | frozenset(base.implicit_tags) | frozenset(item_tags(data, start.base_id, start.raised))
+    exclusive = frozenset(
+        mod.id
+        for mod in data.mods.values()
+        if mod.domain == DESECRATED_DOMAIN and not mod.is_essence_only and mod.generation_type in {side.value for side in Side}
+        and data.weights.weight(mod.id, start.base_id) and any(spawn.tag in tags for spawn in mod.spawn_tags)
+    )  # fmt: skip
+    return _Cuts(exclusive, never)
+
+
 def _clean_junk(
     data: GameData,
     start: Item,
     meets: Callable[[str], tuple[int, ...]],
     floors: tuple[int | None, ...],
+    cuts: _Cuts = _Cuts(),  # noqa: B008 (a frozen value)
 ) -> dict[tuple[str, ...], tuple[tuple[int, int], ...]]:
-    """The weights of each clean junk group set of the search (see the module docstring)."""
+    """The weights of each clean junk group set of the search (see the module docstring); `cuts`, desecration's (`_Cuts`)."""
     found = pool(data, replace(start, rarity=Rarity.RARE, mods=(), unrevealed=()))
     in_pool = {entry.mod_id for entry in found.entries}
     essence_mods = {mod_id for essence_id in data.essences for mod_id in data.essence_mods(essence_id, start.base_id)}
-    on_item = in_pool | essence_mods | {mod.mod_id for mod in start.mods}  # the start's own mods too (#1988 checker)
+    on_item = in_pool | essence_mods | {mod.mod_id for mod in start.mods} | cuts.exclusive  # the start's own mods too (#1988 checker)
     by_groups: dict[tuple[str, ...], set[str]] = {}
     for mod_id in on_item:
         by_groups.setdefault(tuple(sorted(data.mods[mod_id].groups)), set()).add(mod_id)
@@ -213,13 +273,15 @@ def _clean_junk(
     for mod_id in in_pool:
         ladders.setdefault(ladder(mod_id), set()).add(mod_id)
     cut = [floored(data, found, floor) for floor in floors]
-    touched = _tag_touched(data, start, on_item)
+    touched = _tag_touched(data, start, on_item, bool(cuts.exclusive))
     if touched is None:
         return {}
     junk = {}
     for groups, mods in by_groups.items():
         touching = {mod_id for mod_id in on_item if not set(groups).isdisjoint(data.mods[mod_id].groups)}
         if touching != mods or any(meets(mod_id) for mod_id in mods) or not touched.isdisjoint(mods):
+            continue
+        if not cuts.never_junk.isdisjoint(groups) or not cuts.exclusive.isdisjoint(mods):
             continue
         if any(not ladders[ladder(mod_id)] <= mods for mod_id in mods & in_pool):
             continue
@@ -230,20 +292,21 @@ def _clean_junk(
     return junk
 
 
-def _tag_touched(data: GameData, start: Item, on_item: set[str]) -> frozenset[str] | None:
+def _tag_touched(data: GameData, start: Item, on_item: set[str], desecrated: bool = False) -> frozenset[str] | None:
     """The mods of `on_item` that the tags explicit mods add touch (`mod_weight.explicit_mods_add_tags`, #1988), or None.
 
     An added tag acts when some mod of the base's domain reads it among its spawn tags before the first of the search's constant tags
     (the base's, its implicits', its warping runes'), so that holding a mod that adds it changes whether that mod rolls. Touched are
     the mods of `on_item` that read an acting tag so and those that add one. None when an added tag would let a mod roll that the
-    constant tags refuse (the pool would grow by mods outside `on_item`; no mod of the pinned export does): the key keeps no junk."""
+    constant tags refuse (the pool would grow by mods outside `on_item`; no mod of the pinned export does): the key keeps no junk.
+    With `desecrated` (a reveal is offered, #2025) the desecrated domain's mods are read too, as the reveal's exclusive options."""
     constant = item_tags(data, start.base_id, start.raised)
     added = {tag for mod_id in on_item for tag in data.mods[mod_id].adds_tags} - constant
     acting: set[str] = set()
     touched: set[str] = set()
     domain = data.base_items[start.base_id].domain
     for mod in data.mods.values():
-        if mod.domain != domain:
+        if mod.domain != domain and not (desecrated and mod.domain == DESECRATED_DOMAIN):
             continue
         for spawn in mod.spawn_tags:
             if spawn.tag in constant:

@@ -27,6 +27,10 @@ offered action after the first, every `KEY_ASK` outcomes it keys, and inside an 
 (`budget.asking`: `actions.draw.draws` asks once per draw, so an Orb of Alchemy's thousands of draws are asked). A limit reached
 there ends the build: the actions built before it stay the state's (a subset of the legal actions, so the plan is still one the player
 can follow, its mean exact), the action being built is dropped with every state it alone had met, and the walk stops as above.
+
+A reveal of a desecrated slot (`actions.Reveal`, #2025) is the player's choice of one shown option: the walk offers it as the plain
+action whose player keeps a shown option at random, and keeps its `choice.Choice` in `choices` (its sets of options as the states
+they lead to), which the entry's solve turns into the best reaction (`choice.py`).
 """
 
 import math
@@ -38,12 +42,13 @@ from crafting_system.budget import STATES, TIME, Binding, Clock, NetReached, ask
 from crafting_system.solver import Action as SolverAction
 
 from crafting_system_poe2.abstraction import Keying, State
-from crafting_system_poe2.actions import ActionRefused
+from crafting_system_poe2.actions import ActionRefused, Reveal
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item
 from crafting_system_poe2.rules import get_rule
 from crafting_system_poe2.targets import Goal
 
+from .choice import Choice
 from .limits import STAGE, WALK_SHARE
 from .offers import Offer, action_name
 
@@ -93,6 +98,7 @@ class Search:
         self.item_of: dict[State, Item] = {}
         self._known: dict[State, State] = {}  # each state met, to the object first met for it (`add`, #1914)
         self._meets: dict[str, tuple[int, ...]] = {}
+        self.choices: list[Choice] = []  # each reveal the walk built (`choice.py`), in the order built
         self.lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
         self._constants = _constants(start_item)
         self.key = Keying.of(data, start_item, self.meets, (offer.action for offer in offers))
@@ -128,6 +134,11 @@ class Search:
                     break
                 known = len(self.item_of)
                 try:
+                    if isinstance(offer.action, Reveal):
+                        choice = self._choice(state, item, offer.action, len(found))
+                        found.append((Move(action_name(self.data, offer.action)), offer.price, choice.at_random()))
+                        self.choices.append(choice)
+                        continue
                     outcomes = offer.action.outcomes(self.data, item, self.lump)
                     grouped: dict[State, Fraction] = {}
                     for keyed, outcome in enumerate(outcomes, 1):
@@ -144,6 +155,27 @@ class Search:
                     break
                 found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
         return found
+
+    def _choice(self, state: State, item: Item, reveal: Reveal, position: int) -> Choice:
+        """The `Choice` of `reveal` on `item`: its sets of options as indices of the distinct states they lead to."""
+        results: dict[State, int] = {}
+        options: list[str] = []
+        sets: dict[tuple[int, ...], Fraction] = {}
+        for keyed, (shown, probability) in enumerate(reveal.choices(self.data, item, self.lump), 1):
+            indices = set()
+            for option in shown:
+                key = self.add(option)
+                if key not in results:
+                    results[key] = len(options)
+                    name = next(mod.mod_id for mod in option.mods if mod.desecrated)
+                    junk = any(held.desecrated for held in key.junk)  # the option stands for any junk mod of its weights
+                    options.append(f"{name} (or another mod the target does not use, of the same pool weights)" if junk else name)
+                indices.add(results[key])
+            ordered = tuple(sorted(indices))
+            sets[ordered] = sets.get(ordered, Fraction(0)) + probability
+            if keyed % KEY_ASK == 0 and self._late():
+                raise NetReached("")
+        return Choice(state, position, reveal.echoes, tuple(results), tuple(options), tuple(sets.items()))
 
     def _clock_over(self) -> Binding | None:
         """The time or memory limit reached now, if any: the walk's time limit is `WALK_SHARE` of the run's (`limits.py`)."""
