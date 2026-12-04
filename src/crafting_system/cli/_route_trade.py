@@ -34,6 +34,7 @@ class BuyStep:
     accepts: tuple[str, ...]
     unresolved: tuple[str, ...]
     item: str = ""  # the item searched for in a player's words, for a step's title ("any ring, item level 75 or more, fractured ...")
+    spec: BuySpec | None = None  # the search itself, for what a wider item changes against the plan's start (#1956)
 
 
 def buy_step(
@@ -70,7 +71,7 @@ def buy_step(
         if held >= len(spec.mods):
             unresolved = []
     link = f"{TRADE_SEARCH}/{quote(league, safe='')}?q={quote(json.dumps(body, separators=(',', ':')), safe='')}"
-    return BuyStep(spec.name, link, _accepts(spec, mods), tuple(unresolved), _item_words(spec, mods))
+    return BuyStep(spec.name, link, _accepts(spec, mods), tuple(unresolved), _item_words(spec, mods), spec)
 
 
 def _item_words(spec: BuySpec, mods: tuple[Mod, ...]) -> str:

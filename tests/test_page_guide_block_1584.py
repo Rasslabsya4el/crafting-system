@@ -29,7 +29,7 @@ from crafting_system.cli import make_plan, reference_beside
 from crafting_system.cli._page_main import page_main
 from crafting_system.cli._plan_file import save_plan
 from crafting_system.cli._route import recorded_cost_of
-from crafting_system.cli._route_view import AGAINST_GUIDE, RESTART_READING, money
+from crafting_system.cli._route_view import AGAINST_GUIDE, GUIDE_ONLY_PRICE, RESTART_READING, money
 from crafting_system.prices import load_price_file
 from crafting_system.targets import load_target
 
@@ -112,3 +112,39 @@ def test_a_target_that_is_no_reference_craft_has_no_guide_and_no_block(data, r12
     page, words = _page(data, plan, other, "own", tmp_path)
 
     assert _block(page) == [] and "guide" not in words.lower()
+
+
+def _prices(page: Path) -> list[str]:
+    """The lines of the goal card's "Prices", as the page shows them."""
+    html = page.read_text(encoding="utf-8")
+    at = html.find('>Prices</div>')
+    assert at >= 0
+    value = html[at:].split('<div class="k">', 1)[0]
+    return [unescape(re.sub(r"<[^>]+>", "", line)).strip() for line in re.findall(r"<div>(.*?)</div>", value)]
+
+
+def test_a_currency_only_the_guide_s_route_spends_is_in_the_price_list_with_its_source(data, tmp_path):
+    """#1943 (OR-7): the block says what the guide's route spends on a currency the plan does not use; its price is listed with its source
+    and date, marked as the guide's, as every price the plan buys is (R13 named the guide's Alterations with no Alteration price listed)."""
+    target = load_target(R17, data)
+    part = dataclasses.replace(target, requirements=target.requirements[:1])
+    plan = make_plan(data, part, load_price_file(PRICES), methods=("Orb of Transmutation", "Orb of Alteration", "Intrinsic Catalyst"))
+
+    page, _ = _page(data, plan, target, "r17", tmp_path)
+
+    prices = _prices(page)
+    guide_only = [line for line in prices if line.endswith(GUIDE_ONLY_PRICE)]
+    assert guide_only, prices
+    names = [line.split(":", 1)[0] for line in prices]
+    assert len(names) == len(set(names))  # each price once: one the plan buys is never listed again as the guide's
+    plan_names = {line.split(":", 1)[0] for line in prices if not line.endswith(GUIDE_ONLY_PRICE)}
+    for line in guide_only:
+        # its price and its source: the price file's, with its date, or a set price that says so (a stand-in no price list holds)
+        assert line.split(":", 1)[0] not in plan_names and " Chaos" in line and ("2026-07-31" in line or "a set price" in line), line
+    assert any("2026-07-31" in line for line in guide_only), guide_only  # the guide's own currency of the price file, not only stand-ins
+    guide_names = {line.split(":", 1)[0] for line in guide_only}
+    unused = [line.split(" on ", 1)[1].split(";", 1)[0] for line in _block(page) if line.endswith("this plan does not use it")]
+    assert unused, _block(page)  # the block names a kind of step only the guide's route takes
+    for kind in unused:  # a kind named by a currency of the price file has its price listed, as the guide's
+        if kind in plan.prices.prices:
+            assert kind in guide_names, (kind, prices)

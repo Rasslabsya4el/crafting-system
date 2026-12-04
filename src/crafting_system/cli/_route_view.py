@@ -98,10 +98,11 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
+from ._route_wider import wider_changes
 from crafting_system.prices.price_marks import provenance_of, significant_text, units_text, uses_text as count_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
-from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_line
+from ._price_marks import RATE_WORDS, UNIT_WORDS, PriceUse, price_uses, supply_words, use_line
 from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
@@ -2642,6 +2643,15 @@ class _View:
             self._price_uses = found
         return found
 
+    def named_uses(self, uses: tuple[PriceUse, ...]) -> tuple[PriceUse, ...]:
+        """`uses` with the start item named as every other line of the page names it (#1956): a start priced as a wider item is the item
+        its search finds (`start_name`, #937), not the price key of the item the chances are of; the step that buys it says once what the
+        wider item changes (`wider_changes`), so its price line says no "taken for a wider item" of its own."""
+        key, name = self.plan.start_price.name, self.start_name()
+        if not key or not name or name == self.plan_name(key):
+            return uses
+        return tuple(replace(use, name=name, wider=None) if use.name == key else use for use in uses)
+
     def plan_name(self, price_name: str | None) -> str | None:
         """A price name as the page shows it: the base by its game name, never its id (#553, #481); words tell it from a base of its name."""
         if price_name == RARE_BEAST:  # what a player holds or buys, not the planner's goods (#1655): any rare beast of his Menagerie
@@ -2850,6 +2860,7 @@ class _View:
         return said + (f"; {made[0]}" if made else "")
 
     REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "eldritch-chaos-orb", "scouring-orb", "harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})  # the rerolls a side lock is read under (#1743)
+    REMOVE_KINDS = frozenset({"scouring-orb"})  # of those, the ones that remove the other side's mods and add none (#1949)
 
     def _kind(self, action: Action) -> str:
         """The catalog kind of a step's action ("chaos-orb", "bench-craft", "unveil"), "" where the plan offers none by its label."""
@@ -2876,6 +2887,13 @@ class _View:
         locks = self._lock_texts(step.states)
         if not locks:
             return None
+        if self._kind(action) in self.REMOVE_KINDS:  # a removal rerolls nothing and fills no slot: the note of a reroll misread it (#1949: R20's
+            # Orb of Scouring carried the Harvest reforge's words, and "crafted again before the next use" where its next step is an Exalted Orb)
+            return (
+                f"{' and '.join(locks)} is itself a mod of the other side (Suffixes Cannot Be Changed is a prefix, Prefixes Cannot Be Changed a "
+                "suffix): this orb keeps every mod of the locked side, crafted ones too, and removes every mod of the other side but a fractured "
+                "one, the lock among them, so after it the lock is gone (the wiki's metamod table and Craft of Exile's emulator agree)"
+            )
         return (
             f"{' and '.join(locks)} is itself a mod of the other side (Suffixes Cannot Be Changed is a prefix, Prefixes Cannot Be Changed a "
             "suffix): this reroll keeps every mod of the locked side, crafted ones too, may fill an open slot there, and rerolls the other "
@@ -3062,6 +3080,10 @@ class _View:
         if price.taken_for:
             cost.append(price.taken_for)
             cost.append(self.wider_advice())
+            if self.buy is not None and self.buy.spec is not None:  # one line: what the item the link finds changes against the plan's (#1956)
+                # where the price is of the link's items, no "worked out on" line names the plan's item: this line does (#1956, crafter on R14)
+                planned = None if "wider item" in price.taken_for else self.plan_name(price.name)
+                cost.append(wider_changes(self.data, self.plan.target.start_item, self.buy.spec, planned, self.wanted_mod_ids()))
         accepts, name = self.start_accepts(), self.start_name()
         reforge = reforged_start(self.data, self.plan)
         if reforge is not None:  # the first step reforges a Rare one alike: buy either (#1673)
@@ -3098,6 +3120,11 @@ class _View:
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
         short = f"{row.title} ({money(row.cost)})." if row.cost else f"{row.title}."
         caption = "The item you buy" + (" (its other mods do not matter: the next step rerolls them)" if self._next_rerolls() else "")
+        if self.plan.start_price.searched is not None and self.buy is not None and self.buy.spec is not None:
+            # the card is the plan's item, the link finds a wider one: the card says so (#2102: R12's card read "item level 84" under a buy of 75 or more)
+            caption = "The item the plan is worked out on (the link finds a wider one: what that changes is under Price)"
+            if self._next_rerolls():
+                caption += "; its other mods do not matter: the next step rerolls them"
         return replace(row, player=player, caption=caption, short=short, price=money(row.cost) if row.cost else "")
 
     def start_price_source(self) -> str:
@@ -3238,8 +3265,8 @@ class _View:
             # what the start over costs in a whole craft with its second orbs (#1912: the step cost is of its own orb; R13 read "≈ 387 c for
             # the step" and "0.357 c for both" with the ≈ 11.7 c of Transmutations under step 12 alone)
             whole = None if row.cost is None or seconds is None else f"; {money(row.cost + seconds)} for the step with both orbs"
-            if pure:
-                counted = f"The {orb}, {orb_cost} a use, is counted under step {there.number + 1}; both orbs {money(over[1])} a start over{whole or ''}"
+            if pure:  # the second orb's row has no cost of its own (#1961): its orbs are in this step's one figure with both orbs
+                counted = f"The {orb}, {orb_cost} a use, is in this step: both orbs {money(over[1])} a start over{whole or ''}"
                 then = f"then the {orb}, once; what it made is read under step {there.number + 1}"
             else:  # the orb's row is a step of its own, reached from elsewhere too: the player goes there to use it once (#1912 point 3)
                 counted = f"The {orb} of step {there.number + 1}, {orb_cost} a use, is counted under that step; both orbs {money(over[1])} a start over{whole or ''}"
@@ -3251,7 +3278,10 @@ class _View:
                 elif field.label == DOES and second:
                     field = replace(field, lines=(*field.lines, Line(f"Then the {orb}: {second[0][0].lower()}{second[0][1:]}")))
                 elif field.label == COST:
-                    field = replace(field, lines=(*field.lines, Line(counted)))
+                    lines = field.lines
+                    if pure and whole is not None and lines:  # one figure for the step, the one with both orbs (crafter on #1961)
+                        lines = (replace(lines[0], text=lines[0].text.replace(f"; {money(row.cost)} for the step", "")), *lines[1:])
+                    field = replace(field, lines=(*lines, Line(counted)))
                 fields.append(field)
             player = tuple(fields)
             kind = None if seconds is None else (spend_kind(self.title(there.action, there)), seconds)
@@ -3267,11 +3297,26 @@ class _View:
             said = f" ({price}{'' if sure else ' a use'})" if price else ""
             head = f"{row.title}{said}"
             rest = row.short[len(head):] if row.short.startswith(head) else f". {row.short}"
-            short = f"{title}: already used there, do not use it again{said}" + rest.replace(". After each use, look at", ". Look at", 1)
-            # its cost is in the start over's figure for both orbs: a player adding the steps adds it once (crafter on R13, #1912)
-            within = f"this orb's cost is in the figure for both orbs of step{'s' if len(senders) > 1 else ''} {_steps_list(senders)}; do not add it again"
-            player = tuple(replace(field, lines=(*field.lines, Line(within))) if field.label == COST else field for field in (row.player or ()))
-            return replace(row, title=title, short=short, player=player or row.player)
+            # the row is no action of its own: the orb was used in the start over, so the row reads what it made, with no price and no
+            # count of uses, which read as a step he performs (#1961: R13 read "do not use it again (≈ 0.0105 c a use)" and "you come to
+            # this step ≈1,120 times, 1 use each time"); its cost is in the start over's figure for both orbs (OR-18, #1912)
+            short = f"{title}: already used there; nothing is used here, read what it made" + rest.replace(". After each use, look at", ". Look at", 1)
+            steps = f"step{'s' if len(senders) > 1 else ''} {_steps_list(senders)}"
+            within = f"{FREE}: nothing is used here; the {row.title} was used in {steps}, and its cost is in the figure for both orbs there"
+            fields = []
+            for field in row.player or ():  # every field says what the orb of the start over did, never a use to make here (checker, #1961)
+                if field.label == COST:
+                    field = replace(field, lines=(Line(within),))
+                elif field.label == DOES and field.lines:
+                    did = field.lines[0].text
+                    field = replace(field, lines=(replace(field.lines[0], text=f"The {row.title} of {steps} {did[:1].lower()}{did[1:]}"), *field.lines[1:]))
+                elif field.label == AFTER_EACH_USE:  # the list of what the start over's orb made: read once, after it
+                    lines = tuple(replace(line, text=line.text.replace("After each use look at", "Look at", 1)) for line in field.lines)
+                    field = replace(field, label="After it", lines=lines)
+                lines = tuple(replace(line, text=line.text.replace('under "After each use"', 'under "After it"')) for line in field.lines)
+                fields.append(replace(field, lines=lines))
+            player = tuple(fields)
+            return replace(row, title=title, short=short, player=player or row.player, price="")
         return row
 
     def _second_orbs(self, step: Step, there: Step, pure: bool) -> float | None:
@@ -3989,11 +4034,22 @@ class _View:
             elif step.edges and all(edge.kind == "goal" for edge in step.edges):
                 after = _plain(THEN, f"go to step {self.finish_row}" if self.finish_row is not None else "done: the item is finished")
         cost = []
-        if action is not None and action.label == DRAW_LABEL and self.draw_one_way(step) is not None:  # nothing is used: no uses to count (R20)
+        if action is not None and action.label == DRAW_LABEL:  # nothing is used: no price a use and no uses to count (R20; #1961: R13's
+            # draw read "free: the listing's price is paid in step 1 a use; 1 uses on average; free for the step"), only the items checked
             made = self.plan.start_price.made is not None
             old = {key: field for key, field in old.items() if key not in ("Cost per use", "Uses on average", "Step cost")}
             again = " (and again by each restart)" if any(other.action is not None and other.action.label == RESTART for other in self.flow.steps) else ""
-            cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1{again}")
+            checked = ""
+            if self.draw_one_way(step) is None and step.uses is not None and math.isfinite(step.uses) and step.uses >= 1.05:
+                checked = f"; you check {count(step.uses).replace('≈ ', '≈')} items here in a whole craft on average"
+            cost.append(f"{FREE}: nothing is used here; the item was {'made' if made else 'bought'} in step 1{again}{checked}")
+        free_use = "Cost per use" in old and [line.text for line in old["Cost per use"].lines] == [FREE]
+        if free_use:  # an unveil, a pick: nothing is used, so no price "a use", no count of uses, no "free for the step" (R24 step 9, the class of #1961)
+            come = ""
+            if step.uses is not None and math.isfinite(step.uses) and step.uses >= 1.05:
+                come = f"; you come to this step {count(step.uses).replace('≈ ', '≈')} times in a whole craft on average"
+            cost.append(f"{FREE}: nothing is used here{come}")
+            old = {key: field for key, field in old.items() if key not in ("Cost per use", "Uses on average", "Step cost")}
         if "Cost per use" in old:
             per = [line.text for line in old["Cost per use"].lines]
             cost.append(f"{per[0]} a use" + (f"; {'; '.join(per[1:])}" if len(per) > 1 else ""))
@@ -4006,9 +4062,10 @@ class _View:
         notes = [note for note in notes if note != essence]
         failure = old.get("On failure")
         if failure is not None and self.rerolls(step):  # a reforge: a wanted mod of an earlier try is expected to go (#1709 rule 8)
-            lost = math.fsum(edge.chance for edge in step.edges if edge.kind == "failure")
+            lost = self.losing_share(step)  # every use that rerolls away a wanted mod the item held, its own last roll's too (#2104)
             notes.insert(0, f"Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈{chance_text(lost).lstrip('≈')} of uses lose one). That is expected; the list above says where the item goes.")
             failure = None
+        notes.extend(self.thrown_lines(step))  # what a step the item is sent to rerolls or takes off of the wanted mods it holds (#1954)
         tiers = old.get("Tier chances")
         if tiers is not None:
             some = {i for state in step.states for i, status in enumerate(state.status) if status is Status.PASSING} - self._passing_in_all(step.states)
@@ -4031,6 +4088,133 @@ class _View:
             failure,
             _plain("Note", *notes),
         ))
+
+    def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool]:
+        """The wanted mods the items of `edge` hold that the step it leads to throws away there, in words, and whether that step rerolls
+        (#1954).
+
+        A use's own loss is the edge's `lost`, said on its "On failure" line; this is what the next step does to what is left: a step that
+        rerolls the item (`rerolls`: an essence, a Chaos Orb, a reforge) throws away a held wanted mod that one of its outcomes, from an item
+        of the edge, lacks (one it always keeps, a fractured mod or the essence's own, stays); any other step one that every outcome lacks
+        (an Orb of Scouring). Read from the plan's own outcomes of the next step's action on each item. A member of a k-of-n group is read by
+        the count of members met, never by which: the abstraction holds a group's members alike, and a state may name another member for
+        the same mod (R13: a Fire Resistance read as a Cold one after a Remove Crafted Mods); it is said as one of the group. ([], False) for
+        a goal, a loop on the step itself, a restart (the item is given up, said as such) and a step with no action."""
+        if edge.kind not in ("forward", "failure") or edge.to is None or edge.to == step.number or self.restarts(edge):
+            return [], False
+        there = self.flow.steps[edge.to - 1]
+        if there.action is None:
+            return [], False
+        rerolls = self.rerolls(there)
+        leaves: set[int] = set()
+        groups: set[tuple[int, ...]] = set()
+        index = self.__dict__.get("_state_index")
+        if index is None:
+            index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
+        chain = self.chain
+        met = _met(chain)  # rows: the chain's states, then its goals (`m + j`)
+        kernels = chain.kernels
+        seen: set[tuple[int, bytes]] = set()
+        for state in edge.states:
+            row = index.get(state)
+            if row is None or chain.kernel[row] < 0:
+                continue
+            k = int(chain.kernel[row])
+            held = met[row]
+            if (k, held.tobytes()) in seen:  # what the next step throws away depends on the item only through its kernel and the leaves it meets
+                continue
+            seen.add((k, held.tobytes()))
+            span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
+            succ = kernels.k_succ[span][kernels.k_prob[span] > 0]
+            after = succ[succ < chain.m]  # a goal keeps every wanted mod
+            if not len(after):
+                continue
+            for i in np.flatnonzero(held):
+                i = int(i)
+                group = self.leaf_group(i)
+                members = [i] if group is None else list(group[1])
+                if group is not None and tuple(members) in groups:
+                    continue
+                gone = int((met[after][:, members].sum(axis=1) < held[members].sum()).sum())
+                if gone and (rerolls or gone == len(succ)):
+                    (leaves.add(i) if group is None else groups.add(tuple(members)))
+        words = [self.leaf_text(i) for i in sorted(leaves)]  # as the cards say it (OR-15)
+        words += [self._group_text(members) for members in sorted(groups)]
+        return list(dict.fromkeys(words)), rerolls
+
+    def _group_text(self, members: tuple[int, ...]) -> str:
+        """A k-of-n group's members as one: "the target's Fire Resistance / Cold Resistance / Lightning Resistance mods · T1 or T2" (the item may hold one or several)."""
+        notes = {self.leaf_text(i).rsplit(" · ", 1)[1] for i in members if " · " in self.leaf_text(i)}
+        names = " / ".join(dict.fromkeys(self.leaf_name(i) for i in members))
+        return f"the target's {names} mods" + (f" · {notes.pop()}" if len(notes) == 1 else "")  # one or several held: a reroll takes each
+
+    def wanted_mod_ids(self) -> frozenset[str]:
+        """The ids of the mods of every wanted leaf of the target, at any tier (`Wanted.mod_ids`): a tier gated by item level is one of them."""
+        found: set[str] = set()
+        for leaf in self.ab.goal.leaves:
+            found.update(getattr(leaf, "mod_ids", None) or ())
+        return frozenset(found)
+
+    def _units(self, i: int) -> list[int]:
+        """The leaves read together with leaf `i`: its k-of-n group's members (read by the count met, `thrown`), else `i` alone."""
+        group = self.leaf_group(i)
+        return [i] if group is None else list(group[1])
+
+    def losing_share(self, step: Step) -> float:
+        """The share of the step's uses, by the expected visits of its items, on which the item loses a wanted mod it held when the use was
+        made: read from the chain's kernels, a k-of-n group by the count of its members met (#2104: R10's essence said "≈0.17% of uses lose
+        one", the failure lines only, where its own "use it again" items with Life T1 lose it too, ≈0.9% in all)."""
+        index = self.__dict__.get("_state_index")
+        if index is None:
+            index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
+        chain, kernels, met = self.chain, self.chain.kernels, _met(self.chain)
+        weights = step.weights or (1.0,) * len(step.states)
+        total = lost = 0.0
+        read: dict[tuple[int, bytes], float] = {}
+        for state, weight in zip(step.states, weights):
+            row = index.get(state)
+            if row is None or chain.kernel[row] < 0:
+                continue
+            k, held = int(chain.kernel[row]), met[row]
+            total += weight
+            key = (k, held.tobytes())
+            if key not in read:
+                span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
+                succ, prob = kernels.k_succ[span], kernels.k_prob[span]
+                units = {tuple(self._units(int(i))) for i in np.flatnonzero(held)}
+                drop = np.zeros(len(succ), dtype=bool)
+                for members in units:
+                    drop |= met[succ][:, list(members)].sum(axis=1) < held[list(members)].sum()
+                read[key] = float(prob[drop].sum())
+            lost += weight * read[key]
+        return lost / total if total > 0 else 0.0
+
+    def thrown_lines(self, step: Step) -> list[str]:
+        """One note per step the uses of `step` send the item on to that throws away wanted mods it holds (`thrown`): R24 step 4's Exalted
+        Orb sends ≈67% of uses back to step 2's essence, which rerolls the resistance the item held (#1954, #1942, #1800, #1798)."""
+        places: dict[int, list] = {}
+        if step.action is None or step.action.label == DRAW_LABEL or self.rerolls(step):
+            return []  # a bought listing's mods are no progress (its caption says the next step rerolls them); a step that rerolls says so itself
+        for edge in step.edges:
+            lost, rerolls = self.thrown(step, edge)
+            if lost:
+                place = places.setdefault(edge.to, [[], 0.0, rerolls])
+                place[0].extend(word for word in lost if word not in place[0])
+        for to, place in places.items():  # the share of every use that goes there, as the step's list counts it (crafter on R14 step 13)
+            place[1] = math.fsum(edge.chance for edge in step.edges if edge.to == to)
+        lines = []
+        of = "the items go on to" if self.wipe_senders(step) else "uses send the item to"  # a start over's second orb: its row reads what the orb made, no use (#1961)
+        for to, (lost, share, rerolls) in sorted(places.items()):
+            there = self.flow.steps[to - 1]
+            locked = rerolls and there.action is not None and self.lock_reroll_note(there.action, there) is not None
+            # under a side lock the reroll keeps the locked side (crafter on R20: "rerolls the item" read as Mine T1 lost too)
+            what = "rerolls the side its lock does not hold, the lock among them" if locked else "rerolls the item" if rerolls else "takes mods off the item"
+            fractured = rerolls and any(getattr(state, "fractured", ()) for edge in step.edges if edge.to == to for state in edge.states)
+            lines.append(
+                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses what it holds of "
+                f"{_and(lost, 'or')}" + ("; a fractured mod stays" if fractured else "")  # said only where an item there holds one (crafter on R20)
+            )
+        return lines
 
     def rerolls(self, step: Step) -> bool:
         """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of
@@ -4538,7 +4722,7 @@ class _View:
         p90 = said if said is not None else f"{total(risk.p90.value)} or less" if math.isfinite(risk.p90.value) else "no finish in 9 runs of 10"
         success = risk.success_probability.value
         interval = self.inp.interval
-        uses = self.price_uses()  # each price the policy buys with, its source and marks (#616, OR-7, OR-23)
+        uses = self.named_uses(self.price_uses())  # each price the policy buys with, its source and marks (#616, OR-7, OR-23)
         if interval is None:
             approximate = approximate_page_lines(approximate_inputs(plan, self.inp.policy, self.data, uses))
             rule = ()
@@ -4944,6 +5128,11 @@ def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Targe
     return guide_plan(data, target, plan.prices if prices is None else prices, labels)
 
 
+PRICES_FIELD = "Prices"  # the goal card's field of every price the page uses
+AFTER_EACH_USE = "After each use"  # the label of a step's list of what to look at after a use
+FREE_SPEND = 0.005  # Chaos: a spend gap under half a hundredth of a Chaos is the planner's epsilon cost of a free step, not money (#2088)
+
+
 def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | None, figures: tuple[float, float] | None = None, reading: str = "") -> Field | None:
     """The block near the top of the page that says how the plan stands against the guide's route and where the two part (#1584, OR-46,
     OR-59): the two costs and their ratio, then the kinds of step whose spend differs most, the largest first, each by its name, its Chaos and
@@ -4999,7 +5188,8 @@ def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | Non
     if not split or same:
         return Field(AGAINST_GUIDE, tuple(lines))
     gap = {kind: abs(ours.get(kind, 0.0) - theirs.get(kind, 0.0)) for kind in set(ours) | set(theirs)}
-    kinds = sorted((kind for kind in gap if gap[kind] > 0), key=lambda kind: (-gap[kind], kind))
+    # a step that costs a player nothing (a draw's check, an unveil: the planner's epsilon) is no difference of spend (#2088, R13 step 2)
+    kinds = sorted((kind for kind in gap if gap[kind] >= FREE_SPEND), key=lambda kind: (-gap[kind], kind))
     named, rest = kinds[:SHOWN_DIFFERENCES], kinds[SHOWN_DIFFERENCES:]
 
     def spent(kind: str, cost: dict[str, float], used: dict[str, float]) -> str:
@@ -5047,6 +5237,33 @@ def with_block(section: RouteSection, block: Field | None) -> RouteSection:
     fields = list(section.goal.fields)
     at = next((i + 1 for i, field in enumerate(fields) if field.label == PROOF), 0)
     fields.insert(at, block)
+    return replace(section, goal=replace(section.goal, fields=tuple(fields)))
+
+
+GUIDE_ONLY_PRICE = "; used only by the guide's route, priced for the comparison with it"
+
+
+def with_guide_prices(section: RouteSection, data: GameData, uses: tuple[PriceUse, ...]) -> RouteSection:
+    """`section` with the prices of the guide's route that its own price list lacks, each with its source and date, at the end of its
+    "Prices" (#1943, OR-7): the block against the guide states the guide's spend on a currency the plan does not use, and a player checks
+    that figure by its price, as he checks every price the plan buys. A page that draws the guide's route has them in its own section."""
+    fields = list(section.goal.fields)
+    at = next((i for i, field in enumerate(fields) if field.label == PRICES_FIELD), None)
+    if at is None or not uses:
+        return section
+    listed = {line.text.split(":", 1)[0] for line in fields[at].lines}
+    more = []
+    for use in uses:
+        if use.source == UNIT_WORDS:  # the Chaos Orb, the unit every price is in: no market, nothing to check
+            continue
+        text = plain_base_names(data, use_line(use))
+        name = text.split(":", 1)[0]
+        if name not in listed:
+            listed.add(name)
+            more.append(Line(text + GUIDE_ONLY_PRICE))
+    if not more:
+        return section
+    fields[at] = replace(fields[at], lines=(*fields[at].lines, *more))
     return replace(section, goal=replace(section.goal, fields=tuple(fields)))
 
 
@@ -5169,11 +5386,14 @@ def route_page(
     if route is not None and given is not None:
         drawn = build_section(given_route_input(judged, route, given), data, buy, prefix="g-", anchor="given", route_field=False)
     guide_rows = None if drawn is None else drawn.rows
+    guide_uses: tuple[PriceUse, ...] = ()
     if drawn is None and beside is not None and beside.given is not None:  # the guide's rows, for the block only: the page draws no section of them
         guide_rows = cost_rows(given_route_input(beside.judged, beside.route, beside.given), data, buy)
+        guide_uses = price_uses(beside.judged, beside.given.policy, solve_uses=False, chain=beside.given.chain)
     if guide is not None:
         cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)  # the plan's cost as the proof sentence says it (`proof_words`)
         policy = with_block(policy, against_guide(policy.rows, guide_rows, (cost, guide), reading))
+        policy = with_guide_prices(policy, data, tuple(use for use in guide_uses if use.name != plan.start_price.name))  # the start is the plan's (#1956)
     elif beside is not None and beside.refused:  # the guide's route could not be priced and its file records no figure: the block says why (#1699)
         policy = with_block(policy, Field(AGAINST_GUIDE, (Line(f"not compared with the guide's route: {beside.refused}"),)))
     sections = (policy,)

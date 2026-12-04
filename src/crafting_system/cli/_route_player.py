@@ -221,7 +221,8 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
     if unpriced:
         said.append(f"{_names(order(unpriced))}, whose price no market count backs: nothing shows the market holds that many")
     # the direction first: "may be a lower figure" was read as "may cost less" (crafter on R20, R17)
-    head = "The average cost above is too low, a lower figure" if past else "The average cost above may be too low, a lower figure"
+    # "too low, a lower figure" did not parse (crafter on R10, #2103): the figure's name in brackets, as a clause of its own
+    head = "The average cost above is too low, so read it as a lower figure of the craft's cost" if past else "The average cost above may be too low, so read it as a lower figure of the craft's cost"
     tail = "the craft costs more than this page says" if past else "the craft may cost more than this page says"
     names = frozenset(name for parts in (past, capped, unpriced) for _, name, _ in parts)
     return f"{head}: over the whole craft the plan buys {'; and '.join(said)}. If so, {tail}, by an amount no price reading shows.", names
@@ -261,7 +262,8 @@ def resting_line(view, uses, counted, whole: float, said: frozenset[str] = froze
     if beyond:
         # a count used up one at a time over the craft, never a buy at once ("you can buy that many" read as nonsense, readers of w0256)
         line += f" Nothing shows the market holds that many over the whole craft: {_names(beyond)}."
-    return line + " If they cost more, or cannot be had, the plan costs more."
+    # whether the market holds that many is `market_line`'s own sentence when it names any good: said once (#2103)
+    return line + (" If they cost more, the plan costs more." if said else " If they cost more, or cannot be had, the plan costs more.")
 
 
 USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)
@@ -379,9 +381,12 @@ def _steps_of(view, rows) -> dict[str, list[int]]:
             continue
         priced = view.plan.offer_of(step.action)
         stand_ins = priced.offer.action.stand_ins(view.data)
+        # a start over's second orb is used in the start over's row, its own row only reads what it made (#1961)
+        senders = view.wipe_senders(step)
         for name, *_ in priced.parts:
             for each in ([stand_ins[name].goods] if name in stand_ins else [name]):
-                found.setdefault(each, []).append(step.number + 1)
+                at = found.setdefault(each, [])
+                at.extend(row for row in (senders or [step.number + 1]) if row not in at)
     for at, step in enumerate(view.finishing):
         for name, *_ in step.priced.parts:
             found.setdefault(name, []).append(view.finish_row + at)
