@@ -281,6 +281,9 @@ class Net:
     # second of noise decided whether a round finished the search round that made its cheap plan: R09 119.01 c or 214.86 c, R08 174.84 c or
     # 278.26 c at the ten-minute net, the round's search cut in its third round or just after it. None: the share holds (no plan in hand)
     beyond: tuple[float | None, int | None, float] | None = None
+    # a search follows the bound's build (#1944): with a plan in hand on the clock it keeps its minimum of the share (`_envelope_plan.keeps`);
+    # False for a build asked only for its offers' floors (`_rounds.FloorsPass`), which no search follows
+    search_after: bool = True
 
 
 YIELDED = (

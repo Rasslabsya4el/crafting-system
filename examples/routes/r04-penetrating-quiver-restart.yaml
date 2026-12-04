@@ -28,6 +28,12 @@
 #      whose one rolled prefix is already the target's: 159,804.64 Chaos, not what a player does.
 #   c. The last rule `restart` (buy the quiver again) catches what is left: a state with no fractured Pierce that the guide's steps 2 to 4 do
 #      not cover. The completion never reaches it with a fractured Pierce on the quiver, where it would throw the Pierce away.
+#   d. Step 8 of the guide is EDITED too (#1928). Its words, "Use two Exalted Orb", have no condition on what the first one gave. A first
+#      Exalted Orb that lands Life or Bow damage below the target's top tier leaves a quiver that no mod added can make the target (an item
+#      takes one mod of a family), and (a) then takes the craft off for step 5's reroll: a second Exalted Orb there is thrown away with the
+#      quiver. So the second Exalted Orb is used only where the first gave the target's top-tier Life or Bow damage (three rules, as (b)'s);
+#      otherwise (a) acts at once. A completed route never adds to an item adding can no longer finish (src/crafting_system/cli/_route.py,
+#      "A COMPLETED ROUTE"; checked by cli/_route_completion.py on every state the route reaches).
 # Before #599 this file had the last rule only: every gap bought a new quiver and lost a fractured Pierce (1,041 Chaos of Fracturing Orbs at
 # 1 in 4 on average), 297,863 Chaos in all against 209,294 with the additions.
 #
@@ -98,9 +104,24 @@ rules:
           status: passing
     do: "Bench craft (7-12)% increased Attack Speed"
 
-  # Step 8: the metamod is on the quiver, the Pierce is fractured, the Strength and the arrow are there:
-  # an Exalted Orb while a prefix is free. (Prefixes full before the Exalted Orbs, or full of the wrong
-  # tiers after them, is a gap of the guide: it names no way out.)
+  # Step 8: the metamod is on the quiver, the Pierce is fractured, the Strength and the arrow are there: an Exalted Orb while a prefix is free.
+  # NOT IN THE GUIDE (d), an edit of step 8 like (b)'s of step 7: the second Exalted Orb only where the first one gave the target's top-tier
+  # Life or Bow damage. Two prefixes free (the first rule: no Exalted Orb yet), or one free and the other the target's top-tier Life (the
+  # second) or top-tier Bow damage (the third). Where the first Exalted Orb gave a Life or Bow damage below the top tier, the quiver can no
+  # longer become the target by adding mods: (a) takes the craft off and step 5 rerolls, and the second Exalted Orb would be spent on a quiver
+  # thrown away (#1928, the completion's rule "never add to a ruined item", cli/_route_completion.py). Until #1928 the rule asked one free
+  # prefix only, and the guide figure was 90,102.08 Chaos.
+  - when:
+      rarity: rare
+      fractured: [{family: Pierce}]
+      crafted_mods: true
+      open_prefixes: 2
+      requirements:
+        - family: Strength
+          status: passing
+        - family: AdditionalArrows
+          status: passing
+    do: Exalted Orb
   - when:
       rarity: rare
       fractured: [{family: Pierce}]
@@ -111,9 +132,25 @@ rules:
           status: passing
         - family: AdditionalArrows
           status: passing
+        - family: IncreasedLife
+          status: passing
+    do: Exalted Orb
+  - when:
+      rarity: rare
+      fractured: [{family: Pierce}]
+      crafted_mods: true
+      open_prefixes: 1
+      requirements:
+        - family: Strength
+          status: passing
+        - family: AdditionalArrows
+          status: passing
+        - family: DamageWithWeaponTypeSkill
+          status: passing
     do: Exalted Orb
 
-  # NOT IN THE GUIDE (a): the metamod is on and no prefix is free for an Exalted Orb (the prefixes are full, of the wrong tiers or of other mods): the game refuses
+  # NOT IN THE GUIDE (a): the metamod is on and step 8 has no Exalted Orb left to give (the prefixes are full, of the wrong tiers or of other
+  # mods, or one is free and the other is not the target's top tier, (d)): the game refuses
   # an essence while "Cannot roll Attack Modifiers" is on the quiver, so take the craft off first (step 9 of the guide) and go back to step 5.
   - when:
       rarity: rare
