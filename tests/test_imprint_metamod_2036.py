@@ -14,7 +14,7 @@ its restore (the free-action epsilon `r`), and the bench craft `Cannot roll Atta
   the last prefix and only a restore undoes it.
 * Filter, then imprint (allowed now): `V = d + 8(b + e) + 7r = 2 + 72 = 74`.
 * Imprint, then filter (all the rule of #1567 allowed: the restore takes the filter off, so it is crafted again each try):
-  `V = 8(b + d + e) + 7r = 88`. Slamming without the filter is dearer still (one hit in 12.25 of the attempts that do not end).
+  `V = 8(b + d + e) + 7r = 88`. Slamming without the filter is dearer still (the prefix pool holds the attack mods, 4,250 more: one prefix hit in 12.25 slams).
 """
 
 import dataclasses
@@ -130,6 +130,8 @@ def test_the_gate_admits_only_the_locks_and_the_tag_filters_and_the_multimod_bes
     cold = ("ColdResist1", False)
     assert not pruned(*WANTED, cold)
     assert not pruned(*WANTED, cold, (NO_ATTACK, True))  # the tag filter: kept in the imprint
+    assert not pruned(*WANTED, cold, (SUFFIX_LOCK, True))  # a lock of a side
+    assert not pruned(*WANTED, cold, ("StrDexMasterItemGenerationCannotRollCasterAffixes", True))  # the other tag filter
     assert pruned(*WANTED, cold, (STAT_CRAFT, True))  # a bench mod of a stat: comes off and goes back on at its price
     assert pruned(*WANTED, (NO_ATTACK, True), (MULTIMOD, True))  # the multimod beside one filter holds nothing it needs
     assert not pruned(*WANTED, (SUFFIX_LOCK, True), (NO_ATTACK, True), (MULTIMOD, True))  # beside a lock and a filter it is what lets them sit together
