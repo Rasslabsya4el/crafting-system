@@ -4128,7 +4128,7 @@ class _View:
                 if gone and (rerolls or gone == len(succ)):
                     (leaves.add(i) if group is None else groups.add(tuple(members)))
         words = [self.tier_named(i) for i in sorted(leaves)]
-        words += ["one of " + _and([self.tier_named(i) for i in members], "or") for members in sorted(groups)]
+        words += ["a " + " / ".join(dict.fromkeys(self.leaf_name(i) for i in members)) + " mod of the asked tier" for members in sorted(groups)]
         return list(dict.fromkeys(words)), rerolls
 
     def thrown_lines(self, step: Step) -> list[str]:
@@ -4149,8 +4149,8 @@ class _View:
             there = self.flow.steps[to - 1]
             what = "rerolls the item" if rerolls else "takes mods off the item"
             lines.append(
-                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: any of "
-                f"{_and(lost, 'or')} the item holds there is thrown away" + (" (the reroll may make it again)" if rerolls else "")
+                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses any of "
+                f"{_and(lost, 'or')} it holds" + (" (the reroll may make it again)" if rerolls else "")
             )
         return lines
 
