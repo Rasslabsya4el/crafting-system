@@ -62,6 +62,9 @@ def test_the_share_starts_at_a_full_copy_then_is_one_and_a_half_times_the_larges
         ((323.0, 1_115.0), 5_300.0, 5_300.0, 3),
         # a kind that copied what R14's search did at once (0.34): charged 0.51, 2,700 MB: 2
         ((1_800.0, 5_300.0), 5_300.0, 5_300.0, 2),
+        # a kind measured low (30 of 1,100 MB: 0.027, the least charge 0.20) but only beside a parent under a third of #1813's 5,300 MB: charged
+        # what R14's search copied at once, 0.34, 1,802 MB: 3 (at 0.20 six would fork, and six copying 0.34 at once hold 16.1 GB)
+        ((30.0, 1_100.0), 5_300.0, 5_300.0, 3),
         # R20's round 5, in one process since #1813 (parent 6,322 MB), its kind copying what round 3 did (554 of 1,678 MB, 0.330): charged
         # 0.495, 3,131 MB: 1
         ((554.0, 1_678.0), 6_322.0, 6_322.0, 1),
@@ -135,7 +138,7 @@ def test_on_this_machine_a_pool_under_a_net_notes_what_its_workers_held_of_their
             kind = pool.kind
     share, why = parallel.worker_share(kind)
     assert why != "no worker of this kind measured yet: a full copy"
-    assert 0.0 < parallel._shares[kind] < 2.0, (parallel._shares[kind], parent)
+    assert 0.0 < parallel._shares[kind][0] < 2.0, (parallel._shares[kind], parent)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory is read from /proc")

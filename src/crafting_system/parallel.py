@@ -59,12 +59,14 @@ READ_SHARE = 20.0  # a net's question reads the proportional sizes at most once 
 
 MARGIN = 1.5  # a forked worker is charged this many times the most a worker of its kind copied at once (`worker_share`, #2074)
 LEAST_SHARE = 0.20  # and never under this share of this process: what a worker grew to over minutes beside a parent it copied 0.08 to 0.15 of
+VOUCH = 3.0  # a kind's measure vouches for a parent up to this many times the largest it was measured beside; past it the charge is at least:
+AT_ONCE_SHARE = 0.34  # what R14's search copied at once beside 5.3 GB (#1813: six workers took 10.7 GB in 4 s)
 START_SHARE = 1.0  # the share charged before any worker of the pool's kind has been measured: a full copy of this process (#1813)
 SHARE_FROM_MB = 1_024.0  # a worker's share is measured only beside a parent of at least this size: below it a worker's own pages are its interpreter's
 COPY_SECONDS = 10.0  # a pool's workers are measured once: at its first look this many seconds after the fork, or at its end if it lived less
 
 _memory_net: float | None = None  # the limit in MB of the run's memory net (`memory_net`), None when no net is set
-_shares: dict[str, float] = {}  # kind of pool -> the largest share of its parent a worker of that kind held of its own in this process (`record_worker`)
+_shares: dict[str, tuple[float, float]] = {}  # kind of pool -> (the largest share a worker of it copied at once, the largest parent it was measured beside)
 _sink: list = [None]  # where a pool that forks fewer workers than asked says so (`say_to`), None: nowhere
 _frozen: list = [0, False]  # how many forked pools of this process hold its objects frozen now, and whether they thaw them when the last closes
 _dear: list = [-math.inf, None, None]  # when a net's question may next read the proportional sizes, the last reading, and the group's figure read with it (`held_mb`)
@@ -190,10 +192,11 @@ def record_worker(kind: str, own: float, parent_mb: float) -> None:
     the fork): the share the next pools of the kind are charged for a worker is never under the largest so noted (`worker_share`). A parent under
     `SHARE_FROM_MB` notes nothing: a worker's own pages there are its interpreter's (R24: 90 MB beside 298 MB), not a share of its parent."""
     if parent_mb >= SHARE_FROM_MB and own >= 0.0:
-        _shares[kind] = max(_shares.get(kind, 0.0), own / parent_mb)
+        share, beside = _shares.get(kind, (0.0, 0.0))
+        _shares[kind] = (max(share, own / parent_mb), max(beside, parent_mb))
 
 
-def worker_share(kind: str | None) -> tuple[float, str]:
+def worker_share(kind: str | None, own: float | None = None) -> tuple[float, str]:
     """The share of this process a forked worker of a pool of this kind is charged at the fork (`fork_room`), and where it comes from (#2074).
 
     `MARGIN` times the largest share a worker of the kind was measured to hold of its own in this process `COPY_SECONDS` after its fork, or at its
@@ -206,16 +209,25 @@ def worker_share(kind: str | None) -> tuple[float, str]:
     minutes grow to about 1.4 to 2 times that (R24's six workers beside 5.38 GB took the tree to 11.3 to 12.0 GB: 0.20 a worker). The margin
     covers that growth at the fork, the wait's net the rest. Against #1813's case: R14's search copied 0.34 at once (six workers took 10.7 GB of
     a 5.3 GB parent in 4 s) and R20's round 3 0.33 within 44 s; R14's own pools measure 0.21 to 0.29 at 10 s, charged 0.32 to 0.44, so beside
-    5.3 GB R14 forks 2 to 4, whose at-once copies (5.3 + 4 x 1.8 = 12.5 GB at most) the wait stops under the 16 GB of its scope. A constant
+    5.3 GB R14 forks 2 to 4, whose at-once copies (5.3 + 4 x 1.8 = 12.5 GB at most) the wait stops under the 16 GB of its scope; and a kind
+    measured only beside a parent under a third of the one it forks from (`VOUCH`) is charged at least what R14's search copied at once
+    (`AT_ONCE_SHARE`), since the copy of a larger parent is not shown by it (checker: R14's pools were measured beside 1.1 GB only). A constant
     0.35 floor left R24 3 of 6 workers beside 5.4 GB for 50 of its 55 minutes of pools, about 51 minutes later to its 29 Nov plan (audit 150).
     (Over a pool's whole life workers held more, what they made included: R06's first keys build 0.51 to 0.83, R14 0.57 to 0.64, R20 0.80 to
     0.87; H91, H100. The wait stops those as they grow.)"""
-    seen = _shares.get(kind) if kind is not None else None
-    if seen is None:
+    measured = _shares.get(kind) if kind is not None else None
+    if measured is None:
         return START_SHARE, "no worker of this kind measured yet: a full copy"
+    seen, beside = measured
     if MARGIN * seen <= LEAST_SHARE:
-        return LEAST_SHARE, f"the least charge (the most a worker of this kind copied at once was {seen:.0%})"
-    return MARGIN * seen, f"{MARGIN:g} times the most a worker of this kind copied at once, {seen:.0%}"
+        share, why = LEAST_SHARE, f"the least charge (the most a worker of this kind copied at once was {seen:.0%})"
+    else:
+        share, why = MARGIN * seen, f"{MARGIN:g} times the most a worker of this kind copied at once, {seen:.0%}"
+    if own is not None and own > VOUCH * beside and share < AT_ONCE_SHARE:
+        # measured only beside a parent under a third of this one (R14's pools beside 1.1 GB, its search of #1813 beside 5.3 GB): what a
+        # worker copies at once of a larger parent is not shown, and R14's search copied 0.34 of 5.3 GB in 4 s
+        share, why = AT_ONCE_SHARE, f"what R14's search copied at once: this kind was measured beside {beside:,.0f} MB at most ({why})"
+    return share, why
 
 
 def forget_workers() -> None:
@@ -255,7 +267,7 @@ def fork_room(workers: int, kind: str | None = None) -> int:
     held = held_mb()
     if own is None or held is None or own <= 0.0:
         return workers
-    share, why = worker_share(kind)
+    share, why = worker_share(kind, own)
     charge = share * own
     fits = min(workers, int((limit - held) // charge))
     figures = (
