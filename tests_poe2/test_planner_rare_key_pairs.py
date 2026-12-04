@@ -11,7 +11,9 @@ another mod of its groups that meets the same requirements (#1988: on a wand, an
 other tags), and half the time its crafted mark moved to a random mod or taken off; a pair counts when the key says X and Y are one
 (a moved mark is one key only where the key drops the mark, no replacing essence offered). #1896's checker ran such a check by hand
 (~1,440 pairs, no difference); this keeps it, at 1,440 pairs. #1988 adds an Attuned Wand of the pinned export, where explicit mods
-add tags that refuse mods of other groups, for two goals, at 180 pairs each.
+add tags that refuse mods of other groups, for two goals, at 180 pairs each. #2015 adds the side omens of the rare orbs (Exalted with
+Sinistral, Dextral and Greater Exaltation and Greater with a side, Chaos with Sinistral and Dextral Erasure, Annulment with
+Sinistral and Dextral Annulment, every tier), offered as the planner offers them, for the two goals at 90 pairs each (the Greater omen makes each pair dear).
 """
 
 import dataclasses
@@ -24,7 +26,7 @@ from test_planner_rare import BASE
 
 from crafting_system_poe2.abstraction import Keying
 from crafting_system_poe2.actions import Annulment, Chaos, Exalted, OrbTier, ReplaceWithEssence
-from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, pool
+from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, Side, pool
 from crafting_system_poe2.planner import offers_for
 from crafting_system_poe2.planner.search import Search
 from crafting_system_poe2.prices.price_file import load_price_file
@@ -34,6 +36,11 @@ PAIRS = 360  # per goal and offer set: 4 x 360 = 1,440 pairs
 T1 = dataclasses.replace(MOVEMENT_SPEED_BOOTS, requirements=(Requirement(("MovementVelocity",)),))
 GOALS = {"T1": T1, "reference craft 1": MOVEMENT_SPEED_BOOTS}
 ORBS = (*(orb(tier) for orb in (Exalted, Chaos) for tier in OrbTier), Annulment())
+OMEN_ORBS = (
+    *(Exalted(tier, side, greater) for tier in OrbTier for side in (None, *Side) for greater in (False, True) if side or greater),
+    *(Chaos(tier, side) for tier in OrbTier for side in Side),
+    *(Annulment(side) for side in Side),
+)
 
 
 @pytest.fixture(scope="module")
@@ -122,6 +129,15 @@ def test_pairs_of_one_key_give_every_rare_action_the_same_outcomes_by_key(data, 
     actions = (*ORBS, *(action for action in offered if isinstance(action, ReplaceWithEssence)))
     assert any(isinstance(action, ReplaceWithEssence) for action in actions) is replacing
     check_pairs(data, key, actions, BOOTS, f"1915 {goal} {replacing}")
+
+
+@pytest.mark.parametrize("goal", GOALS)
+def test_pairs_of_one_key_give_every_side_omen_orb_the_same_outcomes_by_key(data, prices, goal):
+    """#2015: the orbs with their side omens stay in `POOL_ONLY_ON_A_RARE` (the key's module docstring says why); every one of them,
+    offered by the planner, gives two rares of one key the same distribution over keys, or the same refusal."""
+    search, offered = searched(data, prices, GOALS[goal], False)
+    assert set(OMEN_ORBS) <= set(offered) and search.key.reader is None
+    check_pairs(data, search.key, OMEN_ORBS, BOOTS, f"2015 {goal}", count=PAIRS // 4)
 
 
 def check_pairs(data, key, actions, base, seed, count=PAIRS):
