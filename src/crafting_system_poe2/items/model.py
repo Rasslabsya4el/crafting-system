@@ -286,7 +286,9 @@ class Item:
     """A concrete PoE2 item. Construction checks only what needs no game data; see the module docstring.
 
     `implicits` are mod ids of the base's implicits (the base's own, all of them, by default: `build`). `unrevealed` holds the side
-    of each unrevealed desecrated slot. `raised` is what the item's socket-bound augments add to its limits.
+    of each unrevealed desecrated slot. `raised` is what the item's socket-bound augments add to its limits. `unrevealed_floor` is
+    the minimum modifier level the reveal of the unrevealed slot is cut by: the floor of the bone that made it (an Ancient bone's 40,
+    `desecration.ancient_floor_on_reveal`, #2025), None for any other bone; set only while the item holds an unrevealed slot.
     """
 
     base_id: str
@@ -300,6 +302,7 @@ class Item:
     sanctified: bool = False
     mirrored: bool = False
     raised: LimitRaise = field(default_factory=LimitRaise)
+    unrevealed_floor: int | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -322,6 +325,8 @@ class Item:
         fractured = [mod.mod_id for mod in self.mods if mod.fractured]
         if len(fractured) > 1:
             raise StateError(f"{len(fractured)} fractured mods ({', '.join(fractured)}); an item has at most one ({ONE_FRACTURE.id})")
+        if self.unrevealed_floor is not None and not self.unrevealed:
+            raise StateError(f"a reveal floor of {self.unrevealed_floor} on an item with no unrevealed slot; the floor is the bone's, kept with its slot")
         if self.sanctified and self.rarity is not Rarity.RARE:
             raise StateError(f"a {self.rarity} item cannot be sanctified; only a rare is ({SANCTIFICATION.id})")
         if self.quality.percent < QUALITY_MAX.value["min"]:

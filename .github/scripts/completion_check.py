@@ -4,7 +4,8 @@
 
 Plans the benchmark route (`solver="packed"`), reads its completed route (`BenchmarkRoute.completed`) on the walked graph and lists every
 state where a `restart` that the guide does not have fires while an action of the guide's own rules is legal: the restart throws away progress
-the guide's loop could keep (`cli/_route_completion.py`). Prints each loss (the state, the line of the added rule, the legal actions) and writes
+the guide's loop could keep (`cli/_route_completion.py`), and every state where it spends an action that only adds mods on an item
+adding can no longer finish (#1928). Prints each loss (the state, the line of the added rule, the legal actions) and writes
 `OUT_DIR/completion.json`. Exit code 0 when there is none, 1 when there is one. R04 and R14 must pass (R14 since #619).
 
 Never run on a PC: the plan of R04 takes about 10 minutes and 6 GB, R14's about 40 minutes and 9 GB. Run by `.github/scripts/heavy_dispatch.py`
@@ -23,7 +24,7 @@ def main(argv: list[str]) -> int:
     from crafting_system.cli import _benchmark, load_route, make_plan
     from crafting_system.planner import _packed
     from crafting_system.cli._report import describe_state
-    from crafting_system.cli._route_completion import walked_losses
+    from crafting_system.cli._route_completion import walked_losses, walked_waste
     from crafting_system.config import find_project_root
     from crafting_system.data import load_game_data
     from crafting_system.prices import load_price_file
@@ -56,8 +57,16 @@ def main(argv: list[str]) -> int:
     say(f"{bench.id}: {len(rows)} state(s) where a restart the guide does not have fires while a guide action is legal")
     for row in rows[:20]:
         say(f"    line {row['rule_line']}, legal {', '.join(row['legal'])}: {row['description']}")
-    (out / "completion.json").write_text(json.dumps({"route": bench.id, "completed": bench.completed, "losses": rows}, indent=1), encoding="utf-8")
-    return 1 if rows else 0
+    # the second clause (#1928): no action that only adds mods on an item adding can no longer finish, on the route's own walk
+    waste = [
+        {"rule_line": w.rule_line, "action": w.action, "description": describe_state(plan, data, w.state)}  # type: ignore[arg-type]
+        for w in walked_waste(plan, completed, data)
+    ]
+    say(f"{bench.id}: {len(waste)} state(s) where the route adds to an item adding can no longer finish")
+    for row in waste[:20]:
+        say(f"    line {row['rule_line']}, {row['action']}: {row['description']}")
+    (out / "completion.json").write_text(json.dumps({"route": bench.id, "completed": bench.completed, "losses": rows, "waste": waste}, indent=1), encoding="utf-8")
+    return 1 if rows or waste else 0
 
 
 if __name__ == "__main__":

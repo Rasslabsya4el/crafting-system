@@ -50,19 +50,26 @@ def listing(items, said, shares):
     )  # fmt: skip
     fake.failure_tied = lambda step, failing: _View.failure_tied(fake, step, failing)
     fake.kept_words = lambda step, failing: _View.kept_words(fake, step, failing)
+    return wire(fake)
+
+
+def wire(fake):
+    """The methods that say the tie (#1978), bound to the fake."""
+    for name in ("rows_said", "_first_row", "_loss_pairs", "_loss_shared"):
+        setattr(fake, name, (lambda method: lambda *args, **kwargs: method(fake, *args, **kwargs))(getattr(_View, name)))
     return fake
 
 
 def test_a_failure_line_names_the_line_of_the_list_that_takes_its_item_where_their_shares_could_be_matched():
     lost = edge("failure", [LOST], lost=(1,), chance=0.16)
-    step = SimpleNamespace(edges=(edge("goal", []), lost))
+    step = SimpleNamespace(edges=(edge("goal", [], chance=0.05, to=None), lost), number=7)
     fake = listing([[KEPT], [LOST, OTHER_LAST]], ["no unwanted suffix and exactly one free suffix", ""], [0.159, 0.45])
     assert _View.failure_rows(fake, step, [lost]) == {id(lost): (3,)}  # line 1 is the target, so "anything else" is line 3
     assert _View.kept_words(fake, step, [lost]) == ""  # the last line takes the failure item: that line names it
     assert _rows_said((3,)) == FAILURE_ROW.format(rows=3) == "; line 3 of the list above takes it"
     assert _rows_said((2, 3)) == "; lines 2 and 3 of the list above take it" and _rows_said(()) == ""
     # no target on the step: the list starts with the rows
-    assert _View.failure_rows(fake, SimpleNamespace(edges=(lost,)), [lost]) == {id(lost): (2,)}
+    assert _View.failure_rows(fake, SimpleNamespace(edges=(lost,), number=7), [lost]) == {id(lost): (2,)}
     # no line of another share alike: the player has nothing to match wrongly, the failure line is left as it was
     fake = listing([[KEPT], [LOST, OTHER_LAST]], ["no unwanted suffix and exactly one free suffix", ""], [0.30, 0.45])
     assert _View.failure_rows(fake, step, [lost]) == {}
@@ -79,7 +86,7 @@ def test_the_last_line_says_what_its_items_kept_where_it_is_the_same_items_other
     # R20 step 4 by hand: the failure ("Mine lost, this step again", 0.6%) lands on line 1; "anything else" (0.6%) takes the same item's
     # other result, the unwanted suffix gone and the Mine T1 kept
     lost = edge("failure", [LOST], lost=(1,), chance=0.006)
-    step = SimpleNamespace(edges=(lost,))
+    step = SimpleNamespace(edges=(lost,), number=3)  # "this step again"
     fake = listing([[LOST], [KEPT]], ["exactly one unwanted suffix", ""], [0.21, 0.006])
     assert _View.kept_words(fake, step, [lost]) == KEPT_IN_ROW.format(names="Mine Damage T1") == " (such an item still holds Mine Damage T1)"
     assert _View.failure_rows(fake, step, [lost]) == {id(lost): (1,)}
@@ -111,6 +118,7 @@ def test_the_failure_line_as_printed_ends_with_the_line_that_takes_its_item():
         edge_phrase=lambda step, edge: ("Mine Damage T1 lost", None), loss_share=lambda step, edge: "≈0.6% of uses",
         failure_rows=lambda step, failing: {id(lost): (3,)}, link=lambda text, to: Line(text, f"#s{to}", f"→ step {to}"),
     )  # fmt: skip
+    wire(fake)
     (line,) = _View.failure_lines(fake, step, [lost])
     assert line.text == "Mine Damage T1 lost, this step again (≈0.6% of uses); line 3 of the list above takes it" and line.href == "#s4"
 
@@ -129,6 +137,7 @@ def test_a_loss_with_several_ways_on_names_each_way_s_list_line_in_its_place():
         failure_rows=lambda step, failing: {id(ways[0]): (6,), id(ways[1]): (4,), id(ways[2]): (5,)},
         link=lambda text, to: Line(text, f"#s{to}", f"→ step {to}"),
     )  # fmt: skip
+    wire(fake)
     (line,) = _View.failure_lines(fake, step, ways)
     assert line.text == (
         "Life T1 lost; the item then goes on: then Essence (50.00% of uses; line 6 of the list above takes it); then Benchcraft (0.18% of uses; "

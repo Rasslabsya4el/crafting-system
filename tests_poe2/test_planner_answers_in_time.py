@@ -56,14 +56,14 @@ def test_the_plan_takes_the_start_price_from_start_price_alone(data, ruin_priced
         return 2.5, "a figure of the test"
 
     monkeypatch.setattr(entry, "start_price", priced)
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), desecration=False)
     assert asked == [(plan.goal.base_id, 82)] and (plan.start_price, plan.start_fact) == (2.5, "a figure of the test")
 
 
 def test_a_refusal_for_want_of_a_base_says_the_fetch_reads_it(data, ruin_priced):
     target = dataclasses.replace(MOVEMENT_SPEED_AND_RUIN, item_level=83)
     with pytest.raises(PlanRefused) as refused:
-        plan_target(target, ruin_priced, data, budget=Budget.unlimited())
+        plan_target(target, ruin_priced, data, budget=Budget.unlimited(), desecration=False)
     reason = str(refused.value)
     assert f'python -m crafting_system_poe2.prices fetch --out FILE --base "{BOOTS_NAME}@83"' in reason
     assert "no fetch yet" not in reason
@@ -116,7 +116,7 @@ def test_a_state_that_takes_seconds_is_cut_and_the_run_answers_within_five_perce
     net = 4.0
     began = time.perf_counter()
     with pytest.raises(PlanRefused, match=r"^the search stopped 0\.\d s before the time limit of 4 s, to leave room for what follows \(3\.\d s spent\): no plan found yet; ") as refused:
-        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net))
+        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net), desecration=False)
     spent = time.perf_counter() - began
     assert limits.WALK_SHARE * net <= spent <= net * (1 + AFTER_NET)
     assert "Slow Orb" in str(refused.value)
@@ -128,7 +128,7 @@ def test_a_cut_inside_a_state_keeps_the_actions_built_before_it_and_drops_what_t
     with the states only it had met."""
     monkeypatch.setattr(search_module, "KEY_ASK", 1)
     goal = resolve_target(MOVEMENT_SPEED_AND_RUIN, data)
-    offers = entry.offers_for(data, goal.base_id, ruin_priced).offered
+    offers = entry.offers_for(data, goal.base_id, ruin_priced, desecration=False).offered
     start = Item.build(data, goal.base_id, 82, Rarity.NORMAL, raised=MOVEMENT_SPEED_AND_RUIN.raised)
     whole = Search(data, goal, offers, start, 1.0, None)
     every = [(move, set(grouped)) for move, _, grouped in whole.moves(whole.start)]
@@ -172,7 +172,7 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
         return solve(graph, **kwargs)
 
     monkeypatch.setattr(entry, "solve_packed", solve_packed)
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0))
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0), price_bound=False, desecration=False)  # one walk (#2047)
     assert plan.stopped.limit == TIME and plan.stopped.reached == 54.5
     assert plan.lines()[1].startswith(
         "The search stopped 6 s before the time limit of 60 s, to leave room for what follows (54 s spent): the plan is the best found"
@@ -180,7 +180,7 @@ def test_the_walk_leaves_the_solve_its_share_of_the_net_and_says_so(data, ruin_p
     assert late[0]() is False  # 54.5 s is not 63 s
     unlimited = []
     monkeypatch.setattr(entry, "solve_packed", lambda graph, **kwargs: unlimited.append(kwargs["late"]) or solve(graph))
-    plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
+    plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), price_bound=False, desecration=False)
     assert unlimited == [None]  # no time net: the solve is never stopped
 
 
@@ -202,7 +202,7 @@ def test_a_cut_inside_a_state_still_gives_the_plan_found_with_its_exact_mean(dat
     with_slow(monkeypatch, Slow(rare_only=True))
     net = 4.0
     began = time.perf_counter()
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net))
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(net), price_bound=False, desecration=False)  # one walk (#2047)
     assert time.perf_counter() - began <= net * (1 + AFTER_NET)
     assert plan.stopped.limit == TIME and plan.lines()[1].startswith("The search stopped 0.")
     assert "Slow Orb" not in {step.move.action for step in plan.steps}
@@ -234,5 +234,5 @@ def test_a_solve_that_fails_is_refused_with_the_reason(data, ruin_priced, monkey
 
     monkeypatch.setattr(entry, "solve_packed", solve_packed)
     with pytest.raises(PlanRefused, match=f"^{words}; the search started from a normal {BOOTS_NAME} of item level 82, ") as refused:
-        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0))
+        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=seconds(60.0), desecration=False)
     assert refused.value.__cause__ is error and "Offered: Orb of Transmutation" in str(refused.value)

@@ -31,12 +31,12 @@ def certifying_only(bound: float):
 
 
 def test_a_stopped_search_whose_solve_cannot_certify_gives_its_plan_with_the_error_stated(data, ruin_priced, monkeypatch):
-    certified = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100))
+    certified = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100), desecration=False)
     assert certified.stopped is not None and certified.error_bound <= entry.CERTIFIED
     assert certified.lines()[0] == f"best plan found, not proved: mean cost {certified.mean_cost:.4g} Exalted Orbs."
 
     monkeypatch.setattr(entry, "solve_packed", certifying_only(BOUND))
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100))
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100), desecration=False)
     assert plan.stopped is not None and plan.error_bound == BOUND
     assert plan.mean_cost == certified.mean_cost and plan.steps == certified.steps  # the same plan, its error stated
     value = plan.mean_cost - plan.start_price  # the base is a price; the start's value carries the error
@@ -55,7 +55,7 @@ def test_a_stopped_search_whose_solve_cannot_certify_gives_its_plan_with_the_err
 def test_the_whole_search_whose_solve_cannot_certify_is_still_refused(data, ruin_priced, monkeypatch):
     monkeypatch.setattr(entry, "solve_packed", certifying_only(BOUND))
     with pytest.raises(PlanRefused, match=r"certified relative error of 0\.002, where a plan's mean is certified to one part in a mill"):
-        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
+        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), desecration=False)
 
 
 def test_a_stopped_search_whose_solve_certifies_less_closely_than_one_percent_is_refused(data, ruin_priced, monkeypatch):
@@ -65,4 +65,4 @@ def test_a_stopped_search_whose_solve_certifies_less_closely_than_one_percent_is
         match=r"^the search stopped at the limit of 100 states.*certified relative error of 0\.05, where the plan of a search a limit "
         r"stopped is shown with an error of at most 1% stated, OR-32\), so no plan is given",
     ):
-        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100))
+        plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100), desecration=False)

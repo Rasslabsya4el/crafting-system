@@ -927,9 +927,10 @@ def test_a_search_given_its_first_plan_past_a_used_net_makes_it_and_stops_there(
 
 def test_a_bound_whose_build_went_past_the_round_s_share_leaves_its_search_the_rest_of_its_room_for_the_first_plan(world, monkeypatch):
     """#1135, on a hand clock (no real clock is read): a round's search with a plan in hand, a share of 10 s and room for one more past it
-    (`Net.late` 1), whose bound (nearly done at 10 s) completed at 15 s. Its search has 0 s of its share left, and the first plan has the
-    rest of the room, 2 * 10 - 15 = 5 s (`Net.first`); the search stops after it, saying the build had gone past the share. With a bound
-    that did not go past, the search has no room past its share and makes no plan."""
+    (`Net.late` 1), whose bound (nearly done at 10 s) completed at 15 s. Its share is used, and since #1944 its search keeps its minimum of
+    half the share all the same (`SEARCH_KEEPS`): 5 s, which is also what the first plan has of the room, 2 * 10 - 15 = 5 s (`Net.first`);
+    the search stops after it. A search with no plan in hand keeps no minimum: past its share it has 0 s and makes no plan; nor does one
+    whose round's room is spent (OR-40)."""
     ab, start, offers, full, exact, bound = world
     readings = iter([0.0])  # the call's start; every later reading is 15 s
     monkeypatch.setattr(_envelope_plan.time, "perf_counter", lambda: next(readings, 15.0))
@@ -942,14 +943,25 @@ def test_a_bound_whose_build_went_past_the_round_s_share_leaves_its_search_the_r
 
     monkeypatch.setattr(_envelope_plan, "Search", watched)
     planned = envelope_result(ab, start, offers, net=Net(seconds=10.0, held=True, late=1.0), bound=dataclasses.replace(bound, late=True))
-    assert (nets[0].seconds, nets[0].first) == (0.0, 5.0)
-    info = planned.info["envelope"]
-    assert info.stopped.endswith("had gone on past it to finish") and math.isfinite(planned.solution.values[start])
+    assert (nets[0].seconds, nets[0].first) == (5.0, 5.0)
+    assert math.isfinite(planned.solution.values[start])
+    # a bound that did not go past (not late): the search keeps its minimum all the same, within the round's room of 20 s; with no room
+    # past the share (the last round, `late` 0) the room is spent at 15 s and the search has 0 s (OR-40: the run keeps its net)
+    for late, seconds in ((1.0, 5.0), (0.0, 0.0)):
+        readings = iter([0.0])
+        monkeypatch.setattr(_envelope_plan.time, "perf_counter", lambda: next(readings, 15.0))
+        if seconds:
+            planned = envelope_result(ab, start, offers, net=Net(seconds=10.0, held=True, late=late), bound=bound)
+            assert math.isfinite(planned.solution.values[start])
+        else:
+            with pytest.raises(NoPolicy, match="the time limit of 0 seconds"):
+                envelope_result(ab, start, offers, net=Net(seconds=10.0, held=True, late=late), bound=bound)
+        assert (nets[-1].seconds, nets[-1].first) == (seconds, None)
     readings = iter([0.0])
     monkeypatch.setattr(_envelope_plan.time, "perf_counter", lambda: next(readings, 15.0))
     with pytest.raises(NoPolicy, match="the time limit of 0 seconds"):
-        envelope_result(ab, start, offers, net=Net(seconds=10.0, held=True, late=1.0), bound=bound)
-    assert nets[-1].first is None
+        envelope_result(ab, start, offers, net=Net(seconds=10.0), bound=bound)
+    assert nets[-1].first is None and nets[-1].seconds == 0.0
 
 
 def test_a_key_that_keeps_needing_offers_is_given_as_many_more_as_it_holds_the_least_floors_first():

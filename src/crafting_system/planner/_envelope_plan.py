@@ -250,7 +250,8 @@ class CraftingProblem:
                 self.ab.prunings.note(priced.label, PRUNED_QUALITY)
                 continue
             if not restart and self.ab.imprint_offer_pruned(state, action):
-                self.ab.prunings.note(priced.label, PRUNED_IMPRINT)
+                made = getattr(action, "made_label", None)  # the imprint as a player buys it: one beast, no slot number (#2008)
+                self.ab.prunings.note(made() if made is not None else priced.label, PRUNED_IMPRINT)
                 continue
             if restart:
                 low = priced.cost + self.start_lower
@@ -317,6 +318,15 @@ class CraftingProblem:
         return self.ab.memo_count()
 
 
+# the part of a round's share the search of a round with a plan in hand keeps on the clock, whatever its bound's build takes (#1944, OR-39,
+# OR-40): a stop-and-say-so setting under OR-12, not a measure. Before a round neither stage's need is known, and a build that takes the whole
+# share leaves the search none (R24's Exalted round on a server at load 15: a build cut at its share of 108 s, a search of 0 s, and the plan
+# of the round before kept, 51,531 c for about 14,490 c). Half is the split that loses at most half of what either stage could have had. It is
+# a part of the share, and the share a part of the machine's own limit, so a slower machine gives its search the same part of its seconds. The
+# minimum comes first from the room the rounds after lend a nearly done build (`Net.late`, `abstraction._pattern.Room.keep`); only where that
+# room is short of it (the last round) does it come off the build's own net. A run counted in states is not touched: its build counts pieces,
+# not states, and its search keeps its whole states net already
+SEARCH_KEEPS = 0.5
 SEARCH_PER_BUILD = 3.0  # the search after a build takes at least this many times the build's time: measured 3.7 (R04: build 99 s, search 364-510 s) and 6.2 (R14: 37 s, 231-238 s), research note 2026-11-13-planning-speed, section 1; rounded down
 
 
@@ -373,7 +383,21 @@ def room_of(net: Net | None) -> Room | None:
     """What a build with a plan in hand may take (`abstraction._pattern.Room`, #1224), None for a build with no plan in hand."""
     if net is None or not (net.held or net.walked):
         return None
-    return Room(late=net.late, quarter=1.0 / (1.0 + SEARCH_PER_BUILD))
+    return Room(late=net.late, quarter=1.0 / (1.0 + SEARCH_PER_BUILD), keep=keeps(net))
+
+
+def keeps(net: Net | None) -> float:
+    """The part of its share the search keeps whatever the build takes (`SEARCH_KEEPS`, #1944): a search with a plan in hand on the clock;
+    0 otherwise (no plan in hand: the build keeps its quarter, `SEARCH_PER_BUILD`; a run counted in states: its search keeps its states)."""
+    if net is None or not (net.held or net.walked) or net.seconds is None or net.pieces is not None or not net.search_after:
+        return 0.0
+    return SEARCH_KEEPS
+
+
+def build_net(net: Net) -> float:
+    """The seconds the build of a search with a plan in hand may take before it goes on only nearly done (`Pace.verdict`): its share, or
+    the round's room less the search's minimum when that is less (`keeps`, #1944)."""
+    return min(1.0, 1.0 + net.late - keeps(net)) * net.seconds
 
 
 class BuildStop(Pace):
@@ -398,6 +422,8 @@ class BuildStop(Pace):
         net = self.net
         if net.seconds is not None:
             spent = self.used()
+            cap = net.seconds if self.room is None else build_net(net)
+            may = (1.0 + net.late - keeps(net)) * net.seconds  # what a build with a plan in hand may take, nearly done (`Pace.verdict`)
             if self.room is None:
                 if spent >= net.seconds:
                     return f"the time limit of {net.seconds:g} seconds was reached"
@@ -409,13 +435,13 @@ class BuildStop(Pace):
             elif (stop := self.verdict(spent, net.seconds, self.room)) == PACE:
                 return (
                     f"stopped after {spent:.0f} of the {net.seconds:g} seconds of the time limit: at the pace its model grew it would need about "
-                    f"{self.need:.0f} s, more than the {(1.0 + net.late) * net.seconds:.0f} s it may take, so the rest is left for the search for the plan"
+                    f"{self.need:.0f} s, more than the {may:.0f} s it may take, so the rest is left for the search for the plan"
                 )
             elif stop == OUTRUN:
                 return (
                     f"stopped after {spent:.0f} of the {net.seconds:g} seconds of the time limit, to leave the rest for the search for the plan: "
                     f"its next model was not solved by the time its pace of growth foretold, and with the time it ran over charged to that pace it would "
-                    f"need about {self.need:.0f} s, more than the {(1.0 + net.late) * net.seconds:.0f} s it may take"
+                    f"need about {self.need:.0f} s, more than the {may:.0f} s it may take"
                 )
             elif stop == QUARTER:
                 return (
@@ -423,10 +449,12 @@ class BuildStop(Pace):
                     f"model had not grown past its first, so nothing showed that it would end within the time it may take"
                 )
             elif stop is not None:
-                return f"the time limit of {net.seconds:g} seconds was reached" + (
-                    f", the build having gone on past it to {spent:.0f} s, nearly done" if self.late else ""
-                )
-            elif spent >= net.seconds:
+                limit = (
+                    f"the time limit of {net.seconds:g} seconds was reached" if cap >= net.seconds else
+                    f"the build's part of the time limit was reached: {cap:.0f} of its {net.seconds:g} seconds, the rest kept for the search for the plan"
+                )  # fmt: skip
+                return limit + (f", the build having gone on past it to {spent:.0f} s, nearly done" if self.late else "")
+            elif spent >= cap:
                 self.late = True
         if net.memory_mb is not None:
             used = resident_mb(under=net.memory_mb)
@@ -547,11 +575,22 @@ def envelope_result(
 def beyond_after_build(net: Net, used: float) -> tuple[float | None, int | None, float] | None:
     """`Net.beyond` of the search once its bound's build took `used` of its `net.seconds` (#1641): the room past the search's own seconds
     while its plan falls is what the build left of `1 + late` shares, less those seconds (a build that went past the share leaves less, one
-    that took all of `1 + late` shares none); the states room is unchanged (a build counts in pieces, not in states)."""
+    that took all of `1 + late` shares none); the states room is unchanged (a build counts in pieces, not in states). The search's own seconds
+    are at least its minimum (`search_seconds`, #1944), and the room past them is less by as much."""
     if net.beyond is None or net.beyond[0] is None or net.seconds is None:
         return net.beyond
     room = max((1.0 + net.late) * net.seconds - used, 0.0)
-    return (max(room - max(net.seconds - used, 0.0), 0.0), *net.beyond[1:])
+    return (max(room - search_seconds(net, used), 0.0), *net.beyond[1:])
+
+
+def search_seconds(net: Net, used: float) -> float:
+    """The seconds of the search after its bound's build and problem took `used` of its share `net.seconds`: what they left, and at least
+    `SEARCH_KEEPS` of the share for a search with a plan in hand on the clock (`keeps`, #1944), so a build that took its whole share no longer
+    leaves the search 0 s. The search on a build cut at its net is the one it was before, on the same cut bound (a lower figure of what the
+    build finished, `_pattern_bound`): it only has time now. Never past the round's room, `1 + late` shares (OR-40): a build that overshot its
+    net between two polls, or the closed solve after a cut one, leaves the search what is left of that room, which is at least the minimum
+    for a build that kept to its net (`build_net`)."""
+    return max(min(max(net.seconds - used, keeps(net) * net.seconds), (1.0 + net.late) * net.seconds - used), 0.0)
 
 
 def _envelope_run(
@@ -588,7 +627,7 @@ def _envelope_run(
     if net is not None and net.seconds is not None:
         late = (1.0 + net.late) * net.seconds - (ready - began)  # a nearly done build went past the share (`BuildStop`): the first plan has what is left of its room
         net = dataclasses.replace(
-            net, seconds=max(net.seconds - (ready - began), 0.0), first=max(late, 0.0) if bound.late and bound.complete else net.first,
+            net, seconds=search_seconds(net, ready - began), first=max(late, 0.0) if bound.late and bound.complete else net.first,
             beyond=beyond_after_build(net, ready - began),
         )  # fmt: skip
     if gap_after is not None:
@@ -656,6 +695,10 @@ def build_note(bound: PatternBound, expanded: int, offers: int) -> str:
     )
 
 
+SOLVE_WITHIN = "The search stopped once the plan was proved close to the cheapest of the methods offered"  # its title (#2053: of the methods offered)
+SOLVE_WITHIN_HEAD = "The search stopped once the plan was proved close to the cheapest"  # what a saved plan's title begins with, before #2053 and since
+
+
 def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
     """The limit that says which cut ran and what it still guarantees (OR-13)."""
     if info.exact:
@@ -685,14 +728,15 @@ def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
         return (
             Limit(
                 _limits.SOLVE,
-                "The search stopped once the plan was proved close to the cheapest",
-                f"the search stopped by itself, after {info.rounds:,} rounds and {info.expanded:,} states looked at, "
-                f"as soon as its plan was proved to cost at most {certificate_gap_text(proved)} more than the cheapest possible "
+                SOLVE_WITHIN,
+                # no restart is named (#2053): a tip of the search restarts only in its own figures, and a restart the plan makes is a step of it
+                f"by itself, after {info.rounds:,} rounds and {info.expanded:,} states looked at, "
+                f"as soon as its plan was proved to cost at most {certificate_gap_text(proved)} more than the cheapest plan of the methods offered "
                 f"(the gap this run allows is {certificate_gap_text(info.within)})"
-                + (", buying the start item again wherever it had not looked" if info.restarts else "")
                 + waited,
-                f"The plan is {_limits.WITHIN_GAP}, at most {certificate_gap_text(proved)} above it: it costs {info.upper:,.2f} Chaos on average "
-                "after the start item, and that figure is the average of the plan shown itself, not an estimate of the cheapest. "
+                # the gap proved is said once, by the figures below (crafter on #2053's page: the same claim three times)
+                f"The plan is {_limits.WITHIN_GAP} plan of the methods offered: it costs {info.upper:,.2f} Chaos on average after the start "
+                "item, the average of the plan shown itself, not an estimate of the cheapest. "
                 + mean_error_text(info)
                 + certificate_text(info),
             ),
@@ -814,19 +858,18 @@ def certificate_text(info: EnvelopeInfo) -> str:
     upper = certified_upper(info)
     lower = min(max(info.lower, 0.0), upper)  # a rounding of LB just above U never prints [x, y] with x above y
     low, high = certificate_figures(lower, upper)
-    head = (
-        f"The best possible cost lies in [{low}, {high}] Chaos after the start item: no way of crafting this item, including the ones the search "
-        f"did not look at, costs less than {low} on average. "
+    head = (  # a floor of the methods offered, never of every way of crafting the item (#2053, OR-59): a method not offered is not in it
+        f"The least a plan of the methods offered can cost lies in [{low}, {high}] Chaos after the start item: no plan made of those methods costs less "
+        f"than {low} Chaos on average, even one through items the search never reached. "
     )
     gap_text = (
-        f"The plan costs at most {certificate_gap_text(gap)} more than the best possible cost. "
+        f"So the plan costs at most {certificate_gap_text(gap)} more than the least a plan of those methods can cost. "
         if gap is not None
         else "No gap can be stated: the lower figure is not above zero. "
     )
-    bound = (
-        f"{low} comes from a simplified count of the item that tracks only its rarity, how many mods it has on each side, and its fractured and "
-        "crafted mods, which never prices a step above its true cost; the search raised it with the steps it did look at. It holds because of how "
-        "that count is built, not because it was checked on every item the crafting can reach: the search checks it only on the ones it looked at."
+    bound = (  # the bound used and why it holds (OR-13), in a player's words (#2053): the item's rarity and mod counts, no step dearer than it is
+        f"{low} Chaos is a floor no plan of these methods can beat: it counts only the item's rarity, its number of mods on each side and its "
+        "fractured and crafted mods, and never prices a step above what it costs, so it holds without every item the crafting can reach being tried."
     )
     cut = (
         f" The count itself was stopped before it was finished ({info.bound_stopped}): it was built for {info.bound_expanded:,} of the {info.bound_keys:,} "
@@ -839,5 +882,5 @@ def certificate_text(info: EnvelopeInfo) -> str:
 
 __all__ = [
     "BoundError", "CraftingProblem", "EnvelopeInfo", "NoPolicy", "Net", "Standing", "certificate_figures", "certificate_gap", "certificate_gap_text",
-    "certificate_text", "certified_upper", "envelope_limits", "reached_limits", "envelope_result", "route_incumbent",
+    "SOLVE_WITHIN", "SOLVE_WITHIN_HEAD", "certificate_text", "certified_upper", "envelope_limits", "reached_limits", "envelope_result", "route_incumbent",
 ]  # fmt: skip

@@ -112,20 +112,22 @@ def test_the_guides_route_and_its_completed_form_are_read_against_the_offers(uns
     same = [(rule.when, rule.do) for rule in as_written.rules]
     assert completed.rules[-1].do == "restart" and completed.rules[-1].when == When()  # the last rule catches every state the rules before it do not
     assert as_written.rules[-1].when != When()  # the guide's own rules do not: what they leave out is a gap
+    every = [(rule.when, rule.do) for rule in completed.rules]
+    assert [pair for pair in every if pair in same] == [pair for pair in same if pair in every]  # the guide's rules that stayed keep their order
     if route_id == "R14":
-        assert [(rule.when, rule.do) for rule in completed.rules[: len(same)]] == same
-        # ticket #619: what is added is a Remove Crafted Mods that keeps the Attack Speed, then the restart
-        assert [rule.do for rule in completed.rules[len(same) :]] == ["Remove Crafted Mods", "restart"]
+        # ticket #619: what is added is a Remove Crafted Mods that keeps the Attack Speed, then the restart; #1928: step 5's Exalted Orb also asks
+        # that no Exalted Orb landed the +1 gems or the Chaos Damage over Time prefix below the top tier (one rule edited in place)
+        assert [pair[1] for pair in same if pair not in every] == ["Exalted Orb"]
+        assert [pair[1] for pair in every if pair not in same] == ["Exalted Orb", "Remove Crafted Mods", "restart"]
         return
     # R04 (ticket #599): a last `restart` alone bought a new quiver at every gap and lost the fractured Pierce (297,863 Chaos against the planner's 69,267).
     # The guide's rules stay, in order, but for step 7, which also asks that the prefixes can become the target's two (#1925: two free, or one free
-    # and the other the target's top-tier Life or Bow damage, three rules); what is added is a Remove Crafted Mods, an essence and the restart.
-    every = [(rule.when, rule.do) for rule in completed.rules]
-    assert [pair for pair in every if pair in same] == [pair for pair in same if pair in every]  # the guide's rules that stayed keep their order
-    assert [pair[1] for pair in same if pair not in every] == ["Bench craft Cannot roll Attack Modifiers"]
+    # and the other the target's top-tier Life or Bow damage, three rules), and step 8, whose second Exalted Orb asks the same of the first one's
+    # prefix (#1928, three rules); what is added is a Remove Crafted Mods, an essence and the restart.
+    assert [pair[1] for pair in same if pair not in every] == ["Exalted Orb", "Bench craft Cannot roll Attack Modifiers"]
     assert sorted(pair[1] for pair in every if pair not in same) == [
         "Bench craft Cannot roll Attack Modifiers", "Bench craft Cannot roll Attack Modifiers", "Bench craft Cannot roll Attack Modifiers",
-        "Deafening Essence of Rage", "Remove Crafted Mods", "restart",
+        "Deafening Essence of Rage", "Exalted Orb", "Exalted Orb", "Exalted Orb", "Remove Crafted Mods", "restart",
     ]
 
 
@@ -228,7 +230,9 @@ def test_the_decision_finds_no_approximate_level_and_the_planner_goes_on_to_the_
 
 
 def test_no_vendor_recipe_makes_a_quiver_or_a_bow_so_the_default_run_plans_the_target_once(data, prices, route_id):
-    """The CLI compares the start options (ADR-0059); with none but the plain item it is one plan, not several 10-minute walks."""
+    """The CLI compares the start options (ADR-0059); with none priced but the plain item it is one plan, not several 10-minute walks. The
+    starts bought with a wanted mod fractured have no price here (#354): none is planned as an option, only for its break-even, after the
+    answer and on the time the run's net leaves."""
     from crafting_system.planner._start_options import StartContext, combine
     from crafting_system.planner._starts import SOURCES
 
@@ -236,7 +240,7 @@ def test_no_vendor_recipe_makes_a_quiver_or_a_bow_so_the_default_run_plans_the_t
 
     listing = combine([source(StartContext(data, target, prices)) for source in SOURCES])
 
-    assert not listing.candidates
+    assert all(candidate.price is None and candidate.key.startswith("fractured:") for candidate in listing.candidates)
 
 
 def test_a_budget_run_with_the_object_solver_asked_for_still_refuses_with_the_reason(data, prices, route_id):

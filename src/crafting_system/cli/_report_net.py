@@ -20,6 +20,7 @@ import contextlib
 import contextvars
 from collections.abc import Iterator
 
+from crafting_system import parallel
 from crafting_system.budget import Budget, BudgetExceeded, Clock
 
 STAGE = "the report and the route page"
@@ -37,7 +38,10 @@ def report_net(memory_mb: float | None) -> Iterator[Clock | None]:
     clock = Budget(aim_seconds=None, seconds=None, memory_mb=memory_mb).start()
     token = _clock.set(clock)
     try:
-        yield clock
+        # and the run's memory net of `parallel`: the incomplete factors of a stalled visits solve (`solver/_packed_ilu`, one call `ask` cannot
+        # cut) are not begun past it (#2004)
+        with parallel.memory_net(memory_mb):
+            yield clock
     finally:
         _clock.reset(token)
 

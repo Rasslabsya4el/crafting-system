@@ -42,6 +42,7 @@ from crafting_system.budget import Binding
 from crafting_system.risk._linear import SAID_ABOVE  # one definition: a certified relative error above it is said (4 significant digits; as `cli/_route_flow.STIFF_ERROR` is for the chances of a step)
 
 NOT_NAMED = "kinds-not-named"
+NAMED_IN_PART = "kinds-named-in-part"  # kinds the run's methods name single actions of: only those are offered (#1983)
 OPT_IN = "kinds-opt-in"
 NOT_BUILT = "kinds-not-built"
 LISTING_GAP = "kinds-model-gap"
@@ -80,6 +81,7 @@ IMPLICIT_FINISH = "implicit-finish"
 
 GROUPS: tuple[tuple[str, str], ...] = (
     (NOT_NAMED, "Methods this run's setting leaves out"),
+    (NAMED_IN_PART, "Methods this run's setting names only some actions of"),
     (OPT_IN, "Methods offered only when the run's setting names them"),
     (NOT_BUILT, "Methods the planner cannot use yet"),
     (LISTING_GAP, "Methods the model cannot list for this item"),
@@ -456,8 +458,8 @@ def pruning_limits(prunings) -> tuple[Limit, ...]:
             Limit(
                 IMPRINTS,
                 "Imprinted only when the item is worth coming back to",
-                "an imprint is made only of an item that holds the wanted mod hardest to roll, alone or with every rare wanted mod, and no unwanted, crafted or veiled one",
-                "An imprint made at another state could make the plan cheaper: the plan is the best found, not proved the least dear.",
+                "the search imprints only an item that holds the wanted mod hardest to roll, alone or with every rare wanted mod, and no unwanted, crafted or veiled one",
+                "An imprint made at another point of the craft could make the plan cheaper: the plan is the best found, not proved the least dear.",
                 labels=imprints,
             )
         )

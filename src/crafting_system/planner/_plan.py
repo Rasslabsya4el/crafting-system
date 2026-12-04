@@ -79,6 +79,15 @@ class PlanError(ValueError):
     """The target cannot be planned: a price is missing or no policy reaches the goal."""
 
 
+class NoPricedAction(PlanError):
+    """No action offered for the target has a price: `missing` names the prices the file lacks; empty, no method the run may use works on the
+    start item at all, so nothing is missing from the price list (#354: the text never ends on an empty list)."""
+
+    def __init__(self, text: str, missing: tuple[str, ...] = ()) -> None:
+        super().__init__(text)
+        self.missing = tuple(missing)
+
+
 class NotPlannedYet(PlanError):
     """The target asks for something the planner does not plan yet (a deferred method, OR-37): `method` in the game's words, `why` what the
     target asks and where, `to_do` what the player can do instead (`_no_plan`, #1760). Its text is the refusal as it was before #1760."""
@@ -741,7 +750,34 @@ def with_finishes(plan: Plan, quality: QualityFinish | None, implicit: ImplicitF
         said += quality_finish_limits(quality, mods + implicit_value, mods_at_most=upper_end)
     if implicit is not None:
         said += implicit_finish_limits(implicit, mods + quality_value + implicit_value, at_most=upper_end)
-    return replace(plan, quality_finish=quality, implicit_finish=implicit, limits=(*plan.limits, *said))
+    finished = replace(plan, quality_finish=quality, implicit_finish=implicit)
+    return replace(finished, limits=(*finished_figures(plan.limits, finished.finish_steps, mods), *said))
+
+
+FIGURES_OF_THE_SEARCH = (_limits.SOLVE, _limits.REACHED)  # the kinds whose words give the search's figures of the plan (`_envelope_plan`)
+
+
+def finished_figures(limits: tuple[Limit, ...], steps: tuple[FinishStep, ...], mods: float) -> tuple[Limit, ...]:
+    """`limits` with the search's notes that give the plan's cost after the start item (`envelope_limits`, `reached_limits`) saying what those
+    figures leave out: the finish steps drawn after the mods (#1234), each named with its cost, and the whole craft's cost they add up to (#2014:
+    R17's page said "it costs 28,108.61 Chaos on average after the start item", the mods alone, and its catalyst step's 24.56 c went unsaid).
+    The search plans the mods only; the finishes are added after it (`with_finishes`), so its figures are of the mods."""
+    steps = tuple(step for step in steps if step.value > 0.0)
+    if not steps or not math.isfinite(mods):
+        return limits
+    added = math.fsum(step.value for step in steps)
+    if len(steps) == 1:
+        said = f"the last step after them ({steps[0].label}) adds {added:,.2f} Chaos on average"
+    else:
+        parts = "; ".join(f"{step.label}, {step.value:,.2f} Chaos" for step in steps)
+        said = f"the last steps after them ({parts}) add {added:,.2f} Chaos on average"
+    tail = f" These figures are of the mods alone: {said}, so the whole craft costs {mods + added:,.2f} Chaos on average after the start item."
+    return tuple(
+        replace(limit, guarantee=limit.guarantee.rstrip() + tail, approximate=limit.approximate and limit.approximate.rstrip() + tail)
+        if limit.kind in FIGURES_OF_THE_SEARCH and "after the start item" in limit.guarantee
+        else limit
+        for limit in limits
+    )
 
 
 def with_methods(target: Target, methods: tuple[str, ...] | None) -> Target:
@@ -793,7 +829,8 @@ RISK_KEPT = "the figures of the coarser step already worked out are kept, or non
 
 
 def search_net(
-    clock: Clock | None, searches: int = 1, give_way=None, states: int | None = None, held: bool = False, walked: bool = False, blind: int | None = None
+    clock: Clock | None, searches: int = 1, give_way=None, states: int | None = None, held: bool = False, walked: bool = False, blind: int | None = None,
+    floor: float | None = None,
 ) -> Net | None:
     """The envelope search's net from the run's clock: the time left (an equal share of it when `searches` searches are still to run: an
     Awakener's Orb's donors and then the target, #832), and the memory and state nets as they are; None when the run has no net. `states`, when
@@ -815,7 +852,9 @@ def search_net(
     net and room, and keeps a quarter of it for the search unless the pace its model grows at ends within that room
     (`abstraction._pattern.Pace.verdict`). `blind` (#1268): the search begins with no plan in hand and `blind` rounds are left, this one
     included: should its bound's build end before it is complete, its search keeps to its share of the net and gives way with no plan
-    (`Net.blind`, `_envelope_plan.YIELDED`)."""
+    (`Net.blind`, `_envelope_plan.YIELDED`). `floor` (#1944): seconds the share is at least, within the time left (`_rounds.RoundCall.floor`:
+    a round after one that ran over its share keeps part of the share it would have had); the room past it is then at most half of what is
+    left after it, as for any share."""
     if clock is None:
         return None
     given: Budget = clock.budget
@@ -828,7 +867,11 @@ def search_net(
             states = max(int(clock.states_left() or 0) // max(searches, 1), 1)
         pieces = max(int(given.build_per_state * (1.0 + SEARCH_PER_BUILD if held or walked else 1.0) * states), 1)
     seconds = left if left is None else left / max(searches, 1)
+    if seconds is not None and floor is not None and floor > seconds:
+        seconds = min(floor, left)
     late = min(_pattern.LATE, (max(searches, 1) - 1) / 2.0) if held or walked else 0.0
+    if late > 0.0 and seconds is not None and left is not None:
+        late = min(late, max(left - seconds, 0.0) / (2.0 * seconds)) if seconds > 0.0 else 0.0  # the rounds after keep half their time (OR-40)
     # a search with a plan in hand may go on past its share while it still lowers its own plan, by the room a nearly done build has (`Net.beyond`,
     # #1641): counted in states, by that many times its states; on the clock, by that many times its seconds (less what its build took past them)
     beyond = (None if seconds is None else late * seconds, int(late * states) if given.counted else None, given.gap) if late > 0.0 else None
@@ -1043,8 +1086,10 @@ def _make_plan(
     if same:
         limits += (same_craft_limit(same),)
     if not priced and not target.is_met_by(target.start_item):  # a start that meets the target needs no action (the mods of a quality finish, #159)
-        names = sorted({name for drop in dropped for name in drop.missing})
-        raise PlanError(f"no action has a price; missing: {', '.join(names)}")
+        names = tuple(sorted({name for drop in dropped for name in drop.missing}))
+        if names:
+            raise NoPricedAction(f"no action has a price; missing: {', '.join(names)}", names)
+        raise NoPricedAction("no action has a price: no method this run may use works on the start item")
     listing = unopened_listing(data, target.start_item) if price_of_start.bought else None
     if listing is not None:  # ADR-0064: the bought item is the one the market sells, so the plan opens with the draw of its mods
         # the price is a Normal base's: the orb that makes it the rarity is used and paid (#1522); of another rarity or of any: an Orb of Scouring first (#1537)
@@ -1168,6 +1213,8 @@ def _make_plan(
         net = search_net(clock, round_call.searches, states=round_call.states, held=True)
         if net is not None and net.seconds is not None and round_call.seconds is not None:
             net = replace(net, seconds=min(net.seconds, round_call.seconds))
+        if net is not None:
+            net = replace(net, search_after=False)  # no search follows: the build keeps its whole net, as before #1944
         raise _rounds.Floor(offers_floor(abstraction, start, priced, target.start_item, build_stop(net, time.perf_counter()), None if net is None else net.pieces))
     finish = None
     if target.sockets is not None and solve_it:  # the finish is solved on its own and added to every goal state (ticket #231, ADR-0045)
@@ -1285,7 +1332,7 @@ def _make_plan(
         if twins:
             limits += (twins_limit(twins),)  # G17: the dearer twins are left out of the search and the walk
         if envelope:
-            net = search_net(clock, round_call.searches, round_call.give_way, round_call.states, round_call.held, round_call.walked, round_call.blind) if round_call is not None else search_net(clock)
+            net = search_net(clock, round_call.searches, round_call.give_way, round_call.states, round_call.held, round_call.walked, round_call.blind, round_call.floor) if round_call is not None else search_net(clock)
             try:
                 with stage(SEARCH_STAGE, SEARCH_KEPT, stops=False):  # the search stops at its own net (`search_net`) and keeps its plan
                     gap, gap_after = search_gap(clock)

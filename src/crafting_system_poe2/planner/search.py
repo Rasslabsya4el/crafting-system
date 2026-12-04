@@ -20,13 +20,18 @@ with the start's outcomes copied in, which an Orb of Alchemy's thousands of outc
 The run's limits (`limits.py`, #1881): before it builds a state's actions the search asks the run's clock (time, memory) and counts
 the states it knows (a states net: reached once it knows more than the figure); once a limit is reached (`stopped`) every state it builds after keeps only "start again", so the
 walk ends with the states it knows and the solve gives the best plan over them. The walk's time limit is `limits.WALK_SHARE` of the
-run's, the rest left to the solve after it (`limits.py`).
+run's, the rest left to the solve after it (`limits.py`); a search the entry runs as one of several (the price bound's
+ladder, `bound.py`) may be given an earlier end of its walk (`walk_until`, seconds of the run's clock).
 
 One state's build asks the clock too (#1905; time and memory, not the states net, which stays a count of whole states): before each
 offered action after the first, every `KEY_ASK` outcomes it keys, and inside an action's making wherever the making asks
 (`budget.asking`: `actions.draw.draws` asks once per draw, so an Orb of Alchemy's thousands of draws are asked). A limit reached
 there ends the build: the actions built before it stay the state's (a subset of the legal actions, so the plan is still one the player
 can follow, its mean exact), the action being built is dropped with every state it alone had met, and the walk stops as above.
+
+A reveal of a desecrated slot (`actions.Reveal`, #2025) is the player's choice of one shown option: the walk offers it as the plain
+action whose player keeps a shown option at random, and keeps its `choice.Choice` in `choices` (its sets of options as the states
+they lead to), which the entry's solve turns into the best reaction (`choice.py`).
 """
 
 import math
@@ -38,13 +43,15 @@ from crafting_system.budget import STATES, TIME, Binding, Clock, NetReached, ask
 from crafting_system.solver import Action as SolverAction
 
 from crafting_system_poe2.abstraction import Keying, State
-from crafting_system_poe2.actions import ActionRefused
+from crafting_system_poe2.actions import ActionRefused, Reveal
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item
 from crafting_system_poe2.rules import get_rule
 from crafting_system_poe2.targets import Goal
 
+from .choice import Choice
 from .limits import STAGE, WALK_SHARE
+from .method_bound import MethodBound
 from .offers import Offer, action_name
 
 NO_RESET = get_rule("absent_methods.no_reroll_orbs")
@@ -80,11 +87,25 @@ class Meets:
 class Search:
     """The solver's model of one plan; see the module docstring. `item_of` holds the item of every state met so far."""
 
+    restarts_everywhere = True  # every state but the start has "start again" (`actions`): the premise of the price bound (`bound.py`)
+
     def __init__(
-        self, data: GameData, goal: Goal, offers: tuple[Offer, ...], start_item: Item, base_price: float, clock: Clock | None = None
+        self,
+        data: GameData,
+        goal: Goal,
+        offers: tuple[Offer, ...],
+        start_item: Item,
+        base_price: float,
+        clock: Clock | None = None,
+        walk_until: float | None = None,
+        bound: MethodBound | None = None,
     ) -> None:
         self.data = data
+        self.bound = bound  # the lower bound per method (`method_bound.py`, #2075): a state it prunes only starts again
+        self.pruned = 0  # the states met that the bound left to start again, unbuilt
+        self.left_out = 0  # the (state, action) pairs the bound left out as costing at least starting again
         self.clock = clock
+        self.walk_until = walk_until  # the run clock's seconds the walk may reach, below `WALK_SHARE` of its net (`bound.py`)
         self.stopped: Binding | None = None  # the limit that stopped the walk, its `what` empty (the entry words it)
         self.built = 0  # the states whose offered actions were built
         self.goal = goal
@@ -93,6 +114,7 @@ class Search:
         self.item_of: dict[State, Item] = {}
         self._known: dict[State, State] = {}  # each state met, to the object first met for it (`add`, #1914)
         self._meets: dict[str, tuple[int, ...]] = {}
+        self.choices: list[Choice] = []  # each reveal the walk built (`choice.py`), in the order built
         self.lump = Meets(tuple(frozenset(accepted.tiers) for accepted in goal.accepted))
         self._constants = _constants(start_item)
         self.key = Keying.of(data, start_item, self.meets, (offer.action for offer in offers))
@@ -122,12 +144,21 @@ class Search:
         during the build stops it (`stopped`) and keeps the actions built before it (see the module docstring)."""
         item = self.item_of[state]
         found = []
+        dear = self.bound.dear(state) if self.bound is not None and state != self.start else frozenset()
         with asking(self._asked if self.clock is not None else None, every=DRAW_ASK):
             for index, offer in enumerate(self.offers):
                 if index and self._late():
                     break
+                if offer.action in dear:  # it costs at least starting again here, by the lower bound per method (#2075)
+                    self.left_out += 1
+                    continue
                 known = len(self.item_of)
                 try:
+                    if isinstance(offer.action, Reveal):
+                        choice = self._choice(state, item, offer.action, len(found))
+                        found.append((Move(action_name(self.data, offer.action)), offer.price, choice.at_random()))
+                        self.choices.append(choice)
+                        continue
                     outcomes = offer.action.outcomes(self.data, item, self.lump)
                     grouped: dict[State, Fraction] = {}
                     for keyed, outcome in enumerate(outcomes, 1):
@@ -145,6 +176,27 @@ class Search:
                 found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
         return found
 
+    def _choice(self, state: State, item: Item, reveal: Reveal, position: int) -> Choice:
+        """The `Choice` of `reveal` on `item`: its sets of options as indices of the distinct states they lead to."""
+        results: dict[State, int] = {}
+        options: list[str] = []
+        sets: dict[tuple[int, ...], Fraction] = {}
+        for keyed, (shown, probability) in enumerate(reveal.choices(self.data, item, self.lump), 1):
+            indices = set()
+            for option in shown:
+                key = self.add(option)
+                if key not in results:
+                    results[key] = len(options)
+                    name = next(mod.mod_id for mod in option.mods if mod.desecrated)
+                    junk = any(held.desecrated for held in key.junk)  # the option stands for any junk mod of its weights
+                    options.append(f"{name} (or another mod the target does not use, of the same pool weights)" if junk else name)
+                indices.add(results[key])
+            ordered = tuple(sorted(indices))
+            sets[ordered] = sets.get(ordered, Fraction(0)) + probability
+            if keyed % KEY_ASK == 0 and self._late():
+                raise NetReached("")
+        return Choice(state, position, reveal.echoes, tuple(results), tuple(options), tuple(sets.items()))
+
     def _clock_over(self) -> Binding | None:
         """The time or memory limit reached now, if any: the walk's time limit is `WALK_SHARE` of the run's (`limits.py`)."""
         if self.clock is None:
@@ -152,7 +204,8 @@ class Search:
         seconds = self.clock.budget.seconds
         if seconds is not None:
             spent = self.clock.elapsed()
-            if spent >= WALK_SHARE * seconds:
+            share = WALK_SHARE * seconds if self.walk_until is None else min(WALK_SHARE * seconds, self.walk_until)
+            if spent >= share:
                 return Binding(STAGE, TIME, seconds, spent)
         return self.clock.over(STAGE)
 
@@ -185,9 +238,12 @@ class Search:
             if reached is not None:
                 self.stopped = self.clock.bind(reached)  # type: ignore[union-attr]
         if self.stopped is None:
-            self.built += 1
-            for move, price, grouped in self.moves(state):
-                yield SolverAction(move, price, _weights(grouped))
+            if self.bound is not None and state != self.start and self.bound.prunes(state):
+                self.pruned += 1
+            else:
+                self.built += 1
+                for move, price, grouped in self.moves(state):
+                    yield SolverAction(move, price, _weights(grouped))
         if state != self.start:
             yield SolverAction(RESTART, self.base_price, ((self.start, 1),))
 

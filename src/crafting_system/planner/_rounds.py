@@ -132,6 +132,13 @@ FIRST_ROUND = frozenset({"junk"})  # the features an offer of the first round ma
 
 CLOSED, WITHIN, BEATEN, NONE, STOPPED, REFUSED, UNTRIED = "closed", "within", "beaten", "no plan", "stopped", "refused", "not tried"
 GROWTH_SHARES = 2  # a growth round shares the time left with what comes after it: half each (`widen`, #1414)
+# a round with a plan in hand that follows a round that ran over its share keeps at least this part of the share it would have had, had that
+# round kept to its own (#1944, OR-40): the overrun takes at most half of the next round's share, and the rest of it comes off the rounds after.
+# A stop-and-say-so setting under OR-12, not a measure: one slow round (R24's first growth round, 365 s on a share of 297 s) took its whole
+# overrun from the next round, whose build then took what was left and whose search had 0 s. Half for the same reason as the search's minimum
+# (`_envelope_plan.SEARCH_KEEPS`): neither the next round nor the rounds after it is known to need the time more, and half bounds the loss of
+# either to half. A part of a share, so the same on every machine; on the clock only (a run counted in states shares states, `StatesMeter`)
+NEXT_KEEPS = 0.5
 GAVE_WAY = "gave way"  # a round that began with no plan in hand, made one, and had used its share: it gives the rest of the time back (#1080)
 
 # who is told each plan that becomes the rounds' plan in hand, as the round that made it ends (#1759): the planner's entry, which shows it
@@ -191,6 +198,9 @@ class RoundCall:
     # keeps to its share and gives way with no plan (`_envelope.Net.blind`, `_envelope.YIELDED`, #1268); None: all the time left
     blind: int | None = None
     seconds: float | None = None  # a floors call's net on the clock: what is left of the order pass's share (`FloorsPass`, #1241); None: its own
+    # the seconds its share is at least, within the time left (`NEXT_KEEPS`, #1944): set for a round with a plan in hand after a round that ran
+    # over its share, on the clock; None: its share is the time left over the rounds left
+    floor: float | None = None
 
 
 @dataclass(frozen=True)
@@ -413,6 +423,27 @@ def widen(
     closing: int | None = None  # the place in the queue of the last round that holds the set-aside groups again, once it is added
     gave_way: list[tuple[int, Group]] = []  # the rounds with no plan in hand that gave way on a bound not complete (#1268): record's place, group
     again: set[int] = set()  # the places in the queue of the rounds that run them again (no plan in hand once the queue ended)
+    over = 0.0  # the seconds the round before ran over its share, on the clock (`NEXT_KEEPS`, #1944)
+
+    def floor_of(time_left: float | None, searches: int) -> float | None:
+        """The seconds a round with a plan in hand that shares the time left with `searches` rounds keeps at least: `NEXT_KEEPS` of the
+        share it would have had had the round before kept to its own (#1944); None on no overrun, no time net, or counted in states."""
+        if meter is not None or time_left is None or over <= 0.0:
+            return None
+        return NEXT_KEEPS * (time_left + over) / max(searches, 1)
+
+    def overran(share: float | None, began: float) -> float:
+        """The seconds a round that began at `began` with `share` ran over it (0 when it kept to it, or has no share on the clock)."""
+        if meter is not None or share is None:
+            return 0.0
+        return max(clock_now() - began - share, 0.0)
+
+    def share_of(time_left: float | None, searches: int, floor: float | None) -> float | None:
+        """The share of a round with a plan in hand (`_plan.search_net`): the time left over `searches`, at least `floor` within the time left."""
+        if time_left is None:
+            return None
+        share = time_left / max(searches, 1)
+        return share if floor is None or floor <= share else min(floor, time_left)
 
     def attempt(chosen: tuple, call: RoundCall, give_way: Share | None):
         """One round's search over `chosen`: its plan (None when it raised), status, reason, lower and upper figures, the gap it closed
@@ -468,9 +499,12 @@ def widen(
             give_way = None if best is not None or time_left is None else Share(time_left, GROWTH_SHARES, counted, measure, unit, gap)
             searches = GROWTH_SHARES if best is not None else 1
             asked = give_way if meter is None else _seen_by(meter, give_way)
+            least = floor_of(time_left, searches) if best is not None else None
             call = RoundCall(searches, best_upper, best is None, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
-                             blind=GROWTH_SHARES if best is None else None)  # fmt: skip
+                             blind=GROWTH_SHARES if best is None else None, floor=least)  # fmt: skip
+            share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
             plan, status, reason, lower, upper, within, touched, failed, shown = attempt(chosen, call, give_way)
+            over = overran(share, began)
             error, proof = error or failed, proof or shown
             improved = False
             if plan is not None:
@@ -539,8 +573,12 @@ def widen(
         # run again once the queue ended with no plan has all the time left, as the last round has
         blind = rest if best is None and rest > 1 and k not in again else None
         cut = best_upper  # the figure this round is cut against (`_price_cut`): it proves no more than that
-        call = RoundCall(searches, best_upper, k == 0 and not grown, asked, None if meter is None else meter.net(searches), held, best is not None and not held, blind=blind)
+        least = floor_of(time_left, searches) if best is not None else None
+        call = RoundCall(searches, best_upper, k == 0 and not grown, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
+                         blind=blind, floor=least)  # fmt: skip
+        share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
         plan, status, reason, lower, upper, within, touched, failed, shown = attempt(chosen, call, give_way)
+        over = overran(share, began)
         error, proof = error or failed, proof or shown
         if status == STOPPED and blind is not None and reason.startswith(YIELDED):
             gave_way.append((-1, group))  # (its record's place is set below)

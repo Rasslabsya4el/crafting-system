@@ -49,3 +49,18 @@ rules:
     patch_verified: "3.29.3.3"
     date_checked: 2026-10-31
     value: {Fracturing Orb: 1}
+
+  - id: fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods
+    statement: "A bought fractured item is a Rare with random other mods (OR-43). The start options bought already holding one wanted mod fractured (planner/_fractured_starts.py, #354) are planned from a Rare that holds the fractured mod alone: the other mods of the listing are not drawn, so the crafting cost from it is approximate. A first reroll (a Chaos Orb, an essence) replaces them anyway; a plan that would keep or add to them, or a listing that already holds a second wanted mod, is not counted (#2059 draws them)."
+    source_kind: owner
+    url: https://github.com/Rasslabsya4el/crafting-system/issues/900
+    quote: "A bought fractured item is a Rare with random other mods, marked approximate."
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-04
+    approximate: true
+    approximate_reason: "The listing's other mods are not drawn: the plan holds the fractured mod alone (OR-43, #2059)."
+    page_statement: "A start item bought with a mod fractured is a Rare that comes with other random mods; the plan counts it as holding the fractured mod alone, so its crafting cost is approximate."
+    page_source: "the owner's rule on bought fractured items; the listing's other mods are not drawn yet"
+    value:
+      rarity: rare
+      other_mods: random
