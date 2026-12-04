@@ -4092,11 +4092,11 @@ class _View:
             _plain("Note", *notes),
         ))
 
-    def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool, float | None]:
+    def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool, list[tuple[float, frozenset[str]]] | None]:
         """The wanted mods the items of `edge` hold that the step it leads to throws away there, in words, whether that step rerolls (#1954),
-        and the share of the step's uses that send there an item holding one of them (#2116: R20 step 4 sent ≈45% of its uses to the essence
-        and only ≈0.6% held a named mod; the share sent on alone was read as the share that loses one): the edge's `shares` of the landing
-        states that hold one, None when the flow gives no shares.
+        and, per landing state that holds one, its part of the step's uses (the edge's `shares`) with the named mods it holds (#2116: R20
+        step 4 sent ≈45% of its uses to the essence and ≈2.5% held a named mod; the share sent on alone was read as the share that loses
+        one); None when the flow gives no shares.
 
         A use's own loss is the edge's `lost`, said on its "On failure" line; this is what the next step does to what is left: a step that
         rerolls the item (`rerolls`: an essence, a Chaos Orb, a reforge) throws away a held wanted mod that one of its outcomes, from an item
@@ -4106,10 +4106,10 @@ class _View:
         the same mod (R13: a Fire Resistance read as a Cold one after a Remove Crafted Mods); it is said as one of the group. ([], False) for
         a goal, a loop on the step itself, a restart (the item is given up, said as such) and a step with no action."""
         if edge.kind not in ("forward", "failure") or edge.to is None or edge.to == step.number or self.restarts(edge):
-            return [], False, None
+            return [], False, []
         there = self.flow.steps[edge.to - 1]
         if there.action is None:
-            return [], False, None
+            return [], False, []
         rerolls = self.rerolls(there)
         leaves: set[int] = set()
         groups: set[tuple[int, ...]] = set()
@@ -4119,8 +4119,8 @@ class _View:
         chain = self.chain
         met = _met(chain)  # rows: the chain's states, then its goals (`m + j`)
         kernels = chain.kernels
-        seen: dict[tuple[int, bytes], bool] = {}  # per kernel and leaves met: whether the next step throws away one of them
-        holding = 0.0
+        seen: dict[tuple[int, bytes], frozenset[str]] = {}  # per kernel and leaves met: the named mods the next step throws away
+        parts: list[tuple[float, frozenset[str]]] = []
         for at, state in enumerate(edge.states):
             row = index.get(state)
             if row is None or chain.kernel[row] < 0:
@@ -4129,7 +4129,7 @@ class _View:
             held = met[row]
             key = (k, held.tobytes())
             if key not in seen:  # what the next step throws away depends on the item only through its kernel and the leaves it meets
-                seen[key] = False
+                named: set[str] = set()
                 span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
                 succ = kernels.k_succ[span][kernels.k_prob[span] > 0]
                 after = succ[succ < chain.m]  # a goal keeps every wanted mod
@@ -4139,13 +4139,14 @@ class _View:
                     members = [i] if group is None else list(group[1])
                     gone = int((met[after][:, members].sum(axis=1) < held[members].sum()).sum())
                     if gone and (rerolls or gone == len(succ)):
-                        seen[key] = True
+                        named.add(self.leaf_text(i) if group is None else self._group_text(tuple(members)))  # as the cards say it (OR-15)
                         (leaves.add(i) if group is None else groups.add(tuple(members)))
+                seen[key] = frozenset(named)
             if seen[key] and at < len(edge.shares):
-                holding += edge.shares[at]
-        words = [self.leaf_text(i) for i in sorted(leaves)]  # as the cards say it (OR-15)
+                parts.append((edge.shares[at], seen[key]))
+        words = [self.leaf_text(i) for i in sorted(leaves)]
         words += [self._group_text(members) for members in sorted(groups)]
-        return list(dict.fromkeys(words)), rerolls, (holding if len(edge.shares) == len(edge.states) else None)
+        return list(dict.fromkeys(words)), rerolls, (parts if len(edge.shares) == len(edge.states) else None)
 
     def _group_text(self, members: tuple[int, ...]) -> str:
         """A k-of-n group's members as one: "the target's Fire Resistance / Cold Resistance / Lightning Resistance mods · T1 or T2" (the item may hold one or several)."""
@@ -4205,29 +4206,37 @@ class _View:
         if step.action is None or step.action.label == DRAW_LABEL or self.rerolls(step):
             return []  # a bought listing's mods are no progress (its caption says the next step rerolls them); a step that rerolls says so itself
         for edge in step.edges:
-            lost, rerolls, holding = self.thrown(step, edge)
+            lost, rerolls, parts = self.thrown(step, edge)
             if lost:
-                place = places.setdefault(edge.to, [[], 0.0, rerolls, 0.0])
+                place = places.setdefault(edge.to, [[], 0.0, rerolls, []])
                 place[0].extend(word for word in lost if word not in place[0])
-                place[3] = None if holding is None or place[3] is None else place[3] + holding
+                place[3] = None if parts is None or place[3] is None else place[3] + parts
         for to, place in places.items():  # the share of every use that goes there, as the step's list counts it (crafter on R14 step 13)
             place[1] = math.fsum(edge.chance for edge in step.edges if edge.to == to)
         # a start over's second orb reads what the orb made, no use (#1961); a sure craft's list counts the items that come (crafter on R20 step 6)
         items = bool(self.wipe_senders(step)) or (self.sure(step.action) and step.action.label != RESTART)
         lines = []
-        for to, (lost, share, rerolls, holding) in sorted(places.items()):
+        for to, (lost, share, rerolls, parts) in sorted(places.items()):
+            holding = None
+            if parts is not None:  # a mod held on a sliver of the items sent is no news (crafter on R14 step 12: Attack Speed on < 0.001%)
+                said = {word: math.fsum(part for part, words in parts if word in words) for word in lost}
+                lost = [word for word in lost if said[word] >= THROWN_NAMED_MIN]
+                holding = math.fsum(part for part, words in parts if words & set(lost))
+                if not lost:
+                    continue
             there = self.flow.steps[to - 1]
             what, side = self._thrown_what(there, rerolls)
             mods = _and(lost, "or") + (f" among its {side}" if side else "")
+            loses = "that mod" if len(lost) == 1 else "what it holds of them"  # several named: the one or ones it holds (crafter on R14 step 9)
             sent = f"{chance_text(share)} of the items go on to" if items else f"{chance_text(share)} of uses send the item to"
             if holding is None:
-                held = f"an item sent there that holds {mods} loses that mod there"
+                held = f"an item sent there that holds {mods} loses {loses} there"
             elif holding >= share * (1 - 1e-9):  # every item sent holds one: not two figures that only round alike (checker)
-                held = f"every item sent there holds {mods} and loses that mod there"
+                held = f"every item sent there holds {mods} and loses {loses} there"
             elif items:
-                held = f"{chance_text(holding)} of the items go there holding {mods}, and lose that mod there"
+                held = f"{chance_text(holding)} of the items go there holding {mods}, and lose {loses} there"
             else:
-                held = f"{chance_text(holding)} of uses send it there holding {mods}, and it loses that mod there"
+                held = f"{chance_text(holding)} of uses send it there holding {mods}, and it loses {loses} there"
             fractured = rerolls and any(getattr(state, "fractured", ()) for edge in step.edges if edge.to == to for state in edge.states)
             lines.append(
                 f"{sent} step {to + 1} ({self.title(there.action, there)}), which {what}; {held}"
@@ -4250,7 +4259,8 @@ class _View:
         keep = kept.pop()
         other = "prefixes" if keep == "suffixes" else "suffixes"
         lock = locks[0]
-        return f"keeps the {keep} (the item's {lock} craft holds them) and rerolls the {other}, the {lock} craft among them", other
+        # the lock is itself one of the rerolled side's mods: it goes, and is crafted again (crafter on R20 step 6: "among them" read as kept)
+        return f"keeps the {keep} (the item's {lock} craft holds them) and rerolls the {other}, so the {lock} craft goes too", other
 
     def rerolls(self, step: Step) -> bool:
         """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of
@@ -5166,6 +5176,7 @@ def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Targe
 
 PRICES_FIELD = "Prices"  # the goal card's field of every price the page uses
 AFTER_EACH_USE = "After each use"  # the label of a step's list of what to look at after a use
+THROWN_NAMED_MIN = 1e-5  # a wanted mod held on fewer of the uses sent on than this ("< 0.001%") is not named in a step's thrown note (#2116)
 FREE_SPEND = 0.005  # Chaos: a spend gap under half a hundredth of a Chaos is the planner's epsilon cost of a free step, not money (#2088)
 
 
