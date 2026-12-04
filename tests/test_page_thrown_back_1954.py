@@ -39,25 +39,25 @@ def test_a_step_that_sends_the_item_to_a_reroll_names_the_wanted_mods_it_throws_
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
     remove = next(row for row in section.rows if row.title.endswith("Remove Crafted Mods"))
     essence = next(row for row in section.rows if row.title.startswith("Essence of Hysteria"))
-    thrown = [note for note in _notes(remove) if "and loses that mod there" in note or "and lose that mod there" in note or "and it loses that mod there" in note]
+    thrown = [note for note in _notes(remove) if "(Essence of Hysteria), which rerolls the item;" in note]
     assert len(thrown) == 1, _notes(remove)
     note = thrown[0]
     assert note.startswith(f"100% of the items go on to step {essence.number} (Essence of Hysteria), which rerolls the item; every item sent there holds "), note  # #2116
     assert "+# to maximum Life · any tier" in note and "Cold Resistance" not in note and note.endswith("; a fractured mod stays")  # it holds one
-    assert not [note for note in _notes(essence) if "and loses that mod there" in note or "and lose that mod there" in note or "and it loses that mod there" in note]  # a step that rerolls says so itself
+    assert not [note for note in _notes(essence) if "(Essence of Hysteria), which rerolls the item;" in note]  # a step that rerolls says so itself
 
 
 def test_a_step_whose_next_step_keeps_what_it_holds_says_nothing():
     start = crafted_damage(belt(FRACTURED_COLD))  # no Life held: the essence throws away nothing wanted (the Cold Resistance is fractured)
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
-    assert not [note for row in section.rows for note in _notes(row) if "and loses that mod there" in note or "and lose that mod there" in note or "and it loses that mod there" in note]
+    assert not [note for row in section.rows for note in _notes(row) if "(Essence of Hysteria), which rerolls the item;" in note]
 
 
 def _group_notes(*held: str) -> list[str]:
     group = KOfN(2, tuple(Requirement(None, mod, frozenset({mod})) for mod in (FIRE, COLD, LIGHT)))
     section = build_section(hand_input(crafted_damage(belt(*(roll(mod) for mod in held))), (group, HYSTERIA_REQ), remove_then_essence), DATA)
     remove = next(row for row in section.rows if row.title.endswith("Remove Crafted Mods"))
-    return [note for note in _notes(remove) if "and loses that mod there" in note or "and lose that mod there" in note or "and it loses that mod there" in note]
+    return [note for note in _notes(remove) if "(Essence of Hysteria), which rerolls the item;" in note]
 
 
 def test_a_k_of_n_group_is_read_by_the_count_held_and_said_as_the_targets_mods_of_the_group():
@@ -67,14 +67,14 @@ def test_a_k_of_n_group_is_read_by_the_count_held_and_said_as_the_targets_mods_o
     for held in ((FIRE,), (FIRE, COLD), (FIRE, COLD, LIGHT)):
         notes = _group_notes(*held)
         assert len(notes) == 1, (held, notes)
-        assert "holds the target's " in notes[0] and "Resistance" in notes[0] and " mods" in notes[0], notes[0]
+        assert "holds the target's " in notes[0] and "what it holds of them" in notes[0] and "Resistance" in notes[0] and " mods" in notes[0], notes[0]
 
 
 def test_the_note_says_a_fractured_mod_stays_only_where_an_item_holds_one():
     start = crafted_damage(belt(roll("IncreasedLife3")))  # nothing fractured (crafter on R20: the clause was noise there)
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
     remove = next(row for row in section.rows if row.title.endswith("Remove Crafted Mods"))
-    notes = [note for note in _notes(remove) if "and loses that mod there" in note or "and lose that mod there" in note or "and it loses that mod there" in note]
+    notes = [note for note in _notes(remove) if "(Essence of Hysteria), which rerolls the item;" in note]
     assert len(notes) == 1 and "fractured" not in notes[0], notes
 
 

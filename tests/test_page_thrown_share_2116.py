@@ -181,6 +181,11 @@ def test_a_mod_held_on_a_sliver_of_the_items_sent_is_not_named_and_several_named
         "40% of the items go on to step 4 (Essence of Hysteria), which rerolls the item; 15% of the items go there holding A or B, and lose "
         "what they hold of them there"
     ]
+    # every item sent holds a named mod but a sliver too small to name: one figure, not two that read alike (checker on #2116)
+    parts[:] = [(0.4 - THROWN_NAMED_MIN / 10, frozenset({"A"})), (THROWN_NAMED_MIN / 10, frozenset({"C"}))]
+    assert _View.thrown_lines(view, step) == [
+        "40% of the items go on to step 4 (Essence of Hysteria), which rerolls the item; every item sent there holds A and loses that mod there"
+    ]
     parts[:] = [(THROWN_NAMED_MIN / 10, frozenset({"C"}))]  # only a sliver holds anything: no note
     monkeypatch.setattr(_View, "thrown", lambda self, step, edge: (["C"], True, parts))
     assert _View.thrown_lines(view, step) == []

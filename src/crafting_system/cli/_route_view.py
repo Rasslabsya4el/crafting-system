@@ -4227,11 +4227,12 @@ class _View:
             there = self.flow.steps[to - 1]
             what, side = self._thrown_what(there, rerolls)
             mods = _and(lost, "or") + (f" among its {side}" if side else "")
-            loses = "that mod" if len(lost) == 1 else "what it holds of them"  # several named: the one or ones it holds (crafter on R14 step 9)
+            # several named, or a k-of-n group's members: the one or ones it holds (crafter on R14 step 9, checker on #2116)
+            loses = "that mod" if len(lost) == 1 and not lost[0].startswith("the target's ") else "what it holds of them"
             sent = f"{chance_text(share)} of the items go on to" if items else f"{chance_text(share)} of uses send the item to"
             if holding is None:
                 held = f"an item sent there that holds {mods} loses {loses} there"
-            elif holding >= share * (1 - 1e-9):  # every item sent holds one: not two figures that only round alike (checker)
+            elif holding >= share - THROWN_NAMED_MIN:  # every item sent holds one, but for a sliver too small to name (checkers on #2116)
                 held = f"every item sent there holds {mods} and loses {loses} there"
             elif items:
                 loses = loses.replace("what it holds", "what they hold")
