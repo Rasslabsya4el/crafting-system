@@ -35,11 +35,15 @@ def decision_list(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negat
     if not labels.size:
         return []
     views, at = np.unique(tests.T, axis=0, return_inverse=True)  # items a player sees alike are one item to the rows
-    at = at.reshape(-1)
-    view_labels = np.zeros(len(views), dtype=labels.dtype)
+    return _view_list(np.ascontiguousarray(views.T), at.reshape(-1), labels, mass, negative)
+
+
+def _view_list(view_tests: np.ndarray, at: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative) -> list[tuple[tuple[int, ...] | None, int]]:
+    """`decision_list` of items grouped as their views: `view_tests[c, v]` condition `c` on view `v` (in `np.unique`'s order), `at[i]` the
+    view of item `i`."""
+    view_labels = np.zeros(view_tests.shape[1], dtype=labels.dtype)
     view_labels[at] = labels
-    view_mass = np.bincount(at, weights=mass, minlength=len(views))
-    view_tests = np.ascontiguousarray(views.T)
+    view_mass = np.bincount(at, weights=mass, minlength=view_tests.shape[1])
     best, best_size = None, None
     memo: dict = {}
     heavy = sorted(np.unique(view_labels).tolist(), key=lambda label: -float(view_mass[view_labels == label].sum()))[:LAST_TRIED]
@@ -73,8 +77,9 @@ def _learn(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, by_mass: boo
             # heaviest place last; with no new search, which on R17 took minutes per row
             heaviest = max(open_labels.tolist(), key=lambda label: float(mass[left & (labels == label)].sum()))
             said: set[tuple[tuple[int, ...], int]] = set()
+            isolating = _Isolating(tests, labels, left, memo)
             for j in sorted(np.flatnonzero(left & (labels != heaviest)).tolist(), key=lambda i: -float(mass[i])):
-                row = (_isolating(tests, labels, left, j), int(labels[j]))
+                row = (isolating(j), int(labels[j]))
                 if row not in said:  # two items said by the same facts to the same place are one row (crafter on R13: 141 repeated rows)
                     said.add(row)
                     rows.append(row)
@@ -86,20 +91,39 @@ def _learn(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, by_mass: boo
     return rows
 
 
-def _isolating(tests: np.ndarray, labels: np.ndarray, left: np.ndarray, j: int) -> tuple[int, ...]:
+class _Isolating:
     """Conditions that hold on item `j` and on no item of another label among `left`: each the one that rules out the most of what is still
-    covered (greedy; the item's every condition rules out all, since the columns hold "with" and "without" of each fact)."""
-    held = np.flatnonzero(tests[:, j])
-    other = tests[np.ix_(held, np.flatnonzero(left & (labels != labels[j])))]  # the held conditions on the items still covered
-    chosen: list[int] = []
-    while other.shape[1]:
-        ruled = other.shape[1] - other.sum(axis=1)  # per held condition, the still covered items it rules out
-        r = int(np.argmax(ruled))  # the first of the most, as `max` over them in order
-        if not ruled[r]:
-            break  # nothing parts the rest (equal conditions): the caller's labels promise it never happens
-        chosen.append(int(held[r]))
-        other = other[:, other[r]]
-    return tuple(sorted(chosen))
+    covered (greedy; the item's every condition rules out all, since the columns hold "with" and "without" of each fact). The items are
+    counted as packed bits (#2012: on R17 the items said one by one took a fifth of the lists' time), and an item said once under these
+    `left` is said again from `memo` by the next try of the list."""
+
+    def __init__(self, tests: np.ndarray, labels: np.ndarray, left: np.ndarray, memo: dict | None) -> None:
+        self.tests, self.labels, self.left = tests, labels, left
+        self.packed = np.packbits(tests, axis=1)
+        self.others: dict[int, np.ndarray] = {}
+        self.said: dict[int, tuple[int, ...]] = {} if memo is None else memo.setdefault(("isolating", left.tobytes()), {})
+
+    def __call__(self, j: int) -> tuple[int, ...]:
+        if j in self.said:
+            return self.said[j]
+        label = int(self.labels[j])
+        if label not in self.others:
+            self.others[label] = np.packbits(self.left & (self.labels != label))
+        held = np.flatnonzero(self.tests[:, j])
+        rows = self.packed[held]
+        other = self.others[label]
+        total = int(np.bitwise_count(other).sum())
+        chosen: list[int] = []
+        while total:
+            kept = np.bitwise_count(rows & other).sum(axis=1, dtype=np.int64)  # per held condition, the still covered items it keeps
+            r = int(np.argmax(total - kept))  # the first of the most ruled out, as `max` over them in order
+            if kept[r] == total:
+                break  # nothing parts the rest (equal conditions): the caller's labels promise it never happens
+            chosen.append(int(held[r]))
+            other = other & rows[r]
+            total = int(kept[r])
+        self.said[j] = tuple(sorted(chosen))
+        return self.said[j]
 
 
 MEMO_SIZE = 16  # the sets of items whose candidates one `decision_list` keeps counted
@@ -238,7 +262,9 @@ def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, s
     rows: list[tuple[tuple[int, ...] | None, int, int]] = []
     stages: list[tuple] = []
     covered = 0.0
-    owns: dict[bytes, list] = {}  # the list of a set of items, made once: `_parts` tries a side and then parts it again (#2012)
+    owns: dict = {}  # the list of a set of items, made once: `_parts` tries a side and then parts it again (#2012)
+    views, at = np.unique(tests.T, axis=0, return_inverse=True)  # the items' views, found once for every part's list (#2012)
+    owns["views"] = (np.ascontiguousarray(views.T), at.reshape(-1))
     for key in order:
         for split, at, own in _parts(np.array(groups[key], dtype=np.int64), tests, labels, mass, negative, pairs, SPLIT_DEPTH, owns):
             mask = np.zeros(labels.size, dtype=bool)
@@ -254,11 +280,18 @@ def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, s
     return rows, stages
 
 
-def _own(at: np.ndarray, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative):
-    """The first-match list of the items `at` alone, heavier rows first where exact."""
+def _own(at: np.ndarray, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative, views=None):
+    """The first-match list of the items `at` alone, heavier rows first where exact. `views` (`staged_list`): the views of all the items
+    and each item's view; the views of `at` are those, in the same order, so the list is `decision_list`'s on `at` without sorting the
+    items again (on R17's Exalted step 857 sorts of up to 845,767 items, a third of the lists' time)."""
     if np.unique(labels[at]).size == 1:
         return [(None, int(labels[at][0]))]
-    return heavy_first(decision_list(tests[:, at], labels[at], mass[at], negative), tests[:, at], labels[at], mass[at])
+    if views is None:
+        found = decision_list(tests[:, at], labels[at], mass[at], negative)
+    else:
+        ids, local = np.unique(views[1][at], return_inverse=True)
+        found = _view_list(np.ascontiguousarray(views[0][:, ids]), local.reshape(-1), labels[at], mass[at], negative)
+    return heavy_first(found, tests[:, at], labels[at], mass[at])
 
 
 def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int, owns: dict | None = None):
@@ -269,7 +302,7 @@ def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int, own
     def own_of(items: np.ndarray):
         key = items.tobytes()
         if key not in owns:
-            owns[key] = _own(items, tests, labels, mass, negative)
+            owns[key] = _own(items, tests, labels, mass, negative, owns.get("views"))
         return owns[key]
 
     own = own_of(at)
