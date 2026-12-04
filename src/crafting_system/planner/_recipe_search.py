@@ -3,7 +3,7 @@
 The rule, in words (nothing in it names a craft or is sized to one):
 
 1. **Seed.** One step per action the plan uses; every outcome goes to the step of the action the plan takes on it (the plan's own
-   routing, by item, not yet by sign). Solved exactly on its own reach, this recipe costs about the plan (R17: +0.01%) and gives the
+   routing, by item, not yet by sign). Solved exactly on its own reach, this recipe costs about the plan (+0.01% on the largest plan tried) and gives the
    value of every pair (step, item) it meets.
 2. **Choose each step's lines.** For a step, every item its action makes is weighed by how often it is made (the solve's flow) and by
    what sending it to each candidate step costs from there: the recipe's own value of that pair where the walk has it, else the plan's
@@ -11,8 +11,9 @@ The rule, in words (nothing in it names a craft or is sized to one):
    candidate steps are the ones the plan sends the step's items to, the step itself ("again") and "start over". A list of at most
    `catches` catches of at most `signs` signs each, which never overlap on an item the action makes, and an otherwise line, is chosen
    to make the weighed sum least: catches are added one at a time where they save most, then each is replaced by a better one while one
-   is found. The reading rules are held while choosing, not repaired after: no line sends an item to a step whose action the game
-   refuses on it (no refusal chain, #1967); a step that keeps items ("again") keeps every item that looks like one entering it
+   is found. The reading rules are held while choosing, not repaired after: a line that sends an item to a step whose action the game
+   refuses on it (a refusal chain, #1967) is legal but pays `chain_price` per item, so a line that needs no chain wins a near tie (a
+   hard ban left R10 at one sign with no recipe at all: a catch that tells the refused items apart did not fit); a step that keeps items ("again") keeps every item that looks like one entering it
    (rule 7); the otherwise line is said by signs (the negations of the catches, rule 3).
 3. **Keep only what the exact price confirms.** The new lists of every step are tried together, then one step at a time (the step of
    most flow first); a draft is kept only when `short_recipe` accepts it (every rule of #1816) and its exact mean is lower. Rounds go
@@ -61,7 +62,8 @@ from ._recipe import (
     short_recipe,
 )
 
-SECONDS = 900.0  # the search's time budget (a setting of the machine, OR-39): R17's hinted plan fits in it on the owner's server
+SECONDS = 900.0  # the search's time budget (a setting of the caller, OR-39); checked between two prices: one exact price (walk and solve) is
+# not cut, so a run on a very large plan can pass it by one price
 ROUNDS = 8  # rounds of choosing every step's lines again (each ends early when no draft is cheaper)
 ALTERNATIVES = 6  # the steps of most flow whose list is also tried with every other otherwise line, each priced exactly
 LOOK_STATES = 64  # items weighed per look of a step (the most frequent; their weight scaled to the look's): a cost guard, not a rule
@@ -923,6 +925,8 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
     if r.over_plan > max_over:
         reason = (f"the cheapest recipe of at most {catches} checks a step the search found costs {r.mean:,.2f} c, {100 * r.over_plan:.1f}% over "
                   f"the full plan; a short recipe is offered only within {100 * max_over:.0f}%")
+        if any("time budget" in n for n in notes):
+            reason += f" (the search's time budget of {seconds:,.0f} s ended before it was done: a longer one may find a cheaper recipe)"
         notes.append(reason)
         return NoShortRecipe(reason, plan_mean, None, r.over_plan, tuple(notes)), replace(note, lines=tuple(notes))
     return replace(r, searched=tuple(notes)), replace(note, lines=tuple(notes))

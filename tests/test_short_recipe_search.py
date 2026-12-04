@@ -185,3 +185,33 @@ def test_r10_search_record_is_the_saved_plan_kernel():
         fresh = json.loads(json.dumps(record_world(plan, None, catches=3, signs=signs, seconds=3600.0)))
         with gzip.open(HERE / f"R10-search-A{signs}.json.gz", "rt", encoding="utf-8") as fh:
             assert fresh == json.load(fh)
+
+
+def test_an_iterated_solve_prices_as_the_factored_one(monkeypatch):
+    # every reach above DIRECT_NODES is solved by iteration (restarted GMRES): at 0 the toys go that way and keep their hand-worked prices
+    from crafting_system.planner import _recipe
+
+    monkeypatch.setattr(_recipe, "DIRECT_NODES", 0)
+    for k, mean in ((5, 7.25), (3, 7.5)):
+        r = recipe_beside(four_fixes(), catches=k)
+        assert isinstance(r, ShortRecipe) and math.isclose(r.mean, mean, rel_tol=1e-9)
+
+
+def test_an_iterated_solve_that_does_not_agree_with_itself_gives_no_price(monkeypatch):
+    # the visits half of every iterated solve is made 0.1% wrong: its cost from the expected uses no longer equals the values' cost, so
+    # nothing is priced (audit 150: no cost from an iterated solve whose two halves disagree past 1e-6)
+    from crafting_system.planner import _recipe
+
+    real = _recipe._iterate
+    calls = []
+
+    def skewed(A, b):
+        calls.append(1)
+        x = real(A, b)
+        return x * 1.001 if len(calls) % 2 == 0 else x
+
+    monkeypatch.setattr(_recipe, "DIRECT_NODES", 0)
+    monkeypatch.setattr(_recipe, "_iterate", skewed)
+    r, note = find_recipe(four_fixes(), catches=5)
+    assert isinstance(r, NoShortRecipe) and note.best is None
+    assert "does not agree with itself" in r.reason

@@ -19,8 +19,20 @@ from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, Star
 UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
 LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
 FULL_SHARE = 0.85  # `memory_full`: the share of the net a walk may fill
-DEFAULT_NET_MB = 8_192.0  # the net assumed where the run set none (the server's 8 GB scope of a search run)
-PEEK_BUILDS = 20_000  # kernels `peek` builds beyond the plan's graph between two `let_go` calls (a memory guard, not a rule)
+PEEK_BUILDS_PER_MB = 2.857  # kernels `peek` builds beyond the plan's graph between two `let_go` calls, per MB of the run's memory net
+# (a memory guard of the machine, not a rule: 20,000 at a 7,000 MB net; the share check `_over_share` stops it earlier on large kernels)
+
+
+def net_mb() -> float:
+    """The run's memory net in MB: the one the run set (`parallel.memory_net`), else `budget.default_memory_mb()` (a share of the
+    machine), else 8,192 where the machine does not say (OR-40: a setting of the machine, not a constant of one)."""
+    from .. import budget, parallel
+
+    return parallel.active_memory_net() or budget.default_memory_mb() or 8_192.0
+
+
+def peek_builds() -> int:
+    return int(PEEK_BUILDS_PER_MB * net_mb())
 
 
 def _generic(line: str) -> str:
@@ -99,16 +111,16 @@ class PlanWorld:
     def peek(self, state: Hashable, action: str):
         """What the search may ask without building a kernel: the action's (cost, outcomes) where the plan's walked graph holds it, None
         where the game refuses it; where the graph does not hold it (a state the plan never walked, an action pruned there) the kernel is
-        built, up to `PEEK_BUILDS` since the last `let_go`, then `UNKNOWN` (R17: unbounded, those kernels filled 8 GB)."""
+        built, up to `peek_builds()` since the last `let_go`, then `UNKNOWN` (R17: unbounded, those kernels filled 8 GB)."""
         if self._walked is None:
             return self.use(state, action)
         got = self._graph(state, action)
         if got is not None:
             return got
-        if self._built >= PEEK_BUILDS:
+        if self._built >= peek_builds():
             return UNKNOWN
-        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: R04's essence kernels are large
-            self._built = PEEK_BUILDS
+        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: an essence's kernel is large
+            self._built = peek_builds()
             return UNKNOWN
         self._built += 1
         return self.use(state, action)
@@ -123,14 +135,14 @@ class PlanWorld:
         from .. import parallel
 
         held = parallel.own_mb()
-        return held is not None and held >= FULL_SHARE * (parallel.active_memory_net() or DEFAULT_NET_MB)
+        return held is not None and held >= FULL_SHARE * net_mb()
 
     @staticmethod
     def _over_share() -> bool:
         from .. import parallel
 
         held = parallel.own_mb()
-        return held is not None and held >= LET_GO_SHARE * (parallel.active_memory_net() or DEFAULT_NET_MB)
+        return held is not None and held >= LET_GO_SHARE * net_mb()
 
     def let_go(self) -> None:
         """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's

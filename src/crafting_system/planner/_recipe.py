@@ -42,7 +42,14 @@ _COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare hol
 
 CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
 SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
-WALK_BUILDS = 8_000  # kernels beyond the plan's graph one walk may build (a memory guard of the 8 GB search run, not a rule)
+WALK_BUILDS_PER_MB = 1.143  # kernels beyond the plan's graph one walk may build, per MB of the run's memory net (a memory guard of the
+# machine, not a rule: a built kernel takes up to about 0.4 MB (an essence's, measured), so the walk's builds stay under half the net)
+
+
+def walk_builds() -> int:
+    from ._recipe_plan import net_mb
+
+    return int(WALK_BUILDS_PER_MB * net_mb())
 LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
 REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
 
@@ -591,17 +598,18 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
 
     pair(draft.start_step, world.start)
     let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
-    built = getattr(world, "built", None)  # and counts the kernels it builds beyond the plan's: a walk stops past WALK_BUILDS, said, not killed
+    built = getattr(world, "built", None)  # and counts the kernels it builds beyond the plan's: a walk stops past `walk_builds()`, said, not killed
     built0 = built() if built is not None else 0
+    builds_cap = walk_builds() if built is not None else 0
     q = 0
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
-        if built is not None and q % 200 == 0 and built() - built0 > WALK_BUILDS:
-            raise RecipeRefused("reach too large", f"the recipe's reach needs over {WALK_BUILDS:,} kernels the plan never built, after {len(w.pairs):,} pairs "
-                                "(a memory guard of the machine: R04's essence kernels take about 0.4 MB each)")
+        if built is not None and q % 200 == 0 and built() - built0 > builds_cap:
+            raise RecipeRefused("reach too large", f"the recipe's reach needs over {builds_cap:,} kernels the plan never built, after {len(w.pairs):,} pairs "
+                                "(a memory guard of the machine: a kernel takes up to about 0.4 MB)")
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:
@@ -711,11 +719,13 @@ def _solve(w: _Walk) -> _Solved:
         Z = _iterate(C.T.tocsr(), b_visits)
     V = c + S @ y
     N = e0 + E.T @ Z
-    if nk > DIRECT_NODES:  # an iterated answer is taken only when its two halves agree: the expected uses times the prices give its cost
+    if nk > DIRECT_NODES:  # an iterated answer is taken only when its two halves agree: the expected uses times the prices give its cost.
+        # The check catches an error of one of the two solves (they are independent iterations); an error common to both (the same
+        # matrix scaled) passes it, which is why each solve must also reach `RESIDUAL_FLOOR` on its own (`_iterate`).
         by_uses = float(N @ c)
         if not math.isclose(by_uses, float(V[0]), rel_tol=AGREE, abs_tol=1e-9):
             raise RuntimeError(f"the iterated solve of {nk:,} nodes does not agree with itself: {float(V[0]):,.6f} c from the values, "
-                               f"{by_uses:,.6f} c from the expected uses (the residual does not bound the cost of a chain that cycles long)")
+                               f"{by_uses:,.6f} c from the expected uses (the residual alone does not bound the cost of a chain that cycles long)")
     return _Solved(V, N, Z, float(V[0]))
 
 
