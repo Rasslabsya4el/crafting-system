@@ -18,7 +18,7 @@ runner's 16 GB while the caller held 0.7 GB. Past the limit the workers are kill
 for what a fork takes at once, though: a forked worker copies the pages of this process as it reads its objects, about 1.6 GB a second, so
 before the workers are forked the net is asked for what each worker will hold of its own, and a pool forks only the workers it has room for
 (`fork_room`, #1813). A worker is charged the share of this process that the workers of its kind of pool were measured to hold of their own in
-this process (their private pages, `COPY_SECONDS` after their fork), never under the share a worker copies at once (`FLOOR_SHARE`), and a full copy before any worker of its
+this process (their private pages, `COPY_SECONDS` after their fork or at the pool's end if sooner), never under the share a worker copies at once (`FLOOR_SHARE`), and a full copy before any worker of its
 kind has been measured (#2074). A pool that forks fewer workers than asked says so (`say_to`).
 
 Where `fork` exists (Linux, macOS) the workers are forked, so `args` are inherited and not pickled; elsewhere (Windows)
@@ -42,6 +42,7 @@ import gc
 import math
 import multiprocessing
 import os
+import signal
 import sys
 from collections.abc import Callable, Iterable, Sequence
 import time
@@ -59,7 +60,7 @@ READ_SHARE = 20.0  # a net's question reads the proportional sizes at most once 
 FLOOR_SHARE = 0.35  # the least share of this process a forked worker is charged at the fork (`fork_room`, #2074: what a worker copies at once)
 START_SHARE = 1.0  # the share charged before any worker of the pool's kind has been measured: a full copy of this process (#1813)
 SHARE_FROM_MB = 1_024.0  # a worker's share is measured only beside a parent of at least this size: below it a worker's own pages are its interpreter's
-COPY_SECONDS = 10.0  # a pool's workers are measured once, this many seconds after the fork: what they copied at once, not what they made since
+COPY_SECONDS = 10.0  # a pool's workers are measured once: at its first look this many seconds after the fork, or at its end if it lived less
 
 _memory_net: float | None = None  # the limit in MB of the run's memory net (`memory_net`), None when no net is set
 _shares: dict[str, float] = {}  # kind of pool -> the largest share of its parent a worker of that kind held of its own in this process (`record_worker`)
@@ -194,7 +195,8 @@ def record_worker(kind: str, own: float, parent_mb: float) -> None:
 def worker_share(kind: str | None) -> tuple[float, str]:
     """The share of this process a forked worker of a pool of this kind is charged at the fork (`fork_room`), and where it comes from (#2074).
 
-    The largest share a worker of the kind was measured to hold of its own in this process `COPY_SECONDS` after its fork (`record_worker`,
+    The largest share a worker of the kind was measured to hold of its own in this process `COPY_SECONDS` after its fork, or at its pool's end
+    if sooner (`record_worker`,
     `WorkerPool._measure`: what it copied at once, not what it made later, which the wait's readings follow); before any was, `START_SHARE` (a full
     copy, #1813's charge: nothing better is known before a worker has lived); never under `FLOOR_SHARE`. The floor is what a worker copies of its
     parent at once, too fast for the wait's readings: R14's search forked six workers from 5.3 GB and they took 10.7 GB in 4 s (1.8 GB, 0.34 of
@@ -497,7 +499,7 @@ class WorkerPool:
             if _frozen[0] == 0 and _frozen[1]:
                 gc.unfreeze()
 
-    def _measure(self, ending: bool = False) -> None:
+    def _measure(self, ending: bool = False, pause: bool = False) -> None:
         """Note the share of this process each live worker holds of its own (`record_worker`), once, `COPY_SECONDS` after the fork, where a net
         asked the fork (#2074). What a worker holds then is what it copied of this process at once (about 1.6 GB a second, done within seconds)
         and the first of what it made; what it makes later grows at the pace of its work, which the wait's readings follow, and is not charged
@@ -508,12 +510,19 @@ class WorkerPool:
         hold is what they copied at once and under `COPY_SECONDS` of work, the same figure, and a kind made of short pools is measured at all
         (R24 on 938e5aa3: its pools of a 2.9 GB parent ended within 10 s, were never noted, and forked 3 of 6 at a full copy for eight minutes
         and more). Not at its first look instead: a look half a second after the fork comes before the copy is done (1.6 GB a second a worker).
-        A pool that lived longer and was not looked at after `COPY_SECONDS` is not measured at its end: its workers hold what they made too."""
+        A pool that lived longer and was not looked at after `COPY_SECONDS` is not measured at its end: its workers hold what they made too.
+        With `pause` (the pool is abandoned, often because the net was just passed) the workers are stopped (`SIGSTOP`) before they are read, so
+        the reading (about 30 ms a worker of 3 GB) lets none of them copy more before the kill."""
         executor, parent, forked = self._executor, self._parent_mb, self._forked_at
         if executor is None or parent is None or forked is None or (_now() - forked < COPY_SECONDS) != ending:
             return
         self._forked_at = None
-        for pid in list((executor._processes or {}).keys()):
+        pids = list((executor._processes or {}).keys())
+        if pause and hasattr(signal, "SIGSTOP"):
+            for pid in pids:
+                with contextlib.suppress(OSError):
+                    os.kill(pid, signal.SIGSTOP)
+        for pid in pids:
             own = private_mb(pid)
             if own is not None:
                 record_worker(self.kind, own, parent)
@@ -521,7 +530,7 @@ class WorkerPool:
     def abandon(self) -> None:
         """Kill the workers and drop the pool without waiting on them (a worker that does not return must not hold the caller, #535)."""
         try:
-            self._measure(ending=True)  # (a pool the net stopped within its first seconds copied the most: R14's search of #1813)
+            self._measure(ending=True, pause=True)  # (a pool the net stopped within its first seconds copied the most: R14's search of #1813)
             executor, self._executor = self._executor, None
             if executor is not None:
                 results = executor._result_queue  # (the shutdown below drops it)
