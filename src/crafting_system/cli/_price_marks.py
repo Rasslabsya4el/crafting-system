@@ -153,6 +153,7 @@ def price_uses(
         depth = judged_depth(entry, prices)  # a recipe price is as deep as the market price it rests on (#885)
         if depth is not None and depth < ceiling / entry.chaos:
             need.append(name)
+    deep = set(names) - set(need)  # a market too deep for the plan's whole cost to reach: its mark is judged on that ceiling (checker, #1983)
     if all_uses:
         need = list(names)
     stand_ins = _stand_ins(plan, labels) if labels else {}
@@ -178,7 +179,9 @@ def price_uses(
             continue
         entry = prices.prices[name]
         provenance = provenance_of(entry, prices)
-        marks = price_marks(entry, prices, uses if uses is not None or name in need else ceiling / entry.chaos)
+        # a count asked only for the report (`all_uses`) that could not be solved judges no depth the ceiling already clears
+        judged = ceiling / entry.chaos if name in deep and (uses is None or not math.isfinite(uses)) else uses if uses is not None or name in need else ceiling / entry.chaos
+        marks = price_marks(entry, prices, judged)
         source = "no source recorded" if provenance is None else provenance.words
         depth = None if provenance is None else provenance.depth
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")
@@ -204,20 +207,28 @@ def expected_uses(chain: Chain, labels) -> dict[str, float]:
     return {label: float(per_key[index[("action", label)]]) if ("action", label) in index else 0.0 for label in labels}
 
 
+UNCOUNTED = "how many the plan buys could not be computed"  # a count whose visits were not solved: never "about inf" (#1983)
+
+
+def bought_words(uses: float | None) -> str:
+    """", the plan buys about N" of a price line; "" with no count asked; the words of `UNCOUNTED` where the count is not finite (#1983)."""
+    if uses is None:
+        return ""
+    return f", the plan buys about {units_text(uses)}" if math.isfinite(uses) else f", {UNCOUNTED}"
+
+
 def use_line(use: PriceUse) -> str:
     """One price as a person reads it: "Prismatic Fossil: 5.87 Chaos, poe.ninja exchange, Allflame, 2026-11-07; approximate: price on 3.3 units"."""
     if use.paid_as is not None:  # goods no price list holds (#1597): the fixed price, what they are paid as, no supply known
         line = f"{use.name}: {chaos_text(use.chaos)} Chaos each, {use.source}, {NO_SUPPLY}"
-        if use.uses is not None:
-            line += f", the plan buys about {units_text(use.uses)}"
+        line += bought_words(use.uses)
         return line + "; approximate: " + "; ".join(mark.reason for mark in use.marks)
     line = f"{use.name}: {chaos_text(use.chaos)} Chaos, {use.source}"
     if use.wider is not None:
         line += ", taken for a wider item" + (f" ({use.wider})" if use.wider else "")
     if use.supply is not None or use.depth is not None:
         line += f", {use.supply or units_text(use.depth or 0) + ' units behind it'}"
-        if use.uses is not None:
-            line += f", the plan buys about {units_text(use.uses)}"
+        line += bought_words(use.uses)
     elif use.source not in (UNIT_WORDS,) and not use.source.startswith(RATE_WORDS):
         line += ", no supply recorded"
     if use.marks:
