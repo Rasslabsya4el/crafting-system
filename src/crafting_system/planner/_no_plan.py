@@ -216,9 +216,11 @@ def _mod_changes(wanted: tuple[WantedOdds, ...], target) -> list[str]:
 
 def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit: float | None) -> NoPlanAnswer:
     step, cost, proved, longer = error.step, error.cost, error.proved, error.longer
+    named = getattr(error, "named", False)  # the run's methods setting left methods out (#2090): proved over the methods it named only
+    crafts = "the crafts of the methods this run was asked to use" if named else "the crafts this planner can use on this item"
     if proved:
         said = (
-            f"No usable plan: the cheapest plan among the crafts this planner can use on this item would need about {step.uses:,.0f} uses of "
+            f"No usable plan: the cheapest plan among {crafts} would need about {step.uses:,.0f} uses of "
             f"{step.label} on one step, more than a player can follow (the line is {error.line:,.0f}), so it is not shown."
         )
     else:
@@ -232,8 +234,16 @@ def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit
         why.append("The search kept no reading of which wanted mod is the hard one for this target.")
     if proved:
         why.append(
-            "The search finished over the crafts this planner can use (the methods it cannot use yet are not among them): more time would not "
-            "give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more."
+            (
+                "The search finished over the crafts of the methods this run was asked to use (the run's setting left the others out, and a "
+                "plan that uses them may be cheaper or need fewer uses): more time would not give a cheaper plan of those methods, and a plan "
+                "of them with fewer uses of that step, if there is one, costs more."
+            )
+            if named
+            else (
+                "The search finished over the crafts this planner can use (the methods it cannot use yet are not among them): more time would not "
+                "give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more."
+            )
         )
     elif longer:
         why.append("The search stopped at its time or memory limit before it had checked every group of methods together, so a better plan may exist.")
