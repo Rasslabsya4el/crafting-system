@@ -152,6 +152,7 @@ def test_inside_the_report_net_the_factors_are_not_begun_past_it_and_the_counts_
     from crafting_system.cli._report_net import report_net
 
     monkeypatch.setattr(parallel, "held_mb", lambda under=None, paced=True: 1_000.0)
+    monkeypatch.setattr(_route_flow, "ask", lambda *args, **kwargs: None)  # the report's own check between blocks of edges: this process may hold more than the test's net
     with report_net(1_000.5):
         assert parallel.active_memory_net() == 1_000.5
         uses = expected_uses(ring(), LABELS)

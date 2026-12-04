@@ -187,7 +187,7 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
     start = view.plan.start_price.name
     past, capped, unpriced = [], [], []
     for use in uses:
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if use.name == start or not units or not math.isfinite(units) or units <= 0:
             continue
         name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]
@@ -222,7 +222,7 @@ def resting_line(view, uses, counted, whole: float, said: frozenset[str] = froze
     start = view.plan.start_price.name
     parts, carried, beyond = [], 0.0, []
     for use in uses:
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if not units or not math.isfinite(units) or units <= 0 or (use.name == start and not use.marks):
             continue
         past = "" if use.name == start else _beyond(use, units)  # the start item is bought one at a time, its listings said at step 1
@@ -397,6 +397,15 @@ def _counts(view) -> dict[str, float]:
     return found
 
 
+def units_of(use: PriceUse, counted: dict[str, float]) -> float | None:
+    """The units of `use` a run buys on average: the plan's solved count where it is finite, else the steps' own count (`_counts`, a route
+    whose visits have no finite mean still has finite uses of its steps), else what was solved (None, or not finite: "could not be computed").
+    Since the page solves every good (#2004), a deep market's count is asked too, and an unsolved one must not hide the steps' figure."""
+    if use.uses is not None and math.isfinite(use.uses):
+        return use.uses
+    return counted.get(use.name, use.uses)
+
+
 def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
     """The shopping list (rule 17): each thing bought, its price, how many on average, which step."""
     steps = _steps_of(view, rows)
@@ -407,7 +416,7 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
         if use.name == view.divine_name and use.name not in steps:
             continue
         where = steps.get(use.name, [])
-        units = use.uses if use.uses is not None else counted.get(use.name)
+        units = units_of(use, counted)
         if not where and not units and any(other.paid_as == use.name for other in uses):  # the currency a stand-in is paid in, bought as that (#1747)
             continue
         many = (
