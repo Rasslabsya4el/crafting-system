@@ -268,7 +268,7 @@ def with_break_evens(data: GameData, target: Target, prices: PriceFile, plan: Pl
     starts now: the caller gives it what is left of the run's limit once the answer is final, so the answer's search, its risk and its proof
     are those of a run with no such option. A budget with no time left gives each row "not worked out" and its reason. `kwargs` are the
     run's settings for `make_plan` (`methods` among them)."""
-    choice = plan.starts
+    choice = getattr(plan, "starts", None)  # a stand-in plan of a test may carry no start choice
     if choice is None or not any(row.unpriced for row in choice.considered):
         return plan
     target = with_methods(target, kwargs.pop("methods", None))
