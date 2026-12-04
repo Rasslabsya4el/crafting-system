@@ -23,7 +23,7 @@ from types import MappingProxyType
 import pytest
 from test_planner_entry import BOOTS, PRICES, data  # noqa: F401 (data: the fixture)
 
-from crafting_system_poe2.items import LimitRaise, Rarity
+from crafting_system_poe2.items import ExplicitMod, LimitRaise, Rarity
 from crafting_system_poe2.planner import NOT_PROVED, BoughtStart, PlanRefused, StatedPrice, plan_target
 from crafting_system_poe2.prices.price_file import PriceFile, load_price_file
 from crafting_system_poe2.targets import Requirement, Target
@@ -83,6 +83,7 @@ def test_a_bought_item_that_meets_the_target_is_a_plan_of_no_step(data, snapshot
         (dataclasses.replace(MAGIC_START, raised=LimitRaise(prefix=1)), "its limit raise is LimitRaise(prefix=1"),
         (dataclasses.replace(MAGIC_START, corrupted=True), "it is corrupted"),
         (dataclasses.replace(MAGIC_START, mirrored=True), "it is mirrored"),
+        (dataclasses.replace(MAGIC_START, rarity=Rarity.RARE, sanctified=True), "it is sanctified"),
     ],
 )
 def test_a_start_that_differs_from_the_target_is_refused(data, snapshot, start, words):
@@ -137,3 +138,10 @@ def test_every_retry_buys_the_bought_rare_again(data, snapshot, price):
     assert all(step.price == float(price) and step.outcomes == ((plan.start, 1),) for step in restarts)
     assert all(len(step.item.mods) == 6 for step in restarts)
     assert any(line.startswith("buy another such item and start again") for line in plan.lines())
+
+
+def test_the_start_in_words_names_its_marks():
+    start = BoughtStart(BOOTS, 82, Rarity.RARE, (ExplicitMod("MovementVelocity6", fractured=True),), MAGIC_PRICE, unrevealed=("suffix",))
+    assert start.words("Tasalian Greaves") == (
+        "a rare Tasalian Greaves of item level 82 with MovementVelocity6 (fractured), an unrevealed desecrated suffix"
+    )
