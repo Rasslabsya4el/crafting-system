@@ -15,6 +15,7 @@ from html import escape
 from test_no_start_price_1808 import START, ExactHasNone, plan, prices_path, trade  # noqa: F401  (fixture)
 from targets_support import DATA
 
+from crafting_system.cli._report import build_report, render_text
 from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_view import Page, build_section, route_input
 from crafting_system.prices import load_price_file, price_marks
@@ -27,6 +28,9 @@ def test_the_page_names_the_exact_item_whose_listings_a_wider_price_stands_in_fo
     entry = saved.prices[START]
     assert [mark.reason for mark in price_marks(entry, saved, None)][-1] == "price of a wider item; the exact item has 0 listings"  # the text's
     assert [mark.reason for mark in price_marks(entry, saved, None, exact=START)][-1] == f"price of a wider item; the exact item ({START}) has 0 listings"
-    page = render_page(Page("x", (build_section(route_input(plan(prices_path)), DATA),)))
+    answer = plan(prices_path)
+    text = render_text(build_report(answer, DATA), None, target_name="r12")
+    assert "the exact item has 0 listings" in text and "the exact item (" not in text  # the text's line starts with the exact item's key
+    page = render_page(Page("x", (build_section(route_input(answer), DATA),)))
     assert escape(f"the exact item ({START}) has 0 listings") in page
     assert escape("; the exact item has 0 listings") not in page

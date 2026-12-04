@@ -2649,7 +2649,7 @@ class _View:
         found = self.__dict__.get("_price_uses")
         if found is None:
             # every good's count, not only those whose market depth could matter: the shopping list says how many of each a craft uses (#2004)
-            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, all_uses=True, chain=self.chain)
+            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, all_uses=True, chain=self.chain, exact_named=True)  # #2122
             self._price_uses = found
         return found
 
