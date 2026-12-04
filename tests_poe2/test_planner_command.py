@@ -1,0 +1,221 @@
+"""`python -m crafting_system_poe2.planner TARGET PRICES [--start FILE]` (#2035), run in-process (`__main__.main`) on the committed
+excerpt of `fixtures/planner/` (Tasalian Greaves with every mod its tags let roll) and the dated snapshot
+`fixtures/prices/prices-2026-12-03.json` without the rare-item orbs of #1891, as `test_planner_entry.py` reads them.
+
+The small target is `test_planner_entry.py`'s narrowed reference craft 1 (movement speed at the top tier, chaos resistance tier 3 or
+better, a rare) on the snapshot alone, whose plan that file hand-works: a Greater Transmutation on each base (prefixes 18000,
+suffixes 32000 of 50000); on MovementVelocity6 (1000) a Greater Augmentation for ChaosResist4-6 (750 of 32000), on ChaosResist4-6
+(750) a Perfect Augmentation for MovementVelocity6 (1000 of 6000); then Greater Essence of the Mind; anything else a new base at
+7.4 Exalted Orbs. The same hand computation is repeated here, so the printed cost is checked against it, not against the planner.
+"""
+
+import dataclasses
+import io
+import json
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from crafting_system_poe2.data import normalize as normalize_module
+from crafting_system_poe2.data.load import normalize_game_data
+from crafting_system_poe2.data.pin import PinnedFile, WeightsPin
+from crafting_system_poe2.data.weights import parse_coe
+from crafting_system_poe2.planner.__main__ import BAD_ARGUMENTS, PLAN, REFUSED, main
+from crafting_system_poe2.prices.price_file import load_price_file, write_price_file
+
+HERE = Path(__file__).parent
+FIXTURES = HERE / "fixtures" / "planner"
+PRICES = HERE / "fixtures" / "prices" / "prices-2026-12-03.json"
+WEIGHTS_PIN = WeightsPin("Craft of Exile", "0.5.5.5", "2026-11-26", "https://example.invalid", (PinnedFile("data.json", "0" * 64, 1),))
+RARE_ORBS = frozenset(
+    {f"{tier}{orb}" for tier in ("", "Greater ", "Perfect ") for orb in ("Regal Orb", "Exalted Orb", "Chaos Orb")}
+    | {"Orb of Alchemy", "Orb of Annulment"}
+)
+
+BASE = Fraction("7.4")  # the snapshot's normal Tasalian Greaves of item level 82, read on the trade site
+GREATER_TRANSMUTATION = Fraction("0.500076")
+GREATER_AUGMENTATION = Fraction("0.100015")
+PERFECT_AUGMENTATION = Fraction("29.8407")
+GREATER_MIND = Fraction("0.0952479")
+BOUGHT = Fraction(20)  # the stated price of the bought magic boots with MovementVelocity6, a test input
+
+SMALL_TARGET = {
+    "base": "Tasalian Greaves",
+    "item_level": 82,
+    "rarity": "rare",
+    "requirements": [{"groups": ["MovementVelocity"]}, {"groups": ["ChaosResistance"], "worst_tier": 3}],
+}
+BOUGHT_START = {
+    "base": "Tasalian Greaves",
+    "item_level": 82,
+    "rarity": "magic",
+    "mods": ["MovementVelocity6"],
+    "price": {"exalted": float(BOUGHT), "source": "a figure the test states"},
+}
+
+# The printed plan of the small target, up to its list of what was considered (the golden of #2035).
+GOLDEN = """\
+Mean cost: 2813 Exalted Orbs (best plan found, not proved).
+Start: buy a normal Tasalian Greaves, item level 82: 7.4 Exalted Orbs (the mean of the cheapest 5 of 186 instant-buyout listings of a normal Tasalian Greaves of item level 82 (pathofexile.com/trade2, Runes of Aldur, read 2026-12-03T13:30:38Z)).
+
+Step 1. Normal Tasalian Greaves with no mod
+   Greater Orb of Transmutation (0.5001 Exalted Orbs a use)
+   - if it turns magic and gains 35% increased Movement Speed · T1 (2%): step 2
+   - if it turns magic and gains +(16-19)% to Chaos Resistance · T3 or better (1.5%): step 3
+   - else (96.5%): buy a new Tasalian Greaves and start again (step 1)
+Step 2. Magic Tasalian Greaves: 35% increased Movement Speed · T1
+   Greater Orb of Augmentation (0.1 Exalted Orbs a use)
+   - if it gains +(16-19)% to Chaos Resistance · T3 or better (2.34%): step 4
+   - else (97.7%): buy a new Tasalian Greaves and start again (step 1)
+Step 3. Magic Tasalian Greaves: +(16-19)% to Chaos Resistance · T3 or better
+   Perfect Orb of Augmentation (29.84 Exalted Orbs a use)
+   - if it gains 35% increased Movement Speed · T1 (16.7%): step 4
+   - else (83.3%): buy a new Tasalian Greaves and start again (step 1)
+Step 4. Magic Tasalian Greaves: 35% increased Movement Speed · T1; +(16-19)% to Chaos Resistance · T3 or better
+   Greater Essence of the Mind (0.09525 Exalted Orbs a use)
+   - then: done
+"""
+
+
+@pytest.fixture(scope="module")
+def data():
+    raw = {name: json.loads((FIXTURES / "repoe" / name).read_text(encoding="utf-8")) for name in normalize_module.REPOE_FILES}
+    return normalize_game_data(raw, parse_coe((FIXTURES / "coe" / "data.json").read_bytes()), version="0.5.5.10", weights_pin=WEIGHTS_PIN)
+
+
+@pytest.fixture(scope="module")
+def files(tmp_path_factory):
+    """The target, the price file (the snapshot without `RARE_ORBS`) and the bought start, written where the command reads them."""
+    folder = tmp_path_factory.mktemp("command")
+    prices = load_price_file(PRICES)
+    write_price_file(folder / "prices.json", dataclasses.replace(
+        prices, prices={name: entry for name, entry in prices.prices.items() if name not in RARE_ORBS}
+    ))  # fmt: skip
+    (folder / "target.json").write_text(json.dumps(SMALL_TARGET), encoding="utf-8")
+    (folder / "start.json").write_text(json.dumps(BOUGHT_START), encoding="utf-8")
+    return folder
+
+
+def run(data, *argv):
+    out = io.StringIO()
+    code = main([str(arg) for arg in argv], data=data, out=out)
+    return code, out.getvalue()
+
+
+def solved(constant, multiple, restart_price):
+    """S = constant + multiple * (restart_price + S): the start's value; the mean cost is restart_price + S."""
+    return restart_price + (constant + multiple * restart_price) / (1 - multiple)
+
+
+def test_the_small_target_prints_its_steps_and_its_hand_worked_cost(data, files):
+    # each state's value as (constant, multiple of a new start): see the module docstring
+    speed = (GREATER_AUGMENTATION + Fraction(750, 32000) * GREATER_MIND, Fraction(31250, 32000))
+    chaos = (PERFECT_AUGMENTATION + Fraction(1000, 6000) * GREATER_MIND, Fraction(5000, 6000))
+    constant = GREATER_TRANSMUTATION + Fraction(1000, 50000) * speed[0] + Fraction(750, 50000) * chaos[0]
+    multiple = Fraction(1000, 50000) * speed[1] + Fraction(750, 50000) * chaos[1] + Fraction(48250, 50000)
+    mean = solved(constant, multiple, BASE)
+    assert f"{float(mean):.4g}" == "2813"
+
+    code, text = run(data, files / "target.json", files / "prices.json")
+    assert code == PLAN
+    assert text.startswith(GOLDEN)
+    assert f"Mean cost: {float(mean):.4g} Exalted Orbs (best plan found, not proved)." in text.splitlines()
+    tail = text[len(GOLDEN):].splitlines()
+    assert tail[0] == "" and tail[1].startswith("Considered: Orb of Transmutation (0.005681 Exalted Orbs), ")
+    assert tail[2].startswith("Left out, no price in the price file: Regal Orb, ") and "Greater Essence of Ruin" in tail[2]
+    assert tail[3].startswith("Left out, offered only when asked: Essence of Horror (a thin market")
+
+
+def test_the_states_that_differ_only_in_a_mod_the_target_does_not_use_are_one_step(data, files):
+    """Movement speed alone on a magic pair: a Greater Transmutation gives MovementVelocity6 (1000 of 50000), a suffix (32000, of
+    many groups: many states of the search) or another prefix (17000, a new base); on any suffix a Greater Augmentation draws
+    MovementVelocity6 1000 of 18000. The suffix states are one step, its chance theirs."""
+    target = files / "speed.json"
+    target.write_text(json.dumps({**SMALL_TARGET, "rarity": "magic", "requirements": [{"groups": ["MovementVelocity"]}]}), encoding="utf-8")
+    on_suffix = (GREATER_AUGMENTATION, Fraction(17000, 18000))
+    constant = GREATER_TRANSMUTATION + Fraction(32000, 50000) * on_suffix[0]
+    multiple = Fraction(32000, 50000) * on_suffix[1] + Fraction(17000, 50000)
+    mean = solved(constant, multiple, BASE)
+    code, text = run(data, target, files / "prices.json")
+    assert code == PLAN
+    lines = text.splitlines()
+    assert lines[0] == f"Mean cost: {float(mean):.4g} Exalted Orbs (best plan found, not proved)."
+    assert lines[3:13] == [
+        "Step 1. Normal Tasalian Greaves with no mod",
+        "   Greater Orb of Transmutation (0.5001 Exalted Orbs a use)",
+        "   - if it turns magic and gains 35% increased Movement Speed · T1 (2%): done",
+        "   - if it turns magic and gains any suffix the target does not use (64%): step 2",
+        "   - else (34%): buy a new Tasalian Greaves and start again (step 1)",
+        "Step 2. Magic Tasalian Greaves: any suffix the target does not use",
+        "   Greater Orb of Augmentation (0.1 Exalted Orbs a use)",
+        "   - if it gains 35% increased Movement Speed · T1 (5.56%): done",
+        "   - else (94.4%): buy a new Tasalian Greaves and start again (step 1)",
+        "",
+    ]
+
+
+def test_a_bought_start_prints_its_buy_line_and_restarts_on_another_such_item(data, files):
+    """From magic boots with MovementVelocity6 bought at 20: a Greater Augmentation for ChaosResist4-6 (750 of 32000), then Greater
+    Essence of the Mind; anything else buys another such pair."""
+    mean = solved(GREATER_AUGMENTATION + Fraction(750, 32000) * GREATER_MIND, Fraction(31250, 32000), BOUGHT)
+    code, text = run(data, files / "target.json", files / "prices.json", "--start", files / "start.json")
+    assert code == PLAN
+    lines = text.splitlines()
+    assert lines[:3] == [
+        f"Mean cost: {float(mean):.4g} Exalted Orbs (best plan found, not proved).",
+        "Start: buy a magic Tasalian Greaves of item level 82 with MovementVelocity6: 20 Exalted Orbs (stated by the caller: a "
+        "figure the test states).",
+        "",
+    ]
+    assert lines[3:7] == [
+        "Step 1. Magic Tasalian Greaves: 35% increased Movement Speed · T1",
+        "   Greater Orb of Augmentation (0.1 Exalted Orbs a use)",
+        "   - if it gains +(16-19)% to Chaos Resistance · T3 or better (2.34%): step 2",
+        "   - else (97.7%): buy another such item and start again (step 1)",
+    ]
+
+
+def test_a_refused_target_prints_the_reason_and_exits_1(data, files):
+    """Reference craft 1 whole on the snapshot alone: its chaos resistance needs Greater Essence of Ruin, which has no price there."""
+    code, text = run(data, "poe2-r01-movement-speed-boots", files / "prices.json")
+    assert code == REFUSED
+    assert text.startswith("No plan: no sequence of the offered actions reaches the target from a normal Tasalian Greaves")
+    assert "the most requirements one item met at once was 2 of 3" in text and "Greater Essence of Ruin" in text
+
+    start = files / "wrong-level.json"
+    start.write_text(json.dumps({**BOUGHT_START, "item_level": 80}), encoding="utf-8")
+    code, text = run(data, files / "target.json", files / "prices.json", "--start", start)
+    assert code == REFUSED and "No plan: the bought start differs from the target: its item level is 80" in text
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        ({"colour": "red"}, "unknown key 'colour'"),
+        ({"requirements": [{"groups": "MovementVelocity"}]}, "groups must be a list"),
+        ({"item_level": 0}, "item level 0 is outside"),
+    ],
+)
+def test_a_bad_target_file_exits_2_with_what_is_wrong(data, files, capsys, change, words):
+    target = files / "bad-target.json"
+    target.write_text(json.dumps({**SMALL_TARGET, **change}), encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_:
+        run(data, target, files / "prices.json")
+    assert exit_.value.code == BAD_ARGUMENTS and words in capsys.readouterr().err
+
+
+def test_bad_arguments_exit_2(data, files, capsys):
+    for argv in ([files / "target.json"], [files / "target.json", files / "no-such-prices.json"],
+                 [files / "target.json", files / "prices.json", "--seconds", "0"]):  # fmt: skip
+        with pytest.raises(SystemExit) as exit_:
+            run(data, *argv)
+        assert exit_.value.code == BAD_ARGUMENTS
+    assert "no-such-prices.json" in capsys.readouterr().err
+
+
+def test_the_limits_given_on_the_command_line_bind_the_run(data, files):
+    """--seconds and --memory-mb replace the machine's settings: a time net far too short for the walk stops it, and the answer
+    says which limit stopped it (a plan over what it searched, or a refusal naming the limit)."""
+    code, text = run(data, files / "target.json", files / "prices.json", "--seconds", "0.000001", "--memory-mb", "100000")
+    assert code in (PLAN, REFUSED) and "time limit" in text
