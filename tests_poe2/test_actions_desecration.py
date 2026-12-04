@@ -240,6 +240,9 @@ def test_ring_reveal_at_65_holds_at_least_one_exclusive_mod_one_to_three_by_the_
     assert all(len(found.options) == 3 and exclusive(data, found.options) >= 1 for found in sets)
     assert by_count(data, sets) == {1: Fraction(4, 5), 2: Fraction(3, 20), 3: Fraction(1, 20)} == EXCLUSIVE_COUNTS
     assert not any(option.startswith("GenesisTree") for found in sets for option in found.options)
+    for found in reveal_options(data, item, Side.SUFFIX, lump=lambda mod_id: mod_id):  # no two options share a mod group
+        groups = [group for mod_id in found.options for group in data.mods[mod_id].groups]
+        assert len(groups) == len(set(groups))
 
 
 def test_one_ring_prefix_set_by_hand_through_both_stages(data):
