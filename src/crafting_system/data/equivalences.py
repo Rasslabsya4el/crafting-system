@@ -12,7 +12,8 @@ equivalences <saved page>`, `build_equivalences`), and a test fails until it has
 How a cell is named. poedb's page shows the mod's text and a hover link `?s=LZ4<base64>`; the base64 is a ten-byte header and the
 mod id, XORed with one fixed key. `build_equivalences` learns the key from the cells whose text is the text of exactly one mod of the
 export with an id of the cell's length, checks that every such cell agrees with it, then reads each cell's id; a cell whose id is not
-a mod of the export, or that the key does not cover, stays empty; a row left with fewer than two mods is dropped.
+a mod of the export, or that the key does not cover, stays empty and its text is listed under `unread`; a row left with fewer than two
+mods is dropped.
 """
 
 import base64
@@ -131,15 +132,18 @@ def build_equivalences(page: str, mods: Mapping[str, Any], *, repoe_version: str
     if not key:
         raise EquivalencesError("no cell's text names one mod of the export: the key cannot be learned")
     document_rows = []
+    unread: list[str] = []
     for cells, enabled in rows:
         ids: list[str | None] = []
-        for _, payloads in cells:
+        for text, payloads in cells:
             found = [
                 plain
                 for payload in payloads
                 if len(payload) <= len(key) and (plain := bytes(a ^ b for a, b in zip(payload, key)).decode("latin-1")) in mods
             ]
             ids.append(found[0] if found else None)  # a link to a gem or to no mod of the export is no cell
+            if payloads and not found:
+                unread.append(text)  # a cell with links of which none reads as a mod of the export: named in the file
         if sum(mod_id is not None for mod_id in ids) >= 2:
             document_rows.append(dict(zip(ELEMENTS, ids)) | {"enabled": enabled})
     if not document_rows:
@@ -151,6 +155,7 @@ def build_equivalences(page: str, mods: Mapping[str, Any], *, repoe_version: str
         "patch_shown": patch_shown,
         "repoe_version": repoe_version,
         "note": NOTE,
+        "unread": unread,
         "rows": document_rows,
     }
 

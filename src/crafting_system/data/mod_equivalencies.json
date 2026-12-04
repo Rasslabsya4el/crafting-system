@@ -5,6 +5,7 @@
  "patch_shown": "3.30.0E",
  "repoe_version": "3.29.3.3",
  "note": "The game's table of equivalent fire, cold and lightning mods, datamined and shown by poedb. Each cell is named by the mod id of its hover link (a ten-byte header and the id, XORed with one fixed key, learned from the cells whose text names one mod of the export). A row with an empty cell pairs two elements only; rows with fewer than two linked mods are left out. Built by `python -m crafting_system.data equivalences <saved page>` (ticket #1872).",
+ "unread": [],
  "rows": [
   {"fire": "FireResist1", "cold": "ColdResist1", "lightning": "LightningResist1", "enabled": true},
   {"fire": "FireResist2", "cold": "ColdResist2", "lightning": "LightningResist2", "enabled": true},

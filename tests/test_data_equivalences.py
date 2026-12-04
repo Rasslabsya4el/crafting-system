@@ -50,6 +50,14 @@ def test_the_builder_reads_every_cell_back_and_leaves_a_link_to_no_mod_out():
         {"fire": "FireDot1", "cold": "ColdDot1", "lightning": None, "enabled": False},
     ]
     assert (document["repoe_version"], document["read"], document["patch_shown"]) == ("9.9.9.9", "2026-12-03", "3.30.0E")
+    assert document["unread"] == []  # the gem link sits beside a mod link that reads
+
+
+def test_a_cell_whose_link_names_no_mod_of_the_export_is_listed_as_unread():
+    page = PAGE.replace("<td></td>", cell("LightningDot1", "+(14-18)% to Lightning Damage over Time Multiplier"))  # not in MODS
+    document = build_equivalences(page, MODS, repoe_version="9.9.9.9", read="2026-12-03", patch_shown="3.30.0E")
+    assert document["unread"] == ["+(14—18)% to Lightning Damage over Time Multiplier"]
+    assert document["rows"][1]["lightning"] is None
 
 
 def test_the_rendered_file_loads_back(tmp_path):

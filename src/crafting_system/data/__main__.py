@@ -293,7 +293,10 @@ def _equivalences(page: Path, output: Path, pin: RepoePin, read: str, patch_show
     finally:
         partial.unlink(missing_ok=True)
     enabled = sum(row["enabled"] for row in document["rows"])
-    print(f"{output}: {len(document['rows'])} rows linked to the export {pin.version}, {enabled} enabled")
+    print(
+        f"{output}: {len(document['rows'])} rows linked to the export {pin.version}, {enabled} enabled; "
+        f"{len(document['unread'])} cells with a link that names no mod of the export (listed under `unread`)"
+    )
 
 
 def main(
