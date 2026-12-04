@@ -343,22 +343,27 @@ def test_the_command_prints_the_plan_its_defaults_make_with_every_group_left_out
 
 
 def test_the_options_that_ask_for_left_out_goods_reach_the_plan(data, files, monkeypatch):
-    """--desecration, --fracturing and --replacing-essences reach `plan_target`; without them, its defaults stand. A plan made with
-    --fracturing no longer names the Fracturing Orb among the goods left out."""
+    """--desecration, --fracturing and --replacing-essences (and their --no- forms) reach `plan_target`; without them, nothing is
+    passed and its defaults stand, whichever they are. A plan made with --fracturing no longer names the Fracturing Orb among the
+    goods left out, one made with --no-fracturing does."""
     asked = []
 
     def spy(*args, **options):
-        asked.append({name: options[name] for name in ("desecration", "fracturing", "replacing_essences")})
+        asked.append({name: options[name] for name in ("desecration", "fracturing", "replacing_essences") if name in options})
         return plan_target(*args, **{**options, "desecration": False})  # desecration's search is the slow one; its words are above
 
     monkeypatch.setattr(command, "plan_target", spy)
     for argv, wanted in (
-        ((), (False, False, False)), (("--desecration",), (True, False, False)), (("--fracturing",), (False, True, False)),
-        (("--replacing-essences",), (False, False, True)),
-        (("--desecration", "--fracturing", "--replacing-essences"), (True, True, True)),
+        ((), {}), (("--desecration",), {"desecration": True}), (("--no-desecration",), {"desecration": False}),
+        (("--fracturing",), {"fracturing": True}), (("--no-fracturing",), {"fracturing": False}),
+        (("--replacing-essences",), {"replacing_essences": True}),
+        (("--desecration", "--fracturing", "--replacing-essences"), {"desecration": True, "fracturing": True, "replacing_essences": True}),
     ):  # fmt: skip
         code, text = run(data, files / "target.json", files / "prices.json", *argv)
         assert code == PLAN
-        assert tuple(asked[-1].values()) == wanted, argv
-        assert ("Not used unless you add --fracturing: Fracturing Orb." in text.splitlines()) is (not wanted[1])
-        assert any(line.startswith("Not used unless you add --replacing-essences") for line in text.splitlines()) is (not wanted[2])
+        assert asked[-1] == wanted, argv
+        lines = text.splitlines()
+        assert ("Not used unless you add --fracturing: Fracturing Orb." in lines) is (not wanted.get("fracturing", False))
+        assert any(line.startswith("Not used unless you add --replacing-essences") for line in lines) is (
+            not wanted.get("replacing_essences", False)
+        )
