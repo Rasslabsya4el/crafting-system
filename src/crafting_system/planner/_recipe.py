@@ -42,6 +42,7 @@ _COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare hol
 
 CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
 SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
+LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
 REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
 
 
@@ -586,10 +587,13 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP) -> _Walk
         return i
 
     pair(draft.start_step, world.start)
+    let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
     q = 0
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
+        if let_go is not None and q % LET_GO_EVERY == 0:
+            let_go()
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:
@@ -1205,8 +1209,13 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
     re-priced on the record equals the one priced on the world, without the plan file (the committed test of #1816). With no draft, the
     world as far as the search reads it (`_recipe_search.find_recipe` with these settings), the plan's own action and value on every
     state included: the same search on the record finds the same recipe (#1967)."""
+    if hasattr(world, "abstraction") and hasattr(world, "offers"):
+        from ._recipe_plan import plan_world
+
+        world = plan_world(world)
     ids: dict = {}
     uses: dict = {}
+    peeks: dict = {}
     laws: dict = {}  # an outcome law -> its number: many items share one (an essence's law hardly depends on the item it rerolls)
 
     def sid(s) -> int:
@@ -1229,11 +1238,18 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
             uses[f"{sid(s)}|{a}"] = [float(cost), laws.setdefault(law, len(laws))]
             return got
 
-    sid(world.start)
-    if hasattr(world, "abstraction") and hasattr(world, "offers"):
-        from ._recipe_plan import plan_world
+    if hasattr(world, "peek"):
+        def peek(self, s, a):  # the search's graph-only ask (`PlanWorld.peek`): recorded as asked, "unknown" kept as such
+            got = world.peek(s, a)
+            if isinstance(got, str):
+                peeks[f"{sid(s)}|{a}"] = got
+                return got
+            peeks[f"{sid(s)}|{a}"] = "use"
+            return _Logged.use(self, s, a)
 
-        world = plan_world(world)
+        _Logged.peek = peek
+
+    sid(world.start)
     if draft is not None:
         short_recipe(_Logged(), draft, catches=catches, signs=signs, reach_cap=reach_cap)
     else:
@@ -1248,7 +1264,7 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
     actions = sorted({x.action for x in draft.steps} if draft is not None else {k.split("|", 1)[1] for k in uses})
     flags = sorted({f for x in looks for f in x["flags"]})
     plan = [[world.plan_action(s), world.plan_value(s)] for s in ids] if draft is None else None
-    return ({"plan": plan} if plan is not None else {}) | {
+    return ({"plan": plan, "peeks": peeks} if plan is not None else {}) | {
         "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
         "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in world.wanted],
         "price_day": world.price_day,
@@ -1281,6 +1297,9 @@ class RecordedWorld:
         laws = [[(int(t), float(p)) for t, p in law] for law in d["laws"]]
         self._uses = {k: (None if v is None else (float(v[0]), laws[int(v[1])])) for k, v in d["uses"].items()}
         plan = d.get("plan")
+        peeks = d.get("peeks")
+        if peeks:  # the search's graph-only asks, as recorded
+            self.peek = lambda state, action: peeks[f"{state}|{action}"] if peeks.get(f"{state}|{action}", "use") != "use" else self.use(state, action)
         if plan is not None:  # a record of the search: the plan's own action and value on each state (a record of a draft has none)
             self.plan_action = lambda state: plan[state][0]
             self.plan_value = lambda state: None if plan[state][1] is None else float(plan[state][1])

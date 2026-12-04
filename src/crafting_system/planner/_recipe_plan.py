@@ -16,6 +16,9 @@ from ._offers import RESTART
 from ._plan import Plan, offer_action
 from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
 
+UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
+PEEK_BUILDS = 20_000  # kernels `peek` builds beyond the plan's graph between two `let_go` calls (a memory guard, not a rule)
+
 
 def _generic(line: str) -> str:
     return re.sub(r"\(?[\d.]+-[\d.]+\)?|[\d.]+", "#", line)
@@ -36,6 +39,7 @@ class PlanWorld:
         self.offers = {str(o.label): o for o in plan.offers}
         self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
         self._laws: dict = {}
+        self._built = 0  # kernels `peek` built since the last `let_go`
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
@@ -67,7 +71,7 @@ class PlanWorld:
                 law = self._laws.get(k)
                 if law is None:  # one list per kernel: items that share a law share it (the recipe routes it once)
                     succ = g.k_succ[g.k_ptr[k] : g.k_ptr[k + 1]].tolist()
-                    law = self._laws[k] = [(W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0]
+                    law = self._laws[k] = tuple((W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0)
                 return float(g.act_cost[a]), law
         return None
 
@@ -85,8 +89,28 @@ class PlanWorld:
             raise RecipeRefused("not modelled", f"'{action}' meets an item no admitted rule covers ({error}); no price is given") from error
         if a.extra_inputs:
             raise RecipeRefused("second item", f"'{action}' takes a second item: not a step of a short recipe")
-        law = tuple((t, w) for t, w in a.outcomes if w > 0)
-        return float(a.cost), self._laws.setdefault((action, law), list(law))  # one list per law, as the graph's
+        return float(a.cost), tuple((t, w) for t, w in a.outcomes if w > 0)  # not kept here: a big search builds many (R17, 8 GB)
+
+    def peek(self, state: Hashable, action: str):
+        """What the search may ask without building a kernel: the action's (cost, outcomes) where the plan's walked graph holds it, None
+        where the game refuses it; where the graph does not hold it (a state the plan never walked, an action pruned there) the kernel is
+        built, up to `PEEK_BUILDS` since the last `let_go`, then `UNKNOWN` (R17: unbounded, those kernels filled 8 GB)."""
+        if self._walked is None:
+            return self.use(state, action)
+        got = self._graph(state, action)
+        if got is not None:
+            return got
+        if self._built >= PEEK_BUILDS:
+            return UNKNOWN
+        self._built += 1
+        return self.use(state, action)
+
+    def let_go(self) -> None:
+        """Drop the kernels built since the last call (the abstraction's memos): a search between its stages."""
+        self._built = 0
+        release = getattr(self.plan.abstraction, "release_memos", None)
+        if release is not None:
+            release()
 
     def is_goal(self, state) -> bool:
         return bool(self.plan.is_goal(state))

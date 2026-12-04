@@ -69,6 +69,7 @@ STEP_ASKS = 200_000  # at most this many (item, destination) values weighed for 
 CHAIN_PRICE = 0.005  # what an item sent into a refusal adds to a line's weighed cost, as a share of the plan's mean: a tie-break for readability, not a price
 RESTART_ACTION = "restart"  # the plan's own "buy the start item again" (`_offers.RESTART`)
 _INF = 1e300
+_UNKNOWN = object()  # an action the world says only by building a new kernel (`PlanWorld.peek`)
 
 
 @dataclass(frozen=True)
@@ -208,10 +209,14 @@ class _Q:
         self.calls = 0
 
     def use(self, t, d):
+        """d's action on t: (cost, outcomes), None where the game refuses it, `_UNKNOWN` where the world says it only by building a new
+        kernel (`peek`): such an item is sent nowhere it is unknown."""
         k = (t, d)
         if k not in self._use:
             self.calls += 1
-            self._use[k] = self.world.use(t, self.actions[d])
+            peek = getattr(self.world, "peek", None)
+            got = peek(t, self.actions[d]) if peek is not None else self.world.use(t, self.actions[d])
+            self._use[k] = _UNKNOWN if isinstance(got, str) else got
         return self._use[k]
 
     def known(self, d, t) -> float | None:
@@ -244,12 +249,19 @@ class _Q:
             self._means = {j: float(np.mean(v)) for j, v in acc.items()}
         return self._means.get(d, self.vals.restart_value)
 
+    def guess(self, t, d) -> float:
+        """Q(t, d) where the world cannot say d's action on t without a new kernel: the plan's value of t plus d's mean excess."""
+        vp = _plan_value(self.world, t)
+        return (vp + self.vals.excess.get(d, 0.0)) if vp is not None else self._mean_at(d)
+
     def q(self, t, d) -> float:
         if d == START_OVER:
             return self.vals.restart_value
         got = self.use(t, d)
+        if got is _UNKNOWN:
+            return _INF
         if got is None:
-            return _INF  # the game refuses d's action on t: no line sends it there (no refusal chain)
+            return _INF  # the game refuses d's action on t: its refused line prices it (`_step_view`)
         v = self.known(d, t)
         if v is not None:
             return v
@@ -276,6 +288,13 @@ class _StepView:
     dests: list
     cost: np.ndarray  # looks x dests, flow-weighted
     entering: np.ndarray  # bool per look
+
+    @property
+    def capped(self) -> np.ndarray:
+        got = self.__dict__.get("_capped")
+        if got is None:
+            got = self.__dict__["_capped"] = _capped(self)
+        return got
 
 
 @dataclass
@@ -312,11 +331,24 @@ def _gather(j: int, vals: _Values, Q: _Q, flow_of: dict, dests: list, deadline: 
         for d_i, d in enumerate(dests):
             ref = []
             acc = 0.0
+            known = 0.0  # the flow of the sampled items whose fate at d is known (`_UNKNOWN`: only a new kernel could say)
+            unknown = []
             for f, t in top:
-                if d != START_OVER and Q.use(t, d) is None:
+                got = None if d == START_OVER else Q.use(t, d)
+                if d != START_OVER and got is None:
                     ref.append((scale * f, t))
+                    known += f
+                elif got is _UNKNOWN:
+                    unknown.append((f, t))
                 else:
                     acc += scale * f * Q.q(t, d)
+                    known += f
+            if unknown:  # weighed like the known items of the look, or, where none is known, at the plan's value plus d's excess
+                if known > 0:
+                    acc *= fs / known
+                    ref = [(x * fs / known, t) for x, t in ref]
+                else:
+                    acc = sum(scale * f * Q.guess(t, d) for f, t in unknown)
             taken[a, d_i] = acc
             row.append(ref)
         refused.append(row)
@@ -374,12 +406,27 @@ class _List:
     cost: float
 
 
+def _capped(view: _StepView) -> np.ndarray:
+    """The cost matrix with each forbidden cell (a refusal its refused line cannot take, an action only a new kernel could say) at a
+    finite price far above any allowed one: a look no allowed line takes still goes somewhere, the least of such looks is chosen."""
+    C = view.cost.copy()
+    bad = C >= _INF
+    if bad.any():
+        per = np.where(view.flow > 0, view.flow, 1.0)[:, None]
+        top = float((C[~bad] / np.broadcast_to(per, C.shape)[~bad]).max()) if (~bad).any() else 1.0
+        C[bad] = (np.broadcast_to(per, C.shape) * FORBIDDEN * max(top, 1.0))[bad]
+    return C
+
+
+FORBIDDEN = 1_000.0  # a forbidden cell costs this many times the dearest allowed one, per item
+
+
 def _list_cost(view: _StepView, catches, otherwise: int, own: int) -> float:
     n = len(view.looks)
     dest = np.full(n, otherwise)
     for _, d, m in catches:
         dest[m] = d
-    c = float(view.cost[np.arange(n), dest].sum())
+    c = float(view.capped[np.arange(n), dest].sum())
     if own >= 0 and (otherwise == own or any(d == own for _, d, _ in catches)):
         if np.any(view.entering & (dest != own)):  # rule 7: a step that keeps items keeps every item that looks like one entering it
             return _INF
@@ -437,7 +484,7 @@ def _choose(view: _StepView, signs_cap: int, catches_cap: int, own: int, own_fre
 def _choose_one(view: _StepView, signs_cap: int, catches_cap: int, own: int, own_free: int = 0, otherwise_to: int | None = None) -> _List:
     """At most `catches_cap` catches that never overlap, and an otherwise line, of least weighed cost (module text, point 2). `own_free`
     1: the otherwise line does not keep items (a draft looped there); 2: no line keeps them."""
-    C = np.minimum(view.cost, _INF).copy()
+    C = view.capped.copy()
     if own_free >= 2:
         C[:, own] = _INF
     cands = _sign_masks(view, signs_cap)
@@ -653,6 +700,7 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
         return wish(o)
 
     vals = _values(world, w, solved, route_seed)
+    del w, solved  # held by `vals` while a round chooses, let go before the drafts are priced (R17: a walk is 2.5 GB)
     mends: dict = defaultdict(int)
     best: _Tried | None = None
     best_draft: RecipeDraft | None = None
@@ -692,6 +740,9 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
             lists[j] = (_choose(view, signs, catches, g.dests.index(j)), g.dests, refused_to[j])
         if time.monotonic() > deadline and best is None:
             notes.append(f"the time budget ({seconds:,.0f} s) ended while the lines of round {rnd + 1} were chosen")
+        del Q, gathered, outs, goes, vals  # the choice is made: the walk it read and its kernel asks are let go before pricing
+        if hasattr(world, "let_go"):
+            world.let_go()
         # proposals: every step's new list at once, then each step's new list alone and its other lists (every other otherwise line),
         # each applied to the best lists kept so far (first improvement: a kept change is the base of the next proposal)
         proposals: list = [None]
@@ -741,6 +792,7 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
         try:
             w2 = _walk(world, best_draft, reach_cap)
             vals = _values(world, w2, _solve(w2), _draft_route(best_draft, world, w2.looks))
+            del w2
             solves += 1
         except (RecipeRefused, RuntimeError, MemoryError) as failed:
             notes.append(f"the kept recipe could not be solved again for the next round: {failed}")
