@@ -151,7 +151,7 @@
       {
         "key": "fractured:GlobalIncreaseMinionSpellSkillGemLevel1",
         "source": "bought with a wanted mod fractured",
-        "label": "bought: Lion Pelt, item level 84, fractured +1 to Level of all Minion Skill Gems",
+        "label": "Lion Pelt, item level 84, fractured +1 to Level of all Minion Skill Gems (a Rare, its fractured mod tier 2, with other random mods; approximate: the plan counts the fractured mod alone)",
         "outcome": "not priced",
         "recipe": null,
         "steps": 0,
@@ -169,7 +169,7 @@
       {
         "key": "fractured:IncreasedLife9",
         "source": "bought with a wanted mod fractured",
-        "label": "bought: Lion Pelt, item level 84, fractured +(130-144) to maximum Life",
+        "label": "Lion Pelt, item level 84, fractured +(130-144) to maximum Life (a Rare, its fractured mod tier 1, with other random mods; approximate: the plan counts the fractured mod alone)",
         "outcome": "not priced",
         "recipe": null,
         "steps": 0,
