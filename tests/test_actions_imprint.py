@@ -258,13 +258,16 @@ def test_the_eleven_claims_are_in_the_registry_with_the_unverified_ones_stamped_
     rules = {rule_id: rule_by_id(rule_id) for rule_id in ids}
     assert dict(rules["imprint.beast_recipes"].value) == {"magic": MAGIC_BEAST, "rare_talisman": TALISMAN_BEAST}
     stamped = {rule_id for rule_id, rule in rules.items() if rule.statement.startswith("UNVERIFIED")}
-    assert stamped == {"imprint.consumed_on_restore", "imprint.several_per_item", "imprint.allflame_copy_not_restorable"}
-    # the owner's working choice in grill B3 (#94, answer 4b) is not verified for 3.29 (OR-23, OR-25): the three are marked approximate, and only they
+    assert stamped == {"imprint.several_per_item", "imprint.allflame_copy_not_restorable"}
+    # the owner's working choice in grill B3 (#94, answer 4b) is not verified for 3.29 (OR-23, OR-25): the two are marked approximate, and only they
     assert {rule_id for rule_id, rule in rules.items() if rule.approximate} == stamped
     for rule_id in stamped:
         assert rules[rule_id].approximate_reason, rule_id
-    for rule_id in ("imprint.consumed_on_restore", "imprint.several_per_item"):
-        assert "grill B3" in rules[rule_id].approximate_reason, rule_id
+    assert "grill B3" in rules["imprint.several_per_item"].approximate_reason
+    # the use-up was settled from the game data of 3.29 and Craft of Exile's code (#1654): a datamined claim, no longer approximate
+    consumed = rules["imprint.consumed_on_restore"]
+    assert consumed.source_kind.value == "datamined" and consumed.patch_verified == "3.29.3.3"
+    assert "restore its modifiers" in consumed.quote
     assert Imprint(CROAKER).claims() <= {*ids, "beastcraft.recipe_beasts"} and Restore(0).claims() == {
         "imprint.restores_state", "imprint.refused_on_fractured", "imprint.refused_on_corrupted_mirrored", "imprint.not_for_derived_items",
         "imprint.consumed_on_restore", "awakener.imprint_restores_receiver_only",

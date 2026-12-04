@@ -557,7 +557,6 @@ A_ROWS = (
     "harvest_swap.uniform_among_sources",
     "harvest_swap.respects_side_locks",
     "harvest_swap.fractured_and_crafted_mods_not_swapped",
-    "imprint.consumed_on_restore",
     "imprint.several_per_item",
     "imprint.allflame_copy_not_restorable",
     "recombinator.weighted_report_3_27",
@@ -565,13 +564,13 @@ A_ROWS = (
     "recombinator_cost.junk_craft_before_after_report_3_26",
     "recombinator_cost.dust_rule_average_tier_report",
     "recombinator_cost.idol_cost_cut_3_27",
-)  # rows A1 to A15 of section 3.5 of the rebuild inventory
+)  # rows A1 to A15 of section 3.5 of the rebuild inventory, less A8 (imprint.consumed_on_restore, settled from the game data by #1654)
 
 
-def test_the_fifteen_claims_of_the_inventory_carry_the_field_and_a_reason():
+def test_the_fourteen_claims_of_the_inventory_still_approximate_carry_the_field_and_a_reason():
     registry = load_registry()
 
-    assert len(A_ROWS) == 15
+    assert len(A_ROWS) == 14
     for rule_id in A_ROWS:
         assert registry[rule_id].approximate is True, rule_id
         assert registry[rule_id].approximate_reason.strip(), rule_id
