@@ -95,7 +95,8 @@ def simulate(
         try:
             with parallel.WorkerPool(_shared, (shared,), workers=workers) as pool:
                 parts = pool.map(_run_block, tasks, chunk=1)
-        except parallel.NoRoomToFork:  # no room under the memory net for a worker's copy of this process (#1813): the blocks run here
+        except parallel.MemoryNetReached:  # no room under the memory net for a worker's copy of this process (#1813), or the workers' copies
+            # passed it and were killed (a `--verify` inside the report's net, #2004): the blocks run here, holding no copy
             parts = None
     if parts is None:
         parts = [_block(*shared, *task) for task in tasks]
