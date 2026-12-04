@@ -554,6 +554,13 @@ def _require_limits(plan: Plan) -> None:
         )
 
 
+# every Harvest reforge rerolls the item's mods: by a tag, an influence's, or one that makes a tag more likely (#2121: R20 step 6's note left
+# out the branch to the influence reforge, which `rerolls` did not count)
+HARVEST_REFORGES = frozenset({"harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})
+# the kinds whose use rerolls every mod the item has (`_View.rerolls`; an essence of level 5 or more is told by its level)
+REROLLING_KINDS = frozenset({"fossil-set", "chaos-orb", "alteration-orb", *HARVEST_REFORGES})
+
+
 # --- telling the branches of a step apart by the item (#1442) ---------------------------------------------------
 
 # the order of the conditions on an item: wanted mods first, a wanted family at too low a tier last
@@ -2645,7 +2652,7 @@ class _View:
         found = self.__dict__.get("_price_uses")
         if found is None:
             # every good's count, not only those whose market depth could matter: the shopping list says how many of each a craft uses (#2004)
-            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, all_uses=True, chain=self.chain)
+            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, all_uses=True, chain=self.chain, exact_named=True)  # #2122
             self._price_uses = found
         return found
 
@@ -2870,7 +2877,7 @@ class _View:
         made = [line for kind in added_crafts(self, step, unasked=False) if (line := again(self, step, kind))]  # by the step that took it off (#1632)
         return said + (f"; {made[0]}" if made else "")
 
-    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "eldritch-chaos-orb", "scouring-orb", "harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})  # the rerolls a side lock is read under (#1743)
+    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "eldritch-chaos-orb", "scouring-orb", *HARVEST_REFORGES})  # the rerolls a side lock is read under (#1743)
     REMOVE_KINDS = frozenset({"scouring-orb"})  # of those, the ones that remove the other side's mods and add none (#1949)
 
     def _kind(self, action: Action) -> str:
@@ -4283,7 +4290,7 @@ class _View:
             return False
         priced = self.plan.offer_of(action)
         kind = getattr(priced.offer, "kind", "")
-        if kind in ("fossil-set", "harvest-reforge", "chaos-orb", "alteration-orb"):
+        if kind in REROLLING_KINDS:
             return True
         return priced.label in ("Chaos Orb", "Orb of Alteration") or any(essence.name == priced.label and essence.level >= 5 for essence in self.data.essences.values())
 
@@ -4845,7 +4852,8 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
         use = (supply or {}).get(name)
         if use is None or name in stand_ins or uses is None or use.uses is None or use.depth is None:
             continue
-        if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
+        market, against = use.market()  # a hand-set price's search: its listings found, not the cheapest it averaged (#2117)
+        if not math.isfinite(use.uses) or use.uses <= market:  # a count that could not be computed says nothing of the market (#2004)
             continue
         here = count_words(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
@@ -4856,10 +4864,12 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
             continue
         lines.append(
             f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against "
-            f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
+            f"{against} in the market reading of its price: more than the market showed on the day of the "
             "prices, so you will pay more or wait for it to refill"
         )
     return lines
+
+
 
 
 # what an imprint and its restore do where the item keeps one imprint (#2119: the step of an imprint over one held is joined to the first, so its
