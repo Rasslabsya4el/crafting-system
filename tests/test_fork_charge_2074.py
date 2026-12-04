@@ -138,3 +138,18 @@ def test_a_pool_with_no_net_measures_nothing():
         pool.map(walks, [0, 1], chunk=1)
         kind = pool.kind
     assert parallel.worker_share(kind)[0] == 1.0
+
+
+def test_the_planner_s_progress_sink_hears_a_cut_pool(monkeypatch):
+    from crafting_system.planner import say_progress_to
+
+    said: list[str] = []
+    before = say_progress_to(said.append)
+    try:
+        _memory(monkeypatch, held=5_300.0, own=5_300.0)
+        with parallel.memory_net(NET):
+            assert parallel.fork_room(6, "kind") == 1
+    finally:
+        say_progress_to(before)
+    assert len(said) == 1 and said[0].startswith("a pool forks 1 of the 6 workers asked for")
+    assert parallel.say_to(None) is before
