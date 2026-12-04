@@ -81,6 +81,7 @@ def test_the_entry_is_the_start_choice_with_the_settings_passed_by_name(monkeypa
         return "the plan"
 
     monkeypatch.setattr(planner._entry, "plan_with_starts", spy)
+    monkeypatch.setattr(planner._entry, "with_break_evens", lambda data, target, prices, plan, budget, **settings: plan)  # #354: after the answer
     settings = PlanSettings(
         recipe_starts=False, start_price=7.0, price_source="trade", price_gap_percent=35.0, today=TODAY,
         budget=Budget(aim_seconds=None, seconds=5.0, memory_mb=None), strands=True, solver="envelope", judges_route=True,
@@ -91,8 +92,10 @@ def test_the_entry_is_the_start_choice_with_the_settings_passed_by_name(monkeypa
     # every setting, each under its own name, and nothing else; the request's time limit is folded into the budget (#1577, `request_budget`),
     # and the net on one step's uses is the entry's own, read on the plan it hands over (#1628, `tests/test_usable_plan_1628.py`)
     # and the two time limits are the entry's own stages (#1712, `tests/test_second_time_limit.py`), as is a hint's group (#1927)
+    # and the break-evens of the starts with no price are worked out after the whole answer (#354), never inside it
     assert seen["fields"] == {
-        name: value for name, value in vars(settings).items() if name not in ("time_limit_seconds", "usable_step_uses", "second_limit_seconds", "found", "hint", "hint_share")
+        **{name: value for name, value in vars(settings).items() if name not in ("time_limit_seconds", "usable_step_uses", "second_limit_seconds", "found", "hint", "hint_share")},
+        "break_evens": False,
     }
 
 

@@ -230,7 +230,9 @@ def test_the_decision_finds_no_approximate_level_and_the_planner_goes_on_to_the_
 
 
 def test_no_vendor_recipe_makes_a_quiver_or_a_bow_so_the_default_run_plans_the_target_once(data, prices, route_id):
-    """The CLI compares the start options (ADR-0059); with none but the plain item it is one plan, not several 10-minute walks."""
+    """The CLI compares the start options (ADR-0059); with none priced but the plain item it is one plan, not several 10-minute walks. The
+    starts bought with a wanted mod fractured have no price here (#354): none is planned as an option, only for its break-even, after the
+    answer and on the time the run's net leaves."""
     from crafting_system.planner._start_options import StartContext, combine
     from crafting_system.planner._starts import SOURCES
 
@@ -238,7 +240,7 @@ def test_no_vendor_recipe_makes_a_quiver_or_a_bow_so_the_default_run_plans_the_t
 
     listing = combine([source(StartContext(data, target, prices)) for source in SOURCES])
 
-    assert not listing.candidates
+    assert all(candidate.price is None and candidate.key.startswith("fractured:") for candidate in listing.candidates)
 
 
 def test_a_budget_run_with_the_object_solver_asked_for_still_refuses_with_the_reason(data, prices, route_id):
