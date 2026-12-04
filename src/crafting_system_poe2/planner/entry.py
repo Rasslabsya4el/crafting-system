@@ -378,7 +378,8 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
         full = ceiling >= dearest
         kept = offers if full else within(offers, ceiling)[0]
         try:
-            plan, refused = solve(kept, None if last_chance or full else _walk_share(clock)), None  # a search of every offer: all the time
+            final = last_chance or full or ceiling >= upper  # a search that may end the ladder walks until the walk time is spent
+            plan, refused = solve(kept, None if final else _walk_share(clock)), None
         except PlanRefused as error:
             plan, refused = None, error
         solves += 1
@@ -396,7 +397,7 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
             if full or upper <= ceiling:  # every offer the bound keeps was searched: the cheapest plan (`bound.py`)
                 exact = True
                 break
-            ceiling = min(ceiling * GROWTH, upper)
+            ceiling = upper if math.isfinite(upper) else ceiling * GROWTH  # a plan's figure: the search under it ends the ladder
             continue
         if last_chance or (stopped is not None and stopped.limit == MEMORY) or _out_of_time(clock):
             break
