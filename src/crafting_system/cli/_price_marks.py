@@ -190,10 +190,10 @@ def price_uses(
         provenance = provenance_of(entry, prices)
         # a count asked only for the report (`all_uses`) that could not be solved judges no depth the ceiling already clears
         judged = ceiling / entry.chaos if name in deep and (uses is None or not math.isfinite(uses)) else uses if uses is not None or name in need else ceiling / entry.chaos
-        marks = price_marks(entry, prices, judged)
         source = "no source recorded" if provenance is None else provenance.words
         depth = None if provenance is None else provenance.depth
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")
+        marks = price_marks(entry, prices, judged, exact=name if wider else None)  # the line is said as the wider item: name the exact one (#2122)
         listed = (entry.detail or {}).get("listings")  # what the search the price was read from found on the site
         found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance, listed if isinstance(listed, int) else None)))
     for (goods, each, why, paid), counts_of in stand_ins.items():  # goods no price list holds, at a fixed price: approximate, no supply known (#1597)
