@@ -41,10 +41,10 @@ A search keys its states by `keying.Keying`, which on a rare item makes this sta
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import Item, Quality, Rarity, Side
+from crafting_system_poe2.items import ExplicitMod, Item, Quality, Rarity, Side
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -87,25 +87,42 @@ class State:
     mirrored: bool = False
     junk: tuple[Junk, ...] = ()  # sorted; only a search's `Keying` fills it, on a rare item
     unrevealed_floor: int | None = None  # the reveal floor of the unrevealed slot's bone (`Item.unrevealed_floor`, #2025)
+    _hash: int | None = field(default=None, init=False, compare=False, repr=False)  # `__hash__`'s figure, kept once made (#2080)
+
+    def __hash__(self) -> int:
+        """The hash of the compared fields, made once: a search hashes each state it knows many times (its outcomes' sums, the
+        solver's tables), and a state's slots hash field by field (#2080)."""
+        found = self._hash
+        if found is None:
+            found = hash((self.rarity, self.slots, self.unrevealed, self.quality, self.corrupted, self.sanctified, self.mirrored,
+                          self.junk, self.unrevealed_floor))  # fmt: skip
+            object.__setattr__(self, "_hash", found)
+        return found
+
+    def __reduce__(self) -> tuple:
+        """Pickled without the kept hash: a string's hash differs from one process to another."""
+        return (State, (self.rarity, self.slots, self.unrevealed, self.quality, self.corrupted, self.sanctified, self.mirrored,
+                        self.junk, self.unrevealed_floor))  # fmt: skip
 
 
 def state_of(item: Item, data: GameData, meets: Callable[[str], tuple[int, ...]]) -> State:
     """The state of `item`: `meets(mod_id)` gives the sorted indices of the requirements that mod is good enough for."""
-    slots = []
-    for mod in item.mods:
-        record = data.mods[mod.mod_id]
-        slots.append(
-            Slot(
-                Side(record.generation_type),
-                tuple(sorted(record.groups)),
-                meets(mod.mod_id),
-                mod.crafted,
-                mod.fractured,
-                mod.desecrated,
-                tuple(sorted(record.adds_tags)),
-            )
-        )
+    slots = [slot_of(mod, data, meets) for mod in item.mods]
     return State(
         item.rarity, tuple(sorted(slots)), item.unrevealed, item.quality, item.corrupted, item.sanctified, item.mirrored,
         unrevealed_floor=item.unrevealed_floor,
+    )
+
+
+def slot_of(mod: ExplicitMod, data: GameData, meets: Callable[[str], tuple[int, ...]]) -> Slot:
+    """The `Slot` of one explicit mod (see the module docstring)."""
+    record = data.mods[mod.mod_id]
+    return Slot(
+        Side(record.generation_type),
+        tuple(sorted(record.groups)),
+        meets(mod.mod_id),
+        mod.crafted,
+        mod.fractured,
+        mod.desecrated,
+        tuple(sorted(record.adds_tags)),
     )

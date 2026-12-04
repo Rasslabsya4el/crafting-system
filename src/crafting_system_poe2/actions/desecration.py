@@ -431,7 +431,12 @@ class Reveal:
         if not isinstance(side, Side):
             raise ActionRefused(side)
         shown = reveal_options(data, item, side, floor=item.unrevealed_floor, lump=lump)
-        return tuple((tuple(revealed(item, mod_id) for mod_id in sorted(found.options)), found.probability) for found in shown)
+        made: dict[str, Item] = {}  # one item per option, shared by the sets that show it (#2080)
+        for found in shown:
+            for mod_id in found.options:
+                if mod_id not in made:
+                    made[mod_id] = revealed(item, mod_id)
+        return tuple((tuple(made[mod_id] for mod_id in sorted(found.options)), found.probability) for found in shown)
 
     def outcomes(self, data: GameData, item: Item, lump: Lump | None = None) -> tuple[Outcome, ...]:
         """The reveal whose player keeps one shown option at random, each with equal chance (no reroll): see the module docstring."""
