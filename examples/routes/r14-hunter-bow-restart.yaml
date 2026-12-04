@@ -1,16 +1,20 @@
-# The route of R14 COMPLETED: r14-hunter-bow.yaml (the guide as written) plus two last rules that the guide does not have (tickets #619, #628).
+# The route of R14 COMPLETED: r14-hunter-bow.yaml (the guide as written) plus two last rules that the guide does not have and one edit of its step 5 (tickets #619, #628, #1928).
 #
 # What a completed route may add, and how that is checked, is written once in src/crafting_system/cli/_route.py ("A COMPLETED ROUTE") and checked by
 # tests/test_route_completion.py and .github/scripts/completion_check.py.
 #
 # The guide names no way out of some states (the Exalted Orbs added the wrong tiers and the prefixes are full or the pool is empty, an
 # Annulment went somewhere the steps do not cover). r14-hunter-bow.yaml leaves those as gaps, so a run that reaches one never
-# finishes. This file adds, after the guide's rules (each marked "NOT IN THE GUIDE" below):
+# finishes. This file adds, after the guide's rules (each marked "NOT IN THE GUIDE" below), and edits one of them:
 #   (a) Remove Crafted Mods where a metamod is on the bow, the tier-1 Attack Speed is there and no earlier rule has an action: the guide's own loop (step 3,
 #       Annulments "until only the Attack Speed is left") keeps the Attack Speed, so the bow is not bought again;
 #   (b) the last rule, `restart` (buy the start item again, the guide's own way out of its steps 3 and 4), for every state no earlier rule covers, so that the
 #       route has a finite cost to compare with. With (a) it fires only on a bow without the tier-1 Attack Speed.
-# Both are the file's reading, not the guide's. Everything else is the same as r14-hunter-bow.yaml. `skip_refused: true` below (and the simulation) pass over a rule when the
+#   (c) an EDIT of step 5 (#1928): "Two Exalted Orbs" has no condition on what the first gave. After an Exalted Orb landed the +1 gems or the Chaos
+#       Damage over Time prefix below the top tier, the bow can no longer become the target by adding mods, and a further Exalted Orb is thrown away by
+#       step 3's Annulments; so step 5 asks that none did, and (a) takes the crafts off at once. A completed route never adds to an item adding can no
+#       longer finish (src/crafting_system/cli/_route.py, "A COMPLETED ROUTE"; cli/_route_completion.py checks it on every state the route reaches).
+# All three are the file's reading, not the guide's. Everything else is the same as r14-hunter-bow.yaml. `skip_refused: true` below (and the simulation) pass over a rule when the
 # game refuses its action, so a refused Exalted Orb falls through to the rule after it as well.
 
 # Given route for benchmark route R14: the Toxic Rain Hunter bow with +1 to socketed gems and Chaos Damage over Time.
@@ -114,10 +118,18 @@ rules:
 
   # Step 5: both metamods are on the bow: Exalted Orbs while a prefix is free. (Prefixes full of the wrong mods
   # is a gap of the guide: it names no way out.)
+  # NOT IN THE GUIDE (c), an edit of step 5 (#1928): and no Exalted Orb has yet landed the +1 gems or the Chaos Damage over Time prefix below the
+  # top tier. After one has, no mod added can make the bow the target (it takes one mod of a family), and (a) takes the crafts off for step 3's
+  # Annulments, which leave only the Attack Speed: a further Exalted Orb there is thrown away. So (a) acts at once.
   - when:
       rarity: rare
       crafted_mods: true
       open_prefixes: 1
+      requirements:
+        - family: IncreaseSocketedGemLevel
+          status: [absent, passing]
+        - family: WeaponCasterDamagePrefix
+          status: [absent, passing]
     do: Exalted Orb
 
   # Step 4: only the Attack Speed is left (3 free prefixes, 2 free suffixes): the multimod.
