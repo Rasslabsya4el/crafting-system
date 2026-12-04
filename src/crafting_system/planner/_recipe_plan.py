@@ -7,8 +7,9 @@ from __future__ import annotations
 import re
 from typing import Hashable
 
-from ..actions import NotApplicableError, OutOfScopeError
-from ..items.model import Rarity, capacity
+from ..actions import NotApplicableError, OutOfScopeError, forced_mod_id, tiers_of
+from ..items import Item
+from ..items.model import MAX_ITEM_LEVEL, Rarity, capacity
 from ..items.tiers import mod_tier
 from ..items.words import base_words, mod_words_of
 from ..prices.price_marks import price_marks
@@ -65,9 +66,11 @@ class PlanWorld:
         self.plan_mean = float(plan.craft_mean) + self.start_price
         self._caps = {}
         self._sides = {}
+        self._tiers = None  # the tiers of the mods that can spawn on the base with the start's influences (`_tier`)
         self.wanted = tuple(self._wanted(leaf) for leaf in ab.goal.leaves)
         self.start_item = self._start_item()
         self.price_day = plan.prices.fetched_at.date().isoformat()
+        self.price_words = f"league {plan.prices.league}, fetched {self.price_day}"  # as the route page's "Prices" field says it
         self._notes = self._prices()
 
     # -- the kernel
@@ -243,50 +246,74 @@ class PlanWorld:
     def flag_words(self, flag: str) -> str:
         head, _, rest = flag.partition(":")
         if head == "fractured":
-            return f"fractured {self._mod_name(rest)}" if rest else "a fractured mod"
+            return f"{self._mod_name(rest)} · fractured" if rest else "a fractured mod"
         if head == "crafted":
-            return f"bench craft {mod_words_of(self.data, rest)}" if rest else "a bench-crafted mod"
+            return f"{_first_line(mod_words_of(self.data, rest))} · crafted" if rest else "a bench-crafted mod"
         if head == "influence":
             return f"{rest.capitalize()} influence"
         return {"corrupted": "corrupted", "unopened": "as bought, its mods not looked at", "veiled": "a Veiled mod",
                 "unveiled": "an unveiled mod", "imprint": "an imprint of it kept", "offer": "an unveil choice open"}.get(head, head)
 
-    def _mod_name(self, mid: str) -> str:
-        m = self.data.mods.get(mid)
-        words = mod_words_of(self.data, mid)
+    def _tier(self, mid: str) -> int | None:
+        """The mod's tier on the base with the start item's influences, as the route page reads it (`page_tiers`, #980: a Hunter bow's
+        Chaos Damage over Time is tier 1 of its own ladder); the base's own ladder where the influences add none."""
+        if self._tiers is None:
+            table: dict = {}
+            influences = frozenset(self.plan.start.flags.influences)
+            if influences:
+                try:
+                    probe = Item.build(self.data, base_id=self.base_id, item_level=MAX_ITEM_LEVEL, rarity=Rarity.RARE, influences=influences)
+                    table = dict(tiers_of(self.data, probe))
+                except Exception:  # an item class with no influence pool: the base's ladder
+                    table = {}
+            self._tiers = table
+        if mid in self._tiers:
+            return int(self._tiers[mid])
         try:
-            t = mod_tier(self.data, self.base_id, mid)
+            return mod_tier(self.data, self.base_id, mid)
         except Exception:
-            t = None
-        name = getattr(m, "name", "") if m is not None else ""
+            return None
+
+    def _note(self, mid: str) -> str:
+        """The note of a mod line in the one format of the route page (OR-15, OR-47): `T1`, `crafted`, or the essence that gives a mod
+        with no tier; "" where none applies."""
+        if "Master" in mid:
+            return "crafted"
+        t = self._tier(mid)
         if t:
-            return f"{words} (T{t}" + (f', "{name}"' if name else "") + ")"
-        return f"{words}" + (f" (\"{name}\")" if name else "")
+            return f"T{t}"
+        found = sorted((e.level, e.name) for e in self.data.essences.values() if forced_mod_id(self.data, e, self.base_id) == mid)
+        if found:
+            word, sep, _ = found[0][1].partition(" ")
+            return f"from the {word} essence" if sep else f"from the {found[0][1]}"
+        m = self.data.mods.get(mid)
+        return "essence only" if m is not None and getattr(m, "is_essence_only", False) else ""
+
+    def _mod_name(self, mid: str) -> str:
+        words = _first_line(mod_words_of(self.data, mid)) if " / " not in mod_words_of(self.data, mid) else mod_words_of(self.data, mid)
+        note = self._note(mid)
+        return f"{words} · {note}" if note else words
 
     def _wanted(self, leaf) -> WantedMod:
         ok = sorted(leaf.tier_ok if leaf.tier_ok is not None else leaf.mod_ids)
         if not ok:
             ok = sorted(leaf.mod_ids)
-        tiers = []
-        for mid in ok:
-            try:
-                tiers.append((mod_tier(self.data, self.base_id, mid), mid))
-            except Exception:
-                tiers.append((None, mid))
+        tiers = [(self._tier(mid), mid) for mid in ok]
         lines = [_first_line(mod_words_of(self.data, mid)) for _, mid in tiers]
         side = self._side(ok[0]) or "" if ok else ""
         generic = _generic(lines[0]) if lines else "?"
         known = sorted(t for t, _ in tiers if t is not None)
         if all(mid.startswith(("EinharMaster", "JunMaster")) or "Master" in mid for mid in ok):
-            return WantedMod(f"bench craft {lines[0]}", generic, side)
+            return WantedMod(f"{lines[0]} · crafted", generic, side)
         if not known:
-            return WantedMod(f"{lines[0]} (essence mod)" if lines else generic, generic, side)
+            note = self._note(ok[0]) if ok else ""
+            return WantedMod(f"{lines[0]} · {note}" if lines and note else (lines[0] if lines else generic), generic, side)
         if len(known) == 1:
-            return WantedMod(f"{lines[0]} (T{known[0]})", generic, side)
+            return WantedMod(f"{lines[0]} · T{known[0]}", generic, side)
         by_tier = sorted((t, line) for (t, _), line in zip(tiers, lines) if t is not None)
         if len(by_tier) <= 3:  # each accepted roll with its tier (exact tiers, the owner's reading rule)
-            return WantedMod(" or ".join(f"{line} (T{t})" for t, line in by_tier), generic, side)
-        return WantedMod(f"{generic} at T{known[0]} to T{known[-1]}", generic, side)
+            return WantedMod(" or ".join(f"{line} · T{t}" for t, line in by_tier), generic, side)
+        return WantedMod(f"{generic} · T{known[0]} to T{known[-1]}", generic, side)
 
     def _start_item(self) -> StartItem:
         s = self.plan.start
@@ -294,8 +321,11 @@ class PlanWorld:
         others = "none"
         if s.slots:
             others = "; ".join(("bench craft " + x.kind) if x.crafted else (f"a wanted {x.side.value}" if any(int(v) for v in x.contribution) else f"an unwanted {x.side.value}") for x in s.slots)
+        rarity = f.rarity.value
+        if f.unopened:  # a listing bought as it is: the rarity is the one its price was looked up for (#2135 d), not the state's stand-in
+            rarity = _listed_rarity(self.plan.start_price.searched) or rarity
         return StartItem(
-            base=base_words(self.data, self.base_id), rarity=f.rarity.value, item_level=self.plan.abstraction.item_level,
+            base=base_words(self.data, self.base_id), rarity=rarity, item_level=self.plan.abstraction.item_level,
             influences=tuple(sorted(i.value for i in f.influences)), fractured=tuple(self._mod_name(e.mod_id) for e in s.fractured),
             other_mods=others, price=self.start_price, as_listed=bool(f.unopened))
 
@@ -308,18 +338,46 @@ class PlanWorld:
                 out.setdefault(n.name, n)
         return tuple(out.values())
 
+    def _stand_ins(self, o) -> dict:
+        try:
+            return dict(o.offer.action.stand_ins(self.data))
+        except Exception:  # an action that cannot say it: its resources as priced
+            return {}
+
+    def needs(self, action: str) -> str:
+        """What one use of `action` takes, in words, where that is more than one thing (a beast craft: its beast and the rare beasts of
+        any kind, #2135 c); "" otherwise."""
+        o = self.offers.get(action)
+        if o is None:
+            return ""
+        stand = self._stand_ins(o)
+        parts = []
+        for resource, count, _, _ in o.parts:
+            if resource in stand:
+                s = stand[resource]
+                parts.append(f"{s.count} × {s.goods}")
+            else:
+                parts.append(f"{count:g} × {resource}")
+        return " and ".join(parts) if len(parts) > 1 or stand else ""
+
     def _prices(self) -> dict:
         pf = self.plan.prices
         by: dict = {}
         out: dict = {}
         for o in tuple(self.plan.offers) + tuple(f.priced for f in self.plan.finish_steps):
+            stand = self._stand_ins(o) if hasattr(o, "offer") else {}
             for resource, count, chaos, source in o.parts:
+                if resource in stand:  # goods no price list holds, paid as another resource: listed as the goods (#2135 c)
+                    s = stand[resource]
+                    note = out.setdefault(s.goods, PriceNote(s.goods, float(s.each), (s.why,)))
+                    by.setdefault(str(o.label), []).append(note)
+                    continue
                 if resource in out:
                     by.setdefault(str(o.label), []).append(out[resource])
                     continue
                 entry = pf.prices.get(resource)
                 marks = ()
-                if entry is not None:
+                if entry is not None and source != "fixed":  # a Chaos Orb is the unit, 1 c by definition (`price_offers`): nothing approximate
                     try:
                         marks = tuple(m.reason for m in price_marks(entry, pf, None))
                     except Exception:
@@ -327,6 +385,15 @@ class PlanWorld:
                 out[resource] = PriceNote(resource, chaos / count if count else chaos, marks)
                 by.setdefault(str(o.label), []).append(out[resource])
         return by
+
+
+def _listed_rarity(searched) -> str | None:
+    """The rarity a bought listing's price was looked up for, in words: "any rarity but Unique" for the trade site's `nonunique`."""
+    try:
+        option = searched["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+    except (KeyError, TypeError):
+        return None
+    return {"nonunique": "any rarity but Unique"}.get(option, option)
 
 
 def plan_world(plan: Plan) -> PlanWorld:

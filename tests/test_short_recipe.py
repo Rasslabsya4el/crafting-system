@@ -15,6 +15,7 @@ from crafting_system.cli._recipe_text import recipe_text
 from crafting_system.planner import (
     RECIPE_AGAIN,
     RECIPE_START_OVER,
+    RECIPE_WIPE,
     DraftLine,
     DraftStep,
     FinishLine,
@@ -317,7 +318,7 @@ def test_rule_13_percents_rare_lines_folded_and_a_craft_said_once():
     # the finished item is always checked first and never folded (R09's crafter: folded last, it read as "roll the finished item again")
     lines = [x for x in text.split("Step 1: Roll")[1].splitlines() if x.startswith("- ")]
     assert lines[0].startswith("- if the item is the target") and lines[0].endswith("-> done (0.05% a use)")
-    assert "- very rare, under 0.10% a use each: if has +# to maximum Life (any tier) -> step 2" in text
+    assert "- very rare, under 0.10% a use each: if has +# to maximum Life · any tier -> step 2" in text
     assert "otherwise (no +# to maximum Life) -> step 1 again (100% a use)" in text
     assert text.count("a craft =") == 1
     assert "Very rare steps" not in text  # Fix is used once a craft
@@ -413,3 +414,193 @@ def test_the_entry_says_plainly_when_a_plan_has_no_short_recipe():
     assert isinstance(dear, NoShortRecipe) and math.isclose(dear.over_plan, 1 / 3) and "33.3% over the full plan" in dear.reason
     assert isinstance(recipe_beside(roll_world(plan_mean=6.0), roll_draft(), max_over=0.5), ShortRecipe)
     assert recipe_text(dear) == f"No short recipe for this plan: {dear.reason}. Follow the full plan (6.00 c a craft).\n"
+
+
+# --- rule 4 read by what the player held (#2135, H103): a wanted mod on every item entering the step is known on every line of it ----------
+A_PRESENT = Sign("mod", leaf=0, state="present")
+A_ABSENT = Sign("mod", leaf=0, state="absent")
+B_PASS = Sign("mod", leaf=1, state="pass")
+NO_BENCH = Sign("flag", value="crafted", present=False)
+
+
+def annul_world():
+    """Start E: wanted A and B at their tier and a bench craft C. 'Annul' (1 c) takes one of the three, 1/3 each: RA (A gone), RB (B gone),
+    RC (C gone). 'Craft' (2 c) puts C back on RC: the target. Every item that reaches 'Craft' holds A and B."""
+    bench = frozenset({"crafted", "crafted:C"})
+    items = {"E": (look([2, 2, 0], flags=bench), False), "RA": (look([0, 2, 0], flags=bench), False),
+             "RB": (look([2, 0, 0], flags=bench), False), "RC": (look([2, 2, 0]), False), "T": (look([2, 2, 2], flags=bench), True)}
+    acts = {("E", "Annul"): (1.0, [("RA", 1), ("RB", 1), ("RC", 1)]), ("RC", "Craft"): (2.0, [("T", 1)])}
+    return Toy(items, acts, "E")
+
+
+def test_rule_4_a_mod_held_on_every_entering_item_need_not_be_named():
+    # 'the bench craft is gone -> Craft' names neither A nor B, which every item at Craft holds and the Annulment does not always leave;
+    # both were on every item entering the Annulment, so the player knows them. V0 = 1 + 1/3 * 2 + 2/3 * (5 + V0) -> V0 = 15; + 5 = 20.
+    draft = RecipeDraft((DraftStep(0, "Annul", (DraftLine((NO_BENCH,), 1),), START_OVER), DraftStep(1, "Craft", (), None)), 0)
+    r = short_recipe(annul_world(), draft)
+    assert math.isclose(r.mean, 20.0)
+    assert r.signs_cap == 1 and all(len(c.signs) == 1 for s in r.steps for c in s.catches)
+
+
+def exalt_world():
+    """Start S, no A. 'Exalt' (1 c): AT (A at its tier, the target) 1/3, AL (A below its tier) 1/3, BB (B, no A) 1/3. 'Divine' (1 c) on AL:
+    AT 1/2, AL 1/2. The Divine step stands on A; A is on no item entering the Exalt: the Exalt may ADD it."""
+    items = {"S": (look([0, 0]), False), "AT": (look([2, 0]), True), "AL": (look([1, 0]), False), "BB": (look([0, 2]), False)}
+    acts = {("S", "Exalt"): (1.0, [("AT", 1), ("AL", 1), ("BB", 1)]), ("AL", "Divine"): (1.0, [("AT", 1), ("AL", 1)])}
+    return Toy(items, acts, "S")
+
+
+def test_rule_4_a_mod_the_action_may_add_must_be_named():
+    # the 3 Dec case: 'otherwise (no B at its tier) -> Divine' does not say the item has A, which the Exalt may have added: refused
+    silent = RecipeDraft((DraftStep(0, "Exalt", (DraftLine((B_PASS,), START_OVER),), 1), DraftStep(1, "Divine", (), AGAIN)), 0)
+    with pytest.raises(RecipeRefused, match="does not name wanted mod 1"):
+        short_recipe(exalt_world(), silent)
+    # the same routing worded 'no A -> start over': the otherwise line now says 'has A'. V_D = 2; V0 = 1 + 1/3 (5 + V0) + 1/3 * 2 -> V0 = 5
+    named = RecipeDraft((DraftStep(0, "Exalt", (DraftLine((A_ABSENT,), START_OVER),), 1), DraftStep(1, "Divine", (), AGAIN)), 0)
+    r = short_recipe(exalt_world(), named)
+    assert math.isclose(r.mean, 10.0)
+    assert r.steps[0].otherwise.seen == (A_PRESENT,)
+
+
+def split_world():
+    """Start S. 'Roll' (1 c): P (A below its tier, a prefix) 1/2, Q (nothing) 1/2. 'Bset' (1 c) adds B at its tier, never touches A:
+    P -> PB, Q -> QB. 'Fix' (1 c) on PB: the target. Only some items entering 'Bset' hold A."""
+    items = {"S": (look([0, 0], op=1), False), "P": (look([1, 0], op=0), False), "Q": (look([0, 0], op=1), False),
+             "PB": (look([1, 2], op=0), False), "QB": (look([0, 2], op=1), False), "T": (look([2, 2], op=0), True)}
+    acts = {("S", "Roll"): (1.0, [("P", 1), ("Q", 1)]), ("P", "Bset"): (1.0, [("PB", 1)]), ("Q", "Bset"): (1.0, [("QB", 1)]),
+            ("PB", "Fix"): (1.0, [("T", 1)])}
+    return Toy(items, acts, "S")
+
+
+def test_rule_4_a_mod_only_some_entering_items_hold_must_be_named():
+    # '0 open prefixes -> Fix': every item on this line holds A, but A was not on every item entering 'Bset': refused
+    silent = RecipeDraft((DraftStep(0, "Roll", (), 1), DraftStep(1, "Bset", (DraftLine((NO_OPEN_PREFIX,), 2),), START_OVER),
+                          DraftStep(2, "Fix", (), None)), 0)
+    with pytest.raises(RecipeRefused, match="does not name wanted mod 1"):
+        short_recipe(split_world(), silent)
+    named = RecipeDraft((DraftStep(0, "Roll", (), 1), DraftStep(1, "Bset", (DraftLine((A_PRESENT,), 2),), START_OVER),
+                         DraftStep(2, "Fix", (), None)), 0)
+    # V0 = 1 + VB; VB = 1 + 1/2 * 1 + 1/2 * (5 + V0) -> V0 = 1 + 1.5 + 2.5 + V0/2 -> V0 = 10; + 5 = 15
+    assert math.isclose(short_recipe(split_world(), named).mean, 15.0)
+
+
+def test_rule_4_the_reading_refuses_nothing_accepted_before_and_keeps_prices():
+    # drafts that passed before the reading pass with the same price; the one refused for a mod the action may add stays refused
+    assert math.isclose(short_recipe(roll_world(), roll_draft()).mean, 8.0)
+    both = RecipeDraft((DraftStep(0, "Roll", (DraftLine((LIFE_PASS, INT_PASS), 1),), AGAIN), DraftStep(1, "Craft", (), None)), 0)
+    assert math.isclose(short_recipe(two_mod_world(), both, signs=2).mean, 9.0)
+    wide = RecipeDraft((DraftStep(0, "Exalt", (DraftLine((NO_OPEN_PREFIX,), 1),), AGAIN), DraftStep(1, "Scour", (), 0)), 0)
+    assert math.isclose(short_recipe(stay_world(), wide).mean, 11.5)
+    one = RecipeDraft((DraftStep(0, "Roll", (DraftLine((LIFE_PASS,), 1),), AGAIN), DraftStep(1, "Craft", (), None)), 0)
+    with pytest.raises(RecipeRefused, match="does not name"):
+        short_recipe(two_mod_world(), one)
+
+
+# --- the recipe's words (#2135): each a rule of the printer, on invented worlds ----------------------------------------------------------
+def test_a_mod_or_bench_craft_every_entering_item_held_reads_gone_or_still_there():
+    w = annul_world()
+    w.flag_words = lambda f: {"crafted:C": "C · crafted", "crafted": "a bench-crafted mod"}.get(f, f)
+    draft = RecipeDraft((DraftStep(0, "Annul", (DraftLine((NO_BENCH,), 1), DraftLine((A_ABSENT,), START_OVER)), START_OVER),
+                         DraftStep(1, "Craft", (), None)), 0)
+    text = recipe_text(short_recipe(w, draft))
+    assert "- if C · crafted is gone -> step 2" in text  # not "if not a bench-crafted mod": what is gone, by its name (a)
+    assert "- if +# to maximum Life is gone -> start over with a new start item" in text
+    assert "otherwise (C · crafted is still there; +# to maximum Life is still there) -> start over" in text
+
+
+def test_a_count_of_open_slots_is_said_as_the_mod_it_picks_or_as_a_mod_gone():
+    # an Exalt-like roll whose 'no open suffix' outcome is exactly the one with Int at its tier: the line names Int (h)
+    items = {"S": (look([0, 0], op=1, os_=1), False), "SA": (look([2, 0], op=0, os_=1), True), "SB": (look([0, 2], op=1, os_=0), False)}
+    w = Toy(items, {("S", "Exalt"): (1.0, [("SA", 1), ("SB", 1)])}, "S")
+    r = short_recipe(w, RecipeDraft((DraftStep(0, "Exalt", (DraftLine((Sign("open suffixes", op="=", n=0),), START_OVER),), None),), 0))
+    assert math.isclose(r.mean, 12.0)  # V = 1 + 1/2 (5 + V) -> V = 7; + 5 = 12
+    assert r.steps[0].catches[0].said_as == (INT_PASS,)
+    assert "- if has +(43-50) to Intelligence (T2) -> start over with a new start item" in recipe_text(r)
+    # an Annulment (every outcome one mod fewer): '3 open prefixes' is 'a prefix is gone'
+    bench = frozenset({"crafted", "crafted:C"})
+    items = {"E": (look([2, 2, 0], op=2, os_=1, flags=bench), False), "RA": (look([0, 2, 0], op=3, os_=1, flags=bench), False),
+             "RB": (look([2, 0, 0], op=2, os_=2, flags=bench), False), "RC": (look([2, 2, 0], op=2, os_=2), False),
+             "T": (look([2, 2, 2], flags=bench), True)}
+    w = Toy(items, {("E", "Annul"): (1.0, [("RA", 1), ("RB", 1), ("RC", 1)]), ("RC", "Craft"): (2.0, [("T", 1)])}, "E")
+    draft = RecipeDraft((DraftStep(0, "Annul", (DraftLine((Sign("open prefixes", op="=", n=3),), START_OVER), DraftLine((NO_BENCH,), 1)),
+                                   START_OVER), DraftStep(1, "Craft", (), None)), 0)
+    r = short_recipe(w, draft)
+    assert math.isclose(r.mean, 20.0) and r.steps[0].catches[0].slot_change == ("prefix", 1)
+    assert "- if a prefix is gone (3 open prefixes) -> start over" in recipe_text(r)
+
+
+def test_a_line_names_what_the_action_may_have_added():
+    # the 3 Dec case worded so rule 4 passes: 'no A -> start over', otherwise -> Divine; the otherwise line's items hold A, which no item
+    # entering the Exalt held: the line says the item then has it, below its tier
+    named = RecipeDraft((DraftStep(0, "Exalt", (DraftLine((A_ABSENT,), START_OVER),), 1), DraftStep(1, "Divine", (), AGAIN)), 0)
+    r = short_recipe(exalt_world(), named)
+    assert r.steps[0].otherwise.then_has == ()  # 'has A' is the line's own sign: nothing more to say
+    split = short_recipe(split_world(), RecipeDraft((DraftStep(0, "Roll", (), 1), DraftStep(1, "Bset", (DraftLine((A_PRESENT,), 2),), START_OVER),
+                                                     DraftStep(2, "Fix", (), None)), 0))
+    # Bset always adds Int at its tier, which no entering item held: each line says so
+    assert split.steps[1].catches[0].then_has == (INT_PASS,)
+    assert "the item then has +(43-50) to Intelligence (T2)" in recipe_text(split)
+
+
+def wipe_world():
+    """Start N (Normal, as bought). 'Roll' (1 c): M1 (Magic, A at its tier) 1/4, M0 (Magic, nothing) 3/4; 'Alt' (1 c) on M0 the same;
+    'Regal' (1 c) on M1: R1 (Rare, 2 open prefixes) 1/2, R0 (Rare, a junk prefix) 1/2; 'Scour' (1 c) on R0: N2 (Normal); 'Trans' (1 c)
+    on N2: as 'Roll'; 'Finish' (1 c) on R1: the target."""
+    items = {"N": (look([0, 0], op=0, os_=0, rarity="normal", flags=("unopened",)), False), "N2": (look([0, 0], op=0, os_=0, rarity="normal"), False),
+             "M1": (look([2, 0], rarity="magic"), False), "M0": (look([0, 0], rarity="magic"), False),
+             "R1": (look([2, 0], op=2, rarity="rare"), False), "R0": (look([2, 0], op=1, rarity="rare"), False), "T": (look([2, 2], rarity="rare"), True)}
+    roll = (1.0, [("M1", 1), ("M0", 3)])
+    acts = {("N", "Roll"): roll, ("M0", "Alt"): roll, ("N2", "Trans"): roll, ("M1", "Regal"): (1.0, [("R1", 1), ("R0", 1)]),
+            ("R0", "Scour"): (1.0, [("N2", 1)]), ("R1", "Finish"): (1.0, [("T", 1)])}
+    return Toy(items, acts, "N")
+
+
+def test_play_order_phases_and_a_wipe_folded_into_one_start_over_line():
+    draft = RecipeDraft((
+        DraftStep(0, "Roll", (DraftLine((LIFE_PASS,), 2),), 1),
+        DraftStep(1, "Alt", (DraftLine((LIFE_PASS,), 2),), AGAIN),
+        DraftStep(2, "Regal", (DraftLine((Sign("open prefixes", op="=", n=1),), 3),), 5),
+        DraftStep(3, "Scour", (), 4),
+        DraftStep(4, "Trans", (DraftLine((LIFE_PASS,), 2),), 1),
+        DraftStep(5, "Finish", (), None),
+    ), 0)
+    r = short_recipe(wipe_world(), draft)
+    # V_M1 = 1 + 1/2 + 1/2 (2 + 1/4 V_M1 + 3/4 V_M0), V_M0 = 4 + V_M1 -> V_M1 = 8, V_N = 1 + 2 + 9 = 12; + 5 = 17
+    assert math.isclose(r.mean, 17.0)
+    assert [s.action for s in r.steps] == ["Roll", "Alt", "Regal", "Finish"]  # Scour and Trans only start the item over
+    assert r.start_over is not None and r.start_over.actions == ("Scour", "Trans") and r.start_over.then == 1
+    assert math.isclose(r.start_over.uses, 1.0) and math.isclose(r.start_over.cost, 2.0)
+    assert r.steps[2].catches[0].to == RECIPE_WIPE
+    p1, p2 = r.phases
+    assert p1.steps == (1, 2) and p1.loops and LIFE_PASS in p1.makes
+    assert p2.steps == (3, 4) and p2.last and not p2.loops
+    text = recipe_text(r)
+    assert "-> start over with this item" in text
+    assert "Start over with this item (where a line says so): Scour, then Trans (2.000 c), then go on by the lines of step 1." in text
+
+
+def test_rows_of_where_is_my_item_cannot_both_fit_or_the_tie_is_said():
+    # chain_world: items 0, 3, 6 and 9 look alike; rows of steps 1, 4, 7 and 10 cannot be told apart by any sign, and say so
+    n = 11
+    r = short_recipe(chain_world(n), RecipeDraft(tuple(DraftStep(i, f"Craft {i}", (), i + 1 if i + 1 < n else None) for i in range(n)), 0))
+    rows = {f.step: f for f in r.finder}
+    assert rows[1].ties == (4, 7, 10) and rows[2].ties == (5, 8, 11)
+    text = recipe_text(r)
+    assert "an item that also fits steps 4, 7 and 10: the step it came from decides" in text
+
+
+def test_a_step_says_what_one_use_takes_and_the_header_the_guide_and_price_source():
+    from crafting_system.cli._recipe_text import RecipeGuide
+
+    w = roll_world(plan_mean=7.5)
+    w.needs = lambda a: "1 × Farric Wolf Alpha and 3 × rare beast of any kind" if a == "Fix" else ""
+    w.price_words = "league Allflame, fetched 2026-07-31"
+    r = short_recipe(w, roll_draft())
+    guide = RecipeGuide("Reddit guide", 16.0, "its steps as written do not finish on this item", False, ("Fix: this recipe 1 c, the guide's route 9 c",))
+    text = recipe_text(r, guide)
+    assert "Step 2: Fix, 2.000 c a use (one use takes 1 × Farric Wolf Alpha and 3 × rare beast of any kind)" in text
+    assert "Prices (league Allflame, fetched 2026-07-31):" in text
+    assert ("The guide's route (Reddit guide): 16.00 c a craft, priced on these prices (its steps as written do not finish on this item)."
+            in text)
+    assert "This recipe costs 0.50 times as much as the guide's route, the full plan 0.47 times." in text
+    assert "- Fix: this recipe 1 c, the guide's route 9 c" in text

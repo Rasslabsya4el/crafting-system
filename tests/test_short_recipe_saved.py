@@ -33,10 +33,11 @@ def test_r10_recorded_kernel_reprices_to_the_cent():
     r = short_recipe(RecordedWorld(record), draft, signs=2)
     assert round(r.mean, 2) == 38.80 and math.isclose(r.mean, SAVED["R10"], rel_tol=1e-9)
     assert math.isclose(r.plan_mean, 38.79504443045601, rel_tol=1e-9)
-    assert [s.action for s in r.steps] == ["Shrieking Essence of Spite", "Bench craft (21-25)% chance to Avoid Elemental Ailments",
-                                          "Beastcraft Add Prefix Remove Suffix"]
+    # play order (#2135 g): the Beastcraft that mends an essence's miss comes before the bench craft every finished item passes through
+    assert [s.action for s in r.steps] == ["Shrieking Essence of Spite", "Beastcraft Add Prefix Remove Suffix",
+                                          "Bench craft (21-25)% chance to Avoid Elemental Ailments"]
     # rule 10: Beastcraft's 'no Intelligence -> again' only met items it refuses; it now leads straight to the essence step
-    beast = r.steps[2]
+    beast = r.steps[1]
     assert any(c.to == 1 for c in beast.catches) and r.normalised
     text = recipe_text(r)
     assert "Shrieking Essence of Spite always gives" in text and "(a suffix)" in text
@@ -78,3 +79,18 @@ def test_r10_record_is_the_saved_plan_kernel():
     fresh = json.loads(json.dumps(record_world(plan, RecipeDraft.from_dict(json.loads(draft_file.read_text())), signs=2)))
     with gzip.open(HERE / "R10-record.json.gz", "rt", encoding="utf-8") as fh:
         assert fresh == json.load(fh)
+
+
+def test_r10_text_in_one_mod_format_with_what_a_beast_craft_takes():
+    # the words of the plan's world (#2135 b, c, i): every mod line `text · T2`, a bench craft `· crafted`, the beast craft's rare beasts
+    # named as the goods they are, at the planner's fixed price, and what one use takes said on its step
+    with gzip.open(HERE / "R10-record.json.gz", "rt", encoding="utf-8") as fh:
+        record = json.load(fh)
+    draft = RecipeDraft.from_dict(json.loads((HERE / "R10-draft.json").read_text(encoding="utf-8")))
+    text = recipe_text(short_recipe(RecordedWorld(record), draft, signs=2))
+    assert "(T1)" not in text and "(T2)" not in text and "bench craft (" not in text and "essence mod" not in text
+    assert "- prefix: 30% increased Movement Speed · T2" in text
+    assert "- suffix: (21-25)% chance to Avoid Elemental Ailments · crafted" in text
+    assert "(one use takes 1 × Farric Wolf Alpha and 3 × rare beast of any kind)" in text
+    assert "- rare beast of any kind: 1.000 c (approximate: a fixed price the planner sets: no price list holds them)" in text
+    assert "Prices (league Allflame, fetched 2026-07-31):" in text
