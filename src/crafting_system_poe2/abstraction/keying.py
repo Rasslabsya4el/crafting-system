@@ -8,7 +8,7 @@ reads of a rare item only what `items.pool` reads (`reads_only_the_pool_on_a_rar
    (`essence.lower_tiers_magic_to_rare`), a Chaos Orb and an Orb of Annulment remove a crafted mod with the same chance as any other
    (`chaos_orb.removal_uniform`, `orb_of_annulment.removal_uniform`), an Exalted or Chaos Orb reads the item's groups and free sides,
    and the goal check reads no mark. No action makes a rare item magic again, so the mark is never read later either.
-2. a junk slot is held only as its side and the pool weights it blocks (`Junk`). A mod group set is junk when no mod of it meets a
+2. a junk slot is held only as its side, the pool weights it blocks and whether it is fractured (`Junk`). A mod group set is junk when no mod of it meets a
    requirement and it is clean: every mod that can be on the item (the pool of the start made rare, the start's own mods and every
    essence's mod on the base) whose groups meet it has exactly these groups, every tier ladder of the pool (`floor.py`'s ladder:
    type, side, domain) with a mod of it has only mods of it, and the tags explicit mods add (`mod_weight.explicit_mods_add_tags`,
@@ -20,8 +20,8 @@ Why part 2 is exact. Two rare items X and Y of one key hold the same explicit sl
 of `Junk` (so the same count of slots per side), and differ only in which clean junk group sets stand behind equal `Junk`. The
 actions that act on a rare item and read the item do it so:
 
-- a removal (Chaos, Annulment) is uniform over the removable slots; X and Y have as many, and removing a slot of one key from each
-  leaves items of one key again;
+- a removal (Chaos, Annulment) is uniform over the removable slots (every slot but a fractured one, junk or not: the key holds
+  the fractured mark of each); X and Y have as many, and removing a slot of one key from each leaves items of one key again;
 - an add (Exalted, Chaos after its removal) draws from the pool: the mods of the base and item level whose side is free (the same on
   X and Y), whose groups meet none the item holds and whose spawn tags the item's tags admit, cut by the orb's floor per ladder. The
   item's tags are the base's, its implicits' and warping runes' (constants of the search) and those its explicit mods add: the same
@@ -31,6 +31,12 @@ actions that act on a rare item and read the item do it so:
   hold; the junk sets of one weight class that X does not hold are the class's sets less the ones X holds, as many as Y's and of the
   same weights. Each draw lands in the key of its side and its `Junk` (or its explicit slot), with the same summed weight on X and
   Y;
+- a Fracturing Orb (#2034, `actions/fracture.py`) reads the rarity, how many explicit slots and unrevealed slots the item holds,
+  whether one is fractured and which are desecrated, all of which the key holds (a desecrated slot is never junk), and fractures one
+  slot that is not desecrated with equal chance: X and Y have as many, and fracturing a slot of one key on each (an explicit slot,
+  or a `Junk` that keeps its weights and takes the fractured mark) leaves items of one key. It reads no crafted mark (a crafted mod
+  is fractured as any other) and no pool, so it is in `POOL_ONLY_ON_A_RARE` with the orbs. A fractured junk mod stays junk: it
+  blocks the same pool weights and is never removed, on X as on Y;
 - the goal check reads only which mods meet which requirements, and no junk mod meets one.
 
 So every action gives X and Y the same distribution over keys, and the goal check the same verdict: the search may keep either.
@@ -41,7 +47,8 @@ only the pool and the slots per side:
 - a side-restricted removal (Chaos with a Sinistral or Dextral Erasure omen, Annulment with a Sinistral or Dextral Annulment omen)
   is uniform over the removable slots of one side; the key holds each slot's side (an explicit slot's, a `Junk`'s, an unrevealed
   slot's), so X and Y have as many removable slots on that side, and removing a slot of one key from each leaves items of one key.
-  Whether it is refused reads only whether that side has a removable slot (a junk slot is never fractured): the same on X and Y;
+  Whether it is refused reads only whether that side has a removable slot, which the key holds (a fractured junk slot keeps its
+  fractured mark, `Junk.fractured`): the same on X and Y;
 - a side-restricted add (Exalted with a Sinistral or Dextral Exaltation omen) draws from the pool's mods of one side: the argument
   above restricted to that side, whose weights `Junk` holds per side; whether it is refused reads that side's free slots;
 - a double add (the Greater Exaltation omen, with or without a side omen) is two such adds one after the other, each from the item
@@ -65,7 +72,7 @@ The rest of it is a removal, uniform over the removable slots of one side or of 
 key holds as Chaos's removal is held, and the add of a fixed crafted mod, the same on two items of one key. With a Crystallisation
 omen (`ReplaceWithEssence.omen`, #1934) it reads nothing more: the removal is uniform over the removable slots of the omen's side,
 and which mods may be drawn reads whether that side has a removable slot and which sides are free
-(`omen.crystallisation_with_essence`), all of which the key holds (a junk slot is never fractured). So with those two cuts part
+(`omen.crystallisation_with_essence`), all of which the key holds (a fractured junk slot keeps its mark, `Junk.fractured`). So with those two cuts part
 2's argument holds for it too. Any other action (an omen that reads a mod's tags) turns both parts off, and the search keys by
 `state_of` alone. A test fails when `actions` exports an action this module has not classed.
 """
@@ -81,6 +88,7 @@ from crafting_system_poe2.actions import (
     Augmentation,
     Chaos,
     Exalted,
+    Fracture,
     Regal,
     ReplaceWithEssence,
     Transmutation,
@@ -97,9 +105,12 @@ from .state import Junk, State, state_of
 # magic orbs and the essences refuse a rare item (`ApplyEssence` is the lower essences' action, magic items only, and refuses a
 # Perfect or Corrupted essence: those replace a mod on a rare, `essence.perfect_and_corrupted_replace`, another action), Regal and
 # Alchemy make one from a magic or normal item, Exalted and Chaos add from the pool (Chaos after a uniform removal), Annulment
-# removes uniformly. A test checks that every essence of the data is refused on a rare, and that `actions` exports no action
+# removes uniformly, a Fracturing Orb fractures one slot not desecrated uniformly (it reads the count of slots and their fractured
+# and desecrated marks, which the key holds). A test checks that every essence of the data is refused on a rare, and that `actions` exports no action
 # this tuple leaves out.
-POOL_ONLY_ON_A_RARE: tuple[type, ...] = (Transmutation, Augmentation, ApplyEssence, Regal, Exalted, Chaos, Alchemy, Annulment)
+POOL_ONLY_ON_A_RARE: tuple[type, ...] = (
+    Transmutation, Augmentation, ApplyEssence, Regal, Exalted, Chaos, Alchemy, Annulment, Fracture,
+)  # fmt: skip
 # The actions that draw on a rare item, by their key in `currency_tier.floors`: their floors are the floors `Junk` is weighed under.
 DRAWS_ON_A_RARE: dict[type, str] = {Exalted: "exalted_orb", Chaos: "chaos_orb"}
 # The actions that read of a rare item, beyond the pool, its crafted marks and its groups against the mods they add (see the module
@@ -165,13 +176,13 @@ class Keying:
             return state
         slots, junk = [], []
         for slot in state.slots:
-            weights = None if slot.fractured or slot.desecrated else self.junk.get(slot.groups)
+            weights = None if slot.desecrated else self.junk.get(slot.groups)
             if weights is not None and slot.groups in self.read and not (slot.crafted and slot.groups in self.read_free):
                 weights = None
             if weights is None:
                 slots.append(slot if self.crafted else replace(slot, crafted=False))
             else:
-                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted))
+                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted, slot.fractured))
         return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
 
 
