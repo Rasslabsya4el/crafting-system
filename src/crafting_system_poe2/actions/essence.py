@@ -319,7 +319,8 @@ class ReplaceWithEssence:
                     result.validate(data)
                 except ItemError as error:
                     return f"{essence.name} would add {mod_id}, and the item it makes is not one: {error}"
-                parts[result] = parts.get(result, Fraction(0)) + chance / len(scope)
+                held = parts.get(result)
+                parts[result] = chance / len(scope) if held is None else held + chance / len(scope)
         return merged(parts)
 
 

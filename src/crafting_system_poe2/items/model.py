@@ -341,6 +341,13 @@ class Item:
         if self.quality.percent < QUALITY_MAX.value["min"]:
             raise StateError(f"quality {self.quality.percent}% is negative ({QUALITY_MAX.id})")
 
+    def with_mods(self, mods: tuple[ExplicitMod, ...]) -> Self:
+        """The item with `mods` in place of its explicit mods: `dataclasses.replace(item, mods=mods)` without its keyword round (#2080)."""
+        return type(self)(
+            self.base_id, self.item_level, self.rarity, mods, self.implicits, self.quality, self.unrevealed, self.corrupted,
+            self.sanctified, self.mirrored, self.raised, self.unrevealed_floor,
+        )  # fmt: skip
+
     @classmethod
     def build(cls, data: GameData, base_id: str, item_level: int, rarity: Rarity, mods: Iterable[ExplicitMod] = (), *,
               implicits: Iterable[str] | None = None, **states) -> Self:  # noqa: ANN003

@@ -58,6 +58,7 @@ class LeftOut:
 
 GROWTH = 4.0  # the ladder of ceilings: the start's price, then this many times the last
 FIRST_SHARE = 0.5  # under a time net, the share of the walk time left a step may take, unless the step before it stopped
+PROBE_SHARE: float | None = None  # under a time net, the share of the walk time left the first search at a plan's figure walks (#2078)
 
 
 def upper_figure(mean_cost: float, start_price: float, error_bound: float) -> float:

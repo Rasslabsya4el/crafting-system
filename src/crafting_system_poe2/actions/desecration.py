@@ -69,7 +69,7 @@ from crafting_system_poe2.rules import get_rule
 
 from .draw import Lump, kept, pool_of
 from .marks import mark_refusal
-from .outcomes import ActionRefused, Outcome, merged
+from .outcomes import ActionRefused, Outcome, merged, sums_to_one
 from .rare import FRACTURED, Removal, removable, without
 
 BONES = get_rule("desecration.bones_by_item_class")
@@ -375,7 +375,7 @@ def reveal_options(
                 sets[drawn | rest] += chance * probability * share
     if not any(sets):
         raise ActionRefused(f"no mod can be offered for the unrevealed {side.value} (item level {item.item_level}) ({REVEAL_DRAW.id})")
-    if sum(sets.values()) != 1:
+    if not sums_to_one(sets.values()):
         raise AssertionError(f"reveal probabilities sum to {sum(sets.values())}, not 1")
     return tuple(RevealSet(options, probability) for options, probability in sorted(sets.items(), key=lambda pair: sorted(pair[0])))
 
