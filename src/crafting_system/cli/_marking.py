@@ -25,6 +25,7 @@ from fractions import Fraction
 from crafting_system.abstraction import CompressedState
 from crafting_system.actions import grants_extra_crafted_slot
 from crafting_system.data import GameData
+from crafting_system.items import Metamod
 from crafting_system.prices.price_marks import chaos_text
 from crafting_system.rules import get_rule, rule_by_id
 from crafting_system.simulator import SampledEstimate
@@ -114,6 +115,35 @@ STACKING_CLAIM = "enchantment.crafted_slot_with_multimod_takes_the_larger"
 
 JEWEL_ITEM_CLASSES = get_rule("affix_count.rare_jewel_max_per_side").value["item_classes"]
 JEWEL_CLAIMS = "jewel."  # the ids of the claims about jewels: they count for an answer on a jewel base only
+
+
+HARVEST_TAG_METAMOD_CLAIM = "metamods.harvest_filters_first_added_mod"  # what a kept Attack/Caster metamod does to a Harvest reforge (#1868)
+TAG_METAMODS = frozenset({Metamod.NO_ATTACK_MODS, Metamod.NO_CASTER_MODS})
+
+
+def may_hold_tag_metamod(plan: Plan, actions, data: GameData) -> bool:
+    """Whether the item of `plan` can carry `Cannot roll Attack Modifiers` or `Cannot roll Caster Modifiers` while `actions` are taken.
+
+    It can when the start item holds one, or when an action may put one on: a bench craft of one (its `Adds.named`), or an action that
+    adds a crafted mod it does not name (the Wild Bristle Matron). An action whose `adds` cannot be read counts as one that may: the
+    test leans to naming the claim too often, never too seldom.
+    """
+    if TAG_METAMODS & plan.target.start_item.metamods(data):
+        return True
+    families = {metamod.value for metamod in TAG_METAMODS}
+    for action in actions:
+        craft = plan.offer_of(action).offer.action  # type: ignore[attr-defined]
+        try:
+            adds = craft.adds(data)
+        except Exception:  # noqa: BLE001 - an action that needs more than the data to say what it adds is taken as one that may
+            return True
+        if adds.named is None:
+            if adds.crafted:
+                return True
+            continue
+        if any(families & set(data.mods[mod_id].families) for mod_id in adds.named if mod_id in data.mods):
+            return True
+    return False
 
 
 def is_jewel(data: GameData, base_id: str) -> bool:
@@ -246,6 +276,8 @@ def approximate_inputs_of(plan: Plan, actions, data: GameData) -> tuple[Approxim
         ids.add(STACKING_CLAIM)
     if not is_jewel(data, plan.target.base_id):
         ids = {claim for claim in ids if not claim.startswith(JEWEL_CLAIMS)}  # an action cites them for every item it takes
+    if HARVEST_TAG_METAMOD_CLAIM in ids and not may_hold_tag_metamod(plan, actions, data):
+        ids.discard(HARVEST_TAG_METAMOD_CLAIM)  # every Harvest reforge cites it, but it acts only under a kept Attack/Caster metamod (#1868)
     found = []
     for rule in (rule_by_id(claim) for claim in sorted(ids)):
         if not rule.approximate:
