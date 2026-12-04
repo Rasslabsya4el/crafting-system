@@ -66,7 +66,7 @@ class PlanWorld:
         self.plan_mean = float(plan.craft_mean) + self.start_price
         self._caps = {}
         self._sides = {}
-        self._essences = None  # the mods the plan's essences force (`_route_essences`)
+        self._essences = {}  # the mods the recipe's essences force (`_route_essences`), set by `wanted_for`; none until then
         self._tiers = None  # the tiers of the mods that can spawn on the base with the start's influences (`_tier`)
         self.wanted = tuple(self._wanted(leaf) for leaf in ab.goal.leaves)
         self.start_item = self._start_item()
@@ -280,20 +280,26 @@ class PlanWorld:
             return None
 
     def _route_essences(self) -> dict:
-        """The mods the essences among the plan's actions force on the base, each with the note of its essence (`from the Shrieking
-        essence`), as the route page reads them from the route's essences (OR-47, `_route_card.essence_notes`)."""
-        if getattr(self, "_essences", None) is None:
-            by_name = {e.name: e for e in self.data.essences.values()}
-            found: dict = {}
-            for label in self.offers:
-                e = by_name.get(label)
-                mid = None if e is None else forced_mod_id(self.data, e, self.base_id)
-                if mid is not None:
-                    word, sep, _ = e.name.partition(" ")
-                    note = f"from the {word} essence" if sep else f"from the {e.name}"
-                    found[mid] = note if mid not in found else f"{found[mid]} or {note}"
-            self._essences = found
+        """The mods the essences the recipe uses force on the base, each with the note of its essence (`from the Shrieking essence`), as the
+        route page reads them from the essences the route uses (OR-47, `_route_card.essence_notes`); set by `wanted_for`."""
         return self._essences
+
+    def wanted_for(self, actions) -> tuple[WantedMod, ...]:
+        """The wanted mods as a recipe of `actions` says them: a mod an essence among them forces carries that essence (OR-47)."""
+        by_name = {e.name: e for e in self.data.essences.values()}
+        found: dict = {}
+        for label in dict.fromkeys(actions):
+            e = by_name.get(label)
+            mid = None if e is None else forced_mod_id(self.data, e, self.base_id)
+            if mid is not None:
+                word, sep, _ = e.name.partition(" ")
+                note = f"from the {word} essence" if sep else f"from the {e.name}"
+                found[mid] = note if mid not in found else f"{found[mid]} or {note}"
+        self._essences = found
+        try:
+            return tuple(self._wanted(leaf) for leaf in self.plan.abstraction.goal.leaves)
+        finally:
+            self._essences = {}
 
     def _note(self, mid: str) -> str:
         """The note of a mod line in the one format of the route page (OR-15, OR-47): `T1`, `crafted`, and for a mod an essence of the

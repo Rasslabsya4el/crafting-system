@@ -517,6 +517,11 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
         memory = default_memory_mb()
     recipe = recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0, seconds=args.seconds, memory_mb=memory)
     guide = recipe_guide(recipe, saved, game) if isinstance(recipe, ShortRecipe) else None
-    proof = proof_words(plan, guide.cost if guide is not None else None).sentence if isinstance(recipe, ShortRecipe) else ""
+    proof = ""
+    if isinstance(recipe, ShortRecipe):
+        try:  # the plan's proof sentence as the route page says it (OR-59), against the guide as the page compares it (#1596)
+            proof = proof_words(plan, guide.cost if guide is not None else None, recorded=bool(guide is not None and guide.recorded)).sentence
+        except Exception:  # noqa: BLE001  (a plan saved by older code whose search record cannot say it: the recipe stands without it)
+            proof = ""
     print(recipe_text(recipe, guide, proof), end="")
     return 0

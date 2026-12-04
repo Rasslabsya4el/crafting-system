@@ -1588,11 +1588,17 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
     priced = [s.action for s in out_steps] + ([a for a in start_over.actions] if start_over else [])
     return ShortRecipe(
         flag_names=tuple((f, world.flag_words(f)) for f in flags),
-        start=world.start_item, wanted=world.wanted, steps=tuple(out_steps),
+        start=world.start_item, wanted=_wanted_of(world, [st.action for st in draft.steps]), steps=tuple(out_steps),
         finish=tuple((len(common_order) + 1 + i, f) for i, f in enumerate(world.finish)), mean=mean, plan_mean=float(world.plan_mean),
         price_day=world.price_day, prices=world.prices_of(priced + [f.action for f in world.finish]), outline=outline, finder=finder,
         normalised=tuple(notes), catches_cap=catches, signs_cap=signs, phases=tuple(phases), start_over=start_over,
         price_words=str(getattr(world, "price_words", "") or ""))
+
+
+def _wanted_of(world, actions) -> tuple[WantedMod, ...]:
+    """The wanted mods as the recipe of `actions` says them (`PlanWorld.wanted_for`: an essence the recipe uses names its mod, OR-47)."""
+    said = getattr(world, "wanted_for", None)
+    return tuple(said(actions)) if said is not None else tuple(world.wanted)
 
 
 def _all_signs(st: RecipeStep) -> list[Sign]:
@@ -1695,7 +1701,7 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
     plan = [[world.plan_action(s), world.plan_value(s)] for s in ids] if draft is None else None
     return ({"plan": plan, "peeks": peeks} if plan is not None else {}) | {
         "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
-        "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in world.wanted],
+        "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in (_wanted_of(world, [x.action for x in draft.steps]) if draft is not None else world.wanted)],
         "price_day": world.price_day,
         "prices": {a: [vars(p) | {} for p in world.prices_of([a])] for a in actions + [f.action for f in world.finish]},
         "guarantees": {a: (None if (g := world.guarantee(a)) is None else vars(g) | {}) for a in actions},

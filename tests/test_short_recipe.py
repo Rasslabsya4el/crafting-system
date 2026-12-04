@@ -624,3 +624,30 @@ def test_a_wipe_of_two_ways_is_not_folded():
     ), 0)
     r = short_recipe(w, draft)
     assert r.start_over is None and {"Scour", "Annul", "Trans"} <= {s.action for s in r.steps}
+
+
+def test_a_mod_is_said_once_and_a_guarantee_not_repeated_on_its_lines():
+    # the essence always gives Int: its lines do not add "the item then has Int"; a fractured Life held at its tier is one line, not two
+    w = two_mod_world()
+    w.acts = {(s, "Roll"): (1.0, [("AB", 1), ("I", 1)]) for s in ("N", "I", "AB")}
+    w.items["I"] = (look([0, 2, 0], flags=("fractured", "fractured:Life")), False)
+    w.items["AB"] = (look([2, 2, 0], flags=("fractured", "fractured:Life")), False)
+    w.acts[("AB", "Craft")] = (2.0, [("T", 1)])
+    w.wanted = (WantedMod("+(100-114) to maximum Life · T1", "+# to maximum Life", "prefix"),
+                WantedMod("+(43-50) to Intelligence · T2", "+# to Intelligence", "suffix"), w.wanted[2])
+    w.flag_words = lambda f: {"fractured:Life": "+(100-114) to maximum Life · T1 · fractured"}.get(f, f)
+    w._g = {"Roll": Guarantee("+(43-50) to Intelligence · T2", "suffix", True)}
+    text = recipe_text(short_recipe(w, RecipeDraft((DraftStep(0, "Roll", (DraftLine((LIFE_PASS,), 1),), AGAIN), DraftStep(1, "Craft", (), None)), 0)))
+    assert "the item then has +(43-50) to Intelligence" not in text
+    craft = text.split("Step 2: Craft")[1].splitlines()[1]
+    assert craft.count("+(100-114) to maximum Life") == 1, craft
+
+
+def test_a_finder_row_says_exactly_one_of_two_mods():
+    from crafting_system.cli._recipe_text import _row_mods
+    from crafting_system.planner._recipe import _finder
+
+    rows = _finder([(1, "Exalt", [look([2, 0]), look([0, 2])], (), False), (2, "Annul", [look([1, 0])], (1,), False)])
+    assert rows[0].one_of and not rows[1].one_of
+    r = short_recipe(roll_world(), roll_draft())
+    assert _row_mods(r, rows[0]) == ["exactly one of: +(100-114) to maximum Life (T1); +(43-50) to Intelligence (T2)"]
