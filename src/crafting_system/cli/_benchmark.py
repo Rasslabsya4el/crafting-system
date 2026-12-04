@@ -921,7 +921,7 @@ def _start_summary(start: dict) -> list[str]:
     price = "given, not counted" if start["given"] else "no price" if start["start_price"] is None else f"{money(start['start_price'])} Chaos"
     lines = [f"  start        {start['chosen']} ({verdict}; expected {start['expected']}), start price {price}"]
     for option in start["options"]:
-        total = "not planned" if option["total"] is None else f"{money(option['total'])} Chaos in all"
+        total = "no price" if option["outcome"] == "not priced" else "not planned" if option["total"] is None else f"{money(option['total'])} Chaos in all"
         lines.append(f"    {option['outcome']}: {option['label']}: {total}")
     for refusal in start["refused"]:
         lines.append(f"    refused: {refusal['recipe']}: {refusal['reason']}: {refusal['detail']}")

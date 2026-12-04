@@ -5,7 +5,7 @@ name: CI
 # A `pull_request` run is Ubuntu only (8 jobs): it is feedback for the PR's own session, and no PR lands on it. Windows
 # runs in the integration run (ticket #321), a `workflow_dispatch` of this file on the integration branch: both
 # systems, 16 jobs (ticket #165). Dispatch it on any branch to get Windows feedback early.
-# `CI summary` is the one check to wait for: green only when every shard of every system that ran passed, and the PoE2 job too.
+# `CI summary` is the one check to wait for: green only when every shard of every system that ran passed, and the PoE2 job's slots too.
 
 on:
   pull_request:
@@ -79,10 +79,13 @@ jobs:
   # PoE1's test time does not change. One job per system, like the shards (Ubuntu on a PR push, Ubuntu and Windows on a dispatch). It holds
   # the pinned PoE2 data (#1973): restored from `actions/cache` by a hash of the PoE2 pin, fetched on a miss, checked against the pin, and
   # `CRAFTING_POE2_DATA_REQUIRED=1` makes a test that finds no export fail instead of skip. Its result is part of `CI summary`.
+  # The suite runs in 4 slots at once, the way a PoE1 shard does (`run_shard.py`, whole modules balanced by
+  # `tests_poe2/shard_durations.json`), so its time is about its slowest module's, not the sum of all (#2063: one serial process took
+  # 5 to 12 minutes and once passed the cap of 15). Still one job per system, so the run holds as many runners as before.
   poe2:
     name: PoE2 tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -118,8 +121,18 @@ jobs:
           exit 1
       - name: Check the PoE2 data against the pin
         run: uv run --no-sync python -m crafting_system_poe2.data verify
-      - name: Run tests_poe2
-        run: uv run --no-sync pytest tests_poe2 -p no:cacheprovider -q
+      - name: Run tests_poe2 in 4 slots
+        run: >
+          uv run --no-sync python .github/scripts/run_shard.py
+          --shard 1/1 --procs 4 --out out --timeout 15
+          -- tests_poe2 -p no:cacheprovider -q --durations=10 --shard-durations tests_poe2/shard_durations.json
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: results-poe2-${{ matrix.os }}-1
+          overwrite: true  # a re-run of the job replaces its earlier result
+          path: out/
+          if-no-files-found: warn
 
   summary:
     name: CI summary
@@ -145,8 +158,18 @@ jobs:
           overwrite: true
           path: merged/shard_durations.json
           if-no-files-found: ignore
-      - name: The PoE2 tests passed
+      # The PoE2 job's check is PoE1's (#2063): its result files there, every slot's tests run, no failure, no skip for lack of data.
+      - name: The PoE2 tests, the same check
         if: always()
-        run: |
-          echo "PoE2 tests: ${{ needs.poe2.result }}" >> "$GITHUB_STEP_SUMMARY"
-          test "${{ needs.poe2.result }}" = success
+        run: >
+          python3 .github/scripts/ci_summary.py results --prefix results-poe2 --title "PoE2 tests" --shards 1
+          --systems "${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'ubuntu-latest,windows-latest' }}"
+          --min-tests 700 --job-result "${{ needs.poe2.result }}" --merged-durations merged-poe2/shard_durations.json
+      - name: Keep the PoE2 measured seconds (commit them as tests_poe2/shard_durations.json to rebalance)
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: shard-durations-poe2
+          overwrite: true
+          path: merged-poe2/shard_durations.json
+          if-no-files-found: ignore

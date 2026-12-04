@@ -98,7 +98,7 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
-from crafting_system.prices.price_marks import provenance_of, units_text
+from crafting_system.prices.price_marks import provenance_of, significant_text, units_text, uses_text as count_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
 from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_line
@@ -120,7 +120,10 @@ from ._route_unveil import joined_picks
 from ._route_decide import SHOWN_ROWS, decision_list, staged_list
 from ._route_player import PlayerTop, player_top
 from ._route_trade import BuyStep, buy_step
+from ._start_report import break_even_words
 from ._start_step import ROLE_GEMS, FirstStep, first_step
+
+UNPRICED = "Start items with no price"  # the goal card's field of the starts the planner could buy and has no price for (#354)
 
 # the planner's route, by what it is; how far it is proved the cheapest is the "Proof" field beside it (`_route_proof`, #1161): a plan whose
 # search a net stopped is never called the cheapest
@@ -245,6 +248,21 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+def loss_figures(step, edge) -> tuple[float, ...]:
+    """The shares a loss line prints (`_View.loss_share`): its own, and where uses that lose no wanted mod go to the same step too, those and
+    the sum ("in all"). One source for the line's words and for `_View.failure_tied`, which ties the line to the list by any of them (#2007)."""
+    if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+        return (edge.chance,)
+    there = [each for each in step.edges if each.to == edge.to]
+    losing = [each for each in there if each.kind == "failure"]
+    if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
+        return (edge.chance,)
+    other = math.fsum(each.chance for each in there if each.kind != "failure")
+    if other < 1e-5:
+        return (edge.chance,)
+    return (edge.chance, other, math.fsum(each.chance for each in there))
+
+
 def _rows_said(rows) -> str:
     """The end of a failure line tied to the step's list (`_View.failure_rows`): "; line 8 of the list above takes it"; "" for no line."""
     rows = list(rows)
@@ -301,6 +319,9 @@ class StepRow:
     # a start over in two orbs (#1912): the kind of its second orb's row and the Chaos of the second orbs it uses there, which the block
     # against the guide counts under this row's kind (the start over), not under the orb's own; None for any other row
     second: tuple[str, float] | None = None
+    # an imprint or a restore that takes items of several kinds (#2058): a card to each kind, under its caption (what the imprint holds, its
+    # share of the step's uses, the steps it comes from), in place of the one `after` card that blended them; () draws `after`
+    kinds: tuple[Branch, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -388,16 +409,7 @@ def given_route_input(plan: Plan, route: Route, result: RouteResult) -> RouteInp
 # --- numbers -----------------------------------------------------------------------------------------------
 
 
-def _significant(value: float, digits: int) -> tuple[str, bool]:
-    """`value` to `digits` significant digits with thousands commas, and whether that is exact."""
-    if value == 0:
-        return "0", True
-    rounded = float(f"{value:.{digits}g}")
-    decimals = max(0, digits - 1 - math.floor(math.log10(abs(rounded))))
-    text = f"{rounded:,.{decimals}f}"
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return text, math.isclose(rounded, value, rel_tol=1e-9)
+_significant = significant_text  # one rounding for the page's figures (`prices.price_marks`, #2014)
 
 
 def money(chaos: float) -> str:
@@ -2402,18 +2414,23 @@ class _View:
 
     def failure_tied(self, step: Step, failing: list[Edge]) -> bool:
         """Whether a step's failure lines name the lines of its list that take their items (#1805): where a failure line's share, as the
-        page prints it, is the share of a line of the list that takes none of its items. A player matches the two blocks by their shares
+        page prints it (its own, or the "another" and "in all" figures of `loss_share`), is the share of a line of the list that takes none of
+        its items, the target's line 1 included (#2007). A player matches the two blocks by their shares
         (R20 step 8: "one of these lost ... (≈16%)" read as line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's
         other result; line 8, "anything else", takes it)."""
         rows = self.decisions(step)
         items = self.decision_items(step)
         if not rows or any(stage is not None for stage in self.decision_stages(step)[1]):
             return False  # a list said group by group: its items are matched by their group first, the lines are many (R04)
+        goals = [edge for edge in step.edges if edge.kind == "goal"]
+        # the list's lines with their shares as printed: the target first (line 1, its items never a failure line's), then the rows (#2007)
+        lines = [(math.fsum(edge.chance for edge in goals), frozenset())] if goals else []
+        lines += [(row[3], frozenset(taken)) for row, taken in zip(rows, items, strict=True)]
         for edge in failing:
             if self.restarts(edge) or not edge.states:
                 continue
-            shown = chance_text(edge.chance).lstrip("≈")  # "≈16%" and "16%" read alike
-            if any(chance_text(row[3]).lstrip("≈") == shown and not set(taken).intersection(edge.states) for row, taken in zip(rows, items, strict=True)):
+            shown = {chance_text(share).lstrip("≈") for share in loss_figures(step, edge)}  # "≈16%" and "16%" read alike
+            if any(chance_text(share).lstrip("≈") in shown and not taken.intersection(edge.states) for share, taken in lines):
                 return True
         return False
 
@@ -2447,19 +2464,14 @@ class _View:
         and the sum (#1840: R06's Annulment said "≈23% of uses" lose the Attributes mod or the essence's Strength, while its list sent ≈34% to
         step 2: the other ≈11% take off an Attributes mod under the asked roll, or the item held none, and lose no wanted mod). The list's
         rows count every use that goes there, so the two figures add up only when both are said."""
-        said = f"{chance_text(edge.chance)} of uses"
-        if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+        figures = loss_figures(step, edge)
+        said = f"{chance_text(figures[0])} of uses"
+        if len(figures) == 1:
             return said
-        there = [each for each in step.edges if each.to == edge.to]
-        losing = [each for each in there if each.kind == "failure"]
-        if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
-            return said
-        other = math.fsum(each.chance for each in there if each.kind != "failure")
-        if other < 1e-5:
-            return said
+        _, other, whole = figures
         return (
             f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at the tier or roll the target asks, "
-            f"{chance_text(math.fsum(each.chance for each in there))} of uses to step {edge.to + 1} in all"
+            f"{chance_text(whole)} of uses to step {edge.to + 1} in all"
         )
 
     def restart_lines(self, step: Step, edges: list[Edge]) -> list[Line]:
@@ -3206,6 +3218,8 @@ class _View:
         player = self.player_fields(step, row, outcomes)
         price = "" if restart else self.price_word(action)
         row = replace(row, outcomes=outcomes, player=player, caption=self.after_caption(step, row), price=price)
+        if not outcomes:
+            row = replace(row, kinds=self.imprint_kinds(step, row.caption))
         row = replace(row, short=self.short_line(row, outcomes, price, sure))
         return self.wipe_words(step, row, price, sure)
 
@@ -3288,6 +3302,68 @@ class _View:
         if step.edges and all(edge.kind == "goal" for edge in step.edges):
             return "Finished item" if self.finish_row is None else f"After it → step {self.finish_row}"
         return "After it"
+
+    def imprint_kinds(self, step: Step, caption: str) -> tuple[Branch, ...]:
+        """The kinds of item an imprint step (or a restore) takes, each with its card, where they hold different wanted mods (#2058): R17's
+        step 8 took items with +1 Skill Gems alone and with +1 Skill Gems and +1 Lightning Gems, and its one card read "any mod or empty"
+        in every other slot, "holds 1 to 5 mods": a player could not tell what he imprints, nor check "an imprint that holds ..." in the
+        later lists against it. A kind is the wanted mods an item holds (of an imprint: the item's; of a restore: those of the imprint it
+        goes back to), the one sign the later lists read; its share is of the step's uses, and it names the steps its items come from.
+        Empty for any other step, and where every item it takes is one kind."""
+        action = step.action
+        move = None if action is None or action.label == RESTART else self.plan.offer_of(action).offer.action.imprint_move()
+        if move is None:
+            return ()
+
+        def held(state) -> frozenset[int]:
+            return frozenset(i for i, status in enumerate(state.status) if status is Status.PASSING)
+
+        def taken(state) -> frozenset[int] | None:  # the kind of an item the step takes: what it holds after the step
+            if not move.restore:
+                return held(state)
+            kept = getattr(state, "imprints", ())
+            return held(kept[move.index]) if move.index < len(kept) else None
+
+        landing = list(dict.fromkeys(state for edge in step.edges if edge.kind != "again" for state in edge.states))
+        cards: dict[frozenset[int], list] = {}
+        for state in landing:
+            cards.setdefault(held(state), []).append(state)
+        if len(cards) < 2:
+            return ()
+        weights = getattr(step, "weights", None) or (1.0,) * len(step.states)
+        shares: dict = {}
+        for state, weight in zip(step.states, weights):
+            key = taken(state)
+            shares[key] = shares.get(key, 0.0) + weight
+        total = math.fsum(shares.values())
+        sources: dict = {}  # the steps each kind comes from (the step itself, where it loops, is not named: its items are this step's own)
+        for other in self.flow.steps:
+            if other.number == step.number:
+                continue
+            for edge in other.edges:
+                if edge.to == step.number:
+                    for state in edge.states:
+                        sources.setdefault(taken(state), set()).add(other.number + 1)
+        found = []
+        order = sorted(cards, key=lambda key: (-shares.get(key, 0.0), sorted(key)))
+        for k, key in enumerate(order, 1):
+            names = " and ".join(self.leaf_text(i) for i in sorted(key)) if key else ""
+            if move.restore:
+                said = f"back to an imprint that holds {names}" if names else "back to an imprint that holds no wanted mod"
+            else:
+                said = f"the item and its imprint hold {names}" if names else "the item and its imprint hold no wanted mod"
+            rows = sorted(sources.get(key, ()))
+            came = f", items from step{'s' if len(rows) > 1 else ''} {_steps_list(rows)}" if rows else ""
+            # a kind's uses in an average craft (the step's own count split by kind; they add up to it), which a player budgets with: a share
+            # of the step's uses read as odds per imprint (crafter on #2058's page, #2070); the share only where the flow counts no uses
+            # every craft is counted, those that never take the kind as 0: the figure is no craft's own count (crafter on #2070's fix)
+            if step.uses is not None and math.isfinite(step.uses) and shares.get(key):
+                share = f" ({count(shares[key])} uses a craft on average, crafts that never take this kind counted as 0)"
+            else:
+                share = f" ({chance_text(shares[key] / total)} of uses)" if total > 0 and shares.get(key) else ""
+            rare = total > 0 and shares.get(key, 0.0) < LOOK_SHOWN * total  # a rarer kind sits in a closed element, as a result's kinds do (R17: 16 kinds)
+            found.append(Branch(f"{caption}, kind {k} of {len(order)}{share}{came}: {said}", self.card(cards[key]), folded=rare))
+        return tuple(found)
 
     @staticmethod
     def short_line(row: StepRow, outcomes: tuple[Outcome, ...], price: str, sure: bool) -> str:
@@ -4380,6 +4456,14 @@ class _View:
             lines.append(f"{head}: {candidate.label}: {money(row.total)} in all (start {start} + crafting {money(row.mean_remaining or 0.0)}{proved})")
         return _plain("Start", *lines)
 
+    def unpriced_field(self) -> Field | None:
+        """The goal card's "Start items with no price" field (#354): each start the planner could buy and has no price for, with the price under which
+        it beats this plan (its break-even); None when there is none."""
+        if self.plan.starts is None:
+            return None
+        rows = [row for row in self.plan.starts.considered if row.unpriced]
+        return _plain(UNPRICED, *(f"{row.candidate.label}: {break_even_words(row)}" for row in rows), tone="warn")
+
     def proof_field(self) -> Field | None:
         """The goal card's "Proof" field: the planner's one proof sentence (`planner.proof_words`, OR-59), the same as the text report's and the
         JSON's; None for a given route."""
@@ -4466,6 +4550,7 @@ class _View:
             _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
+            self.unpriced_field(),
             _plain("Mean", mean),
             _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
             _plain("9 runs in 10", p90),
@@ -4519,15 +4604,15 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
             continue
         if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
             continue
-        here = units_text(uses * count_)
+        here = count_words(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
             lines.append(
-                f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against {use.supply} in the "
+                f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against {use.supply} in the "
                 "market reading of its price: whether the market holds that many is not known; if it does not, you will pay more or wait for it to refill"
             )
             continue
         lines.append(
-            f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against "
+            f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against "
             f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
             "prices, so you will pay more or wait for it to refill"
         )
@@ -4669,6 +4754,7 @@ def build_section(
                 row,
                 after=_any_base(row.after, base),
                 branches=tuple(dataclasses.replace(b, card=_any_base(b.card, base)) for b in row.branches),
+                kinds=tuple(dataclasses.replace(k, card=_any_base(k.card, base)) for k in row.kinds),  # an imprint's kinds too (#2058)
                 outcomes=tuple(
                     dataclasses.replace(
                         o,
@@ -4711,7 +4797,7 @@ def _trade_stats(cache_dir: Path | None) -> TradeStats | None:
 
 def _row_key(row: StepRow) -> tuple:
     """What a row says, without where it links: two rows with the same key can be the same step."""
-    return (row.title, tuple((f.label, tuple(line.text for line in f.lines)) for f in row.fields), row.after, row.branches)
+    return (row.title, tuple((f.label, tuple(line.text for line in f.lines)) for f in row.fields), row.after, row.branches, row.kinds)
 
 
 def _targets(row: StepRow, prefix: str) -> list[int | None]:

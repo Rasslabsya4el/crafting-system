@@ -1,0 +1,186 @@
+{
+ "tests_poe2/test_actions_desecration.py": {
+  "seconds": 0.118,
+  "tests": 27
+ },
+ "tests_poe2/test_actions_essence.py": {
+  "seconds": 0.005,
+  "tests": 19
+ },
+ "tests_poe2/test_actions_essence_crystallisation.py": {
+  "seconds": 0.004,
+  "tests": 12
+ },
+ "tests_poe2/test_actions_essence_replace.py": {
+  "seconds": 0.004,
+  "tests": 15
+ },
+ "tests_poe2/test_actions_essence_several.py": {
+  "seconds": 0.005,
+  "tests": 25
+ },
+ "tests_poe2/test_actions_fracture.py": {
+  "seconds": 0.003,
+  "tests": 7
+ },
+ "tests_poe2/test_actions_magic.py": {
+  "seconds": 0.006,
+  "tests": 19
+ },
+ "tests_poe2/test_actions_marks.py": {
+  "seconds": 0.013,
+  "tests": 29
+ },
+ "tests_poe2/test_actions_rare.py": {
+  "seconds": 0.051,
+  "tests": 20
+ },
+ "tests_poe2/test_actions_rare_omens.py": {
+  "seconds": 0.01,
+  "tests": 12
+ },
+ "tests_poe2/test_data_essences.py": {
+  "seconds": 0.007,
+  "tests": 11
+ },
+ "tests_poe2/test_data_fetch.py": {
+  "seconds": 0.008,
+  "tests": 10
+ },
+ "tests_poe2/test_data_normalize.py": {
+  "seconds": 0.009,
+  "tests": 13
+ },
+ "tests_poe2/test_data_pin.py": {
+  "seconds": 0.013,
+  "tests": 21
+ },
+ "tests_poe2/test_data_weight_pairs.py": {
+  "seconds": 1.653,
+  "tests": 12
+ },
+ "tests_poe2/test_data_weights.py": {
+  "seconds": 0.009,
+  "tests": 9
+ },
+ "tests_poe2/test_items_added_tags.py": {
+  "seconds": 1.991,
+  "tests": 9
+ },
+ "tests_poe2/test_items_model.py": {
+  "seconds": 0.006,
+  "tests": 16
+ },
+ "tests_poe2/test_items_pool.py": {
+  "seconds": 0.003,
+  "tests": 9
+ },
+ "tests_poe2/test_items_quality_values.py": {
+  "seconds": 0.004,
+  "tests": 21
+ },
+ "tests_poe2/test_items_sanctified_values.py": {
+  "seconds": 0.03,
+  "tests": 28
+ },
+ "tests_poe2/test_items_tiers_export.py": {
+  "seconds": 2.68,
+  "tests": 3
+ },
+ "tests_poe2/test_layering_poe2.py": {
+  "seconds": 1.299,
+  "tests": 46
+ },
+ "tests_poe2/test_planner_answers_in_time.py": {
+  "seconds": 8.106,
+  "tests": 10
+ },
+ "tests_poe2/test_planner_command.py": {
+  "seconds": 0.374,
+  "tests": 13
+ },
+ "tests_poe2/test_planner_crystallisation.py": {
+  "seconds": 0.189,
+  "tests": 3
+ },
+ "tests_poe2/test_planner_desecration.py": {
+  "seconds": 0.127,
+  "tests": 7
+ },
+ "tests_poe2/test_planner_entry.py": {
+  "seconds": 0.783,
+  "tests": 16
+ },
+ "tests_poe2/test_planner_fracture.py": {
+  "seconds": 0.025,
+  "tests": 4
+ },
+ "tests_poe2/test_planner_limits.py": {
+  "seconds": 0.38,
+  "tests": 11
+ },
+ "tests_poe2/test_planner_price_words.py": {
+  "seconds": 0.272,
+  "tests": 3
+ },
+ "tests_poe2/test_planner_rare.py": {
+  "seconds": 3.523,
+  "tests": 6
+ },
+ "tests_poe2/test_planner_rare_key_pairs.py": {
+  "seconds": 178.462,
+  "tests": 14
+ },
+ "tests_poe2/test_planner_rare_omens.py": {
+  "seconds": 0.066,
+  "tests": 3
+ },
+ "tests_poe2/test_planner_rare_state.py": {
+  "seconds": 115.371,
+  "tests": 16
+ },
+ "tests_poe2/test_planner_solver_actions.py": {
+  "seconds": 46.821,
+  "tests": 1
+ },
+ "tests_poe2/test_planner_start.py": {
+  "seconds": 0.085,
+  "tests": 13
+ },
+ "tests_poe2/test_planner_stated_error.py": {
+  "seconds": 0.125,
+  "tests": 3
+ },
+ "tests_poe2/test_prices_file.py": {
+  "seconds": 0.005,
+  "tests": 18
+ },
+ "tests_poe2/test_prices_kept.py": {
+  "seconds": 0.068,
+  "tests": 12
+ },
+ "tests_poe2/test_prices_ninja.py": {
+  "seconds": 0.028,
+  "tests": 28
+ },
+ "tests_poe2/test_prices_thin.py": {
+  "seconds": 0.018,
+  "tests": 14
+ },
+ "tests_poe2/test_prices_trade2.py": {
+  "seconds": 0.082,
+  "tests": 29
+ },
+ "tests_poe2/test_prices_trade_bases.py": {
+  "seconds": 0.021,
+  "tests": 35
+ },
+ "tests_poe2/test_rules_registry.py": {
+  "seconds": 0.432,
+  "tests": 32
+ },
+ "tests_poe2/test_targets_model.py": {
+  "seconds": 0.015,
+  "tests": 40
+ }
+}

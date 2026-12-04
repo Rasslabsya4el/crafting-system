@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from crafting_system.budget import PROOF_GAP
 
 from . import _limits
-from ._envelope_plan import certificate_gap
+from ._envelope_plan import SOLVE_WITHIN_HEAD, certificate_gap
 from ._rounds import BEATEN, CLOSED, WITHIN
 
 PROVED, BEST_FOUND, NO_PLAN = "proved", "best found, not proved", "no plan"
@@ -38,8 +38,8 @@ NO_USABLE = "no usable plan"  # the search ended with a plan no player would fol
 NO_PLAN_SENTENCE = (
     "No plan found: the search stopped before it found any way to reach the target. That does not mean there is none; a longer run may find one."
 )
+OUT_OF_TIME = "ran out of time or memory"  # the reason of a search a time or memory net stopped, in its sentences (`how_sure` reads it, #2014)
 _SAME = 1e-9  # two costs of a round's plan and the plan shown read the same within this share
-_SOLVE_WITHIN = "The search stopped once the plan was proved close to the cheapest"  # `_envelope_plan.envelope_limits`
 _ALLOWS = re.compile(r"the gap this run allows is ([0-9.]+)%")
 _AT_MOST = re.compile(r"at most ([0-9.]+)% above it")
 
@@ -99,7 +99,7 @@ def _proved_gap(plan) -> float | None:
         if stopped or solve_stopped:
             return None
         for limit in plan.limits:  # stopped by itself at the run's gap: one search's own limit, or the rounds' limit when every round closed
-            if limit.kind == _limits.SOLVE and limit.what == _SOLVE_WITHIN and (found := _ALLOWS.search(limit.why)) is not None:
+            if limit.kind == _limits.SOLVE and limit.what.startswith(SOLVE_WITHIN_HEAD) and (found := _ALLOWS.search(limit.why)) is not None:
                 return float(found.group(1)) / 100
             if limit.kind == _limits.ROUNDS and (found := _AT_MOST.search(limit.guarantee)) is not None:
                 return float(found.group(1)) / 100
@@ -177,8 +177,8 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
     gap = _proved_gap(plan)
     if gap is not None and any(limit.kind == _limits.IMPRINTS for limit in plan.limits):  # the search left imprints out by its rule (#1567, #1580)
         said = (
-            f"Best plan found, not proved to be the cheapest: the search checked {_all(total)} together to the end, but it made an imprint "
-            "only of an item worth coming back to, so a plan that imprints the item elsewhere may be cheaper."
+            f"Best plan found, not proved to be the cheapest: the search checked {_all(total)} together to the end, but it would imprint "
+            "only an item worth coming back to, so a plan that imprints the item elsewhere may be cheaper."
         )
         return ProofWords(BEST_FOUND, said + against, total, total, guide)
     if gap is not None and gap <= PROOF_GAP + 1e-12:
@@ -202,18 +202,18 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
     tried = _tried_together(plan, total)
     if tried:
         said = (
-            "Best plan found, not proved to be the cheapest: the search ran out of time or memory after checking only "
+            f"Best plan found, not proved to be the cheapest: the search {OUT_OF_TIME} after checking only "
             f"{tried:,} {f'of the {total:,} ' if total else ''}crafts this planner can use on this item fully checked in combination with this plan (the "
             "groups are under \"How the methods were searched\"), so a cheaper plan that uses the other crafts may exist."
         )
     elif info_rounds(plan):
         said = (
-            "Best plan found, not proved to be the cheapest: the search ran out of time or memory before it finished checking any group of crafts "
+            f"Best plan found, not proved to be the cheapest: the search {OUT_OF_TIME} before it finished checking any group of crafts "
             f"that held this plan, so a cheaper plan may exist among the {f'{total:,} ' if total else ''}crafts this planner can use on this item."
         )
     else:
         said = (
-            "Best plan found, not proved to be the cheapest: the search ran out of time or memory before it finished checking the "
+            f"Best plan found, not proved to be the cheapest: the search {OUT_OF_TIME} before it finished checking the "
             f"{f'{total:,} ' if total else ''}crafts this planner can use on this item together, so a cheaper plan may exist."
         )
     return ProofWords(BEST_FOUND, said + against, total, tried, guide)

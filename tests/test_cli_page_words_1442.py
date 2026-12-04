@@ -50,7 +50,7 @@ def test_every_limit_and_group_title_of_the_page_is_in_a_player_s_words(r12):
         ("Not offered: X (the model has no rule for them on this item: two fossils ..., and the model has no rule for how the game counts them).",
          "Not offered: X (the planner cannot yet work out what they do on this item: two fossils ..., and the planner has no rule for how the game counts them)."),
         ("Left out where the model has no rule: Chaos Orb in 1,280 states", "Left out where the planner has no rule: Chaos Orb in 1,280 items along the route"),
-        ("(the search stopped by itself, after 1 rounds and 655,225 states looked at, as soon as ...)", "(the search stopped by itself, after weighing 655,225 items along the way, as soon as ...)"),
+        ("(the search stopped by itself, after 1 rounds and 655,225 states looked at, as soon as ...)", "(the search stopped by itself, as soon as ...)"),
         ("(it looked at the actions of 1 of the 2 states it found and built 1 of the 2 actions offered at them: ...)",
          "(it weighed the actions on 1 of the 2 items it met along the way and built 1 of the 2 actions offered there: ...)"),
         ("Not offered, 2 in all: Fossils Bloodstained Fossil, Fossils Glyphic Fossil + Frigid Fossil", "Not offered, 2 in all: Bloodstained Fossil, Glyphic Fossil + Frigid Fossil"),

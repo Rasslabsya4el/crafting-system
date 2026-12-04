@@ -79,6 +79,15 @@ class PlanError(ValueError):
     """The target cannot be planned: a price is missing or no policy reaches the goal."""
 
 
+class NoPricedAction(PlanError):
+    """No action offered for the target has a price: `missing` names the prices the file lacks; empty, no method the run may use works on the
+    start item at all, so nothing is missing from the price list (#354: the text never ends on an empty list)."""
+
+    def __init__(self, text: str, missing: tuple[str, ...] = ()) -> None:
+        super().__init__(text)
+        self.missing = tuple(missing)
+
+
 class NotPlannedYet(PlanError):
     """The target asks for something the planner does not plan yet (a deferred method, OR-37): `method` in the game's words, `why` what the
     target asks and where, `to_do` what the player can do instead (`_no_plan`, #1760). Its text is the refusal as it was before #1760."""
@@ -741,7 +750,34 @@ def with_finishes(plan: Plan, quality: QualityFinish | None, implicit: ImplicitF
         said += quality_finish_limits(quality, mods + implicit_value, mods_at_most=upper_end)
     if implicit is not None:
         said += implicit_finish_limits(implicit, mods + quality_value + implicit_value, at_most=upper_end)
-    return replace(plan, quality_finish=quality, implicit_finish=implicit, limits=(*plan.limits, *said))
+    finished = replace(plan, quality_finish=quality, implicit_finish=implicit)
+    return replace(finished, limits=(*finished_figures(plan.limits, finished.finish_steps, mods), *said))
+
+
+FIGURES_OF_THE_SEARCH = (_limits.SOLVE, _limits.REACHED)  # the kinds whose words give the search's figures of the plan (`_envelope_plan`)
+
+
+def finished_figures(limits: tuple[Limit, ...], steps: tuple[FinishStep, ...], mods: float) -> tuple[Limit, ...]:
+    """`limits` with the search's notes that give the plan's cost after the start item (`envelope_limits`, `reached_limits`) saying what those
+    figures leave out: the finish steps drawn after the mods (#1234), each named with its cost, and the whole craft's cost they add up to (#2014:
+    R17's page said "it costs 28,108.61 Chaos on average after the start item", the mods alone, and its catalyst step's 24.56 c went unsaid).
+    The search plans the mods only; the finishes are added after it (`with_finishes`), so its figures are of the mods."""
+    steps = tuple(step for step in steps if step.value > 0.0)
+    if not steps or not math.isfinite(mods):
+        return limits
+    added = math.fsum(step.value for step in steps)
+    if len(steps) == 1:
+        said = f"the last step after them ({steps[0].label}) adds {added:,.2f} Chaos on average"
+    else:
+        parts = "; ".join(f"{step.label}, {step.value:,.2f} Chaos" for step in steps)
+        said = f"the last steps after them ({parts}) add {added:,.2f} Chaos on average"
+    tail = f" These figures are of the mods alone: {said}, so the whole craft costs {mods + added:,.2f} Chaos on average after the start item."
+    return tuple(
+        replace(limit, guarantee=limit.guarantee.rstrip() + tail, approximate=limit.approximate and limit.approximate.rstrip() + tail)
+        if limit.kind in FIGURES_OF_THE_SEARCH and "after the start item" in limit.guarantee
+        else limit
+        for limit in limits
+    )
 
 
 def with_methods(target: Target, methods: tuple[str, ...] | None) -> Target:
@@ -1050,8 +1086,10 @@ def _make_plan(
     if same:
         limits += (same_craft_limit(same),)
     if not priced and not target.is_met_by(target.start_item):  # a start that meets the target needs no action (the mods of a quality finish, #159)
-        names = sorted({name for drop in dropped for name in drop.missing})
-        raise PlanError(f"no action has a price; missing: {', '.join(names)}")
+        names = tuple(sorted({name for drop in dropped for name in drop.missing}))
+        if names:
+            raise NoPricedAction(f"no action has a price; missing: {', '.join(names)}", names)
+        raise NoPricedAction("no action has a price: no method this run may use works on the start item")
     listing = unopened_listing(data, target.start_item) if price_of_start.bought else None
     if listing is not None:  # ADR-0064: the bought item is the one the market sells, so the plan opens with the draw of its mods
         # the price is a Normal base's: the orb that makes it the rarity is used and paid (#1522); of another rarity or of any: an Orb of Scouring first (#1537)

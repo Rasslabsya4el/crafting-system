@@ -5,9 +5,10 @@ to model something, and they stay: the Magic item of a vendor-recipe step (I7), 
 Awakener's and the recombinator's models (I9, I10), the representative item of a state (I11) and the empty rare probe of the pool (I12).
 The condition of keeping them is that none of them reaches the route page or the text answer as the start item. Three things show it:
 
-* **Who can set the start item.** A `Target` is built by the parser alone, and its start item is replaced in three places only:
+* **Who can set the start item.** A `Target` is built by the parser alone, and its start item is replaced in four places only:
   `targets/floor.py` (the same item at a lower item level), `planner/_starts.py` (the vendor-recipe start I7) and `planner/_bought_starts.py` (the
-  same base at another item level or with the influence a requirement needs, #351; listed as a start option, never a made-up item). No module of I8 to I12 builds a
+  same base at another item level or with the influence a requirement needs, #351; listed as a start option, never a made-up item) and
+  `planner/_fractured_starts.py` (the start item bought with one wanted mod fractured, #354; a start option the market sells). No module of I8 to I12 builds a
   `Target` or replaces its start item (a scan of `src`, for I8, which only a real benchmark prints, and for the rest as a backstop).
 * **I7, in the output.** When a vendor recipe wins, the text's "Start item" line is the Normal base the recipe takes, the recipe is a step of
   its own ("Step 1: Vendor recipe: ...") with its bill, and the Magic item it gives back is "You get back" and row 1 of the page.
@@ -30,6 +31,7 @@ PARSER = "targets/parse.py"
 FLOOR = "targets/floor.py"
 VENDOR_START = "planner/_starts.py"
 BOUGHT_START = "planner/_bought_starts.py"
+FRACTURED_MOD_START = "planner/_fractured_starts.py"
 
 
 def calls_named(names: set[str]):
@@ -51,7 +53,7 @@ def test_a_target_is_built_by_the_parser_alone():
 def test_the_start_item_of_a_target_is_replaced_in_the_floor_and_the_vendor_start_only():
     replacing = {path for path, call in calls_named({"replace"}) if any(keyword.arg == "start_item" for keyword in call.keywords)}
 
-    assert replacing == {FLOOR, VENDOR_START, BOUGHT_START}
+    assert replacing == {FLOOR, VENDOR_START, BOUGHT_START, FRACTURED_MOD_START}
 
 
 def test_the_modules_that_build_the_other_items_never_set_a_start_item():

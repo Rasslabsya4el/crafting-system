@@ -250,7 +250,8 @@ class CraftingProblem:
                 self.ab.prunings.note(priced.label, PRUNED_QUALITY)
                 continue
             if not restart and self.ab.imprint_offer_pruned(state, action):
-                self.ab.prunings.note(priced.label, PRUNED_IMPRINT)
+                made = getattr(action, "made_label", None)  # the imprint as a player buys it: one beast, no slot number (#2008)
+                self.ab.prunings.note(made() if made is not None else priced.label, PRUNED_IMPRINT)
                 continue
             if restart:
                 low = priced.cost + self.start_lower
@@ -696,6 +697,10 @@ def build_note(bound: PatternBound, expanded: int, offers: int) -> str:
     )
 
 
+SOLVE_WITHIN = "The search stopped once the plan was proved close to the cheapest of the methods offered"  # its title (#2053: of the methods offered)
+SOLVE_WITHIN_HEAD = "The search stopped once the plan was proved close to the cheapest"  # what a saved plan's title begins with, before #2053 and since
+
+
 def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
     """The limit that says which cut ran and what it still guarantees (OR-13)."""
     if info.exact:
@@ -725,14 +730,15 @@ def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
         return (
             Limit(
                 _limits.SOLVE,
-                "The search stopped once the plan was proved close to the cheapest",
-                f"the search stopped by itself, after {info.rounds:,} rounds and {info.expanded:,} states looked at, "
-                f"as soon as its plan was proved to cost at most {certificate_gap_text(proved)} more than the cheapest possible "
+                SOLVE_WITHIN,
+                # no restart is named (#2053): a tip of the search restarts only in its own figures, and a restart the plan makes is a step of it
+                f"by itself, after {info.rounds:,} rounds and {info.expanded:,} states looked at, "
+                f"as soon as its plan was proved to cost at most {certificate_gap_text(proved)} more than the cheapest plan of the methods offered "
                 f"(the gap this run allows is {certificate_gap_text(info.within)})"
-                + (", buying the start item again wherever it had not looked" if info.restarts else "")
                 + waited,
-                f"The plan is {_limits.WITHIN_GAP}, at most {certificate_gap_text(proved)} above it: it costs {info.upper:,.2f} Chaos on average "
-                "after the start item, and that figure is the average of the plan shown itself, not an estimate of the cheapest. "
+                # the gap proved is said once, by the figures below (crafter on #2053's page: the same claim three times)
+                f"The plan is {_limits.WITHIN_GAP} plan of the methods offered: it costs {info.upper:,.2f} Chaos on average after the start "
+                "item, the average of the plan shown itself, not an estimate of the cheapest. "
                 + mean_error_text(info)
                 + certificate_text(info),
             ),
@@ -854,19 +860,18 @@ def certificate_text(info: EnvelopeInfo) -> str:
     upper = certified_upper(info)
     lower = min(max(info.lower, 0.0), upper)  # a rounding of LB just above U never prints [x, y] with x above y
     low, high = certificate_figures(lower, upper)
-    head = (
-        f"The best possible cost lies in [{low}, {high}] Chaos after the start item: no way of crafting this item, including the ones the search "
-        f"did not look at, costs less than {low} on average. "
+    head = (  # a floor of the methods offered, never of every way of crafting the item (#2053, OR-59): a method not offered is not in it
+        f"The least a plan of the methods offered can cost lies in [{low}, {high}] Chaos after the start item: no plan made of those methods costs less "
+        f"than {low} Chaos on average, even one through items the search never reached. "
     )
     gap_text = (
-        f"The plan costs at most {certificate_gap_text(gap)} more than the best possible cost. "
+        f"So the plan costs at most {certificate_gap_text(gap)} more than the least a plan of those methods can cost. "
         if gap is not None
         else "No gap can be stated: the lower figure is not above zero. "
     )
-    bound = (
-        f"{low} comes from a simplified count of the item that tracks only its rarity, how many mods it has on each side, and its fractured and "
-        "crafted mods, which never prices a step above its true cost; the search raised it with the steps it did look at. It holds because of how "
-        "that count is built, not because it was checked on every item the crafting can reach: the search checks it only on the ones it looked at."
+    bound = (  # the bound used and why it holds (OR-13), in a player's words (#2053): the item's rarity and mod counts, no step dearer than it is
+        f"{low} Chaos is a floor no plan of these methods can beat: it counts only the item's rarity, its number of mods on each side and its "
+        "fractured and crafted mods, and never prices a step above what it costs, so it holds without every item the crafting can reach being tried."
     )
     cut = (
         f" The count itself was stopped before it was finished ({info.bound_stopped}): it was built for {info.bound_expanded:,} of the {info.bound_keys:,} "
@@ -879,5 +884,5 @@ def certificate_text(info: EnvelopeInfo) -> str:
 
 __all__ = [
     "BoundError", "CraftingProblem", "EnvelopeInfo", "NoPolicy", "Net", "Standing", "certificate_figures", "certificate_gap", "certificate_gap_text",
-    "certificate_text", "certified_upper", "envelope_limits", "reached_limits", "envelope_result", "route_incumbent",
+    "SOLVE_WITHIN", "SOLVE_WITHIN_HEAD", "certificate_text", "certified_upper", "envelope_limits", "reached_limits", "envelope_result", "route_incumbent",
 ]  # fmt: skip

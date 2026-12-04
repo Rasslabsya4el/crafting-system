@@ -155,3 +155,25 @@ rules:
     patch: "0.5.5h"
     date_read: 2026-12-04
     value: {exclusive_count: {"1": "4/5", "2": "3/20", "3": "1/20"}, options: 3}
+
+  - id: desecration.reveal_costs_nothing
+    statement: Revealing an unrevealed desecrated mod at the Well of Souls consumes no currency and no gold; the player must keep one of the options shown (no source names a way to leave the slot unrevealed after seeing them, or a cost of the reveal). An Omen of Abyssal Echoes active at the reveal is consumed by it (omen.abyssal_echoes, omen.consumed_by_next_match), whether or not the player rerolls.
+    confidence: assumed
+    source: https://www.poe2wiki.net/api.php?action=parse&page=Desecrated_modifier&prop=wikitext&format=json
+    quote: "Taking this item to the [[Well of Souls]] in [[Act 2]] will allow this modifier to be revealed, granting a choice of one of three modifiers."
+    question: Does a reveal at the Well of Souls cost anything (gold, a currency), and once the three options are shown, must one of them be kept?
+    in_game_check: Reveal one desecrated mod at the Well of Souls and note whether gold or an item is taken, and whether the window can be closed with the slot still unrevealed after the options are shown.
+    patch: "0.5.5h"
+    date_read: 2026-12-04
+    value: {price: 0, must_keep_one: true}
+
+  - id: desecration.light_removes_unrevealed
+    statement: An Orb of Annulment with Omen of Light removes the item's desecrated mod, revealed or not (an unrevealed slot is an "Unrevealed Desecrated modifier", desecration.adds_unrevealed), and nothing else; on an item with no desecrated mod the planner does not use it (no source says what the omen does there).
+    confidence: assumed
+    source: https://www.poe2wiki.net/api.php?action=cargoquery&tables=items&fields=items.name,items.description,items.drop_enabled&where=items.class_id%3D%22Omen%22&limit=200&format=json
+    quote: "While this item is active in your inventory your next Orb of Annulment will remove only Desecrated modifiers (drop enabled: 1)"
+    question: Does an Orb of Annulment with Omen of Light remove an unrevealed desecrated mod, as it removes a revealed one?
+    in_game_check: Use a bone on a rare, then an Orb of Annulment with Omen of Light before revealing it, and note whether the unrevealed mod is gone.
+    patch: "0.5.5h"
+    date_read: 2026-12-04
+    value: {removes: [desecrated, unrevealed]}

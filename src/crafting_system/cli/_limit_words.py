@@ -69,7 +69,7 @@ def player_words(text: str) -> str:
         text = text.replace(planner, page)
     text = _MODEL.sub(lambda match: f"{match.group(1)}he planner", text)
     text = _LOOKED.sub(lambda m: f"it weighed the actions on {m.group(1)} of the {m.group(2)} items it met along the way and built {m.group(3)} of the {m.group(4)} actions offered there", text)
-    text = _ROUNDS_LOOKED.sub(lambda match: f", after weighing {match.group(1)} items along the way", text)
+    text = _ROUNDS_LOOKED.sub("", text)  # a count of the search's own items tells a player nothing (crafter on #2014's page, #2053)
     text = _CALCULATION.sub("stopped soon after", text)
     text = _REACH.sub("the route comes back to its steps too many ways for that chance to be worked out", text)
     text = _STATES.sub(lambda match: f"{match.group(1)} {match.group(2)} item{'' if match.group(2) == '1' else 's'} along the route", text)

@@ -37,6 +37,7 @@ from ._limits import NOT_BUILT as KINDS_NOT_BUILT
 from ._limits import NOT_NAMED as KINDS_NOT_NAMED
 from ._limits import ROUNDS, WITHIN_GAP, kind_title
 from ._limits import SOLVE as LIMIT_SOLVE
+from ._envelope_plan import SOLVE_WITHIN_HEAD
 from ._limits import UNTRIED as KINDS_NOT_TRIED
 from ._rounds import BEATEN as ROUND_BEATEN
 from ._rounds import CLOSED as ROUND_CLOSED
@@ -133,6 +134,7 @@ from ._recipe_plan import PlanWorld, plan_world
 from ._proof_words import BEST_FOUND as PROOF_BEST_FOUND
 from ._proof_words import NO_PLAN as PROOF_NO_PLAN
 from ._proof_words import NO_USABLE as PROOF_NO_USABLE
+from ._proof_words import OUT_OF_TIME as PROOF_OUT_OF_TIME
 from ._proof_words import PROVED as PROOF_PROVED
 from ._proof_words import ProofWords, no_plan_words, proof_words
 from ._made_start import AWAKENERS_ORB, made_start
@@ -160,9 +162,9 @@ __all__ = [
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
     "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
-    "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
+    "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
-    "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE",
+    "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE", "SOLVE_WITHIN_HEAD",
     "BUDGET_SECONDS",
     "FIRST_STAGE", "SECOND_STAGE", "plan_cost", "plan_hint", "plan_stage",
     "GIVEN_SOURCE",

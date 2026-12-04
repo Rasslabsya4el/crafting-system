@@ -315,7 +315,10 @@ def test_the_benchmark_list_holds_v01_and_its_entry_records_the_expected_start(d
     start = entry["start"]
     assert (start["expected"], start["chosen"], start["matches"]) == (KEY, KEY, True)
     assert start["why"] == bench.start.why and start["start_price"] == pytest.approx(BASE_PRICE + GEMS_PRICE)
-    assert [(each["key"], each["outcome"]) for each in start["options"]] == [("plain", "planned"), (KEY, "chosen")]
+    assert [(each["key"], each["outcome"]) for each in start["options"]] == [
+        ("plain", "planned"), (KEY, "chosen"),
+        ("fractured:GlobalIncreaseMinionSpellSkillGemLevel1", "not priced"), ("fractured:IncreasedLife9", "not priced"),  # #354: listed, never planned as options
+    ]  # fmt: skip
     assert start["first_step"]["recipe"] == "minion_helmet" and start["first_step"]["price_chaos"] == pytest.approx(8.0)
     assert entry["solver"]["success"] == pytest.approx(1.0) and entry["solver"]["mean"] == pytest.approx(866.4, abs=0.1)
     summary = benchmark_module.render_summary({"machine": {"os": "x", "cpu_count": 1, "python": "y", "commit": "z" * 12}, "routes": [entry]})

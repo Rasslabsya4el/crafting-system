@@ -35,16 +35,21 @@ def decision_list(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negat
     if not labels.size:
         return []
     views, at = np.unique(tests.T, axis=0, return_inverse=True)  # items a player sees alike are one item to the rows
-    at = at.reshape(-1)
-    view_labels = np.zeros(len(views), dtype=labels.dtype)
+    return _view_list(np.ascontiguousarray(views.T), at.reshape(-1), labels, mass, negative)
+
+
+def _view_list(view_tests: np.ndarray, at: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative) -> list[tuple[tuple[int, ...] | None, int]]:
+    """`decision_list` of items grouped as their views: `view_tests[c, v]` condition `c` on view `v` (in `np.unique`'s order), `at[i]` the
+    view of item `i`."""
+    view_labels = np.zeros(view_tests.shape[1], dtype=labels.dtype)
     view_labels[at] = labels
-    view_mass = np.bincount(at, weights=mass, minlength=len(views))
-    view_tests = np.ascontiguousarray(views.T)
+    view_mass = np.bincount(at, weights=mass, minlength=view_tests.shape[1])
     best, best_size = None, None
+    memo: dict = {}
     heavy = sorted(np.unique(view_labels).tolist(), key=lambda label: -float(view_mass[view_labels == label].sum()))[:LAST_TRIED]
     for last in (None, *heavy):
         for by_mass in (True, False):
-            rows = _learn(view_tests, view_labels, view_mass, by_mass, last)
+            rows = _learn(view_tests, view_labels, view_mass, by_mass, last, memo)
             used = [c for conditions, _ in rows for c in conditions or ()]
             size = (len(rows), len(used), 0 if negative is None else int(sum(bool(negative[c]) for c in used)))
             if best_size is None or size < best_size:
@@ -52,7 +57,7 @@ def decision_list(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negat
     return best or []
 
 
-def _learn(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, by_mass: bool, last: int | None = None) -> list[tuple[tuple[int, ...] | None, int]]:
+def _learn(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, by_mass: bool, last: int | None = None, memo: dict | None = None) -> list[tuple[tuple[int, ...] | None, int]]:
     """One greedy list; `last` is a label kept for the last row ("any other item") while a row of another label can be found: the
     exceptions first, then the rule (an Essence step's "this step again" reads as the last row, not as five)."""
     left = np.ones(labels.size, dtype=bool)
@@ -64,16 +69,17 @@ def _learn(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, by_mass: boo
             break
         found = None
         if last is not None and last in open_labels:
-            found = _best_row(tests, labels, mass, left, by_mass, skip=last)
+            found = _best_row(tests, labels, mass, left, by_mass, skip=last, memo=memo)
         if found is None:
-            found = _best_row(tests, labels, mass, left, by_mass)
+            found = _best_row(tests, labels, mass, left, by_mass, memo=memo)
         if found is None:  # no row of `MOST_CONDITIONS` parts what is left: each item of the other places is said by its every fact (exact,
             # as H63's learner isolates a key by its full row: the columns hold "with" and "without" of each fact, so they name the item), the
             # heaviest place last; with no new search, which on R17 took minutes per row
             heaviest = max(open_labels.tolist(), key=lambda label: float(mass[left & (labels == label)].sum()))
             said: set[tuple[tuple[int, ...], int]] = set()
+            isolating = _Isolating(tests, labels, left, memo)
             for j in sorted(np.flatnonzero(left & (labels != heaviest)).tolist(), key=lambda i: -float(mass[i])):
-                row = (_isolating(tests, labels, left, j), int(labels[j]))
+                row = (isolating(j), int(labels[j]))
                 if row not in said:  # two items said by the same facts to the same place are one row (crafter on R13: 141 repeated rows)
                     said.add(row)
                     rows.append(row)
@@ -85,23 +91,126 @@ def _learn(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, by_mass: boo
     return rows
 
 
-def _isolating(tests: np.ndarray, labels: np.ndarray, left: np.ndarray, j: int) -> tuple[int, ...]:
+class _Isolating:
     """Conditions that hold on item `j` and on no item of another label among `left`: each the one that rules out the most of what is still
-    covered (greedy; the item's every condition rules out all, since the columns hold "with" and "without" of each fact)."""
-    other = left & (labels != labels[j])
-    chosen: list[int] = []
-    while other.any():
-        c = max((c for c in range(tests.shape[0]) if tests[c, j]), key=lambda c: int((other & ~tests[c]).sum()))
-        if not (other & ~tests[c]).any():
-            break  # nothing parts the rest (equal conditions): the caller's labels promise it never happens
-        chosen.append(c)
-        other &= tests[c]
-    return tuple(sorted(chosen))
+    covered (greedy; the item's every condition rules out all, since the columns hold "with" and "without" of each fact). The items are
+    counted as packed bits (#2012: on R17 the items said one by one took a fifth of the lists' time), and an item said once under these
+    `left` is said again from `memo` by the next try of the list."""
+
+    def __init__(self, tests: np.ndarray, labels: np.ndarray, left: np.ndarray, memo: dict | None) -> None:
+        self.tests, self.labels, self.left = tests, labels, left
+        self.packed = np.packbits(tests, axis=1)
+        self.others: dict[int, np.ndarray] = {}
+        self.said: dict[int, tuple[int, ...]] = {} if memo is None else memo.setdefault(("isolating", left.tobytes()), {})
+
+    def __call__(self, j: int) -> tuple[int, ...]:
+        if j in self.said:
+            return self.said[j]
+        label = int(self.labels[j])
+        if label not in self.others:
+            self.others[label] = np.packbits(self.left & (self.labels != label))
+        held = np.flatnonzero(self.tests[:, j])
+        rows = self.packed[held]
+        other = self.others[label]
+        total = int(np.bitwise_count(other).sum())
+        chosen: list[int] = []
+        while total:
+            kept = np.bitwise_count(rows & other).sum(axis=1, dtype=np.int64)  # per held condition, the still covered items it keeps
+            r = int(np.argmax(total - kept))  # the first of the most ruled out, as `max` over them in order
+            if kept[r] == total:
+                break  # nothing parts the rest (equal conditions): the caller's labels promise it never happens
+            chosen.append(int(held[r]))
+            other = other & rows[r]
+            total = int(kept[r])
+        self.said[j] = tuple(sorted(chosen))
+        return self.said[j]
 
 
-def _best_row(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, left: np.ndarray, by_mass: bool, skip: int | None = None):
-    """The conjunction of at most `MOST_CONDITIONS` conditions that covers only items of one label among `left`, scoring the most covered."""
-    useful = [c for c in range(tests.shape[0]) if (tests[c] & left).any() and (left & ~tests[c]).any()]
+MEMO_SIZE = 16  # the sets of items whose candidates one `decision_list` keeps counted
+CLOSE = 1e-9  # a candidate's weight read from the products within this share of the best one is weighed again exactly (`_best_row`)
+
+
+class _Candidates:
+    """Every single, pair and triple of the useful conditions on the items `left`, counted at once per label (#2012): how many items and
+    how much mass of each label each one covers, as products of the condition columns, not one mask and one `np.unique` per candidate (on
+    R17's Exalted step, 91 conditions and 14,787 patterns: 4,095 pairs and 2,024 triples a row, an hour a page). Only the candidates that
+    cover items of one label are kept. Kept per `left` within one `decision_list`, so the tries of that list (by mass, by items, each last
+    row) count a set of items once."""
+
+    def __init__(self, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, left: np.ndarray) -> None:
+        on = tests[:, left]
+        self.useful = np.flatnonzero(on.any(axis=1) & ~on.all(axis=1))  # as `[c for c in ... if covers some and not all of left]`, in order
+        here = labels[left]
+        # the labels held, as `np.unique` gives them; counted when they are small whole numbers (the page's), as sorting them took a fifth
+        small = here.dtype.kind == "i" and here.min() >= 0 and here.max() <= 4 * here.size + 1024
+        self.kinds = np.flatnonzero(np.bincount(here)) if small else np.unique(here)
+        label_at = np.searchsorted(self.kinds, here)
+        columns = on[self.useful].astype(np.float64)
+        weights = mass[left].astype(np.float64)
+        self._parts = [(columns[:, label_at == k], weights[label_at == k]) for k in range(self.kinds.size)]
+        # per label: items and mass covered by each single (u) and pair (u, u); 0/1 products of at most 2**53 items count exactly
+        u = self.useful.size
+        single = np.stack([np.stack((part.sum(axis=1), part @ w)) for part, w in self._parts], axis=-1)  # (2, u, labels)
+        pair = np.stack([np.stack((part @ part.T, (part * w) @ part.T)) for part, w in self._parts], axis=-1)  # (2, u, u, labels)
+        pair[:, ~np.triu(np.ones((u, u), dtype=bool), 1)] = 0.0  # each pair once (a before b, as `useful` is ordered)
+        self.ones = _pure(single, self.kinds)
+        self.twos = _pure(pair, self.kinds)
+        self.pool: list[int] | None = None
+        self._threes = None
+
+    def threes(self, pool: list[int]):
+        """The pure triples of `pool` (conditions), at pool positions i < j < k: `_pure` of their counts (one pool per `left`)."""
+        if self._threes is None:
+            row_of = {c: r for r, c in enumerate(self.useful.tolist())}
+            at = [row_of[c] for c in pool]
+            p = len(pool)
+            found = np.zeros((2, p, p, p, self.kinds.size))
+            for k, (part, w) in enumerate(self._parts):
+                rows = part[at]
+                both = (rows[:, None, :] * rows[None, :, :]).reshape(p * p, -1)  # every pair of the pool, item by item
+                found[0, ..., k] = (both @ rows.T).reshape(p, p, p)
+                found[1, ..., k] = ((both * w) @ rows.T).reshape(p, p, p)
+            index = np.arange(p)
+            order = (index[:, None, None] < index[None, :, None]) & (index[None, :, None] < index[None, None, :])
+            found[:, ~order] = 0.0
+            self._threes = _pure(found, self.kinds)
+        return self._threes
+
+
+def _pure(counts: np.ndarray, kinds: np.ndarray):
+    """Of candidates counted as `counts` (2: items and mass, ..., labels), the ones that cover items of one label: their indices (rows
+    of the candidate axes), items, mass (as the products sum it) and label."""
+    held = counts[0] > 0
+    pure = held.sum(axis=-1) == 1
+    return np.argwhere(pure), counts[0][pure].sum(axis=-1), counts[1][pure].sum(axis=-1), kinds[np.argmax(held[pure], axis=-1)]
+
+
+def _finalists(pure, by_mass: bool, skip: int | None) -> np.ndarray:
+    """Indices of the pure candidates (`_pure`) not of label `skip` whose score may be the best: the products' sums can differ from
+    `mass[covered].sum()` in the last bits, so every one within `CLOSE` of the best is kept and weighed again exactly."""
+    index, size, weight, label = pure
+    keep = label != skip if skip is not None else np.ones(label.size, dtype=bool)
+    if not keep.any():
+        return index[:0]
+    if not by_mass:
+        keep &= size == size[keep].max()
+    top = weight[keep].max()
+    keep &= weight >= top - CLOSE * abs(top)
+    return index[keep]
+
+
+def _best_row(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, left: np.ndarray, by_mass: bool, skip: int | None = None, memo: dict | None = None):
+    """The conjunction of at most `MOST_CONDITIONS` conditions that covers only items of one label among `left`, scoring the most covered.
+    The candidates are counted at once (`_Candidates`) and the few that may score best are scored exactly, as one by one they were."""
+    key = left.tobytes()
+    found = None if memo is None else memo.get(key)
+    if found is None:
+        found = _Candidates(tests, labels, mass, left)
+        if memo is not None:
+            if len(memo) >= MEMO_SIZE:  # the tries of a list share their first rows and then diverge: the oldest sets go
+                del memo[next(iter(memo))]
+            memo[key] = found
+    useful = found.useful.tolist()
     best, best_score = None, None
 
     def consider(conditions: tuple[int, ...]) -> None:
@@ -119,20 +228,17 @@ def _best_row(tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, left: np.
         if best_score is None or score > best_score:
             best, best_score = (conditions, int(held[0]), covered), score
 
-    for c in useful:
-        consider((c,))
-    for i, a in enumerate(useful):
-        for b in useful[i + 1 :]:
-            consider((a, b))
+    for (c,) in _finalists(found.ones, by_mass, skip):
+        consider((useful[c],))
+    for a, b in _finalists(found.twos, by_mass, skip):
+        consider((useful[a], useful[b]))
     if MOST_CONDITIONS >= 3 and (best is None or len(best[0]) > 1):
-        pool = sorted(useful, key=lambda c: -float(mass[left & tests[c]].sum()))[:TRIPLE_POOL]
-        for i, a in enumerate(pool):
-            for j in range(i + 1, len(pool)):
-                ab = tests[a] & tests[pool[j]] & left
-                if not ab.any():
-                    continue
-                for c in pool[j + 1 :]:
-                    consider(tuple(sorted((a, pool[j], c))))
+        if found.pool is None:
+            found.pool = sorted(useful, key=lambda c: -float(mass[left & tests[c]].sum()))[:TRIPLE_POOL]
+        pool = found.pool
+        if len(pool) >= 3:
+            for i, j, k in _finalists(found.threes(pool), by_mass, skip):
+                consider(tuple(sorted((pool[i], pool[j], pool[k]))))
     return best
 
 
@@ -157,8 +263,11 @@ def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, s
     rows: list[tuple[tuple[int, ...] | None, int, int]] = []
     stages: list[tuple] = []
     covered = 0.0
+    owns: dict = {}  # the list of a set of items, made once: `_parts` tries a side and then parts it again (#2012)
+    views, at = np.unique(tests.T, axis=0, return_inverse=True)  # the items' views, found once for every part's list (#2012)
+    owns["views"] = (np.ascontiguousarray(views.T), at.reshape(-1))
     for key in order:
-        for split, at, own in _parts(np.array(groups[key], dtype=np.int64), tests, labels, mass, negative, pairs, SPLIT_DEPTH):
+        for split, at, own in _parts(np.array(groups[key], dtype=np.int64), tests, labels, mass, negative, pairs, SPLIT_DEPTH, owns):
             mask = np.zeros(labels.size, dtype=bool)
             mask[at] = True
             share = float(mass[at].sum())
@@ -172,17 +281,32 @@ def staged_list(flat, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, s
     return rows, stages
 
 
-def _own(at: np.ndarray, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative):
-    """The first-match list of the items `at` alone, heavier rows first where exact."""
+def _own(at: np.ndarray, tests: np.ndarray, labels: np.ndarray, mass: np.ndarray, negative, views=None):
+    """The first-match list of the items `at` alone, heavier rows first where exact. `views` (`staged_list`): the views of all the items
+    and each item's view; the views of `at` are those, in the same order, so the list is `decision_list`'s on `at` without sorting the
+    items again (on R17's Exalted step 857 sorts of up to 845,767 items, a third of the lists' time)."""
     if np.unique(labels[at]).size == 1:
         return [(None, int(labels[at][0]))]
-    return heavy_first(decision_list(tests[:, at], labels[at], mass[at], negative), tests[:, at], labels[at], mass[at])
+    if views is None:
+        found = decision_list(tests[:, at], labels[at], mass[at], negative)
+    else:
+        ids, local = np.unique(views[1][at], return_inverse=True)
+        found = _view_list(np.ascontiguousarray(views[0][:, ids]), local.reshape(-1), labels[at], mass[at], negative)
+    return heavy_first(found, tests[:, at], labels[at], mass[at])
 
 
-def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int):
+def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int, owns: dict | None = None):
     """The items `at` of one stage as `(split, items, rows)` parts, heaviest first: the stage whole when its list has at most `SHOWN_ROWS`
     rows (or `depth` is spent), else parted by the pair of `pairs` that leaves the shortest longest list, when that is shorter."""
-    own = _own(at, tests, labels, mass, negative)
+    owns = {} if owns is None else owns
+
+    def own_of(items: np.ndarray):
+        key = items.tobytes()
+        if key not in owns:
+            owns[key] = _own(items, tests, labels, mass, negative, owns.get("views"))
+        return owns[key]
+
+    own = own_of(at)
     if len(own) <= SHOWN_ROWS or depth <= 0 or not len(pairs):
         return [((), at, own)]
     whole = float(mass[at].sum()) or 1.0
@@ -196,7 +320,7 @@ def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int):
     for _, _, c, d in sorted(candidates, reverse=True)[:SPLIT_POOL]:  # the most even parts first: they part the most
         on = tests[c, at]
         sides = [(((c, True),), at[on]), (((d, True),), at[~on])]
-        lists = [(split, side, _own(side, tests, labels, mass, negative)) for split, side in sides]
+        lists = [(split, side, own_of(side)) for split, side in sides]
         size = (max(len(rows) for *_, rows in lists), sum(len(rows) for *_, rows in lists))
         if best_size is None or size < best_size:
             best, best_size = lists, size
@@ -204,7 +328,7 @@ def _parts(at: np.ndarray, tests, labels, mass, negative, pairs, depth: int):
         return [((), at, own)]
     found = []
     for split, side, _ in sorted(best, key=lambda part: -float(mass[part[1]].sum())):
-        found.extend(((*split, *more), part, rows) for more, part, rows in _parts(side, tests, labels, mass, negative, pairs, depth - 1))
+        found.extend(((*split, *more), part, rows) for more, part, rows in _parts(side, tests, labels, mass, negative, pairs, depth - 1, owns))
     return found
 
 
