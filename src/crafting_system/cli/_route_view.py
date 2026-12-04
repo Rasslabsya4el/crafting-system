@@ -98,7 +98,7 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
-from crafting_system.prices.price_marks import provenance_of, units_text
+from crafting_system.prices.price_marks import provenance_of, significant_text, units_text, uses_text as count_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
 from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_line
@@ -248,6 +248,21 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+def loss_figures(step, edge) -> tuple[float, ...]:
+    """The shares a loss line prints (`_View.loss_share`): its own, and where uses that lose no wanted mod go to the same step too, those and
+    the sum ("in all"). One source for the line's words and for `_View.failure_tied`, which ties the line to the list by any of them (#2007)."""
+    if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+        return (edge.chance,)
+    there = [each for each in step.edges if each.to == edge.to]
+    losing = [each for each in there if each.kind == "failure"]
+    if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
+        return (edge.chance,)
+    other = math.fsum(each.chance for each in there if each.kind != "failure")
+    if other < 1e-5:
+        return (edge.chance,)
+    return (edge.chance, other, math.fsum(each.chance for each in there))
+
+
 def _rows_said(rows) -> str:
     """The end of a failure line tied to the step's list (`_View.failure_rows`): "; line 8 of the list above takes it"; "" for no line."""
     rows = list(rows)
@@ -391,16 +406,7 @@ def given_route_input(plan: Plan, route: Route, result: RouteResult) -> RouteInp
 # --- numbers -----------------------------------------------------------------------------------------------
 
 
-def _significant(value: float, digits: int) -> tuple[str, bool]:
-    """`value` to `digits` significant digits with thousands commas, and whether that is exact."""
-    if value == 0:
-        return "0", True
-    rounded = float(f"{value:.{digits}g}")
-    decimals = max(0, digits - 1 - math.floor(math.log10(abs(rounded))))
-    text = f"{rounded:,.{decimals}f}"
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return text, math.isclose(rounded, value, rel_tol=1e-9)
+_significant = significant_text  # one rounding for the page's figures (`prices.price_marks`, #2014)
 
 
 def money(chaos: float) -> str:
@@ -2405,18 +2411,23 @@ class _View:
 
     def failure_tied(self, step: Step, failing: list[Edge]) -> bool:
         """Whether a step's failure lines name the lines of its list that take their items (#1805): where a failure line's share, as the
-        page prints it, is the share of a line of the list that takes none of its items. A player matches the two blocks by their shares
+        page prints it (its own, or the "another" and "in all" figures of `loss_share`), is the share of a line of the list that takes none of
+        its items, the target's line 1 included (#2007). A player matches the two blocks by their shares
         (R20 step 8: "one of these lost ... (≈16%)" read as line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's
         other result; line 8, "anything else", takes it)."""
         rows = self.decisions(step)
         items = self.decision_items(step)
         if not rows or any(stage is not None for stage in self.decision_stages(step)[1]):
             return False  # a list said group by group: its items are matched by their group first, the lines are many (R04)
+        goals = [edge for edge in step.edges if edge.kind == "goal"]
+        # the list's lines with their shares as printed: the target first (line 1, its items never a failure line's), then the rows (#2007)
+        lines = [(math.fsum(edge.chance for edge in goals), frozenset())] if goals else []
+        lines += [(row[3], frozenset(taken)) for row, taken in zip(rows, items, strict=True)]
         for edge in failing:
             if self.restarts(edge) or not edge.states:
                 continue
-            shown = chance_text(edge.chance).lstrip("≈")  # "≈16%" and "16%" read alike
-            if any(chance_text(row[3]).lstrip("≈") == shown and not set(taken).intersection(edge.states) for row, taken in zip(rows, items, strict=True)):
+            shown = {chance_text(share).lstrip("≈") for share in loss_figures(step, edge)}  # "≈16%" and "16%" read alike
+            if any(chance_text(share).lstrip("≈") in shown and not taken.intersection(edge.states) for share, taken in lines):
                 return True
         return False
 
@@ -2450,19 +2461,14 @@ class _View:
         and the sum (#1840: R06's Annulment said "≈23% of uses" lose the Attributes mod or the essence's Strength, while its list sent ≈34% to
         step 2: the other ≈11% take off an Attributes mod under the asked roll, or the item held none, and lose no wanted mod). The list's
         rows count every use that goes there, so the two figures add up only when both are said."""
-        said = f"{chance_text(edge.chance)} of uses"
-        if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+        figures = loss_figures(step, edge)
+        said = f"{chance_text(figures[0])} of uses"
+        if len(figures) == 1:
             return said
-        there = [each for each in step.edges if each.to == edge.to]
-        losing = [each for each in there if each.kind == "failure"]
-        if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
-            return said
-        other = math.fsum(each.chance for each in there if each.kind != "failure")
-        if other < 1e-5:
-            return said
+        _, other, whole = figures
         return (
             f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at the tier or roll the target asks, "
-            f"{chance_text(math.fsum(each.chance for each in there))} of uses to step {edge.to + 1} in all"
+            f"{chance_text(whole)} of uses to step {edge.to + 1} in all"
         )
 
     def restart_lines(self, step: Step, edges: list[Edge]) -> list[Line]:
@@ -4531,15 +4537,15 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
             continue
         if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
             continue
-        here = units_text(uses * count_)
+        here = count_words(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
             lines.append(
-                f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against {use.supply} in the "
+                f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against {use.supply} in the "
                 "market reading of its price: whether the market holds that many is not known; if it does not, you will pay more or wait for it to refill"
             )
             continue
         lines.append(
-            f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against "
+            f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against "
             f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
             "prices, so you will pay more or wait for it to refill"
         )

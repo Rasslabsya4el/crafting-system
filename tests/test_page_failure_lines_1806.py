@@ -62,14 +62,14 @@ def wire(fake):
 
 def test_a_failure_line_names_the_line_of_the_list_that_takes_its_item_where_their_shares_could_be_matched():
     lost = edge("failure", [LOST], lost=(1,), chance=0.16)
-    step = SimpleNamespace(edges=(edge("goal", []), lost))
+    step = SimpleNamespace(edges=(edge("goal", [], chance=0.05, to=None), lost), number=7)
     fake = listing([[KEPT], [LOST, OTHER_LAST]], ["no unwanted suffix and exactly one free suffix", ""], [0.159, 0.45])
     assert _View.failure_rows(fake, step, [lost]) == {id(lost): (3,)}  # line 1 is the target, so "anything else" is line 3
     assert _View.kept_words(fake, step, [lost]) == ""  # the last line takes the failure item: that line names it
     assert _rows_said((3,)) == FAILURE_ROW.format(rows=3) == "; line 3 of the list above takes it"
     assert _rows_said((2, 3)) == "; lines 2 and 3 of the list above take it" and _rows_said(()) == ""
     # no target on the step: the list starts with the rows
-    assert _View.failure_rows(fake, SimpleNamespace(edges=(lost,)), [lost]) == {id(lost): (2,)}
+    assert _View.failure_rows(fake, SimpleNamespace(edges=(lost,), number=7), [lost]) == {id(lost): (2,)}
     # no line of another share alike: the player has nothing to match wrongly, the failure line is left as it was
     fake = listing([[KEPT], [LOST, OTHER_LAST]], ["no unwanted suffix and exactly one free suffix", ""], [0.30, 0.45])
     assert _View.failure_rows(fake, step, [lost]) == {}
@@ -86,7 +86,7 @@ def test_the_last_line_says_what_its_items_kept_where_it_is_the_same_items_other
     # R20 step 4 by hand: the failure ("Mine lost, this step again", 0.6%) lands on line 1; "anything else" (0.6%) takes the same item's
     # other result, the unwanted suffix gone and the Mine T1 kept
     lost = edge("failure", [LOST], lost=(1,), chance=0.006)
-    step = SimpleNamespace(edges=(lost,))
+    step = SimpleNamespace(edges=(lost,), number=3)  # "this step again"
     fake = listing([[LOST], [KEPT]], ["exactly one unwanted suffix", ""], [0.21, 0.006])
     assert _View.kept_words(fake, step, [lost]) == KEPT_IN_ROW.format(names="Mine Damage T1") == " (such an item still holds Mine Damage T1)"
     assert _View.failure_rows(fake, step, [lost]) == {id(lost): (1,)}

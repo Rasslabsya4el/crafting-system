@@ -26,9 +26,9 @@ def test_a_stand_in_that_carries_most_of_the_cost_is_said_with_its_share_and_its
     essence = PriceUse("Shrieking Essence of Spite", 0.8, "vendor upgrade recipe, Allflame, 2026-07-31", None, 67_042.0, (RECIPE,))
     exalted = PriceUse("Exalted Orb", 1.36, "poe.ninja daily rows, Allflame, 2026-07-31", 97_635.0, 227.0, ())
     line = resting_line(view(), (essence, exalted), {}, 55_231.0)
-    assert line.startswith("Most of the cost rests on prices no market reading backs: ≈ 53,600 c of ≈ 55,200 c (97%) is 67,042 Shrieking Essence of Spite at 0.8 c each")
+    assert line.startswith("Most of the cost rests on prices no market reading backs: ≈ 53,600 c of ≈ 55,200 c (97%) is 67,000 Shrieking Essence of Spite at 0.8 c each")
     assert "(priced from the vendor recipe: one third of Deafening Essence of Spite)" in line  # the first reason, not the planner's depth
-    assert "Nothing shows the market holds that many over the whole craft: about 67,042 Shrieking Essence of Spite in all (the market's count is not recorded)" in line
+    assert "Nothing shows the market holds that many over the whole craft: about 67,000 Shrieking Essence of Spite in all (the market's count is not recorded)" in line
     assert "Exalted" not in line  # a market price the reading holds is no part of it
 
 
@@ -36,7 +36,7 @@ def test_a_count_past_the_market_seen_is_said_and_small_parts_are_not():
     beasts = PriceUse("rare beast of any kind", 1.0, "a fixed price", None, 1_617.0, (STAND_IN,), paid_as="Chaos Orb")
     leech = PriceUse("Farric Wolf Alpha", 2.0, "poe.ninja daily rows", 399.0, 401.0, ())  # past the 399 seen, 802 c of 3,000: said
     line = resting_line(view(), (beasts, leech), {}, 3_000.0)
-    assert "about 1,617 rare beast of any kind in all (no market count exists for them)" in line
+    assert "about 1,620 rare beast of any kind in all (no market count exists for them)" in line
     assert "about 401 Farric Wolf Alpha in all (more than the market was seen to hold (399 units))" in line
     assert resting_line(view(), (beasts,), {}, 1_617.0 / STAND_IN_SHARE * 1.01) == ""  # under the share: no line
     # a start item on a stand-in price is part of it (readers of w0256: a 20 c hand price, 75% of the cost, was not in "In short"), by the

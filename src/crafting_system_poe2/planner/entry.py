@@ -50,7 +50,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from crafting_system.budget import AFTER_NET, NO_PLAN, PROOF_GAP, Binding, Budget, Clock, running
-from crafting_system.solver import ConvergenceError, Late, Solution, pack_model, solve_packed
+from crafting_system.solver import Action as SolverAction
+from crafting_system.solver import ConvergenceError, Late, Outcome, Solution, pack_model, solve_packed
 
 from crafting_system_poe2.abstraction import State
 from crafting_system_poe2.data import GameData
@@ -58,8 +59,9 @@ from crafting_system_poe2.items import Item, Rarity
 from crafting_system_poe2.prices.price_file import PriceFile
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
+from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
 from .limits import machine_budget, solve_deadline
-from .offers import NOT_BY_DEFAULT_ISSUE, NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
+from .offers import DESECRATION_ISSUE, NOT_BY_DEFAULT_ISSUE, NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
 from .search import NO_RESET, Move, Search, stop_words
 from .start import BoughtStart, StartRefused, start_item
 
@@ -108,6 +110,10 @@ class Plan:
     crafted_kept: bool = False  # the search's key keeps the crafted mark on a rare (`Keying.crafted`, #1920): its words mark it (#1935)
     junk_merged: bool = True  # the key holds a junk mod as its side and pool weights (`Keying.reader` None): its words say so
     bought: BoughtStart | None = None  # the item bought with mods on it the plan starts from (#2016); None: a normal base
+    preferences: tuple[tuple[State, Preference], ...] = ()  # at each reveal the plan makes, which option the player keeps (#2025)
+    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers, left out unless the caller asks (`offers.Offers.not_asked`, #2047)
+    rounds: int = 0  # solves of the reveal's reaction loop (`choice.py`); `choice.MAX_ROUNDS` and a reaction still changing: not settled
+    settled: bool = True  # whether the reaction loop reached its fixed point (`choice.py`): else the plan is the last round's
 
     def mean_range(self) -> tuple[float, float]:
         """The mean cost less and plus its certified error: the base's price is a price, the start's value carries `error_bound`."""
@@ -151,9 +157,21 @@ class Plan:
             price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
             words = move.words(self.base_name) if not (move.restart and self.bought) else "buy another such item and start again"
             found.append(f"{words} ({price}): on {where}.")
+            for step in steps:
+                chosen = dict(self.preferences).get(step.state) if not move.restart else None
+                if chosen is not None:
+                    found.append(f"  At that reveal on {_described(step.item, self.crafted_kept, self.junk_merged)}: {chosen.words()}.")
+        if not self.settled:
+            found.append(
+                f"The choice at the reveals was still improving after {self.rounds} solves: the plan is the last one's, its mean exact "
+                "for that choice."
+            )
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
+        if self.not_asked:  # desecration's line, before the others (#2047)
+            names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
+            found.append(f"Left out, offered only when asked ({DESECRATION_ISSUE}): {names}.")
         if self.not_offered:
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_offered)
             issues = ", ".join(sorted({item.issue or NOT_BY_DEFAULT_ISSUE for item in self.not_offered}))
@@ -171,15 +189,17 @@ def plan_target(
     replacing_essences: bool = False,
     start: BoughtStart | None = None,
     fracturing: bool = False,
+    desecration: bool = False,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
     start base's price when the price file has none for the target's item level, with its source (`offers.start_price`). `budget` is
     the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own.
     `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936). `start` is an
     item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read. `fracturing` offers the
-    Fracturing Orb too (off by default, #2042)."""
+    Fracturing Orb too (off by default, #2042). `desecration` offers the bones, the reveal and Omen of Light (`offers.offers_for`,
+    off by default, #2047)."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
-        return _plan(target, prices, data, base_price, clock, replacing_essences, start, fracturing)
+        return _plan(target, prices, data, base_price, clock, replacing_essences, start, fracturing, desecration)
 
 
 def _plan(
@@ -191,13 +211,16 @@ def _plan(
     replacing_essences: bool,
     bought: BoughtStart | None = None,
     fracturing: bool = False,
+    desecration: bool = False,
 ) -> Plan:
     try:
         goal = resolve_target(target, data)
     except TargetError as error:
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
-    offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences, fracturing=fracturing)
+    offers = offers_for(
+        data, goal.base_id, prices, replacing_essences=replacing_essences, fracturing=fracturing, desecration=desecration
+    )
     if bought is None:
         try:
             price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
@@ -216,7 +239,7 @@ def _plan(
     considered = tuple((action_name(data, offer.action), offer.price) for offer in offers.offered)
     marked = tuple((action_name(data, offer.action), offer.marked) for offer in offers.offered if offer.marked)
     try:
-        solution = _solved(search, clock)
+        solution, reactions, rounds, settled = _solved(search, clock)
     except ConvergenceError as error:  # `Late` too (#1905, #1906; OR-13, OR-33)
         raise PlanRefused(_not_solved(start_words, search, considered, offers.unpriced, error, clock, bought)) from error
     value = solution.values[search.start]
@@ -243,26 +266,86 @@ def _plan(
             if successor not in seen and not search.is_goal(successor):
                 seen.add(successor)
                 queue.append(successor)
+    index = {state: i for i, state in enumerate(solution.values)}
+    values = list(solution.values.values())
+    preferences = tuple(
+        (choice.state, preference(choice, reactions[choice.state, choice.position], values, index))
+        for choice in search.choices
+        if (choice.state, choice.position) in reactions and choice.state in seen
+    )
     return Plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
         crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None, bought=bought,
+        preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked,
     )  # fmt: skip
 
 
-def _solved(search: Search, clock: Clock | None) -> Solution[State]:
+def _solved(
+    search: Search, clock: Clock | None
+) -> tuple[Solution[State], dict[tuple[State, int], Reaction], int, bool]:
     """The walk over the states (`pack_model`, which builds each state's actions once), then the solve on what it kept: the
     certified error the solve may give is `STOPPED_ERROR` when a limit stopped the walk, else the solver's own (`CERTIFIED`), since
-    only the walk says whether it stopped (#1930). `solve_packed_model`'s steps, split there; it is stopped `AFTER_NET` past the net."""
+    only the walk says whether it stopped (#1930). `solve_packed_model`'s steps, split there; it is stopped `AFTER_NET` past the net.
+    With reveals in the walk, the solve is repeated with the player's reaction at each reveal until it settles (`choice.py`; a later
+    round that does not end or certify leaves the last round's plan, unsettled): the
+    solution, each reveal's last reaction by (state, position), the solves made and whether the loop settled."""
     packed = pack_model(search, [search.start])
     refuse_above = None if search.stopped is None else STOPPED_ERROR
-    solved = solve_packed(packed.graph, refuse_above=refuse_above, late=solve_deadline(clock))
+    graph = packed.graph
+    solved = solve_packed(graph, refuse_above=refuse_above, late=solve_deadline(clock))
+    choices = [choice for choice in search.choices if choice.state in packed.index]
+    reactions: dict[tuple[State, int], Reaction] = {}
+    rounds, settled = 1, True
+    while choices:
+        value = solved.value
+        found = {
+            (choice.state, choice.position): reaction(choice, value, packed.index, reactions.get((choice.state, choice.position)))
+            for choice in choices
+        }
+        if all(reactions.get(key) is not None and reactions[key].key() == react.key() for key, react in found.items()):
+            break
+        if rounds >= MAX_ROUNDS:
+            settled = False
+            break
+        kept = (graph, solved, reactions)
+        reactions = found
+        kernels = {}
+        for choice in choices:
+            indices, wt = weights(reactions[choice.state, choice.position].chances)
+            action = int(graph.act_ptr[packed.index[choice.state]]) + choice.position
+            kernels[action] = ([packed.index[choice.results[i]] for i in indices], wt)
+        graph = rewritten(packed.graph, kernels)
+        try:
+            solved = solve_packed(graph, refuse_above=refuse_above, late=solve_deadline(clock))
+        except ConvergenceError:  # `Late` too: the last round's plan is a proper one, shown with its loop unsettled (OR-39)
+            graph, solved, reactions = kept
+            settled = False
+            break
+        rounds += 1
     values, actions = solved.value.tolist(), solved.action.tolist()
-    return Solution(
-        values={state: values[i] for i, state in enumerate(packed.states)},
-        policy={packed.states[i]: packed.actions[a] for i, a in enumerate(actions) if a >= 0},
-        error_bound=solved.error_bound,
-    )
+    revealed = {
+        int(graph.act_ptr[packed.index[choice.state]]) + choice.position: choice for choice in choices
+    } if reactions else {}  # fmt: skip
+    policy = {}
+    for i, a in enumerate(actions):
+        if a < 0:
+            continue
+        choice = revealed.get(a)
+        if choice is None:
+            policy[packed.states[i]] = packed.actions[a]
+        else:
+            indices, wt = weights(reactions[choice.state, choice.position].chances)
+            label = packed.actions[a].label
+            outcomes = tuple(Outcome(choice.results[j], w) for j, w in zip(indices, wt, strict=True))
+            policy[packed.states[i]] = SolverAction(label, float(graph.act_cost[a]), outcomes)
+    solution = Solution(values={state: values[i] for i, state in enumerate(packed.states)}, policy=policy, error_bound=solved.error_bound)
+    used = {
+        (choice.state, choice.position): reactions[choice.state, choice.position]
+        for action, choice in revealed.items()
+        if actions[packed.index[choice.state]] == action
+    }
+    return solution, used, rounds, settled
 
 
 def _stopped_before_a_plan(start_words: str, search: Search, considered, unpriced, bought: BoughtStart | None) -> str:
