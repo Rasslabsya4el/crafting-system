@@ -66,6 +66,7 @@ pool of the base less the blocked groups). Off, it prunes nothing.
 
 import math
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from crafting_system_poe2.actions import (
@@ -98,6 +99,7 @@ from .offers import Offer
 
 ISSUE = "#2075"
 SIDES = (Side.PREFIX, Side.SUFFIX)
+ASK = 64  # the laws' build asks the run's limit once every this many abstract states
 ROUNDS = 10_000  # the most sweeps of the value iteration; any sweep's figures are a lower bound
 SETTLED = 1e-9  # ... it ends when no figure rose by more than this share of `U` in a sweep
 ACTS_ON = {  # the actions whose rule reads the rarity first: the rarities they act on (a rare among them is checked)
@@ -124,8 +126,11 @@ class MethodBound:
     """The lower bound per method of one search: built once from its goal, its start, its offers and an upper figure `upper` of
     its plan's mean; `prunes(state)` says whether a state needs no action but starting again (module docstring)."""
 
-    def __init__(self, data: GameData, goal: Goal, start_item: Item, offers: tuple[Offer, ...], upper: float) -> None:
+    def __init__(
+        self, data: GameData, goal: Goal, start_item: Item, offers: tuple[Offer, ...], upper: float, late: Callable[[], bool] | None = None
+    ) -> None:
         self.upper = upper
+        self._late = late or (lambda: False)  # the run's limit reached (the walk's time share or memory): the bound stops its work
         self.off: str | None = None
         self.pruned = 0
         self._lower: dict[Abstract, float] = {}
@@ -143,7 +148,9 @@ class MethodBound:
             return
         self._states = self._all()
         self._index = {x: i for i, x in enumerate(self._states)}
-        self._compile()
+        if not self._compile():
+            self.off = "the run's limit came before the bound's laws were built"
+            return
         self._solve()
         self._actions = {x: self._figures_of(i) for i, x in enumerate(self._states)}
         self._lower = {x: min(figures.values(), default=math.inf) if not self.goal_met(x) else 0.0 for x, figures in self._actions.items()}
@@ -430,10 +437,13 @@ class MethodBound:
         return price, ("least", outcomes)
 
     # --- the figures
-    def _compile(self) -> None:
+    def _compile(self) -> bool:
+        """Each abstract state's laws; False when the run's limit came first."""
         self._laws: list[list[tuple[float, object]]] = []
         self._law_actions: list[list[object]] = []  # the action of each law
-        for x in self._states:
+        for i, x in enumerate(self._states):
+            if i % ASK == 0 and self._late():
+                return False
             laws, actions = [], []
             if not self.goal_met(x):
                 for offer in self.offers:
@@ -443,6 +453,7 @@ class MethodBound:
                         actions.append(offer.action)
             self._laws.append(laws)
             self._law_actions.append(actions)
+        return True
 
     def _value(self, node, h: list[float]) -> float:
         if node is None:
@@ -459,6 +470,8 @@ class MethodBound:
     def _solve(self) -> None:
         h = [0.0] * len(self._states)
         for _ in range(ROUNDS):
+            if self._late():  # every sweep's figures are a lower bound: stop with them (OR-39, OR-40)
+                break
             rose = 0.0
             for i, laws in enumerate(self._laws):
                 if not laws and self.goal_met(self._states[i]):
@@ -495,6 +508,8 @@ class MethodBound:
         met: list[int] = []
         junk = [0, 0]
         desecrated = None
+        if sum(slot.desecrated for slot in state.slots) + sum(held.desecrated for held in state.junk) > 1:
+            return None  # two desecrated mods (a bought start): the model holds one
         for slot in state.slots:
             if slot.fractured or self.mark in slot.groups or len(slot.meets) > 1:
                 return None
@@ -563,6 +578,6 @@ def _tops(holders, entries: list[tuple[str, int]], groups_of: dict[str, frozense
         reverse=True,
     )
     tops = [0]
-    for block in blocks[:8]:
+    for block in blocks:
         tops.append(tops[-1] + block)
     return tops

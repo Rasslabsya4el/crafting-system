@@ -204,8 +204,11 @@ class Plan:
             found.append(
                 f"Not searched, starting again is as cheap: {self.pruned:,} states from which every action costs, and {self.left_out:,} "
                 f"actions on other states that cost, by a lower bound of each method, at least {self.pruned_above:,.4g} Exalted Orbs "
-                f"on average with what follows, at least the plan's own mean ({METHOD_BOUND_ISSUE})."
+                f"on average with what follows, at least the plan's own mean: the plan and its mean are the ones the whole search "
+                f"would give ({METHOD_BOUND_ISSUE})."
             )
+        if self.bound_off:
+            found.append(f"The lower bound per method pruned nothing: {self.bound_off} ({METHOD_BOUND_ISSUE}).")
         if self.not_asked:  # desecration's line, before the others (#2047)
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
             found.append(f"Left out, desecration turned off by the caller ({DESECRATION_ISSUE}): {names}.")
@@ -328,7 +331,7 @@ def _solved_plan(
     """The plan of one search over the offers `kept`, or `PlanRefused` (`limited` when a limit stopped it). `upper`: an upper figure
     of the cheapest plan's mean over `kept` (the price bound's, `_bounded`), which the lower bound per method prunes against
     (`method_bound.py`, #2075); None, no state is pruned."""
-    bound = None if upper is None else MethodBound(data, goal, first, kept, upper)
+    bound = None if upper is None else MethodBound(data, goal, first, kept, upper, lambda: _limit_reached(clock))
     search = Search(data, goal, kept, first, price, clock, walk_until, bound if bound is not None and bound.off is None else None)
     considered = tuple((action_name(data, offer.action), offer.price) for offer in kept)
     marked = tuple((action_name(data, offer.action), offer.marked) for offer in kept if offer.marked)
@@ -462,6 +465,11 @@ def _walk_share(clock: Clock | None) -> float | None:
         return None
     elapsed = clock.elapsed()
     return elapsed + FIRST_SHARE * max(WALK_SHARE * clock.budget.seconds - elapsed, 0.0)
+
+
+def _limit_reached(clock: Clock | None) -> bool:
+    """Whether the walk's share of the time net or the memory net is reached now (the lower bound per method stops its work)."""
+    return _out_of_time(clock) or (clock is not None and clock.over(STAGE) is not None)
 
 
 def _out_of_time(clock: Clock | None) -> bool:

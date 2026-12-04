@@ -21,7 +21,7 @@ from test_planner_rare import BASE, SPEED_1, only, snapshot  # noqa: F401 (snaps
 from test_planner_rare_omens import ALCHEMY, alchemy_classes
 
 from crafting_system.solver import pack_model, solve_packed
-from crafting_system_poe2.items import Item, Rarity, Side
+from crafting_system_poe2.items import Item, Rarity
 from crafting_system_poe2.planner import StatedPrice, offers_for, plan_target
 from crafting_system_poe2.planner.method_bound import Abstract, MethodBound, _least
 from crafting_system_poe2.planner.offers import action_name
@@ -168,3 +168,39 @@ def test_the_bound_is_off_where_its_premise_fails(data, snapshot):
     assert MethodBound(data, goal, start, offers, math.inf).off is not None
     plan = plan_target(SPEED_1, snapshot, data, base_price=BASE, price_bound=False)
     assert plan.pruned == 0 and plan.pruned_above is None
+
+
+@pytest.mark.parametrize("target", [SMALL_RARE, SPEED_1])
+@pytest.mark.parametrize("above", [1.5, 4.0])
+def test_above_the_mean_a_pruned_state_and_a_left_out_action_cost_at_least_starting_again(data, snapshot, target, above):
+    """What the search runs: U well above the mean M (the ladder's first plan, 4,367.93 against 1,200.54 on reference craft 1).
+    A state whose lower figure is at least U has every action at least M (starting again is a cheapest action there), and an action
+    whose lower figure is at least U costs at least M; and the lower figures pass the exact ones by at most U - M (the stop)."""
+    goal, offers, start, search, exact, mean = whole_search(data, target, snapshot)
+    upper = above * mean
+    bound = MethodBound(data, goal, start, offers, upper)
+    assert bound.off is None
+    for state, figures in exact.items():
+        if state == search.start or search.is_goal(state) or bound.of(state) is None:
+            continue
+        lower = {action_name(data, action): figure for action, figure in bound._actions[bound.of(state)].items()}
+        for name, figure in figures.items():
+            assert lower[name] <= figure + (upper - mean) * (1 + 1e-9) + 1e-9, (state, name)
+        if bound.lower(state) >= upper:
+            assert min(figures.values(), default=math.inf) >= mean * (1 - 1e-9), state
+        for action in bound.dear(state):
+            assert figures.get(action_name(data, action), math.inf) >= mean * (1 - 1e-9), (state, action)
+
+
+def test_the_bound_stops_its_work_at_the_runs_limit(data, snapshot):
+    """A run whose limit is reached before the bound's laws are built: the bound is off with that reason and prunes nothing."""
+    goal = resolve_target(SPEED_1, data)
+    offers = offers_for(data, goal.base_id, snapshot).offered
+    start = Item.build(data, goal.base_id, 1, Rarity.NORMAL)
+    bound = MethodBound(data, goal, start, offers, 100.0, lambda: True)
+    assert bound.off == "the run's limit came before the bound's laws were built"
+    assert not bound.prunes(search_start_state(data, goal, offers, start))
+
+
+def search_start_state(data, goal, offers, start):
+    return Search(data, goal, offers, start, BASE.exalted).start
