@@ -250,7 +250,8 @@ class CraftingProblem:
                 self.ab.prunings.note(priced.label, PRUNED_QUALITY)
                 continue
             if not restart and self.ab.imprint_offer_pruned(state, action):
-                self.ab.prunings.note(priced.label, PRUNED_IMPRINT)
+                made = getattr(action, "made_label", None)  # the imprint as a player buys it: one beast, no slot number (#2008)
+                self.ab.prunings.note(made() if made is not None else priced.label, PRUNED_IMPRINT)
                 continue
             if restart:
                 low = priced.cost + self.start_lower

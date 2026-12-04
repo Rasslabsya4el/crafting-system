@@ -741,7 +741,34 @@ def with_finishes(plan: Plan, quality: QualityFinish | None, implicit: ImplicitF
         said += quality_finish_limits(quality, mods + implicit_value, mods_at_most=upper_end)
     if implicit is not None:
         said += implicit_finish_limits(implicit, mods + quality_value + implicit_value, at_most=upper_end)
-    return replace(plan, quality_finish=quality, implicit_finish=implicit, limits=(*plan.limits, *said))
+    finished = replace(plan, quality_finish=quality, implicit_finish=implicit)
+    return replace(finished, limits=(*finished_figures(plan.limits, finished.finish_steps, mods), *said))
+
+
+FIGURES_OF_THE_SEARCH = (_limits.SOLVE, _limits.REACHED)  # the kinds whose words give the search's figures of the plan (`_envelope_plan`)
+
+
+def finished_figures(limits: tuple[Limit, ...], steps: tuple[FinishStep, ...], mods: float) -> tuple[Limit, ...]:
+    """`limits` with the search's notes that give the plan's cost after the start item (`envelope_limits`, `reached_limits`) saying what those
+    figures leave out: the finish steps drawn after the mods (#1234), each named with its cost, and the whole craft's cost they add up to (#2014:
+    R17's page said "it costs 28,108.61 Chaos on average after the start item", the mods alone, and its catalyst step's 24.56 c went unsaid).
+    The search plans the mods only; the finishes are added after it (`with_finishes`), so its figures are of the mods."""
+    steps = tuple(step for step in steps if step.value > 0.0)
+    if not steps or not math.isfinite(mods):
+        return limits
+    added = math.fsum(step.value for step in steps)
+    if len(steps) == 1:
+        said = f"the last step after them ({steps[0].label}) adds {added:,.2f} Chaos on average"
+    else:
+        parts = "; ".join(f"{step.label}, {step.value:,.2f} Chaos" for step in steps)
+        said = f"the last steps after them ({parts}) add {added:,.2f} Chaos on average"
+    tail = f" These figures are of the mods alone: {said}, so the whole craft costs {mods + added:,.2f} Chaos on average after the start item."
+    return tuple(
+        replace(limit, guarantee=limit.guarantee.rstrip() + tail, approximate=limit.approximate and limit.approximate.rstrip() + tail)
+        if limit.kind in FIGURES_OF_THE_SEARCH and "after the start item" in limit.guarantee
+        else limit
+        for limit in limits
+    )
 
 
 def with_methods(target: Target, methods: tuple[str, ...] | None) -> Target:
