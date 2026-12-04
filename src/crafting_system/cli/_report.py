@@ -471,6 +471,10 @@ def percent(value: float) -> str:
         return "100%"
     if value >= 0.01:
         return f"{value * 100:.2f}%"
+    if value <= 0.0:  # never a log of float noise below zero (checker)
+        return "0%"
+    if value < 1e-12:  # past what any count of uses reaches: no line of a hundred zeros (checker)
+        return "under 0.0000000001%"
     said = f"{value * 100:.4g}"
     if "e" in said:  # never "3.317e-05%" (crafter on R17, #1984): the same four digits, written out
         said = f"{value * 100:.{3 - math.floor(math.log10(value * 100))}f}".rstrip("0")

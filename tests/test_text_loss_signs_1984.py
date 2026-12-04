@@ -113,6 +113,7 @@ def test_a_small_chance_is_written_out_never_in_e_notation():
     assert percent(3.317e-07) == "0.00003317%"
     assert percent(1e-07) == "0.00001%"
     assert percent(0.0004002) == "0.04002%"  # unchanged above 1e-6
+    assert percent(-1e-17) == "0%" and percent(1e-300) == "under 0.0000000001%"  # float noise, an extreme chance
     step = ReportStep(11, "Exalted Orb", 2, "rare", outcomes=())
     assert _step_lines(step)[1].startswith("  the item: any of 2 different items")
 
