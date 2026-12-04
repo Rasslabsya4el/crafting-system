@@ -30,7 +30,8 @@ the smaller of `GROWTH` times this one and `U`, and the step at `U` is the last.
 under a time net a step may walk until `FIRST_SHARE` of the walk time left (a step of every offer, and the one after a step that
 stopped, at the tighter ceiling the stopped plan gave, take all that is left); a tighter ceiling is a smaller search that goes further in the same time (the
 probe of #2047: reference craft 1 at 600 s, 1,431.00 at a ceiling of 2,916.88, 1,235.45 at 1,486.75). The limits are the run's
-(OR-39, OR-40): no figure here is sized for a machine.
+(OR-39, OR-40): no figure here is sized for a machine. A states net (`Budget.in_states`) is a count per search, so a ladder of
+several searches may count more states in all; it still gives the same plan on every machine.
 """
 
 import math
