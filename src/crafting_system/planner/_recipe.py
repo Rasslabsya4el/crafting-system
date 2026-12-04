@@ -42,6 +42,7 @@ _COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare hol
 
 CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
 SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
+WALK_BUILDS = 8_000  # kernels beyond the plan's graph one walk may build (a memory guard of the 8 GB search run, not a rule)
 LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
 REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
 
@@ -590,15 +591,17 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
 
     pair(draft.start_step, world.start)
     let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
-    full = getattr(world, "memory_full", None)  # and says when the process nears its memory net: the walk stops there, said, not killed
+    built = getattr(world, "built", None)  # and counts the kernels it builds beyond the plan's: a walk stops past WALK_BUILDS, said, not killed
+    built0 = built() if built is not None else 0
     q = 0
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
-        if full is not None and q % 1000 == 0 and full():
-            raise RecipeRefused("reach too large", f"the recipe's reach filled the run's memory net after {len(w.pairs):,} pairs (a setting of the machine)")
+        if built is not None and q % 200 == 0 and built() - built0 > WALK_BUILDS:
+            raise RecipeRefused("reach too large", f"the recipe's reach needs over {WALK_BUILDS:,} kernels the plan never built, after {len(w.pairs):,} pairs "
+                                "(a memory guard of the machine: R04's essence kernels take about 0.4 MB each)")
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:
