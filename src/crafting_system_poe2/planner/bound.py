@@ -35,8 +35,21 @@ probe of #2047: reference craft 1 at 600 s, 1,431.00 at a ceiling of 2,916.88, 1
 
 import math
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from .offers import Offer
+
+@dataclass(frozen=True, slots=True)
+class LeftOut:
+    """An offer the bound left out: its name, its price a use, and the price's words when it is not a market price (OR-8)."""
+
+    name: str
+    price: float
+    marked: str | None = None
+
+    def words(self) -> str:
+        return f"{self.name} ({self.price:,.4g}" + (f"; {self.marked}" if self.marked else "") + ")"
+
 
 GROWTH = 4.0  # the ladder of ceilings: the start's price, then this many times the last
 FIRST_SHARE = 0.5  # under a time net, the share of the walk time left a step may take, unless the step before it stopped

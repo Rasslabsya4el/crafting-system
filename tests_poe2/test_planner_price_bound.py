@@ -14,22 +14,22 @@ import math
 from fractions import Fraction
 
 import pytest
-from test_planner_desecration import ECHOES_NAME, REVEAL, SINISTRAL_NAME, THREE_SUFFIXES
+from test_planner_desecration import ECHOES_NAME, REVEAL
 from test_planner_entry import BOOTS, MOVEMENT_SPEED_AND_RUIN, PRICES, RUIN, RUIN_NAME, data, with_prices  # noqa: F401 (data: the fixture)
 from test_planner_entry import RARE_ORBS as ENTRY_RARE_ORBS
 from test_planner_rare import BASE, SPEED_1, only, snapshot  # noqa: F401 (snapshot: the fixture)
 from test_planner_rare_omens import ALCHEMY, DEAR, PERFECT_EXALTED, SINISTRAL_EXALTATION, SINISTRAL_PRICE, alchemy_classes
-from test_planner_start import MAGIC_SPEED, MAGIC_START
 
 from crafting_system.budget import Budget
 from crafting_system_poe2.items import Rarity
-from crafting_system_poe2.planner import StatedPrice, offers_for, plan_target
+from crafting_system_poe2.items import Item
+from crafting_system_poe2.planner import BoughtStart, PlanRefused, StatedPrice, offers_for, plan_target
 from crafting_system_poe2.planner.bound import applies, upper_figure, within
 from crafting_system_poe2.planner.choice import FREE_SHARE
 from crafting_system_poe2.planner.offers import Offer
-from crafting_system_poe2.planner.search import Search
+from crafting_system_poe2.planner.search import RESTART, Search
 from crafting_system_poe2.prices.price_file import load_price_file
-from crafting_system_poe2.targets import Requirement, Target
+from crafting_system_poe2.targets import Requirement, Target, resolve_target
 
 SMALL_RARE = Target(BOOTS, 1, Rarity.RARE, (Requirement(("MovementVelocity",)), Requirement(("FireResistance",))))
 
@@ -43,8 +43,8 @@ def bounded_well(plan) -> None:
     """What the bound left out is each priced above the plan's upper figure, and nothing it kept is."""
     assert plan.dearer and not plan.untried
     assert plan.ceiling >= upper_figure(plan.mean_cost, plan.start_price, plan.error_bound) * (1 - 1e-12)
-    assert all(price > plan.ceiling for _, price in plan.dearer)
-    assert not {name for name, _ in plan.dearer} & {name for name, _ in plan.considered}
+    assert all(item.price > plan.ceiling for item in plan.dearer)
+    assert not {item.name for item in plan.dearer} & {name for name, _ in plan.considered}
 
 
 @pytest.mark.parametrize(
@@ -182,25 +182,67 @@ def test_an_orb_with_its_omen_is_judged_by_the_sum(data, snapshot):
     )
     plan, every = both(SPEED_1, prices, data, base_price=BASE)
     assert plan.mean_cost == pytest.approx(every.mean_cost, rel=1e-9) == pytest.approx(first.mean_cost, rel=1e-9)
-    dearer = dict(plan.dearer)
+    dearer = {item.name: item.price for item in plan.dearer}
     assert dearer["Greater Exalted Orb with Omen of Greater Exaltation"] == pytest.approx(2 * figure)
     assert "Greater Exalted Orb" in dict(plan.considered)
 
 
-def test_a_bought_start_restarts_at_its_price_and_keeps_the_mean(data, snapshot):
-    """A bought start (#2016): "start again" buys another such item at its stated price, so the bound holds with that price."""
-    plan, every = both(MAGIC_SPEED, snapshot, data, start=MAGIC_START)
-    assert plan.mean_cost == pytest.approx(every.mean_cost, rel=1e-9)
-    assert plan.start_price == MAGIC_START.price.exalted
+CHEAP_START = BoughtStart(
+    BOOTS, 1, Rarity.RARE, ("ColdResist1", "FireResist1", "LightningResist1"), StatedPrice(2.0, "stated by #2047's test: a cheap listing")
+)
 
 
-def test_the_free_reveal_keeps_its_token_price_and_the_mean(data, snapshot):
-    """Desecration from `test_planner_desecration`'s bought start with three suffixes (1,000): the free reveal is priced at
-    `FREE_SHARE` of the cheapest of every offer, not of the offers a ceiling kept, so the bounded plan's mean carries the same token."""
-    priced = only(snapshot, "Preserved Rib", ECHOES_NAME, SINISTRAL_NAME, "Orb of Alchemy", "Chaos Orb", "Exalted Orb")
-    plan, every = both(SPEED_1, priced, data, start=THREE_SUFFIXES, desecration=True)
-    assert plan.mean_cost == pytest.approx(every.mean_cost, rel=1e-12)
-    offered = offers_for(data, BOOTS, priced, desecration=True).offered
-    token = next(offer.price for offer in offered if offer.marked and offer.price < 1e-3)
-    assert token == pytest.approx(FREE_SHARE * 1.0)  # the cheapest of every offer: the Exalted Orb at 1.0
+def test_a_bought_start_restarts_at_its_price_and_the_reveal_keeps_its_token(data, snapshot):
+    """A bought rare of item level 1 with three suffixes at 2 Exalted Orbs (#2016): "start again" buys another at 2, so the bound
+    holds with that price. Only the Preserved Rib (1.5484), Omen of Abyssal Echoes (61.0818) and the Exalted Orb (1.0) priced, with
+    desecration. The plan: an Exalted Orb adds a prefix (the suffix side is full), movement speed with 1/4 (four prefixes of weight
+    1000); else a Rib puts a desecrated prefix slot and the reveal shows the three prefixes not held, movement speed among them, kept:
+    V = 1 + 3/4 (1.5484 + free), the mean 2 + V. The first ceiling (2) leaves Echoes out, the plan costs far less than 61, so Echoes
+    is left out as dearer than the whole plan. The free reveal keeps its token price, a millionth of the cheapest of every offer (the
+    Exalted Orb), not of the offers a ceiling kept; the mean is the same as with every offer."""
+    priced = only(snapshot, "Preserved Rib", ECHOES_NAME, "Exalted Orb")
+    plan, every = both(SPEED_1, priced, data, start=CHEAP_START, desecration=True)
+    free = Fraction(FREE_SHARE)
+    hand = 2 + 1 + Fraction(3, 4) * (Fraction("1.5484") + free)
+    assert plan.mean_cost == pytest.approx(float(hand), rel=1e-9) and every.mean_cost == pytest.approx(plan.mean_cost, rel=1e-12)
+    assert plan.start_price == 2.0 and plan.solves >= 2
+    assert [item.name for item in plan.dearer] == [f"{REVEAL} with {ECHOES_NAME}"] and plan.ceiling < 61
+    token = next(offer.price for offer in offers_for(data, BOOTS, priced, desecration=True).offered if offer.action.name == REVEAL)
+    assert token == pytest.approx(FREE_SHARE * 1.0)
     assert dict(plan.considered)[REVEAL] == token == dict(every.considered)[REVEAL]
+
+
+def test_every_state_but_the_start_starts_again(data, snapshot):
+    """The bound's premise, checked on a real search rather than declared (`Search.restarts_everywhere`): every state the walk meets
+    but the start has "start again" at the start's price, back to the start."""
+    goal = resolve_target(SMALL_RARE, data)
+    offers = offers_for(data, BOOTS, snapshot, desecration=True).offered
+    first = Item.build(data, BOOTS, 1, Rarity.NORMAL)
+    search = Search(data, goal, offers, first, 1.0, None)
+    queue, seen = [search.start], {search.start}
+    while queue and len(seen) < 300:
+        state = queue.pop(0)
+        actions = list(search.actions(state))
+        restarts = [action for action in actions if action.label == RESTART]
+        assert (restarts == []) if state == search.start else (len(restarts) == 1 and restarts[0].outcomes == ((search.start, 1),))
+        assert all(action.cost == 1.0 for action in restarts)
+        for action in actions:
+            for successor, _ in action.outcomes:
+                if successor not in seen and not search.is_goal(successor):
+                    seen.add(successor)
+                    queue.append(successor)
+    assert Search.restarts_everywhere and len(seen) >= 300
+
+
+def test_a_ladder_a_time_limit_stops_says_so(data, snapshot):
+    """Under a time net too short for the ladder (50 ms), the plan given is the best of the searches that ended, and it says a limit
+    stopped the search (OR-13): never a plan that reads as the whole search's. Too short for any plan, the refusal says so."""
+    budget = Budget(aim_seconds=None, seconds=0.05, memory_mb=None)
+    try:
+        plan = plan_target(SMALL_RARE, snapshot, data, base_price=BASE, budget=budget)
+    except PlanRefused as refused:
+        assert refused.limited and "stopped" in str(refused)
+        return
+    assert plan.stopped is not None and plan.lines()[1].startswith("The search stopped")
+    exact = plan_target(SMALL_RARE, snapshot, data, base_price=BASE)
+    assert exact.stopped is None and exact.mean_cost <= plan.mean_cost * (1 + 1e-9)

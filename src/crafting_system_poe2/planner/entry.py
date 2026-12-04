@@ -44,6 +44,7 @@ allows (the mean less and plus its certified error) and says how closely it is c
 """
 
 import dataclasses
+import gc
 import math
 from collections import deque
 from dataclasses import dataclass
@@ -61,7 +62,7 @@ from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_targ
 
 from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
 from .limits import machine_budget, solve_deadline
-from .bound import FIRST_SHARE, GROWTH, applies, upper_figure, within
+from .bound import FIRST_SHARE, GROWTH, LeftOut, applies, upper_figure, within
 from .limits import WALK_SHARE
 from .offers import (
     DESECRATION_ISSUE,
@@ -133,9 +134,10 @@ class Plan:
     not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers, left out unless the caller asks (`offers.Offers.not_asked`, #2047)
     rounds: int = 0  # solves of the reveal's reaction loop (`choice.py`); `choice.MAX_ROUNDS` and a reaction still changing: not settled
     settled: bool = True  # whether the reaction loop reached its fixed point (`choice.py`): else the plan is the last round's
-    dearer: tuple[tuple[str, float], ...] = ()  # offers left out as dearer a use than a whole plan (`bound.py`, #2047), with their prices
-    untried: tuple[tuple[str, float], ...] = ()  # offers not in this plan's search, a limit reached before (`bound.py`): above `ceiling`
-    ceiling: float | None = None  # `dearer`: the upper figure of a whole plan's mean they each cost more than; `untried`: the ceiling reached
+    dearer: tuple[LeftOut, ...] = ()  # offers left out as dearer a use than a whole plan (`bound.py`, #2047)
+    untried: tuple[LeftOut, ...] = ()  # offers above `searched` and at most `ceiling`, in no search that gave a plan (`bound.py`)
+    ceiling: float | None = None  # the upper figure of a whole plan's mean: every offer in `dearer` costs more a use
+    searched: float | None = None  # with `untried`: the dearest price a use of the search this plan is from held
     solves: int = 1  # the searches the price bound's ladder made (`bound.py`)
 
     def mean_range(self) -> tuple[float, float]:
@@ -207,18 +209,23 @@ class Plan:
         the offers a limit came before."""
         found = []
         if self.dearer:
-            names = ", ".join(f"{name} ({price:,.4g})" for name, price in self.dearer)
             found.append(
                 f"Left out, each dearer a use than a whole plan ({self.ceiling:,.4g} Exalted Orbs on average at most, the base "
-                f"included): starting again is always cheaper than using one, so none is in the cheapest plan ({BOUND_ISSUE}): {names}."
+                f"included): starting again is always cheaper than using one, so none is in the cheapest plan ({BOUND_ISSUE}): "
+                f"{_priced_names(self.dearer)}."
             )
         if self.untried:
-            names = ", ".join(f"{name} ({price:,.4g})" for name, price in self.untried)
             found.append(
-                f"Not in the search of this plan, which held the actions up to {self.ceiling:,.4g} Exalted Orbs a use: the run's limit "
-                f"was reached before a search with them found a cheaper plan, so one of them might make it cheaper ({BOUND_ISSUE}): {names}."
+                f"Not in the search this plan is from, which held the actions up to {self.searched:,.4g} Exalted Orbs a use: the search "
+                f"that held them too gave no cheaper plan it could certify within the run's limits, so one of them might make the plan "
+                f"cheaper ({BOUND_ISSUE}): {_priced_names(self.untried)}."
             )
         return found
+
+
+def _priced_names(left: tuple[LeftOut, ...]) -> str:
+    """Each offer the bound left out with its price a use, and the price's words when it is not a market price (OR-8)."""
+    return ", ".join(item.words() for item in left)
 
 
 def plan_target(
@@ -365,6 +372,8 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
     refused: PlanRefused | None = None
     solves = 0
     last_chance = False  # the step before stopped: this one walks until the walk time is spent
+    limit: Binding | None = None  # the last limit a search of the ladder reached
+    exact = False  # the ladder ended on a search that held every offer the bound keeps and reached no limit
     while True:
         full = ceiling >= dearest
         kept = offers if full else within(offers, ceiling)[0]
@@ -379,8 +388,13 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
                 best, upper, best_ceiling = plan, min(found, upper), (math.inf if full else ceiling)
         stopped = plan.stopped if plan is not None else None
         limited = stopped is not None or (refused is not None and refused.limited)
+        if limited and clock is not None and clock.bindings:
+            limit = clock.bindings[-1]  # the limit that stopped this search (`Search` binds it on the run's clock)
+        plan = None
+        gc.collect()  # the searches before hold nothing alive: their memory is the next one's (the memory net reads the process)
         if not limited:
             if full or upper <= ceiling:  # every offer the bound keeps was searched: the cheapest plan (`bound.py`)
+                exact = True
                 break
             ceiling = min(ceiling * GROWTH, upper)
             continue
@@ -395,14 +409,24 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
         last_chance = clock is not None and clock.budget.seconds is not None
     if best is None:
         assert refused is not None
+        if not full:  # the ladder ended at a ceiling under the dearest offer: the refusal names what it never searched
+            never = ", ".join(action_name(data, offer.action) for offer in within(offers, ceiling)[1])
+            raise PlanRefused(f"{refused}; not searched, dearer than {ceiling:,.4g} Exalted Orbs a use: {never}", limited=refused.limited)
         raise refused
-    dropped = within(offers, best_ceiling)[1]
-    named = tuple((action_name(data, offer.action), offer.price) for offer in dropped)
-    if not dropped:
-        return dataclasses.replace(best, solves=solves)
-    if best_ceiling >= upper:  # each costs more a use than a plan's upper figure: in no cheapest plan (`bound.py`)
-        return dataclasses.replace(best, dearer=named, ceiling=upper, solves=solves)
-    return dataclasses.replace(best, untried=named, ceiling=best_ceiling, solves=solves)
+    left = lambda chosen: tuple(LeftOut(action_name(data, offer.action), offer.price, offer.marked) for offer in chosen)  # noqa: E731
+    # not in the plan's search: each dearer a use than a plan's upper figure (in no cheapest plan, `bound.py`), or not
+    dearer = tuple(offer for offer in within(offers, best_ceiling)[1] if offer.price > upper)
+    untried = tuple(offer for offer in within(offers, best_ceiling)[1] if offer.price <= upper)
+    found = dataclasses.replace(
+        best, dearer=left(dearer), ceiling=upper if dearer else None, untried=left(untried),
+        searched=best_ceiling if untried else None, solves=solves,
+    )  # fmt: skip
+    if best.stopped is None and limit is not None and not exact:  # a later search a limit stopped: the plan is not the whole search's (OR-13)
+        found = dataclasses.replace(found, stopped=dataclasses.replace(limit, what=(
+            f"the plan is the best of the searches that ended, over the actions up to {best_ceiling:,.4g} Exalted Orbs a use; a search "
+            "with dearer ones did not end"
+        )))  # fmt: skip
+    return found
 
 
 def _walk_share(clock: Clock | None) -> float | None:
