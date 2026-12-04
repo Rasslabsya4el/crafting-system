@@ -21,7 +21,23 @@ cut by the tier's floor (`draw.py`, `currency_tier.floors`: Regal, Exalted and C
 Refused, each with its reason: a wrong rarity; a class that is never rare (Regal, Alchemy); a rare with no free side (Exalted);
 nothing removable (Chaos, Annulment); an empty pool. An Orb of Alchemy whose pool cannot give 4 mods on some order of draws is
 refused (no claim says what the game does then). A corrupted, mirrored or sanctified item is refused (`item_mark.*`, `marks.py`).
-Omens are not modelled here.
+
+The side omens (#2015), each an `omen` field of its orb, the side it acts on (`Side`), or None:
+
+- `Exalted(tier, omen, greater)`: a Sinistral or Dextral Exaltation omen draws the added mod from that side's pool only
+  (`omen.sinistral_exaltation`, `omen.dextral_exaltation`); the Greater Exaltation omen (`greater`) adds two mods one after the
+  other, each from the pool of the item as it stands, under the orb's floor (`omen.greater_exaltation`); with a side omen too,
+  both of that side (`omen.related_ones_stack`). Refused: the omen's side has no free slot (or, Greater, fewer than two free slots
+  on the sides it may add to), or some order of draws finds no mod for the second (`omen.side_omens_on_orbs`, Craft of Exile's
+  emulator's reading: the craft fails there with nothing spent);
+- `Chaos(tier, omen)`: a Sinistral or Dextral Erasure omen removes one removable mod of that side, with equal chance, then adds as
+  without it (`omen.sinistral_erasure`, `omen.dextral_erasure`). Refused: no removable mod on that side (`omen.side_omens_on_orbs`;
+  the emulator removes nothing and adds, a departure an in-game check settles);
+- `Annulment(omen)`: a Sinistral or Dextral Annulment omen removes one removable mod of that side, with equal chance
+  (`omen.sinistral_annulment`, `omen.dextral_annulment`). Refused: no removable mod on that side.
+
+Two side omens of one orb together are never an action (`omen.side_omens_on_orbs`). The omen is named in the action's name ("Exalted
+Orb with Omen of Sinistral Exaltation"). Other omens (Whittling, Homogenising, Catalysing, Greater Annulment) are not modelled here.
 """
 
 from dataclasses import dataclass, replace
@@ -47,6 +63,20 @@ ALCHEMY_SPLIT = get_rule("orb_of_alchemy.side_split")
 ANNULMENT = get_rule("orb_of_annulment.removes_one")
 ANNULMENT_REMOVAL = get_rule("orb_of_annulment.removal_uniform")
 FRACTURED = get_rule("fracturing_orb.locks_mod")
+SIDE_OMENS = get_rule("omen.side_omens_on_orbs")
+GREATER_EXALTATION = get_rule("omen.greater_exaltation")
+STACK = get_rule("omen.related_ones_stack")
+
+
+def _by_side(*ids: str, key: str) -> dict[Side, object]:
+    rules = [get_rule(rule_id) for rule_id in ids]
+    return {Side(rule.value["effect"][key]): rule for rule in rules}
+
+
+EXALTATION = _by_side("omen.sinistral_exaltation", "omen.dextral_exaltation", key="adds_side")
+ERASURE = _by_side("omen.sinistral_erasure", "omen.dextral_erasure", key="removes_side")
+ANNULMENT_OMENS = _by_side("omen.sinistral_annulment", "omen.dextral_annulment", key="removes_side")
+GREATER_ADDS = 2  # `omen.greater_exaltation`'s `value.effect.adds`; a test checks the claim still says it
 
 REGAL_FROM = Rarity(REGAL.value["from"])
 REGAL_TO = Rarity(REGAL.value["to"])
@@ -76,8 +106,27 @@ def without(item: Item, removed: Removal) -> Item:
     return replace(item, mods=tuple(mod for mod in item.mods if mod != removed))
 
 
+def removal_side(data: GameData, removed: Removal) -> Side:
+    """The side of a removable mod or unrevealed slot."""
+    return removed if isinstance(removed, Side) else Side(data.mods[removed.mod_id].generation_type)
+
+
 def _added(item: Item, mod_id: str) -> Item:
     return replace(item, mods=(*item.mods, ExplicitMod(mod_id)))
+
+
+def _with_omens(name: str, *omens: str | None) -> str:
+    named = [omen for omen in omens if omen is not None]
+    return name if not named else f"{name} with {' and '.join(named)}"
+
+
+def _side_draws(data: GameData, item: Item, floor: int | None, lump: Lump | None, side: Side | None) -> str | list[tuple[str, int]]:
+    """`draws`, kept to the mods of `side` when one is given."""
+    found = draws(data, item, floor, lump)
+    if isinstance(found, str) or side is None:
+        return found
+    kept_side = [(mod_id, weight) for mod_id, weight in found if data.mods[mod_id].generation_type == side.value]
+    return kept_side or f"no {side} can roll on this {item.rarity} item (item level {item.item_level})"
 
 
 class _Orb:
@@ -127,13 +176,24 @@ class Regal(_Orb):
 
 @dataclass(frozen=True, slots=True)
 class Exalted(_Orb):
-    """An Exalted Orb of `tier`: one more mod on a rare item with a free side."""
+    """An Exalted Orb of `tier`: one more mod on a rare item with a free side. `omen`, the side a Sinistral or Dextral Exaltation
+    omen keeps the add to (`EXALTATION`), or None; `greater`, whether an Omen of Greater Exaltation makes it two adds."""
 
     tier: OrbTier = OrbTier.PLAIN
+    omen: Side | None = None
+    greater: bool = False
 
     @property
     def name(self) -> str:
-        return label(self.tier, "Exalted Orb")
+        return _with_omens(label(self.tier, "Exalted Orb"), *self.omen_names)
+
+    @property
+    def omen_names(self) -> tuple[str, ...]:
+        """The English names of the omens used with it (their claims' `value.item`), the Greater one first."""
+        found = [GREATER_EXALTATION.value["item"]] if self.greater else []
+        if self.omen is not None:
+            found.append(EXALTATION[self.omen].value["item"])
+        return tuple(found)
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)
@@ -144,21 +204,58 @@ class Exalted(_Orb):
             return f"{self.name} needs a {EXALTED_ON} item, this one is {item.rarity} ({EXALTED.id})"
         if all(item.free(data, side) <= 0 for side in Side):
             return f"the {item.rarity} item has no free prefix or suffix ({EXALTED.id})"
-        found = draws(data, item, floor_of("exalted_orb", self.tier), lump)
-        if isinstance(found, str):
-            return found
-        return distribution([(_added(item, mod_id), weight) for mod_id, weight in found])
+        adds = GREATER_ADDS if self.greater else ADDS
+        sides = Side if self.omen is None else (self.omen,)
+        room = sum(max(item.free(data, side), 0) for side in sides)
+        if room < adds:
+            where = "free prefix or suffix slots" if self.omen is None else f"free {self.omen} slots"
+            rules = ", ".join(rule.id for rule in self._rules())
+            return f"{self.name} adds {adds} mod(s) and the item has {room} {where} ({rules}, {SIDE_OMENS.id})"
+        floor = floor_of("exalted_orb", self.tier)
+        if adds == 1:
+            found = _side_draws(data, item, floor, lump, self.omen)
+            if isinstance(found, str):
+                return found if self.omen is None else f"{found} ({EXALTATION[self.omen].id}, {SIDE_OMENS.id})"
+            return distribution([(_added(item, mod_id), weight) for mod_id, weight in found])
+        level: dict[Item, Fraction] = {item: Fraction(1)}
+        for drawn in range(adds):
+            following: dict[Item, Fraction] = {}
+            for made, probability in level.items():
+                found = _side_draws(data, made, floor, lump, self.omen)
+                if isinstance(found, str):
+                    return f"{self.name} adds {adds} mods, and after {drawn} of them {found} ({GREATER_EXALTATION.id}, {SIDE_OMENS.id})"
+                total = sum(weight for _, weight in found)
+                for mod_id, weight in found:
+                    made_next = _added(made, mod_id)
+                    following[made_next] = following.get(made_next, Fraction(0)) + probability * Fraction(weight, total)
+            level = following
+        return merged(level)
+
+    def _rules(self) -> tuple:
+        found = [GREATER_EXALTATION] if self.greater else []
+        if self.omen is not None:
+            found.append(EXALTATION[self.omen])
+        if self.greater and self.omen is not None:
+            found.append(STACK)
+        return tuple(found) or (EXALTED,)
 
 
 @dataclass(frozen=True, slots=True)
 class Chaos(_Orb):
-    """A Chaos Orb of `tier`: one random mod of a rare item removed, then one added."""
+    """A Chaos Orb of `tier`: one random mod of a rare item removed, then one added. `omen`, the side a Sinistral or Dextral
+    Erasure omen keeps the removal to (`ERASURE`), or None."""
 
     tier: OrbTier = OrbTier.PLAIN
+    omen: Side | None = None
 
     @property
     def name(self) -> str:
-        return label(self.tier, "Chaos Orb")
+        return _with_omens(label(self.tier, "Chaos Orb"), self.omen_name)
+
+    @property
+    def omen_name(self) -> str | None:
+        """The omen's English name (its claim's `value.item`), or None for no omen."""
+        return None if self.omen is None else ERASURE[self.omen].value["item"]
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:
         item.validate(data)
@@ -170,6 +267,13 @@ class Chaos(_Orb):
         removals = removable(item)
         if not removals:
             return f"the item has no mod a {self.name} can remove: fractured mods stay ({CHAOS.id}, {FRACTURED.id})"
+        if self.omen is not None:
+            removals = tuple(removed for removed in removals if removal_side(data, removed) is self.omen)
+            if not removals:
+                return (
+                    f"{self.name} removes a {self.omen}, and the item has no {self.omen} it can remove "
+                    f"({ERASURE[self.omen].id}, {SIDE_OMENS.id}, {FRACTURED.id})"
+                )
         floor = floor_of("chaos_orb", self.tier)  # on the added mod only (`chaos_orb.floor_on_added_only`)
         parts: dict[Item, Fraction] = {}
         for removed in removals:
@@ -234,11 +338,19 @@ class Alchemy(_Orb):
 
 @dataclass(frozen=True, slots=True)
 class Annulment(_Orb):
-    """An Orb of Annulment: one random mod of a magic or rare item removed."""
+    """An Orb of Annulment: one random mod of a magic or rare item removed. `omen`, the side a Sinistral or Dextral Annulment omen
+    keeps the removal to (`ANNULMENT_OMENS`), or None."""
+
+    omen: Side | None = None
 
     @property
     def name(self) -> str:
-        return "Orb of Annulment"
+        return _with_omens("Orb of Annulment", self.omen_name)
+
+    @property
+    def omen_name(self) -> str | None:
+        """The omen's English name (its claim's `value.item`), or None for no omen."""
+        return None if self.omen is None else ANNULMENT_OMENS[self.omen].value["item"]
 
     def _made(self, data: GameData, item: Item, lump: Lump | None) -> str | tuple[Outcome, ...]:  # noqa: ARG002 (no draw)
         item.validate(data)
@@ -251,6 +363,13 @@ class Annulment(_Orb):
         removals = removable(item)
         if not removals:
             return f"the item has no mod an {self.name} can remove: fractured mods stay ({ANNULMENT.id}, {FRACTURED.id})"
+        if self.omen is not None:
+            removals = tuple(removed for removed in removals if removal_side(data, removed) is self.omen)
+            if not removals:
+                return (
+                    f"{self.name} removes a {self.omen}, and the item has no {self.omen} it can remove "
+                    f"({ANNULMENT_OMENS[self.omen].id}, {SIDE_OMENS.id}, {FRACTURED.id})"
+                )
         parts: dict[Item, Fraction] = {}
         for removed in removals:
             left = without(item, removed)

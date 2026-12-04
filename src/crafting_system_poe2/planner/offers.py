@@ -8,7 +8,12 @@ the rare key and grow the search 3 to 4 times on the reference boots (#1936), so
 essence that names no mod on the class can act on no item of the base and is not listed. With a Perfect or Corrupted essence come
 its two uses with a Crystallisation omen (`ReplaceWithEssence.omen`, #1934), offered when the essence is and both the essence and
 the omen are priced, at the sum of the two prices (the omen is used up with the essence); an omen with no price stands once in
-`unpriced`, and, not asked, once in `not_offered`. An action is priced by
+`unpriced`, and, not asked, once in `not_offered`. The side omens of the rare orbs (#2015, `actions/rare.py`): each Exalted Orb
+with the Sinistral, Dextral and Greater Exaltation omens and with Greater and one side omen together (`omen.related_ones_stack`),
+each Chaos Orb with the Sinistral and Dextral Erasure omens, the Orb of Annulment with the Sinistral and Dextral Annulment omens, each
+offered when the orb and every omen it names are priced, at the sum of the prices (an omen is used up by the orb,
+`omen.consumed_by_next_match`), with the words of each price that is not a market price; they follow the other offers. An omen with
+no price stands once in `unpriced` and no offer names it. An action is priced by
 its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
 name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
 A price that is not a market price is offered at its figure and marked (OR-8, #1947): a thin line (`PriceEntry.thin`, fewer trades
@@ -40,6 +45,8 @@ from crafting_system_poe2.actions import (
     Transmutation,
 )
 from crafting_system_poe2.actions.essence import CRYSTALLISATION, REPLACING
+from crafting_system_poe2.actions.rare import ANNULMENT_OMENS, ERASURE, EXALTATION, GREATER_EXALTATION
+from crafting_system_poe2.items import Side
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.prices.price_file import PriceEntry, PriceFile, base_price, is_price
 
@@ -104,7 +111,32 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_ess
             elif not replacing_essences:
                 why = f"{omen} acts with a Perfect or Corrupted essence ({rule.id}) and is offered only with one ({NOT_BY_DEFAULT_ISSUE})"
                 not_offered.append(Unpriced(omen, why, price_words(entry, prices)))
-    return Offers(tuple(offered), tuple(unpriced), tuple(not_offered))
+    side_offers, side_unpriced = _orb_omens(prices)
+    return Offers(tuple(offered + side_offers), tuple(unpriced + side_unpriced), tuple(not_offered))
+
+
+def _orb_omens(prices: PriceFile) -> tuple[list[Offer], list[Unpriced]]:
+    """The rare orbs with their side omens (see the module docstring): the offers, and each omen with no price, once."""
+    greater = GREATER_EXALTATION.value["item"]
+    actions: list[tuple[Action, str, tuple[str, ...]]] = []
+    for tier in OrbTier:
+        orb = Exalted(tier).name
+        actions += [(Exalted(tier, side), orb, (EXALTATION[side].value["item"],)) for side in Side]
+        actions.append((Exalted(tier, None, True), orb, (greater,)))
+        actions += [(Exalted(tier, side, True), orb, (greater, EXALTATION[side].value["item"])) for side in Side]
+    actions += [(Chaos(tier, side), Chaos(tier).name, (ERASURE[side].value["item"],)) for tier in OrbTier for side in Side]
+    actions += [(Annulment(side), Annulment().name, (ANNULMENT_OMENS[side].value["item"],)) for side in Side]
+    offered = []
+    for action, orb, omens in actions:
+        entries = [(good, prices.prices.get(good)) for good in (orb, *omens)]
+        if any(entry is None for _, entry in entries):
+            continue
+        words = [(good, price_words(entry, prices)) for good, entry in entries]
+        marked = "; ".join(f"{good}: {said}" for good, said in words if said) or None
+        offered.append(Offer(action, sum(entry.exalted for _, entry in entries), marked))
+    omen_names = [greater] + [rule.value["item"] for rules in (EXALTATION, ERASURE, ANNULMENT_OMENS) for rule in rules.values()]
+    unpriced = [Unpriced(omen, _why_unpriced(prices, omen)) for omen in omen_names if omen not in prices.prices]
+    return offered, unpriced
 
 
 def _with_omens(action: ReplaceWithEssence, name: str, entry: PriceEntry, prices: PriceFile) -> list[Offer]:

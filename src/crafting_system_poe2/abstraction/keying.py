@@ -35,6 +35,20 @@ actions that act on a rare item and read the item do it so:
 
 So every action gives X and Y the same distribution over keys, and the goal check the same verdict: the search may keep either.
 
+The side omens of the rare orbs (#2015, `actions/rare.py`) keep the orbs in `POOL_ONLY_ON_A_RARE`, since what they read is still
+only the pool and the slots per side:
+
+- a side-restricted removal (Chaos with a Sinistral or Dextral Erasure omen, Annulment with a Sinistral or Dextral Annulment omen)
+  is uniform over the removable slots of one side; the key holds each slot's side (an explicit slot's, a `Junk`'s, an unrevealed
+  slot's), so X and Y have as many removable slots on that side, and removing a slot of one key from each leaves items of one key.
+  Whether it is refused reads only whether that side has a removable slot (a junk slot is never fractured): the same on X and Y;
+- a side-restricted add (Exalted with a Sinistral or Dextral Exaltation omen) draws from the pool's mods of one side: the argument
+  above restricted to that side, whose weights `Junk` holds per side; whether it is refused reads that side's free slots;
+- a double add (the Greater Exaltation omen, with or without a side omen) is two such adds one after the other, each from the item
+  as it stands: the first gives X and Y the same distribution over keys, and the second, from items of one key, again; whether it is
+  refused reads the free slots and whether some order of draws finds an empty pool, both of the key. Its floor is the orb's, among
+  the floors `Junk` is weighed under.
+
 Part 1 and 2 hold for the actions `reads_only_the_pool_on_a_rare` lists. A Perfect or Corrupted essence (`ReplaceWithEssence`,
 #1920) reads of a rare two things more, and while one is offered the key keeps them (`READS_CRAFTED_AND_ITS_GROUPS`):
 

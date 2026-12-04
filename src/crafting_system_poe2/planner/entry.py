@@ -14,7 +14,13 @@ The start base's price is `offers.start_price`'s: the price file's for a normal 
 read on the trade site, #1876, #1893), with its source and date in `start_fact`; without one, a price the caller states (`base_price`,
 labelled as stated).
 
-Refused, with the reason in words (`PlanRefused`): a start base with no price in the price file and none stated (the reason says how
+A bought start (`start`, a `start.BoughtStart`, #2016): the search begins at an item the player buys with mods on it, at the price
+the caller states for it (`StatedPrice`, read on a trade listing), and every "start again" buys another such item at that price; the
+start's line names the item, its mods and "stated by the caller: <source>". A bought start that already meets the target is a plan
+of no step whose mean cost is its price. Without one, the start is the normal base above, the same code.
+
+Refused, with the reason in words (`PlanRefused`): a bought start `start.start_item` refuses (a base, item level or limit raise
+other than the target's, a corrupted, mirrored or sanctified item, an item `Item.validate` refuses), a start base with no price in the price file and none stated (the reason says how
 a base is priced, #1892), a
 target the base cannot hold (the `TargetError` of `resolve_target`), and a
 target no sequence of the offered actions reaches from the start (the reason says how many states were searched, which actions
@@ -55,6 +61,7 @@ from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_targ
 from .limits import machine_budget, solve_deadline
 from .offers import NOT_BY_DEFAULT_ISSUE, NoStartPrice, StatedPrice, Unpriced, action_name, offers_for, start_price
 from .search import NO_RESET, Move, Search, stop_words
+from .start import BoughtStart, StartRefused, start_item
 
 NOT_PROVED = "best plan found, not proved"
 CERTIFIED = 1e-6  # OR-32's note: a plan's mean is certified to one part in a million of itself (the solver's own accept bound)
@@ -100,6 +107,7 @@ class Plan:
     not_offered: tuple[Unpriced, ...] = ()  # priced actions left out unless the caller asks (`offers.Offers.not_offered`)
     crafted_kept: bool = False  # the search's key keeps the crafted mark on a rare (`Keying.crafted`, #1920): its words mark it (#1935)
     junk_merged: bool = True  # the key holds a junk mod as its side and pool weights (`Keying.reader` None): its words say so
+    bought: BoughtStart | None = None  # the item bought with mods on it the plan starts from (#2016); None: a normal base
 
     def mean_range(self) -> tuple[float, float]:
         """The mean cost less and plus its certified error: the base's price is a price, the start's value carries `error_bound`."""
@@ -125,7 +133,12 @@ class Plan:
             words = stop_words(self.stopped)
             found.append(f"{words[:1].upper()}{words[1:]}.")
         price = f"{self.start_price:.4g} Exalted Orbs" + (f" ({self.start_fact})" if self.start_fact else "")
-        found.append(f"Buy a normal {self.base_name}, item level {self.target.item_level}: {price}.")
+        if self.bought is None:
+            found.append(f"Buy a normal {self.base_name}, item level {self.target.item_level}: {price}.")
+        else:
+            found.append(f"Buy {self.bought.words(self.base_name)}: {price}.")
+            if not self.steps:
+                found.append("It meets the target as bought: no step.")
         by_move: dict[Move, list[Step]] = {}
         for step in self.steps:
             by_move.setdefault(step.move, []).append(step)
@@ -136,7 +149,8 @@ class Plan:
             where += f" and {len(steps) - 1} other states" if len(steps) > 1 else ""
             mark = None if move.restart else marks.get(move.action)
             price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
-            found.append(f"{move.words(self.base_name)} ({price}): on {where}.")
+            words = move.words(self.base_name) if not (move.restart and self.bought) else "buy another such item and start again"
+            found.append(f"{words} ({price}): on {where}.")
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
@@ -154,17 +168,25 @@ def plan_target(
     base_price: StatedPrice | None = None,
     budget: Budget | None = None,
     replacing_essences: bool = False,
+    start: BoughtStart | None = None,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
     start base's price when the price file has none for the target's item level, with its source (`offers.start_price`). `budget` is
     the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own.
-    `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936)."""
+    `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936). `start` is an
+    item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
-        return _plan(target, prices, data, base_price, clock, replacing_essences)
+        return _plan(target, prices, data, base_price, clock, replacing_essences, start)
 
 
 def _plan(
-    target: Target, prices: PriceFile, data: GameData, base_price: StatedPrice | None, clock: Clock | None, replacing_essences: bool
+    target: Target,
+    prices: PriceFile,
+    data: GameData,
+    base_price: StatedPrice | None,
+    clock: Clock | None,
+    replacing_essences: bool,
+    bought: BoughtStart | None = None,
 ) -> Plan:
     try:
         goal = resolve_target(target, data)
@@ -172,31 +194,41 @@ def _plan(
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
     offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences)
-    try:
-        price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
-    except NoStartPrice as error:
-        raise PlanRefused(str(error)) from error
-    start_item = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
-    search = Search(data, goal, offers.offered, start_item, price, clock)
+    if bought is None:
+        try:
+            price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
+        except NoStartPrice as error:
+            raise PlanRefused(str(error)) from error
+        first = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL, raised=target.raised)
+        start_words = f"a normal {base_name} of item level {target.item_level}"
+    else:
+        try:
+            first = start_item(data, target, bought)
+        except StartRefused as error:
+            raise PlanRefused(str(error)) from error
+        price, fact = bought.price.exalted, f"stated by the caller: {bought.price.source}"
+        start_words = f"the bought start, {bought.words(base_name)}"
+    search = Search(data, goal, offers.offered, first, price, clock)
     considered = tuple((action_name(data, offer.action), offer.price) for offer in offers.offered)
     marked = tuple((action_name(data, offer.action), offer.marked) for offer in offers.offered if offer.marked)
     try:
         solution = _solved(search, clock)
     except ConvergenceError as error:  # `Late` too (#1905, #1906; OR-13, OR-33)
-        raise PlanRefused(_not_solved(target, base_name, search, considered, offers.unpriced, error, clock)) from error
+        raise PlanRefused(_not_solved(start_words, search, considered, offers.unpriced, error, clock, bought)) from error
     value = solution.values[search.start]
     if not math.isfinite(value):
         if search.stopped is not None:
-            raise PlanRefused(_stopped_before_a_plan(target, base_name, search, considered, offers.unpriced))
-        raise PlanRefused(_unreachable(target, base_name, search, considered, offers.unpriced))
+            raise PlanRefused(_stopped_before_a_plan(start_words, search, considered, offers.unpriced, bought))
+        raise PlanRefused(_unreachable(start_words, search, considered, offers.unpriced, bought))
     stopped = None
     if search.stopped is not None:
         stopped = dataclasses.replace(search.stopped, what=(
-            f"the plan is the best found over the {search.built:,} states it built, and a state past them starts again on a new base"
+            f"the plan is the best found over the {search.built:,} states it built, and a state past them starts again on "
+            + ("a new base" if bought is None else "another such bought item")
         ))  # fmt: skip
     steps = []
     seen = {search.start}
-    queue = deque([search.start])
+    queue = deque([] if search.is_goal(search.start) else [search.start])  # a bought start may meet the target as bought (#2016)
     while queue:
         state = queue.popleft()
         action = solution.policy[state]
@@ -210,7 +242,7 @@ def _plan(
     return Plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
-        crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None,
+        crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None, bought=bought,
     )  # fmt: skip
 
 
@@ -229,15 +261,17 @@ def _solved(search: Search, clock: Clock | None) -> Solution[State]:
     )
 
 
-def _stopped_before_a_plan(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
+def _stopped_before_a_plan(start_words: str, search: Search, considered, unpriced, bought: BoughtStart | None) -> str:
     stop = stop_words(dataclasses.replace(search.stopped, what=NO_PLAN))  # type: ignore[arg-type]
     return (
-        f"{stop}; no plan from a normal {base_name} of item level {target.item_level} reached the target over the {search.built:,} "
-        f"states it built (of the {len(search.item_of):,} it knew), {_reached(target, search, considered, unpriced)}"
+        f"{stop}; no plan from {start_words} reached the target over the {search.built:,} "
+        f"states it built (of the {len(search.item_of):,} it knew), {_reached(search, considered, unpriced, bought)}"
     )
 
 
-def _not_solved(target: Target, base_name: str, search: Search, considered, unpriced, error: ConvergenceError, clock) -> str:
+def _not_solved(
+    start_words: str, search: Search, considered, unpriced, error: ConvergenceError, clock, bought: BoughtStart | None
+) -> str:
     """The refusal of a solve that did not end (`Late`, past `AFTER_NET` of the time net) or could not certify its values."""
     walk = "" if search.stopped is None else f"{stop_words(dataclasses.replace(search.stopped, what=''))}; "  # type: ignore[arg-type]
     if isinstance(error, Late):
@@ -257,18 +291,19 @@ def _not_solved(target: Target, base_name: str, search: Search, considered, unpr
             f"the solve over the {len(search.item_of):,} states the search knew could not certify its values (a certified relative "
             f"error of {error.error_bound:.3g}, {allowed}), so no plan is given with a mean that is not certified: {error}"
         )
-    return f"{walk}{why}; the search started from a normal {base_name} of item level {target.item_level}, {_reached(target, search, considered, unpriced)}"
+    return f"{walk}{why}; the search started from {start_words}, {_reached(search, considered, unpriced, bought)}"
 
 
-def _unreachable(target: Target, base_name: str, search: Search, considered, unpriced) -> str:
+def _unreachable(start_words: str, search: Search, considered, unpriced, bought: BoughtStart | None) -> str:
     return (
-        f"no sequence of the offered actions reaches the target from a normal {base_name} of item level {target.item_level}: "
-        f"the search went through {len(search.item_of)} states, {_reached(target, search, considered, unpriced)}"
+        f"no sequence of the offered actions reaches the target from {start_words}: "
+        f"the search went through {len(search.item_of)} states, {_reached(search, considered, unpriced, bought)}"
     )
 
 
-def _reached(target: Target, search: Search, considered, unpriced) -> str:
+def _reached(search: Search, considered, unpriced, bought: BoughtStart | None) -> str:
     """The most requirements one item met, the restart, and what was offered and left out: the tail of a refusal."""
+    target = search.goal.target
     wanted = len(search.goal.accepted)
     best = max(wanted - len(search.goal.check(item, search.data).missing) for item in search.item_of.values())
     rarity = "" if any(item.rarity is target.rarity for item in search.item_of.values()) else (
@@ -277,8 +312,9 @@ def _reached(target: Target, search: Search, considered, unpriced) -> str:
     offered = ", ".join(name for name, _ in considered) or "none"
     left_out = f"; left out for want of a price: {', '.join(item.name for item in unpriced)}" if unpriced else ""
     return (
-        f"and the most requirements one item met at once was {best} of {wanted}{rarity}; a failed try restarts on a new base "
-        f"({NO_RESET.id}). Offered: {offered}{left_out}"
+        f"and the most requirements one item met at once was {best} of {wanted}{rarity}; a failed try restarts on "
+        + ("a new base" if bought is None else "another such bought item")
+        + f" ({NO_RESET.id}). Offered: {offered}{left_out}"
     )
 
 
