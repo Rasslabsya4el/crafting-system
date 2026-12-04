@@ -21,7 +21,7 @@ def test_the_planner_offers_each_replacing_essence_with_each_priced_omen_at_the_
     price plus the omen's (Essence of Horror 248.3 thin, Omen of Sinistral Crystallisation 248.3, Omen of Dextral Crystallisation
     41.7492, both market prices in the snapshot); the plan names the pair, and the thin essence's words stay on it."""
     asked = offers_for(data, BOOTS, snapshot, replacing_essences=True)
-    pairs = {action_name(data, offer.action): offer for offer in asked.offered if getattr(offer.action, "omen", None)}
+    pairs = {action_name(data, offer.action): offer for offer in asked.offered if _essence_omen(offer.action)}
     essences = {data.essences[offer.action.essence_id].name for offer in asked.offered if isinstance(offer.action, ReplaceWithEssence)}
     assert set(pairs) == {f"{essence} with {omen}" for essence in essences for omen in (SINISTRAL, DEXTRAL)}
     horror = snapshot.prices["Essence of Horror"]
@@ -31,15 +31,16 @@ def test_the_planner_offers_each_replacing_essence_with_each_priced_omen_at_the_
     assert sinistral.price == pytest.approx(248.3 + 248.3)
     assert pairs[f"Essence of Horror with {DEXTRAL}"].price == pytest.approx(248.3 + 41.7492)
     assert sinistral.marked == f"Essence of Horror: {horror.words(snapshot)}"
-    assert not asked.not_offered and not any(item.name in (SINISTRAL, DEXTRAL) for item in asked.unpriced)
+    assert [item.name for item in asked.not_offered] == ["Fracturing Orb"]  # offered only when asked for itself (#2042)
+    assert not any(item.name in (SINISTRAL, DEXTRAL) for item in asked.unpriced)
 
 
 def test_an_omen_with_no_price_is_left_out_once_and_its_pairs_not_offered(data, snapshot):
     prices = dataclasses.replace(snapshot, prices={name: entry for name, entry in snapshot.prices.items() if name != DEXTRAL})
     asked = offers_for(data, BOOTS, prices, replacing_essences=True)
     assert [item.name for item in asked.unpriced].count(DEXTRAL) == 1
-    assert not any(getattr(offer.action, "omen", None) is Side.SUFFIX for offer in asked.offered)
-    assert any(getattr(offer.action, "omen", None) is Side.PREFIX for offer in asked.offered)
+    assert not any(_essence_omen(offer.action) is Side.SUFFIX for offer in asked.offered)
+    assert any(_essence_omen(offer.action) is Side.PREFIX for offer in asked.offered)
 
 
 def test_not_asked_the_omens_stand_once_each_among_the_goods_offered_only_when_asked(data, snapshot):
@@ -47,3 +48,8 @@ def test_not_asked_the_omens_stand_once_each_among_the_goods_offered_only_when_a
     assert not any(isinstance(offer.action, ReplaceWithEssence) for offer in default.offered)
     left_out = [item.name for item in default.not_offered]
     assert left_out[-2:] == [SINISTRAL, DEXTRAL] and left_out.count(SINISTRAL) == 1
+
+
+def _essence_omen(action):
+    """The Crystallisation omen's side of a Perfect or Corrupted essence's offer; None for any other offer (an orb's side omen too)."""
+    return action.omen if isinstance(action, ReplaceWithEssence) else None
