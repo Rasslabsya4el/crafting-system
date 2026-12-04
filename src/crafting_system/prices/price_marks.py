@@ -122,7 +122,7 @@ def uses_text(uses: float) -> str:
     """How many of a good the plan uses, as every line of a page says it: three significant digits ("3,620", "36.8", "9.53"), the rounding of
     the steps' own counts (`_route_view.count`), so one count reads one way on the buy list, the prices and the step (#2014: Alteration "about
     3,625" beside "≈ 3,620 uses"). A market's depth is another figure and keeps `units_text`."""
-    return significant_text(uses)[0]
+    return significant_text(uses)[0] if math.isfinite(uses) else units_text(uses)  # a count not computed: the callers word it, never a crash
 
 
 def chaos_text(chaos: float) -> str:
