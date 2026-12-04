@@ -4075,36 +4075,61 @@ class _View:
             _plain("Note", *notes),
         ))
 
-    def thrown(self, step: Step, edge: Edge) -> tuple[list[int], bool]:
-        """The wanted mods the items of `edge` hold that the step it leads to throws away there, and whether that step rerolls (#1954).
+    def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool]:
+        """The wanted mods the items of `edge` hold that the step it leads to throws away there, in words, and whether that step rerolls
+        (#1954).
 
         A use's own loss is the edge's `lost`, said on its "On failure" line; this is what the next step does to what is left: a step that
         rerolls the item (`rerolls`: an essence, a Chaos Orb, a reforge) throws away a held wanted mod that one of its outcomes, from an item
         of the edge, lacks (one it always keeps, a fractured mod or the essence's own, stays); any other step one that every outcome lacks
-        (an Orb of Scouring). Read from the plan's own outcomes of the next step's action on each item. ([], False) for a goal, a loop on
-        the step itself, a restart (the item is given up, said as such) and a step with no action."""
+        (an Orb of Scouring). Read from the plan's own outcomes of the next step's action on each item. A member of a k-of-n group is read by
+        the count of members met, never by which: the abstraction holds a group's members alike, and a state may name another member for
+        the same mod (R13: a Fire Resistance read as a Cold one after a Remove Crafted Mods); it is said as one of the group. ([], False) for
+        a goal, a loop on the step itself, a restart (the item is given up, said as such) and a step with no action."""
         if edge.kind not in ("forward", "failure") or edge.to is None or edge.to == step.number or self.restarts(edge):
             return [], False
         there = self.flow.steps[edge.to - 1]
         if there.action is None:
             return [], False
         rerolls = self.rerolls(there)
-        thrown: set[int] = set()
+        own = set(edge.lost)
+        leaves: set[int] = set()
+        groups: set[tuple[int, ...]] = set()
+        index = self.__dict__.get("_state_index")
+        if index is None:
+            index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
+        chain = self.chain
+        met = _met(chain)  # rows: the chain's states, then its goals (`m + j`)
+        kernels = chain.kernels
+        seen: set[tuple[int, bytes]] = set()
         for state in edge.states:
-            action = self.inp.policy.get(state)
-            if action is None or self.ab.is_goal(state):
+            row = index.get(state)
+            if row is None or chain.kernel[row] < 0:
                 continue
-            after = [successor for successor, weight in action.outcomes if weight > 0 and not self.ab.is_goal(successor)]
-            if not after:
+            k = int(chain.kernel[row])
+            held = met[row]
+            if (k, held.tobytes()) in seen:  # what the next step throws away depends on the item only through its kernel and the leaves it meets
                 continue
-            every = sum(1 for successor, weight in action.outcomes if weight > 0)
-            for i, status in enumerate(state.status):
-                if status is not Status.PASSING:
+            seen.add((k, held.tobytes()))
+            span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
+            succ = kernels.k_succ[span][kernels.k_prob[span] > 0]
+            after = succ[succ < chain.m]  # a goal keeps every wanted mod
+            if not len(after):
+                continue
+            for i in np.flatnonzero(held):
+                i = int(i)
+                if i in own:
                     continue
-                gone = sum(1 for successor in after if successor.status[i] is not Status.PASSING)
-                if gone and (rerolls or gone == every):
-                    thrown.add(i)
-        return sorted(thrown - set(edge.lost)), rerolls
+                group = self.leaf_group(i)
+                members = [i] if group is None else list(group[1])
+                if group is not None and tuple(members) in groups:
+                    continue
+                gone = int((met[after][:, members].sum(axis=1) < held[members].sum()).sum())
+                if gone and (rerolls or gone == len(succ)):
+                    (leaves.add(i) if group is None else groups.add(tuple(members)))
+        words = [self.tier_named(i) for i in sorted(leaves)]
+        words += ["one of " + _and([self.tier_named(i) for i in members], "or") for members in sorted(groups)]
+        return list(dict.fromkeys(words)), rerolls
 
     def thrown_lines(self, step: Step) -> list[str]:
         """One note per step the uses of `step` send the item on to that throws away wanted mods it holds (`thrown`): R24 step 4's Exalted
@@ -4115,17 +4140,17 @@ class _View:
         for edge in step.edges:
             lost, rerolls = self.thrown(step, edge)
             if lost:
-                place = places.setdefault(edge.to, [set(), 0.0, rerolls])
-                place[0].update(lost)
+                place = places.setdefault(edge.to, [[], 0.0, rerolls])
+                place[0].extend(word for word in lost if word not in place[0])
                 place[1] += edge.chance
         lines = []
         of = "the items go on to" if self.wipe_senders(step) else "uses send the item to"  # a start over's second orb: its row reads what the orb made, no use (#1961)
         for to, (lost, share, rerolls) in sorted(places.items()):
-            names = _and(list(dict.fromkeys(self.tier_named(i) for i in sorted(lost))), "or")
+            there = self.flow.steps[to - 1]
             what = "rerolls the item" if rerolls else "takes mods off the item"
             lines.append(
-                f"{chance_text(share)} of {of} step {to + 1}, whose {self.title(self.flow.steps[to - 1].action, self.flow.steps[to - 1])} {what}: "
-                f"any of {names} the item holds there is thrown away" + (" (the reroll may make it again)" if rerolls else "")
+                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: any of "
+                f"{_and(lost, 'or')} the item holds there is thrown away" + (" (the reroll may make it again)" if rerolls else "")
             )
         return lines
 

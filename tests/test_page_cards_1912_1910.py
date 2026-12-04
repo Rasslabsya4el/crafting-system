@@ -93,7 +93,7 @@ def test_a_start_over_in_two_orbs_gives_the_step_with_both_orbs():
     assert "What it does The Orb of Transmutation of step 6 makes a normal item magic" in seven
     assert "After each use" not in seven and "After it Look at the item" in seven
     # its note of what the next reroll throws away counts the items, not uses of a row that has none (checker on #1954)
-    assert "of uses send the item" not in seven and re.search(r"of the items go on to step \d+, whose .* rerolls the item", seven), seven
+    assert "of uses send the item" not in seven and re.search(r"of the items go on to step \d+ \(.*\), which rerolls the item", seven), seven
 
 
 def _row(number: int, title: str, cost: float, uses: float | None = None, second=None) -> StepRow:
