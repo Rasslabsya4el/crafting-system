@@ -6,8 +6,8 @@ Hand-worked numbers (from the excerpt's records, repoe-fork 0.5.5.10), on Tasali
   TimeInfluenceMovementSpeed1 is of the same group but rolls only on chronomancy, so it is no rung here.
 - FireResist1..8 (levels 1, 12, 24, 36, 48, 60, 71, 82): FireResist8 tier 1; at item level 70 the best is FireResist6, tier 3.
   ColdResist and LightningResist have 8 rungs too, with their 8th at level 82.
-- ChaosResist1..6 (levels 16, 30, 44, 56, 68, 81; 4-7% to 24-27%): ChaosResist4 (16-19%; the guide's 18% is its example roll) is tier 3. The hand
-  wraps' ChaosResistance mods have no spawn tag, so they are no rung.
+- ChaosResist1..6 (levels 16, 30, 44, 56, 68, 81; 4-7% to 24-27%): ChaosResist4 (16-19%; the guide's 18% is its example roll)
+  is tier 3. The hand wraps' ChaosResistance mods have no spawn tag, so they are no rung.
 - ReducedAilmentDuration has three ladders on these boots: ReducedFreezeDuration, ReducedChillDuration, ReducedShockDuration.
 - Capacity (claims `affix_count.*`): magic 1 + 1, rare 3 + 3.
 """
