@@ -5,7 +5,7 @@ small amulet pool of `test_pattern_imprint.py` (a magic amulet, three wanted mod
 Annulment, the imprint and the restore under the cap of one):
 
 * with the rule off (the abstraction's default) no imprint is left out; with it on, an imprint of an item holding no mod, an unwanted mod,
-  a crafted one or not the rarest wanted mod is left out, one of wanted mods alone with the rarest among them is not, a restore never is;
+  a crafted one (other than a lock or a tag filter, `test_imprint_metamod_2036.py`) or not the rarest wanted mod is left out, one of wanted mods alone with the rarest among them is not, a restore never is;
 * the kernel never reads it, so a given route that imprints elsewhere is walked as the game plays it;
 * through the envelope search the rule removes options only: the mean is never below the search without it, the answer names the
   imprint it left out (`Prunings`, a limit that says the plan is the best found, not proved the cheapest).
