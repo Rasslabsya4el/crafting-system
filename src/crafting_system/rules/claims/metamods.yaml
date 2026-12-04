@@ -36,12 +36,16 @@ rules:
     date_checked: 2026-10-30
 
   - id: metamods.harvest_filters_first_added_mod
-    statement: "On a Harvest reforge the Attack and Caster metamods filter the first added mod only; the draws that follow are not filtered (Craft of Exile's implementation). The first added mod is the guaranteed one of a tagged reforge or of the influence reforge, and the first drawn mod of the two likelihood reforges; a reforge whose first mod has no allowed candidate is refused."
-    source_kind: coe
-    url: https://github.com/Rasslabsya4el/crafting-system/issues/28#issuecomment-6531044052
-    quote: "D8 Attack/Caster locks on a Harvest reforge apply to the first added mod only (Harvest O-02, bench O-03)"
-    patch_verified: "3.29.0.3"
-    date_checked: 2026-10-31
+    statement: "On a Harvest reforge the Attack and Caster metamods filter the first added mod only; the draws that follow are not filtered. The first added mod is the guaranteed one of a tagged reforge or of the influence reforge, and the first drawn mod of the two likelihood reforges; a reforge whose first mod has no allowed candidate is refused. GGG's 3.27.0 note says the reforges that guarantee a mod type respect these metamods; that only the first mod is filtered, and that the likelihood and influence reforges are filtered too, is the planner's reading (decision D8 of #28), stated by no source. Craft of Exile's code (`packages/package.js` SHA256 faa6a774..., read 2026-12-04) still ignores the metamods on every Harvest reforge (`hreroll` and `hrerollp` pass `igcrca` true; its buttons say 'Ignores the cannot roll caster/attack metamods'), the behaviour before 3.27, and poedb's metamod table copies it; that reading is rejected against the official note (#1868, hand test H87)."
+    source_kind: official
+    url: https://poedb.tw/us/Version_3.27.0
+    quote: "Harvest reforge crafts which guarantee a certain modifier type, such as \"Reforge a Rare item with random modifiers, including a Lightning Modifier\" will now respect modifiers on items which restrict modifier types, such as \"Cannot Roll Attack Mods\"."
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-04
+    approximate: true
+    approximate_reason: "GGG's 3.27.0 note says the guaranteed-type reforges respect the metamods but not whether every draw or only the guaranteed one is filtered, nor anything of the likelihood reforges; Craft of Exile still ignores the metamods (pre-3.27); in-game check on #182."
+    page_statement: "Under Cannot roll Attack Modifiers or Cannot roll Caster Modifiers, a Harvest reforge's first mod (the guaranteed one) cannot be such a mod, and a reforge left with no allowed first mod cannot be used; the mods drawn after it are not filtered."
+    page_source: "GGG's 3.27.0 patch notes say these reforges respect the metamods; that only the first mod is filtered is our reading, and Craft of Exile still ignores the metamods"
 
   - id: metamods.annulment_respects_locks_and_tags
     statement: "An Orb of Annulment does not remove a mod on a side locked by `Prefixes` or `Suffixes Cannot Be Changed`, nor a mod with the Caster tag under `Cannot roll Caster Modifiers` or with the Attack tag under `Cannot roll Attack Modifiers`. This holds for the Orb of Annulment only, not for other single removals."
