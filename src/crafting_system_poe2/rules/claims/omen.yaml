@@ -265,6 +265,17 @@ rules:
     date_read: 2026-12-03
     value: {removal_side: omens_side, mod_draw: fits_after_removal, omen_side_without_removable: refused, both_omens: refused}
 
+  - id: omen.side_omens_on_orbs
+    statement: "The side and Greater omens of the Exalted, Chaos and Annulment orbs where no stated claim settles a case, read from Craft of Exile's PoE2 emulator (its code, the copy of 2026-11-18, the exalted, chaos and annul branches of poec_simApplyCraftGO). An Exalted Orb with a Sinistral or Dextral Exaltation omen whose side has no free slot, or whose side's pool is empty, adds nothing and fails the craft with nothing spent (\"Could not generate mod\"): taken as unusable. With the Greater Exaltation omen the two mods are drawn one after the other from the pool of the item as it stands (the second without the first's groups), both under the orb's floor, and when fewer than two can be drawn (one free slot, or one side's slot under a side omen) the craft fails with nothing spent: taken as unusable. A Sinistral or Dextral Annulment omen on an item with no removable mod of its side fails the craft (\"Could not remove a mod!\"): unusable. A Sinistral or Dextral Erasure omen on an item with no removable mod of its side removes nothing in the emulator and still adds a mod; the planner refuses that use instead, a departure an in-game check settles. Both side omens of one orb together fail the craft: never an action."
+    confidence: assumed
+    source: "[COE]"
+    quote: "var numAddAffix=checkForActiveOmen(\"greater_exaltation\")?2:1; ... if(craftDetail.add&&craftDetail.add.length<numAddAffix){craftDetail.add=null}"
+    question: Does the game refuse an Exalted Orb with a side omen when that side is full, and an Exalted Orb with the Greater Exaltation omen when only one mod fits? What does a Chaos Orb with a Sinistral or Dextral Erasure omen do on an item with no removable mod of that side?
+    in_game_check: With an Omen of Sinistral Exaltation active, use an Exalted Orb on a rare with 3 prefixes and write down whether it is refused or adds a suffix. With an Omen of Greater Exaltation active, use an Exalted Orb on a rare with 5 mods and write down whether it is refused, adds one mod, or adds none. With an Omen of Sinistral Erasure active, use a Chaos Orb on a rare with no prefix and write down whether it is refused, removes a suffix, or removes nothing and adds a mod.
+    patch: "0.5.5h"
+    date_read: 2026-12-04
+    value: {side_full: refused, greater_needs: 2, greater_draws: one_after_another, erasure_side_without_removable: refused, annulment_side_without_removable: refused, both_side_omens: refused}
+
   - id: omen.sinistral_necromancy
     statement: "Omen of Sinistral Necromancy: while active, the next bone adds a desecrated prefix. It still drops."
     confidence: stated
