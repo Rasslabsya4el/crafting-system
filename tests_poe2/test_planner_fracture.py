@@ -104,6 +104,8 @@ def test_the_cheapest_plan_fractures_a_wanted_mod_then_chaos_freely(rawhide, sna
     )  # Perfect Chaos Orbs only once a mod is fractured
     assert all(step.expected == pytest.approx(float(3 * PERFECT_CHAOS), rel=1e-9) for step in chaos)
 
+    fractured_lines = [line for line in plan.lines() if line.startswith("Perfect Chaos Orb")]
+    assert fractured_lines and all("(fractured)" in line for line in fractured_lines)  # OR-47: the fractured mod is named so
     without = plan_target(TARGET, only(snapshot, "Orb of Alchemy", "Perfect Chaos Orb"), rawhide, base_price=BASE, fracturing=True)
     assert plan_target(TARGET, prices, rawhide, base_price=BASE).mean_cost == pytest.approx(float(hand_without), rel=1e-9)  # not asked
     assert without.mean_cost == pytest.approx(float(hand_without), rel=1e-9)

@@ -329,7 +329,9 @@ def _described(item: Item, crafted_kept: bool, junk_merged: bool = True) -> str:
     the state covers no item crafted otherwise (#1935). A junk mod stands for another group only when the key merges junk
     (`junk_merged`: no `Keying.reader`)."""
     marked = item.rarity is not Rarity.RARE or crafted_kept
-    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods)
+    mods = ", ".join(
+        f"{mod.mod_id}{' (fractured)' if mod.fractured else ''}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods
+    )  # the fractured mark is always in the state and its key (OR-47, #2034)
     if not mods:
         return f"a {item.rarity} item with no mod"
     same = "another tier of the same groups that meets the same requirements"
