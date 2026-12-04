@@ -289,7 +289,8 @@ def _player_section(section, heading: bool) -> str:
             cards = _outcome_cards(row)
         elif getattr(row, "kinds", ()):  # an imprint or a restore that takes items of several kinds: a card to each (#2058)
             head = f'<div class="cd"><div class="cap">{escape(row.caption)}: {len(row.kinds)} kinds of item, each its card below</div></div>'
-            rest = [_item(kind.card, caption=kind.caption) for kind in row.kinds if kind.folded]
+            # inside the closed element a card says only which kind it is: its full line is already in sight above (crafter on R17's step 8)
+            rest = [_item(kind.card, caption="Kind " + kind.caption.split(", kind ", 1)[-1].split(" (", 1)[0]) for kind in row.kinds if kind.folded]
             told = "the rarer kind" if len(rest) == 1 else f"the {len(rest)} rarer kinds"
             # each rarer kind's line stays in sight, only its card is closed: the later lists name these imprints too (crafter on R17)
             lines = "".join(f'<div class="sd">{escape(kind.caption)}</div>' for kind in row.kinds if kind.folded)
