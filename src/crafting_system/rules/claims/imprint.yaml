@@ -1,7 +1,8 @@
 # Mechanic family: imprint (M-45): the two beast recipes that make an imprint of a magic item or of a rare Talisman, what an imprint restores,
 # when it is refused, and that it is used up and may be held several to an item (ADR-0034, ADR-0060). The eleven claims are the draft claims of
-# the research note of ticket #90 (the three that carry the stamp UNVERIFIED rest on 2014 forum answers relayed by the GPT researcher and on the
-# owner's decision, grill B3, so they carry approximate: true, #458), built by ticket #219. The claim `imprint.beast_recipes` holds, as its value, the beast each recipe consumes by
+# the research note of ticket #90 (the two that carry the stamp UNVERIFIED rest on forum answers relayed by the GPT researcher and on the
+# owner's decision, grill B3, so they carry approximate: true, #458; a third, `imprint.consumed_on_restore`, was settled from the game data and
+# Craft of Exile's code by #1654), built by ticket #219. The claim `imprint.beast_recipes` holds, as its value, the beast each recipe consumes by
 # price-file name.
 rules:
   - id: imprint.eternal_orb_creates
@@ -70,16 +71,12 @@ rules:
     date_checked: 2026-10-31
 
   - id: imprint.consumed_on_restore
-    statement: "UNVERIFIED by me (the forum is behind a Cloudflare challenge; quote relayed by the GPT researcher): a restored imprint is used up. 2014 player answer (not rechecked for 3.29), one source."
-    source_kind: experiment
-    url: https://www.pathofexile.com/forum/view-thread/868261
-    quote: "losing the imprint"
-    patch_verified: "1.1.0"  # the registry wants a patch; the source is a 2014 forum answer and the game version is a guess
-    date_checked: 2026-10-31
-    approximate: true
-    approximate_reason: "Unverified for 3.29: the owner's working choice in grill B3 (#94, answer 4b): \"An imprint is **used up** when it restores, and **several imprints** of one item can be kept.\" The only source is one 2014 forum answer relayed by the GPT researcher, not rechecked for 3.29."
-    page_statement: "An imprint is used up when it restores an item."
-    page_source: "one 2014 forum answer, not rechecked for 3.29"
+    statement: "An Imprint is a one-use currency item: restoring the item uses it up (one restore per imprint). The game data of 3.29.3.3 makes the Imprint (Metadata/Items/Currency/CurrencyImprint) a StackableCurrency item of stack size 1, used like every currency (right click it, then left click the item), with no charges; Craft of Exile's code (data 3.29.0.3) counts one imprint per Regal try in its alteration-imprint-regal calculator (`imprints=Math.ceil(1/hitprb)`, each priced at a beast) and its Required prefix / Required suffix presets imprint again after every restore; maxroll's Beastcrafting guide (https://maxroll.gg/poe/currency/beastcrafting, read 2026-11-25) says \"In order to 'reset' back to the imprinted copy, the orb must be consumed\". It replaces one 2014 forum answer (https://www.pathofexile.com/forum/view-thread/868261, \"losing the imprint\"), the owner's working choice in grill B3 (#94, answer 4b); no source found says an imprint survives its restore (#1654)."
+    source_kind: datamined
+    url: https://repoe-fork.github.io/base_items.json
+    quote: "Right click this item then left click on the imprinted original item to restore its modifiers"
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-04
 
   - id: imprint.several_per_item
     statement: "UNVERIFIED by me (relayed by the GPT researcher): an item may carry several imprints of different states, each used once; they share one name. 2014 player answers (not rechecked for 3.29), two sources."
