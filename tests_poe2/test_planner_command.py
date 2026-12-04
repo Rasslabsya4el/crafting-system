@@ -22,6 +22,7 @@ from crafting_system_poe2.data.load import normalize_game_data
 from crafting_system_poe2.data.pin import PinnedFile, WeightsPin
 from crafting_system_poe2.data.weights import parse_coe
 from crafting_system_poe2.planner import plan_target
+from crafting_system_poe2.planner import __main__ as command
 from crafting_system_poe2.planner.__main__ import BAD_ARGUMENTS, PLAN, REFUSED, load_target, main
 from crafting_system_poe2.planner.text import _visits, plan_text
 from crafting_system_poe2.prices.price_file import load_price_file, write_price_file
@@ -127,10 +128,11 @@ def test_the_small_target_prints_its_steps_and_its_hand_worked_cost(data, files)
     assert tail[0] == "" and tail[1].startswith("Considered: Orb of Transmutation (0.005681 Exalted Orbs), ")
     assert tail[2].startswith("Left out, no price in the price file: Regal Orb, ") and "Greater Essence of Ruin" in tail[2]
     thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
-    assert tail[3] == (
-        f"Left out, offered only when asked: Fracturing Orb, Essence of Horror ({thin.format(2)}), Essence of Hysteria "
-        f"({thin.format(3)}), Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."
-    )
+    assert "Not used unless you add --fracturing: Fracturing Orb." in tail
+    assert (
+        f"Not used unless you add --replacing-essences: Essence of Horror ({thin.format(2)}), Essence of Hysteria ({thin.format(3)}), "
+        "Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."
+    ) in tail
 
 
 def test_the_states_that_differ_only_in_a_mod_the_target_does_not_use_are_one_step(data, files):
@@ -298,3 +300,65 @@ def test_the_limits_given_on_the_command_line_bind_the_run(data, files):
     says which limit stopped it (a plan over what it searched, or a refusal naming the limit)."""
     code, text = run(data, files / "target.json", files / "prices.json", "--seconds", "0.000001", "--memory-mb", "100000")
     assert code in (PLAN, REFUSED) and "time limit" in text
+
+
+THIN_OMEN = (
+    "Omen of Sinistral Necromancy: a thin market, not a market price: 6 trades counted that day (poe.ninja Ritual, Runes of Aldur, read "
+    "2026-12-03)"
+)
+FREE_REVEAL = (
+    "free at the Well of Souls (desecration.reveal_costs_nothing): the figure is a token a millionth of the cheapest offer, which the "
+    "solver needs, and the mean carries it"
+)
+DESECRATION_LINE = (  # the small target's desecration goods with a price in the snapshot (#2047), not asked for
+    f"Not used unless you add --desecration: Preserved Rib, Ancient Rib, Preserved Rib with Omen of Sinistral Necromancy ({THIN_OMEN}), "
+    f"Preserved Rib with Omen of Dextral Necromancy, Ancient Rib with Omen of Sinistral Necromancy ({THIN_OMEN}), Ancient Rib with Omen "
+    f"of Dextral Necromancy, Reveal the desecrated mod at the Well of Souls ({FREE_REVEAL}), Reveal the desecrated mod at the Well of "
+    "Souls with Omen of Abyssal Echoes."
+)
+
+
+def prices_of(files):
+    return load_price_file(files / "prices.json")
+
+
+def test_the_goods_left_out_unless_asked_for_print_one_line_for_each_option_that_asks(data, files):
+    """#2056: desecration's goods (`Plan.not_asked`) print as the other groups do (`Plan.not_offered`), each on a line naming the
+    option that asks for them, after what was left out for want of a price."""
+    plan = plan_target(load_target(str(files / "target.json")), prices_of(files), data, desecration=False)
+    lines = plan_text(plan, data)
+    asked = [line for line in lines if line.startswith(("Not used unless you add", "Left out, offered only when asked"))]
+    assert [line.split(":")[0] for line in asked] == [
+        "Not used unless you add --fracturing", "Not used unless you add --replacing-essences", "Not used unless you add --desecration",
+    ]  # fmt: skip
+    assert asked[-1] == DESECRATION_LINE and lines[-1] == DESECRATION_LINE
+
+
+def test_the_command_prints_the_plan_its_defaults_make_with_every_group_left_out(data, files):
+    """The command's words are `plan_text`'s of `plan_target`'s plan with its own defaults, whichever goods those leave out."""
+    target, prices = load_target(str(files / "target.json")), prices_of(files)
+    code, text = run(data, files / "target.json", files / "prices.json")
+    assert code == PLAN
+    assert text.splitlines() == list(plan_text(plan_target(target, prices, data), data))
+
+
+def test_the_options_that_ask_for_left_out_goods_reach_the_plan(data, files, monkeypatch):
+    """--desecration, --fracturing and --replacing-essences reach `plan_target`; without them, its defaults stand. A plan made with
+    --fracturing no longer names the Fracturing Orb among the goods left out."""
+    asked = []
+
+    def spy(*args, **options):
+        asked.append({name: options[name] for name in ("desecration", "fracturing", "replacing_essences")})
+        return plan_target(*args, **{**options, "desecration": False})  # desecration's search is the slow one; its words are above
+
+    monkeypatch.setattr(command, "plan_target", spy)
+    for argv, wanted in (
+        ((), (False, False, False)), (("--desecration",), (True, False, False)), (("--fracturing",), (False, True, False)),
+        (("--replacing-essences",), (False, False, True)),
+        (("--desecration", "--fracturing", "--replacing-essences"), (True, True, True)),
+    ):  # fmt: skip
+        code, text = run(data, files / "target.json", files / "prices.json", *argv)
+        assert code == PLAN
+        assert tuple(asked[-1].values()) == wanted, argv
+        assert ("Not used unless you add --fracturing: Fracturing Orb." in text.splitlines()) is (not wanted[1])
+        assert any(line.startswith("Not used unless you add --replacing-essences") for line in text.splitlines()) is (not wanted[2])

@@ -1,4 +1,5 @@
-"""`python -m crafting_system_poe2.planner TARGET PRICES [--start FILE] [--memory-mb N] [--seconds N]`: print a PoE2 plan (#2035).
+"""`python -m crafting_system_poe2.planner TARGET PRICES [--start FILE] [--desecration] [--fracturing] [--replacing-essences]
+[--memory-mb N] [--seconds N]`: print a PoE2 plan (#2035).
 
 The command only reads its arguments and prints: the plan is `plan_target`'s (`entry.py`), its words `text.py`'s.
 
@@ -6,6 +7,10 @@ The command only reads its arguments and prints: the plan is `plan_target`'s (`e
     PRICES   a price file (`prices.price_file`, written by `python -m crafting_system_poe2.prices`)
     --start FILE    begin at an item bought with mods on it, at the price the file states (`start.BoughtStart`, #2016); without it the
                     plan begins at a normal base priced from the price file
+    --desecration, --fracturing, --replacing-essences
+                    also offer the goods left out unless asked for (`plan_target`'s `desecration`, `fracturing`,
+                    `replacing_essences`): the bones, the reveal and Omen of Light; the Fracturing Orb; the Perfect and Corrupted
+                    essences. A plan names each option whose goods it left out (`text.ASKING_OPTIONS`, #2056)
     --seconds N     the run's time limit; --memory-mb N its memory limit. Without them, the planner settings of this machine
                     (`limits.machine_budget`, the `[planner]` table of `crafting.toml`; OR-40)
 
@@ -87,7 +92,10 @@ def main(argv: Sequence[str] | None = None, *, data: GameData | None = None, out
                                 "fills the cache"), sep="\n", file=out)  # fmt: skip
             return REFUSED
     try:
-        plan = plan_target(target, prices, data, budget=budget, start=start)
+        plan = plan_target(
+            target, prices, data, budget=budget, start=start, desecration=args.desecration, fracturing=args.fracturing,
+            replacing_essences=args.replacing_essences,
+        )  # fmt: skip
     except PlanRefused as refused:
         print(*refusal_text(str(refused)), sep="\n", file=out)
         return REFUSED
@@ -103,6 +111,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("target", help="a target file (JSON) or the name of a reference target: " + ", ".join(REFERENCE_TARGETS))
     parser.add_argument("prices", help="a price file (JSON, python -m crafting_system_poe2.prices)")
     parser.add_argument("--start", metavar="FILE", help="an item bought with mods on it to begin at, with its price (JSON)")
+    parser.add_argument("--desecration", action="store_true", help="also use the bones, the reveal and Omen of Light (slower)")
+    parser.add_argument("--fracturing", action="store_true", help="also use the Fracturing Orb (slower)")
+    parser.add_argument("--replacing-essences", action="store_true", help="also use the Perfect and Corrupted essences")
     parser.add_argument("--memory-mb", type=_positive, metavar="N", help="the run's memory limit in MB (default: this machine's)")
     parser.add_argument("--seconds", type=_positive, metavar="N", help="the run's time limit in seconds (default: this machine's)")
     return parser
