@@ -92,5 +92,8 @@ def test_r10_text_in_one_mod_format_with_what_a_beast_craft_takes():
     assert "- prefix: 30% increased Movement Speed · T2" in text
     assert "- suffix: (21-25)% chance to Avoid Elemental Ailments · crafted" in text
     assert "(one use takes 1 × Farric Wolf Alpha and 3 × rare beast of any kind)" in text
-    assert "- rare beast of any kind: 1.000 c (approximate: a fixed price the planner sets: no price list holds them)" in text
+    assert "- rare beast of any kind: 1.000 c (approximate: no price list holds them: a fixed price is used)" in text
+    # OR-47: the essence's mod by its essence on the essence's step; on the target, its tier or the essence (a step is reached both ways)
+    assert "Shrieking Essence of Spite always gives +(43-50) to Intelligence · from the Shrieking essence (a suffix)" in text
+    assert "- suffix: +(43-50) to Intelligence · T2 or from the Shrieking essence" in text
     assert "Prices (league Allflame, fetched 2026-07-31):" in text

@@ -66,6 +66,7 @@ class PlanWorld:
         self.plan_mean = float(plan.craft_mean) + self.start_price
         self._caps = {}
         self._sides = {}
+        self._essences = None  # the mods the plan's essences force (`_route_essences`)
         self._tiers = None  # the tiers of the mods that can spawn on the base with the start's influences (`_tier`)
         self.wanted = tuple(self._wanted(leaf) for leaf in ab.goal.leaves)
         self.start_item = self._start_item()
@@ -240,7 +241,11 @@ class PlanWorld:
         if not adds.named or len(adds.named) != 1:
             return None
         (mid,) = adds.named
-        return Guarantee(self._mod_name(mid), self._side(mid) or "", bool(adds.draws and not adds.keeps_crafted))
+        name = self._mod_name(mid)
+        if action in {e.name for e in self.data.essences.values()}:  # an essence's own mod, by its essence (OR-47)
+            word, sep, _ = action.partition(" ")
+            name = f"{_first_line(mod_words_of(self.data, mid))} · " + (f"from the {word} essence" if sep else f"from the {action}")
+        return Guarantee(name, self._side(mid) or "", bool(adds.draws and not adds.keeps_crafted))
 
     # -- words
     def flag_words(self, flag: str) -> str:
@@ -274,14 +279,34 @@ class PlanWorld:
         except Exception:
             return None
 
+    def _route_essences(self) -> dict:
+        """The mods the essences among the plan's actions force on the base, each with the note of its essence (`from the Shrieking
+        essence`), as the route page reads them from the route's essences (OR-47, `_route_card.essence_notes`)."""
+        if getattr(self, "_essences", None) is None:
+            by_name = {e.name: e for e in self.data.essences.values()}
+            found: dict = {}
+            for label in self.offers:
+                e = by_name.get(label)
+                mid = None if e is None else forced_mod_id(self.data, e, self.base_id)
+                if mid is not None:
+                    word, sep, _ = e.name.partition(" ")
+                    note = f"from the {word} essence" if sep else f"from the {e.name}"
+                    found[mid] = note if mid not in found else f"{found[mid]} or {note}"
+            self._essences = found
+        return self._essences
+
     def _note(self, mid: str) -> str:
-        """The note of a mod line in the one format of the route page (OR-15, OR-47): `T1`, `crafted`, or the essence that gives a mod
-        with no tier; "" where none applies."""
+        """The note of a mod line in the one format of the route page (OR-15, OR-47): `T1`, `crafted`, and for a mod an essence of the
+        plan forces `T2 or from the Shrieking essence` (the same mod rolled with no essence keeps its tier; a recipe step can be reached
+        both ways), the essence alone for a mod with no tier; "" where none applies."""
         if "Master" in mid:
             return "crafted"
         t = self._tier(mid)
+        essence = self._route_essences().get(mid)
         if t:
-            return f"T{t}"
+            return f"T{t} or {essence}" if essence else f"T{t}"
+        if essence:
+            return essence
         found = sorted((e.level, e.name) for e in self.data.essences.values() if forced_mod_id(self.data, e, self.base_id) == mid)
         if found:
             word, sep, _ = found[0][1].partition(" ")
@@ -309,7 +334,8 @@ class PlanWorld:
             note = self._note(ok[0]) if ok else ""
             return WantedMod(f"{lines[0]} · {note}" if lines and note else (lines[0] if lines else generic), generic, side)
         if len(known) == 1:
-            return WantedMod(f"{lines[0]} · T{known[0]}", generic, side)
+            essence = next((self._route_essences()[mid] for _, mid in tiers if mid in self._route_essences()), None)
+            return WantedMod(f"{lines[0]} · T{known[0]}" + (f" or {essence}" if essence else ""), generic, side)
         by_tier = sorted((t, line) for (t, _), line in zip(tiers, lines) if t is not None)
         if len(by_tier) <= 3:  # each accepted roll with its tier (exact tiers, the owner's reading rule)
             return WantedMod(" or ".join(f"{line} · T{t}" for t, line in by_tier), generic, side)
@@ -358,7 +384,8 @@ class PlanWorld:
                 parts.append(f"{s.count} × {s.goods}")
             else:
                 parts.append(f"{count:g} × {resource}")
-        return " and ".join(parts) if len(parts) > 1 or stand else ""
+        named = any(resource not in action for resource, *_ in o.parts)  # a bench craft paid in Divine or Chaos Orbs: its label names none
+        return " and ".join(parts) if len(parts) > 1 or stand or named else ""
 
     def _prices(self) -> dict:
         pf = self.plan.prices
@@ -369,7 +396,7 @@ class PlanWorld:
             for resource, count, chaos, source in o.parts:
                 if resource in stand:  # goods no price list holds, paid as another resource: listed as the goods (#2135 c)
                     s = stand[resource]
-                    note = out.setdefault(s.goods, PriceNote(s.goods, float(s.each), (s.why,)))
+                    note = out.setdefault(s.goods, PriceNote(s.goods, float(s.each), ("no price list holds them: a fixed price is used",)))
                     by.setdefault(str(o.label), []).append(note)
                     continue
                 if resource in out:

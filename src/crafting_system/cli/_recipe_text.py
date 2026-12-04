@@ -33,6 +33,7 @@ from ..planner import (
     RecipeRefused,
     ShortRecipe,
     Sign,
+    proof_words,
     recipe_beside,
 )
 
@@ -156,7 +157,29 @@ def _mods_of(recipe: ShortRecipe, leaf: int, states: Sequence[int]) -> str:
 def _not_twice(recipe: ShortRecipe, signs: Sequence[Sign]) -> list[Sign]:
     """`signs` without a bench craft's flag where the same mod is a wanted mod the signs already say is held (one line, not two)."""
     held = {_wanted(recipe, g.leaf)[0] for g in signs if g.kind == "mod" and g.state == "pass"}
-    return [g for g in signs if not (g.kind == "flag" and g.present and recipe.flag_name(g.value) in held)]
+    return [g for g in signs if not (g.kind == "flag" and g.present and _same_mod(recipe.flag_name(g.value), held))]
+
+
+def _text(line: str) -> str:
+    return line.split(" · ")[0]
+
+
+def _same_mod(words: str, held) -> bool:
+    """Whether a flag's words ("X · T2 · fractured", "X · crafted") name a mod among `held` wanted mods' names (the same mod line)."""
+    return any(_text(words) == _text(name) for name in held)
+
+
+def _row_mods(recipe: ShortRecipe, r) -> list[str]:
+    """A finder row's wanted mods; where the row's items each hold exactly one of several mods at its tier and none of the others (`one_of`),
+    that is said once ("one of: A; B") in place of "A or none", "B or none"."""
+    either = [leaf for leaf, states in r.statuses if tuple(states) == (0, 2)]
+    out = []
+    if len(either) >= 2 and r.one_of:
+        out.append("exactly one of: " + "; ".join(_wanted(recipe, leaf)[0] for leaf in either))
+    else:
+        either = []
+    out += [_mods_of(recipe, leaf, states) for leaf, states in r.statuses if leaf not in either]
+    return out
 
 
 def _entering(recipe: ShortRecipe, signs: Sequence[Sign]) -> str:
@@ -186,7 +209,7 @@ def _to(to, here: int) -> str:
 
 
 def _rarity_words(rarity: str) -> str:
-    return rarity[:1].upper() + rarity[1:]
+    return rarity.capitalize() if rarity in ("normal", "magic", "rare", "unique") else rarity
 
 
 def _start(recipe: ShortRecipe) -> str:
@@ -197,7 +220,7 @@ def _start(recipe: ShortRecipe) -> str:
         parts.append("item level " + str(s.item_level) + " or more")  # words of the page, not a price key (the start price is the plan's)
     if s.influences:
         parts.append(" and ".join(i.capitalize() for i in s.influences) + " influence")
-    parts += [f"fractured {f}" for f in s.fractured]
+    parts += [f"{f} · fractured" for f in s.fractured]
     if s.as_listed:
         parts.append("as listed (the recipe does not look at what else the listing holds)")
     elif s.rarity != "normal" or s.fractured:
@@ -232,7 +255,7 @@ def _phase_goal(recipe: ShortRecipe, phase) -> str:
 
 
 def _phase_line(recipe: ShortRecipe, phase) -> str:
-    acts = ", ".join(phase.actions[:3]) + (", ..." if len(phase.actions) > 3 else "")
+    acts = ", ".join(phase.actions[:4]) + (f" and {len(phase.actions) - 4} more" if len(phase.actions) > 4 else "")
     goal = _phase_goal(recipe, phase)
     if phase.last:
         head = f"finish the target: {goal}" if goal != "the next phase's item" else "finish the target"
@@ -263,7 +286,7 @@ def _guide_lines(recipe: ShortRecipe, guide: RecipeGuide) -> list[str]:
     return L
 
 
-def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None = None) -> str:
+def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None = None, proof: str = "") -> str:
     if isinstance(recipe, NoShortRecipe):
         return no_recipe_text(recipe)
     L: list[str] = []
@@ -276,6 +299,8 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
                  f"{percent(recipe.over_plan)} dearer (the full plan {percent(cheaper)} cheaper), the price of a recipe this short.")
     else:
         L.append(f"Price: {recipe.mean:,.2f} c a craft, the start item included: the same as the full plan ({recipe.plan_mean:,.2f} c).")
+    if proof:  # how sure the full plan is, in the page's one sentence (OR-59): a heavy craft's plan is the best found, not proved
+        L.append(f"The full plan: {proof}")
     if guide is not None:
         L += _guide_lines(recipe, guide)
     restarts = recipe.start_over is not None or any(c.to in (RECIPE_START_OVER, RECIPE_WIPE) for st in recipe.steps for c in st.catches) or any(
@@ -317,9 +342,9 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
             if any(g.kind == "rarity" and g.value == "normal" for g in r.holds):
                 said = [_entering(recipe, r.holds)]
             else:
-                said += [_mods_of(recipe, leaf, states) for leaf, states in r.statuses]
+                said += _row_mods(recipe, r)
                 held = {_wanted(recipe, leaf)[0] for leaf, states in r.statuses if tuple(states) == (2,)}
-                said += [sign_words(recipe, g) for g in r.holds if g.kind not in ("mod", "rarity") and not (g.kind == "flag" and recipe.flag_name(g.value) in held)]
+                said += [sign_words(recipe, g) for g in r.holds if g.kind not in ("mod", "rarity") and not (g.kind == "flag" and _same_mod(recipe.flag_name(g.value), held))]
             said += [sign_words(recipe, g) for g in r.apart]
             tie = f"; an item that also fits {_numbers(r.ties)}: the step it came from decides" if r.ties else ""
             L.append(f"- step {r.step} ({r.action}): {'; '.join(said)}; comes from {came}{tie}")
@@ -357,16 +382,17 @@ def _line_signs(recipe: ShortRecipe, s, c) -> str:
     return _signs(recipe, c.signs, entering=s.entering)
 
 
-def _then(recipe: ShortRecipe, line, shown: Sequence[Sign] = ()) -> str:
+def _then(recipe: ShortRecipe, line, shown: Sequence[Sign] = (), given: str = "") -> str:
     """What the line's items hold beyond its own signs: the wanted mods the action may have added, and those it took (#2135). A mod the
     line says is not at its tier and that the items now hold is said "below the wanted tier"."""
     out = ""
     if line.lost:
         out += "; " + " and ".join(f"{_wanted(recipe, g.leaf)[1]} is gone" for g in line.lost)
-    if line.then_has:
+    added = [g for g in line.then_has if not (given and _text(_wanted(recipe, g.leaf)[0]) == _text(given))]  # the step's own guarantee is said once
+    if added:
         low = {g.leaf for g in shown if g.kind == "mod" and g.state == "notpass"}
         words = [_mods_of(recipe, g.leaf, (1,)).removeprefix("has ") if g.state == "present" and g.leaf in low else sign_words(recipe, g).removeprefix("has ")
-                 for g in line.then_has]
+                 for g in added]
         out += f"; the item then has {' and '.join(words)}"
     return out
 
@@ -390,7 +416,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
         else:
             L.append(f"- if the item is the target{what} -> {where} ({percent(s.done_chance)} a use)")
     for c in s.catches:
-        lines.append((c.chance, f"if {_line_signs(recipe, s, c)} -> {_to(c.to, s.number)}{_then(recipe, c, c.signs)}"))
+        lines.append((c.chance, f"if {_line_signs(recipe, s, c)} -> {_to(c.to, s.number)}{_then(recipe, c, c.signs, s.guarantee.mod if s.guarantee else "")}"))
     if s.otherwise is not None:
         seen = _seen_words(recipe, s.entering, s.otherwise.seen)
         if s.otherwise.not_all:  # no one sign says what is left: say what every such item holds
@@ -399,7 +425,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
                 for grp in s.otherwise.not_all]
         seen = list(dict.fromkeys(seen))
         lines.append((s.otherwise.chance, "otherwise" + (f" ({'; '.join(seen)})" if seen and s.catches else "") + f" -> {_to(s.otherwise.to, s.number)}"
-                       + _then(recipe, s.otherwise, s.otherwise.seen)))
+                       + _then(recipe, s.otherwise, s.otherwise.seen, s.guarantee.mod if s.guarantee else "")))
     rare = [x for x in lines if x[0] < RARE_CHANCE]
     for ch, text in lines:
         if ch >= RARE_CHANCE:
@@ -421,7 +447,13 @@ def recipe_guide(recipe: ShortRecipe, saved, game) -> RecipeGuide | None:
     beside = reference_beside(game, saved.plan, saved.target)
     if beside is None:
         return None
-    name = guide_name(beside.route.name) if beside.route is not None and beside.route.name else "the guide's route"
+    from crafting_system.config import find_project_root
+
+    from ._reference_guide import _reference
+
+    bench = _reference(game, saved.target, find_project_root())
+    titled = bench.title.rsplit("(", 1)[-1].rstrip(")") if bench is not None and bench.title.endswith(")") else ""
+    name = titled or (guide_name(beside.route.name) if beside.route is not None and beside.route.name else "the guide's route")
     cost, recorded = beside.cost()
     lines: tuple[str, ...] = ()
     if cost is not None and beside.given is not None and beside.route is not None:
@@ -445,7 +477,7 @@ def recipe_guide(recipe: ShortRecipe, saved, game) -> RecipeGuide | None:
                 ours.append(StepRow(len(ours) + 1, "Restart", (), None, "", cost=recipe.mean - spent))
             block = against_guide(tuple(ours), theirs, (recipe.mean, cost), beside.reading)
             if block is not None and block.label == AGAINST_GUIDE:
-                lines = tuple(line.text.replace("this plan", "this recipe") for line in block.lines[1:])
+                lines = tuple(line.text.replace("this plan", "this recipe").replace(" (row 1 and every restart)", "") for line in block.lines[1:])
         except Exception:  # noqa: BLE001  (the lines are for the comparison only: without them the two costs are said alone)
             lines = ()
     return RecipeGuide(name, cost, beside.reading, recorded, lines, beside.refused)
@@ -485,5 +517,6 @@ def recipe_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, da
         memory = default_memory_mb()
     recipe = recipe_beside(plan, draft, catches=args.catches, signs=args.signs, max_over=args.max_over / 100.0, seconds=args.seconds, memory_mb=memory)
     guide = recipe_guide(recipe, saved, game) if isinstance(recipe, ShortRecipe) else None
-    print(recipe_text(recipe, guide), end="")
+    proof = proof_words(plan, guide.cost if guide is not None else None).sentence if isinstance(recipe, ShortRecipe) else ""
+    print(recipe_text(recipe, guide, proof), end="")
     return 0

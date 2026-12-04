@@ -501,7 +501,7 @@ class Phase:
     """A part of the recipe in play order (#2135 g): the steps from one step every finished item passes through (a step of the road) up to
     the next one, the road's last steps with nothing beside them joined into one linear phase. `makes` is what every item entering the next
     phase holds that not every item entering this one did (the wanted mods it makes, or the state), the target's missing mods for the last;
-    `loops` whether its steps send the item back among themselves; `actions` its actions, the dearest a craft first."""
+    `loops` whether its steps send the item back among themselves; `actions` its actions in play order."""
 
     number: int
     steps: tuple[int, ...]  # step numbers, play order
@@ -540,6 +540,7 @@ class FinderRow:
     apart: tuple[Sign, ...] = ()
     ties: tuple[int, ...] = ()
     after_start_over: bool = False
+    one_of: bool = False  # every item here holds exactly one of the mods `statuses` gives as "at its tier or none" (two or more of them)
 
 
 @dataclass(frozen=True)
@@ -1246,6 +1247,8 @@ def _wipe(draft: RecipeDraft, looks_in: Mapping, reached: set) -> tuple[frozense
         senders = {j for j in reached if j != k and any(_resolve(t, j) == k for t in _lines_of(steps[j]) if t is not None)}
         if not senders or any(steps[j].catches or steps[j].refused is not None or _resolve(steps[j].otherwise, j) != k for j in senders):
             continue
+        if len({steps[j].action for j in senders}) != 1:  # one start over is one action then k's: senders of two actions are two ways, not one
+            continue
         bought = Sign(FLAG, value="unopened")  # the start item's mark "as bought": not a sign of the item the start step rolls
         if start.id in senders or [g for g in signs_of_looks(looks_in[k]) if g != bought] != [g for g in signs_of_looks(looks_in[start.id]) if g != bought]:
             continue
@@ -1276,6 +1279,8 @@ def _said_as(signs: tuple[Sign, ...], took: set, outs: set, entering: Sequence[L
         return ()
     if len(signs) == 1 and signs[0].kind == MOD and signs[0].state == "absent" and entering and all(
             signs[0].leaf < len(lk.status) and lk.status[signs[0].leaf] >= 1 for lk in entering):
+        return ()
+    if not took:
         return ()
     n_leaf = min((len(lk.status) for lk in outs), default=0)
     for state in ("pass", "present"):
@@ -1383,8 +1388,10 @@ def _finder(rows: list[tuple[int, str, list[Look], tuple[int, ...], bool]]) -> t
             else:
                 apart += [g for g in added if g not in apart]
         rarity = next((g.value for g in holds if g.kind == RARITY), "any")
+        either = [leaf for leaf, vs in statuses.items() if vs == frozenset({0, 2})]
+        one_of = len(either) >= 2 and all(sum(lk.status[leaf] == 2 for leaf in either) == 1 for lk in looks)
         out.append(FinderRow(number, action, holds, rarity, came, tuple((leaf, tuple(sorted(vs))) for leaf, vs in sorted(statuses.items())),
-                             tuple(apart), tuple(sorted(ties)), wiped))
+                             tuple(apart), tuple(sorted(ties)), wiped, one_of))
     return tuple(out)
 
 
@@ -1466,8 +1473,8 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         if done_flow[j] > 0:
             preds[DONE_NODE].add(j)
     dom = _dominators(live + [DONE_NODE], preds, draft.start_step)
-    road = sorted(dom[DONE_NODE] - {DONE_NODE}, key=lambda j: len(dom[j]))
-    head = {j: max((r for r in dom[j] if r in road), key=lambda r: len(dom[r])) for j in live}
+    road = sorted(dom[DONE_NODE] - {DONE_NODE}, key=lambda j: len(dom[j])) or [draft.start_step]
+    head = {j: max((r for r in dom[j] if r in road), key=lambda r: len(dom[r]), default=draft.start_step) for j in live}
     groups = [[j for j in live if head[j] == r] for r in road]
     merged: list[list[int]] = []
     for g in groups:  # the road's last steps with nothing beside them: one linear phase
@@ -1477,6 +1484,13 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         else:
             merged.append(g + (["linear"] if single else []))
     groups = [[j for j in g if j != "linear"] for g in merged]
+    flow_to: dict = defaultdict(float)  # the items a craft that go from one step to another, by the lines between them
+    for j in live:
+        st = steps[j]
+        for i, c in enumerate(st.catches):
+            flow_to[(j, _resolve(c.to, j))] += line_flow[("catch", j, i)]
+        if st.otherwise is not None:
+            flow_to[(j, _resolve(st.otherwise, j))] += line_flow[("otherwise", j)]
     played: list[list[int]] = []
     for g in groups:  # within a phase: breadth first from its first step, by the order of the lines
         members, seen, qq = set(g), [], deque([g[0]])
@@ -1485,7 +1499,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             if j in seen or j not in members:
                 continue
             seen.append(j)
-            qq.extend(t for t in goes_to[j] if t in members)
+            qq.extend(sorted((t for t in goes_to[j] if t in members), key=lambda t: -flow_to[(j, t)]))  # the most travelled line first: play order
         played.append(seen + [j for j in bfs if j in members and j not in seen])
     common_order = [j for g in played for j in g if uses[j] >= RARE_STEP_USES] + [j for g in played for j in g if uses[j] < RARE_STEP_USES]
     num = {j: i + 1 for i, j in enumerate(common_order)}
@@ -1558,7 +1572,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         members = set(g)
         loops = any(t in members and num[t] <= num[j] for j in g for t in goes_to[j]) or any(
             steps[j].otherwise == AGAIN or any(c.to == AGAIN for c in steps[j].catches) for j in g)
-        acts = tuple(dict.fromkeys(steps[j].action for j in sorted(g, key=lambda j: -spend[j])))
+        acts = tuple(dict.fromkeys(steps[j].action for j in sorted(g, key=lambda j: num[j])))
         phases.append(Phase(i + 1, tuple(sorted(num[j] for j in g)), makes, loops, acts, nxt is None))
     outline: tuple[str, ...] = ()
     finder: tuple[FinderRow, ...] = ()

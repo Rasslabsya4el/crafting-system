@@ -275,7 +275,7 @@ def test_rule_6_and_11_the_start_item_is_an_instruction():
     assert "Buy: Sorcerer Boots, Normal, no mods, item level 86 or more. Price 5.00 c." in recipe_text(r)
     frac = StartItem("Sorcerer Boots", "rare", 85, ("hunter",), ("30% increased Movement Speed (T1)",), "none", 17.0)
     r = short_recipe(roll_world(start_item=frac), roll_draft())
-    assert ("Buy: Sorcerer Boots, Rare, item level 85 or more, Hunter influence, fractured 30% increased Movement Speed (T1), "
+    assert ("Buy: Sorcerer Boots, Rare, item level 85 or more, Hunter influence, 30% increased Movement Speed (T1) · fractured, "
             "no other mods. Price 17.00 c.") in recipe_text(r)
 
 
@@ -399,7 +399,7 @@ def test_a_draft_naming_a_step_twice_is_refused():
 def test_rule_6_a_start_item_the_first_step_rerolls_may_hold_any_mods():
     frac = StartItem("Sorcerer Boots", "rare", 85, (), ("30% increased Movement Speed (T2)",), "none", 17.0)
     w = roll_world(start_item=frac, guarantees={"Roll": Guarantee("+(43-50) to Intelligence (T2)", "suffix", True)})
-    assert "fractured 30% increased Movement Speed (T2), any other mods (step 1, Roll, rolls them anew)" in recipe_text(short_recipe(w, roll_draft()))
+    assert "30% increased Movement Speed (T2) · fractured, any other mods (step 1, Roll, rolls them anew)" in recipe_text(short_recipe(w, roll_draft()))
 
 
 def test_the_entry_says_plainly_when_a_plan_has_no_short_recipe():
@@ -604,3 +604,23 @@ def test_a_step_says_what_one_use_takes_and_the_header_the_guide_and_price_sourc
             in text)
     assert "This recipe costs 0.50 times as much as the guide's route, the full plan 0.47 times." in text
     assert "- Fix: this recipe 1 c, the guide's route 9 c" in text
+
+
+def test_a_wipe_of_two_ways_is_not_folded():
+    # 'Scour' and 'Annul' both lead to the start step's twin: a player does one or the other, never both, so no one start over line says
+    # them (checker of #2135); each stays a step of its own
+    w = wipe_world()
+    w.items["RJ"] = (look([2, 0], op=0, rarity="rare"), False)
+    w.acts[("M1", "Regal")] = (1.0, [("R1", 2), ("R0", 1), ("RJ", 1)])
+    w.acts[("RJ", "Annul")] = (1.0, [("N2", 1)])
+    draft = RecipeDraft((
+        DraftStep(0, "Roll", (DraftLine((LIFE_PASS,), 2),), 1),
+        DraftStep(1, "Alt", (DraftLine((LIFE_PASS,), 2),), AGAIN),
+        DraftStep(2, "Regal", (DraftLine((Sign("open prefixes", op="=", n=1),), 3), DraftLine((NO_OPEN_PREFIX,), 6)), 5),
+        DraftStep(3, "Scour", (), 4),
+        DraftStep(4, "Trans", (DraftLine((LIFE_PASS,), 2),), 1),
+        DraftStep(5, "Finish", (), None),
+        DraftStep(6, "Annul", (), 4),
+    ), 0)
+    r = short_recipe(w, draft)
+    assert r.start_over is None and {"Scour", "Annul", "Trans"} <= {s.action for s in r.steps}
