@@ -214,13 +214,27 @@ def _deciding(
 
     What a player cannot see in the item's words is which mods the target does not use it holds ("any prefix the target does not
     use"), and the search tells them apart by the pool weight their groups block (`abstraction.Keying`): the weight an orb then
-    draws the wanted mod against. So the sign is that weight on one side, under one orb's floor (`_FLOORS`, none first): the first
-    whose ranges for the moves do not overlap, said as a threshold ("13,000 or more", "less than 13,000"). Where none does, an orb
-    of a floor against the plain one: the pool left to one side (the weight of the mods the item can still gain there) over every
-    tier, against what it weighs under one floor, a ratio a player reads as how much likelier the floored orb is to add a mod of a
-    tier above its floor ("1.9 times or more"). Where no one sign tells them apart, each move is said with every pair of prefix and
-    suffix weights it is taken on, none left out."""
+    draws the wanted mod against. The sign is the first of these that tells the moves apart on every state:
+
+    1. with two moves, one mod the target does not use, by its text with the numbers left out, that every state of one move holds
+       and no state of the other ("when it holds +# to maximum Mana" / "when it holds no +# to maximum Mana"): an essence refused
+       where its group is held turns on it, not on a weight;
+    2. that weight on one side, under one orb's floor (`_FLOORS`, none first), whose ranges for the moves do not overlap, said as a
+       threshold ("less than 13,000", "at least 13,000");
+    3. an orb of a floor against the plain one: the pool left to one side (the weight of the mods the item can still gain there)
+       over every tier, against what it weighs under one floor, a ratio a player reads as how much likelier the floored orb is to
+       add a mod of a tier above its floor ("at least 2.07 times").
+
+    Where none does, each move is said with every set of mods the target does not use it is taken on, none left out."""
     first = next(iter(by_move.values()))[0].item
+    held = {move: [set(_unused(step.item, plan, data)) for step in steps] for move, steps in by_move.items()}
+    if len(held) == 2:
+        (one, mine), (other, theirs) = held.items()
+        for keeper, kept, rest, losing in ((one, mine, theirs, other), (other, theirs, mine, one)):
+            common = set.intersection(*kept) - set.union(*rest)
+            if common:
+                text = min(common)
+                return {keeper: f"it holds {text}", losing: f"it holds no {text}"}
     for floor in _FLOORS:
         for side in Side:
             weights = {
@@ -243,16 +257,12 @@ def _deciding(
                 return {
                     move: f"the {side}es it can still gain weigh, over every tier, {span} times what they weigh among the tiers of "
                     f"modifier level {floor} or more"
-                    for move, span in _spans(_cuts(spans), lambda cut: f"{cut:g}").items()
+                    for move, span in _spans(_cuts(spans), repr).items()
                 }
-    words = {}
-    for move, steps in by_move.items():
-        pairs = sorted(
-            {tuple(_blocked(step.item, side, None, plan, data, pools) for side in (Side.PREFIX, Side.SUFFIX)) for step in steps}
-        )
-        listed = " / ".join(f"{prefix:,} and {suffix:,}" for prefix, suffix in pairs)
-        words[move] = f"its prefixes and its suffixes the target does not use weigh, together, {listed}"
-    return words
+    return {
+        move: "its mods the target does not use are one of: " + " / ".join(sorted({"; ".join(sorted(found)) or "none" for found in sets}))
+        for move, sets in held.items()
+    }
 
 
 def _apart(values: dict[str, set]) -> list[tuple[object, object, str]] | None:
@@ -455,16 +465,13 @@ def _marks(mod) -> str:
     return "".join(f" ({mark})" for mark in ("crafted", "fractured", "desecrated") if getattr(mod, mark, False))
 
 
-def _unused(item: Item, plan: Plan, data: GameData, *, texts: bool = False) -> list[str]:
-    """The mods of `item` that meet no requirement, each by its side and its text with the numbers left out (`texts`: the text
-    alone)."""
+def _unused(item: Item, plan: Plan, data: GameData) -> list[str]:
+    """The mods of `item` that meet no requirement, each by its text with the numbers left out and its marks."""
     found = []
     for mod in item.mods:
         if any(mod.mod_id in accepted.tiers for accepted in plan.goal.accepted):
             continue
-        known = data.mods[mod.mod_id]
-        text = _unused_text(known, mod)
-        found.append(text if texts else f"any {known.generation_type} the target does not use ({text})")
+        found.append(_unused_text(data.mods[mod.mod_id], mod))
     return sorted(found)
 
 
@@ -525,11 +532,11 @@ def _signs(
     second = (_sentence(wanted + unused), "")
     if after_item is None:
         return first, second, second, second
-    named = Counter(_unused(after_item, plan, data, texts=True)) - Counter(_unused(before_item, plan, data, texts=True))
+    named = Counter(_unused(after_item, plan, data)) - Counter(_unused(before_item, plan, data))
     if named_essence:
         named -= Counter(_unused_text(data.mods[mod_id], ExplicitMod(mod_id, crafted=True)) for mod_id in essence[1])
     third = (second[0], "; ".join(sorted(named.elements())))
-    holds = "; ".join(_unused(after_item, plan, data, texts=True)) or "none"
+    holds = "; ".join(_unused(after_item, plan, data)) or "none"
     return first, second, third, (f"{first[0]}, and it then holds, of the mods the target does not use", holds)
 
 
@@ -590,7 +597,13 @@ def _essence_words(
                     wanted.setdefault(text, words)
         else:
             side = f"any {known.generation_type} the target does not use"
-            fits = sorted(
+            below = [  # a mod of a wanted group below the accepted tiers reads by its group (`_below`), not by its side
+                words
+                for slot in after.slots
+                if not slot.meets and sorted(slot.groups) == sorted(known.groups)
+                and (words := _below(slot, plan, data)) and gained_unused[words] > 0
+            ]  # fmt: skip
+            fits = below or sorted(
                 (words for words in gained_unused if words.startswith(side) and gained_unused[words] > 0),
                 key=lambda words: "(crafted)" not in words,
             )
