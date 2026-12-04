@@ -18,6 +18,7 @@ from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, Star
 
 UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
 LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
+FULL_SHARE = 0.85  # `memory_full`: the share of the net a walk may fill
 DEFAULT_NET_MB = 8_192.0  # the net assumed where the run set none (the server's 8 GB scope of a search run)
 PEEK_BUILDS = 20_000  # kernels `peek` builds beyond the plan's graph between two `let_go` calls (a memory guard, not a rule)
 
@@ -109,6 +110,14 @@ class PlanWorld:
             return UNKNOWN
         self._built += 1
         return self.use(state, action)
+
+    @staticmethod
+    def memory_full() -> bool:
+        """Whether the process holds `FULL_SHARE` of its memory net (a walk stops there: a draft whose reach does not fit is not priced)."""
+        from .. import parallel
+
+        held = parallel.own_mb()
+        return held is not None and held >= FULL_SHARE * (parallel.active_memory_net() or DEFAULT_NET_MB)
 
     @staticmethod
     def _over_share() -> bool:

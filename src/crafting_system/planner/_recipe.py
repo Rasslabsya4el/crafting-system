@@ -590,12 +590,15 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
 
     pair(draft.start_step, world.start)
     let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
+    full = getattr(world, "memory_full", None)  # and says when the process nears its memory net: the walk stops there, said, not killed
     q = 0
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
+        if full is not None and q % 1000 == 0 and full():
+            raise RecipeRefused("reach too large", f"the recipe's reach filled the run's memory net after {len(w.pairs):,} pairs (a setting of the machine)")
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:
@@ -705,6 +708,11 @@ def _solve(w: _Walk) -> _Solved:
         Z = _iterate(C.T.tocsr(), b_visits)
     V = c + S @ y
     N = e0 + E.T @ Z
+    if nk > DIRECT_NODES:  # an iterated answer is taken only when its two halves agree: the expected uses times the prices give its cost
+        by_uses = float(N @ c)
+        if not math.isclose(by_uses, float(V[0]), rel_tol=AGREE, abs_tol=1e-9):
+            raise RuntimeError(f"the iterated solve of {nk:,} nodes does not agree with itself: {float(V[0]):,.6f} c from the values, "
+                               f"{by_uses:,.6f} c from the expected uses (the residual does not bound the cost of a chain that cycles long)")
     return _Solved(V, N, Z, float(V[0]))
 
 
@@ -712,6 +720,7 @@ DIRECT_NODES = 20_000  # up to this many nodes the system is factored (exact); a
 RESTART_EVERY = 200  # GMRES's Krylov space before a restart
 ITERATIONS = 30  # GMRES restarts at most: a recipe whose chain needs more is not priced (RuntimeError: never a price)
 RESIDUAL = 1e-9  # the relative residual an iterative answer aims at (and 100 times lower inside), after refinement
+AGREE = 1e-6  # an iterated solve's cost from the values and from the expected uses times the prices agree to this share (audit 150)
 RESIDUAL_FLOOR = 1e-5  # what is accepted where the float's own floor stops it (a chain whose items cycle long: R17 drafts stop at 1e-6)
 
 
