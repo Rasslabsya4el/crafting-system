@@ -3,7 +3,8 @@
 A **start candidate** is one priced item a plan can start from, with the **source** it comes from. Today there are two
 sources: the target's own start item (`plain`) and the Magic item a vendor recipe makes from a Normal base and cheap goods
 (`vendor recipe`); a third, the target's base bought at an item level of each equal-pool group (`bought base`, #351), is listed
-but not yet planned (#359). The list is deliberately a list of priced candidates with a source and not a recipe-only code path:
+but not yet planned (#359); a fourth, the start item bought already holding one wanted mod fractured (`bought with a wanted mod
+fractured`, #354), is planned when it has a price and otherwise listed with its break-even (outcome `not priced`). The list is deliberately a list of priced candidates with a source and not a recipe-only code path:
 research #337 asks whether the planner should choose what to buy at any state (the start item, the donors, mid-route), and
 a bought item is one more source whose candidates are priced by a trade query. Such a source needs a function that returns a
 `StartList` (`_start_options.StartSource`) and one entry in the list of sources; the choice (`_starts.plan_with_starts`)
