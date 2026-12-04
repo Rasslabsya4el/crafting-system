@@ -76,11 +76,14 @@ def _figure(text: str) -> float:
 def test_a_start_over_in_two_orbs_gives_the_step_with_both_orbs():
     text = _page_text()  # Scouring 1 c, Transmutation 0.2 c: the start over is step 6, its Transmutation step 7
     row = text[text.index("6. Start over on the same item", text.index("What you are making")) :]
-    six = re.search(r"≈ ([\d.,]+) c for the step The Orb of Transmutation", row).group(1)
+    six = re.search(r"Orb of Scouring: 1 c each, you use about ≈?\s?([\d.,]+) \(step 6\)", text).group(1)  # the shopping list's count
+    # one figure for the step, the one with both orbs: the Scourings alone are not a second total (crafter on #1961)
+    assert re.search(r"Cost [^R]*?(?<!with both orbs)\b c for the step The Orb", row) is None
+    assert "Orb of Transmutation: 0.2 c each, you use about" in text and re.search(r"Orb of Transmutation: 0\.2 c each, you use about [^()]*\(step 6\)", text)
     both = re.search(r"both orbs 1\.2 c a start over; ≈ ([\d.,]+) c for the step with both orbs", row)
     assert both is not None, row[:1500]
     # one Transmutation (0.2 c) to each Scouring (1 c): the step's Scourings and as many Transmutations
-    assert math.isclose(_figure(both.group(1)), _figure(six) * 1.2, rel_tol=0.01)
+    assert math.isclose(_figure(both.group(1)), _figure(six) * 1.2, rel_tol=0.01)  # each Scouring (1 c) and its Transmutation (0.2 c)
     seven = row[row.index("7. Orb of Transmutation") :]
     seven = seven[: seven.index("Result 1")]
     # the second orb's row has no figure of its own: its orbs are in step 6's (#1961, OR-18)

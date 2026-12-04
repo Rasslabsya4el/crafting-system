@@ -36,7 +36,7 @@ def test_a_start_over_in_two_orbs_reads_as_one_action_with_the_price_of_both():
     row = row[: row.index("7. Orb of Transmutation")]
     assert "Then the Orb of Transmutation: makes a normal item magic" in row  # what both orbs do
     assert "then the Orb of Transmutation, once; what it made is read under step 7" in row
-    assert "The Orb of Transmutation, 0.2 c a use, is counted under step 7; both orbs 1.2 c a start over" in row
+    assert "The Orb of Transmutation, 0.2 c a use, is in this step: both orbs 1.2 c a start over" in row
     assert "7. Orb of Transmutation, the second orb of the start over of step 6 What it does" in text
 
 

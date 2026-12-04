@@ -3246,8 +3246,8 @@ class _View:
             # what the start over costs in a whole craft with its second orbs (#1912: the step cost is of its own orb; R13 read "≈ 387 c for
             # the step" and "0.357 c for both" with the ≈ 11.7 c of Transmutations under step 12 alone)
             whole = None if row.cost is None or seconds is None else f"; {money(row.cost + seconds)} for the step with both orbs"
-            if pure:
-                counted = f"The {orb}, {orb_cost} a use, is counted under step {there.number + 1}; both orbs {money(over[1])} a start over{whole or ''}"
+            if pure:  # the second orb's row has no cost of its own (#1961): its orbs are in this step's one figure with both orbs
+                counted = f"The {orb}, {orb_cost} a use, is in this step: both orbs {money(over[1])} a start over{whole or ''}"
                 then = f"then the {orb}, once; what it made is read under step {there.number + 1}"
             else:  # the orb's row is a step of its own, reached from elsewhere too: the player goes there to use it once (#1912 point 3)
                 counted = f"The {orb} of step {there.number + 1}, {orb_cost} a use, is counted under that step; both orbs {money(over[1])} a start over{whole or ''}"
@@ -3259,7 +3259,10 @@ class _View:
                 elif field.label == DOES and second:
                     field = replace(field, lines=(*field.lines, Line(f"Then the {orb}: {second[0][0].lower()}{second[0][1:]}")))
                 elif field.label == COST:
-                    field = replace(field, lines=(*field.lines, Line(counted)))
+                    lines = field.lines
+                    if pure and whole is not None and lines:  # one figure for the step, the one with both orbs (crafter on #1961)
+                        lines = (replace(lines[0], text=lines[0].text.replace(f"; {money(row.cost)} for the step", "")), *lines[1:])
+                    field = replace(field, lines=(*lines, Line(counted)))
                 fields.append(field)
             player = tuple(fields)
             kind = None if seconds is None else (spend_kind(self.title(there.action, there)), seconds)
