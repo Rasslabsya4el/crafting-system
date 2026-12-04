@@ -192,6 +192,7 @@ CLAUSES: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("cli/_route.py", "_decide", ("NotApplicableError", "OutOfScopeError"), EITHER, "the route's rule cannot be used here, and the line says why"),
     ("cli/_route_card.py", "page_tiers", ("OutOfScopeError",), GAP, "an item class with no influence pool has no influenced tiers: the page reads the base's tiers, as `targets` does (#980)"),
     ("cli/_route_completion.py", "losses_at_item.refused", ("NotApplicableError", "OutOfScopeError"), EITHER, "the action cannot be used on this item, for either reason: the check of a completed route counts it as refused"),
+    ("cli/_route_completion.py", "waste_at_item", ("NotApplicableError", "OutOfScopeError"), EITHER, "the rule's action cannot be used on this item, for either reason: the waste check passes to the next rule or finds none (#1928)"),
     ("cli/_route_packed.py", "_Reading.action", ("NotApplicableError", "OutOfScopeError"), EITHER, "the route has no action here; the gap line says the game refuses it or the walk left it out"),
     ("cli/_route_packed.py", "_Reading.action", ("NotApplicableError", "OutOfScopeError"), EITHER, "that offer is not a twin here"),
     ("cli/_route_packed.py", "walk_route.act", ("NotApplicableError", "OutOfScopeError"), EITHER, "the route's rule cannot be used here on its own reach (#986), and the gap line says why"),
