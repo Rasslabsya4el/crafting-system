@@ -118,6 +118,7 @@ from ._route_tiers import TierLine, tier_lines
 from ._route_purpose import added_crafts, again, purpose_lines
 from ._route_reforge import either_rarity, link_spec, reforged_start
 from ._route_unveil import joined_picks
+from ._route_imprints import joined_imprints
 from ._route_decide import SHOWN_ROWS, decision_list, staged_list
 from ._route_player import PlayerTop, player_top
 from ._route_trade import BuyStep, buy_step
@@ -941,6 +942,8 @@ class _View:
         # an unveil and its pick are one action of a player: one step, its offers and picks kept for its lines (#1625)
         chain = inp.chain if inp.chain is not None else chain_of_policy(self.plan.start, inp.policy, self.ab.is_goal, inp.reasons)
         self.chain, self.picks = joined_picks(chain, lambda state: bool(state.offer))
+        # an imprint and the imprint made over the one an item holds are one action of a player: one step (#2119)
+        self.chain = joined_imprints(self.chain, lambda label: next((priced for priced in self.plan.offers if priced.label == label), None))
         self.flow = steps_of_chain(self.chain)
         # a start item made at a vendor (ADR-0059): row 1 is the recipe, not a buy
         starts = getattr(self.plan, "starts", None)  # a stand-in plan of a test has none
