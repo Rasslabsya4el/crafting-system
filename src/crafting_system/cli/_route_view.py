@@ -553,6 +553,13 @@ def _require_limits(plan: Plan) -> None:
         )
 
 
+# every Harvest reforge rerolls the item's mods: by a tag, an influence's, or one that makes a tag more likely (#2121: R20 step 6's note left
+# out the branch to the influence reforge, which `rerolls` did not count)
+HARVEST_REFORGES = frozenset({"harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})
+# the kinds whose use rerolls every mod the item has (`_View.rerolls`; an essence of level 5 or more is told by its level)
+REROLLING_KINDS = frozenset({"fossil-set", "chaos-orb", "alteration-orb", *HARVEST_REFORGES})
+
+
 # --- telling the branches of a step apart by the item (#1442) ---------------------------------------------------
 
 # the order of the conditions on an item: wanted mods first, a wanted family at too low a tier last
@@ -2862,7 +2869,7 @@ class _View:
         made = [line for kind in added_crafts(self, step, unasked=False) if (line := again(self, step, kind))]  # by the step that took it off (#1632)
         return said + (f"; {made[0]}" if made else "")
 
-    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "eldritch-chaos-orb", "scouring-orb", "harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})  # the rerolls a side lock is read under (#1743)
+    REROLL_KINDS = frozenset({"chaos-orb", "veiled-chaos-orb", "eldritch-chaos-orb", "scouring-orb", *HARVEST_REFORGES})  # the rerolls a side lock is read under (#1743)
     REMOVE_KINDS = frozenset({"scouring-orb"})  # of those, the ones that remove the other side's mods and add none (#1949)
 
     def _kind(self, action: Action) -> str:
@@ -4272,7 +4279,7 @@ class _View:
             return False
         priced = self.plan.offer_of(action)
         kind = getattr(priced.offer, "kind", "")
-        if kind in ("fossil-set", "harvest-reforge", "chaos-orb", "alteration-orb"):
+        if kind in REROLLING_KINDS:
             return True
         return priced.label in ("Chaos Orb", "Orb of Alteration") or any(essence.name == priced.label and essence.level >= 5 for essence in self.data.essences.values())
 
@@ -4849,6 +4856,8 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
             "prices, so you will pay more or wait for it to refill"
         )
     return lines
+
+
 
 
 IMPRINT_MADE = " (made at "  # what joins a restore to the steps that make its imprint (`_View.imprint_title`)
