@@ -55,11 +55,20 @@ STAND_IN_FEE = "stand-in-fee"  # the mark of goods paid at a fixed price, with n
 NO_SUPPLY = "no supply known"
 
 
-def supply_words(provenance: Provenance | None) -> str | None:
+def supply_words(provenance: Provenance | None, found: int | None = None) -> str | None:
     """What the reading saw of the market, in a player's words, by what its depth counts (#1597): the listings poe.ninja saw that day, the
-    units the trade site's listings held, or the units traded that day. None when no depth is recorded."""
+    units the trade site's listings held, or the units traded that day. None when no depth is recorded.
+
+    A price set by hand from a search's cheapest listings says it so, with the listings that search found (`found`, the entry's
+    `detail`) when known (#2115: R14's start read "5 units listed" beside "the exact item's own listings (few or none)" and "the exact
+    item has 0 listings", three counts of two searches; the 5 were the cheapest of the 164 its wider search found)."""
     if provenance is None or provenance.depth is None:
         return None
+    if provenance.kind == HAND_SET and provenance.listings:
+        n = provenance.listings
+        if found is not None and found > n:
+            return f"the mean of the {n:,} cheapest of the {found:,} listings its search found" if n > 1 else f"the cheapest of the {found:,} listings its search found"
+        return f"the mean of the {n:,} cheapest listings its search found" if n > 1 else "the cheapest listing its search found"
     if provenance.depth_unit == OBSERVATIONS:
         if capped(provenance):  # the count stops at the cap: the listings were that many or more (#930)
             return f"at least {units_text(provenance.depth)} listings seen that day (poe.ninja counts no further)"
@@ -185,7 +194,8 @@ def price_uses(
         source = "no source recorded" if provenance is None else provenance.words
         depth = None if provenance is None else provenance.depth
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")
-        found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance)))
+        listed = (entry.detail or {}).get("listings")  # what the search the price was read from found on the site
+        found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance, listed if isinstance(listed, int) else None)))
     for (goods, each, why, paid), counts_of in stand_ins.items():  # goods no price list holds, at a fixed price: approximate, no supply known (#1597)
         uses = math.fsum(per_label[label] * count for label, count in counts_of.items()) if per_label else None
         mark = PriceMark(STAND_IN_FEE, "a stand-in price with no market behind it")
