@@ -104,6 +104,8 @@ from ._plan import (
 from ._presenter import present_with
 from ._recipe import AGAIN as RECIPE_AGAIN
 from ._recipe import START_OVER as RECIPE_START_OVER
+from ._recipe import WIPE as RECIPE_WIPE
+from ._recipe import RARE_STEP_USES as RECIPE_RARE_STEP
 from ._recipe import (
     Arrival,
     Catch,
@@ -114,6 +116,7 @@ from ._recipe import (
     Guarantee,
     Look,
     Otherwise,
+    Phase as RecipePhase,
     PriceNote,
     NoShortRecipe,
     RecipeDraft,
@@ -125,6 +128,7 @@ from ._recipe import (
     ShortRecipe,
     Sign,
     StartItem,
+    StartOver as RecipeStartOver,
     WantedMod,
     recipe_beside,
     record_world,
@@ -159,7 +163,7 @@ from ._no_plan import DETAIL_HEADING, NoPlanAnswer, answer_of, WantedOdds, chanc
 from ._plan import NotPlannedYet
 
 __all__ = [
-    "RECIPE_AGAIN", "RECIPE_START_OVER", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
+    "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
     "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
