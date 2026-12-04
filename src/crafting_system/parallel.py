@@ -18,7 +18,7 @@ runner's 16 GB while the caller held 0.7 GB. Past the limit the workers are kill
 for what a fork takes at once, though: a forked worker copies the pages of this process as it reads its objects, about 1.6 GB a second, so
 before the workers are forked the net is asked for what each worker will hold of its own, and a pool forks only the workers it has room for
 (`fork_room`, #1813). A worker is charged the share of this process that the workers of its kind of pool were measured to hold of their own in
-this process (their private pages, `COPY_SECONDS` after their fork or at the pool's end if sooner), never under the share a worker copies at once (`FLOOR_SHARE`), and a full copy before any worker of its
+this process (their private pages, `COPY_SECONDS` after their fork or at the pool's end if sooner), times a margin (`MARGIN`), never under `LEAST_SHARE`, and a full copy before any worker of its
 kind has been measured (#2074). A pool that forks fewer workers than asked says so (`say_to`).
 
 Where `fork` exists (Linux, macOS) the workers are forked, so `args` are inherited and not pickled; elsewhere (Windows)
@@ -57,7 +57,8 @@ ABANDON_SECONDS = 30.0  # the most an abandoned pool waits for its executor's th
 WATCH_SECONDS = 0.5  # how often the wait on the workers reads the memory, or asks the caller's `stop`, while one is watched
 READ_SHARE = 20.0  # a net's question reads the proportional sizes at most once per this many times what the last reading took (`held_mb`, #1252)
 
-FLOOR_SHARE = 0.35  # the least share of this process a forked worker is charged at the fork (`fork_room`, #2074: what a worker copies at once)
+MARGIN = 1.5  # a forked worker is charged this many times the most a worker of its kind copied at once (`worker_share`, #2074)
+LEAST_SHARE = 0.20  # and never under this share of this process: what a worker grew to over minutes beside a parent it copied 0.08 to 0.15 of
 START_SHARE = 1.0  # the share charged before any worker of the pool's kind has been measured: a full copy of this process (#1813)
 SHARE_FROM_MB = 1_024.0  # a worker's share is measured only beside a parent of at least this size: below it a worker's own pages are its interpreter's
 COPY_SECONDS = 10.0  # a pool's workers are measured once: at its first look this many seconds after the fork, or at its end if it lived less
@@ -195,21 +196,26 @@ def record_worker(kind: str, own: float, parent_mb: float) -> None:
 def worker_share(kind: str | None) -> tuple[float, str]:
     """The share of this process a forked worker of a pool of this kind is charged at the fork (`fork_room`), and where it comes from (#2074).
 
-    The largest share a worker of the kind was measured to hold of its own in this process `COPY_SECONDS` after its fork, or at its pool's end
-    if sooner (`record_worker`,
-    `WorkerPool._measure`: what it copied at once, not what it made later, which the wait's readings follow); before any was, `START_SHARE` (a full
-    copy, #1813's charge: nothing better is known before a worker has lived); never under `FLOOR_SHARE`. The floor is what a worker copies of its
-    parent at once, too fast for the wait's readings: R14's search forked six workers from 5.3 GB and they took 10.7 GB in 4 s (1.8 GB, 0.34 of
-    the parent, a worker; #1813), and R20's round-3 workers copied 0.55 GB of a 1.68 GB parent (0.33) within 44 s (H91). What a worker makes
-    beyond grows at the pace of its work, and the wait's readings follow it. The largest share, not the last: a kind whose workers once copied a
-    third of their parent can again. (Over a pool's whole life workers held more, what they made included: R06's first keys build 0.51 to 0.83,
-    R14 0.57 to 0.64, R20 0.80 to 0.87, most pools 0.10 to 0.19; H100. The wait stops those as they grow.)"""
+    `MARGIN` times the largest share a worker of the kind was measured to hold of its own in this process `COPY_SECONDS` after its fork, or at its
+    pool's end if sooner (`record_worker`, `WorkerPool._measure`: what it copied at once, not what it made later, which the wait's readings
+    follow), and never under `LEAST_SHARE`; before any was measured, `START_SHARE` (a full copy, #1813's charge: nothing better is known before a
+    worker has lived). The largest share, not the last: a kind whose workers once copied a third of their parent can again.
+
+    The figures (`.claude/scratch/t2074/copy-*.log`, a reading a second of the workers' first 40 s; `h100/R24/mem.log`, audit 150): workers copy
+    0.08 to 0.29 of their parent in their first 10 s (R24 beside 5.4 GB: 0.12 to 0.15; R06: 0.12 to 0.23; R14: 0.21 to 0.29), and over the next
+    minutes grow to about 1.4 to 2 times that (R24's six workers beside 5.38 GB took the tree to 11.3 to 12.0 GB: 0.20 a worker). The margin
+    covers that growth at the fork, the wait's net the rest. Against #1813's case: R14's search copied 0.34 at once (six workers took 10.7 GB of
+    a 5.3 GB parent in 4 s) and R20's round 3 0.33 within 44 s; R14's own pools measure 0.21 to 0.29 at 10 s, charged 0.32 to 0.44, so beside
+    5.3 GB R14 forks 2 to 4, whose at-once copies (5.3 + 4 x 1.8 = 12.5 GB at most) the wait stops under the 16 GB of its scope. A constant
+    0.35 floor left R24 3 of 6 workers beside 5.4 GB for 50 of its 55 minutes of pools, about 51 minutes later to its 29 Nov plan (audit 150).
+    (Over a pool's whole life workers held more, what they made included: R06's first keys build 0.51 to 0.83, R14 0.57 to 0.64, R20 0.80 to
+    0.87; H91, H100. The wait stops those as they grow.)"""
     seen = _shares.get(kind) if kind is not None else None
     if seen is None:
-        return max(START_SHARE, FLOOR_SHARE), "no worker of this kind measured yet: a full copy"
-    if seen <= FLOOR_SHARE:
-        return FLOOR_SHARE, f"the floor, what a worker copies at once (the most a worker of this kind copied was {seen:.0%})"
-    return seen, "the most a worker of this kind copied at once in this run"
+        return START_SHARE, "no worker of this kind measured yet: a full copy"
+    if MARGIN * seen <= LEAST_SHARE:
+        return LEAST_SHARE, f"the least charge (the most a worker of this kind copied at once was {seen:.0%})"
+    return MARGIN * seen, f"{MARGIN:g} times the most a worker of this kind copied at once, {seen:.0%}"
 
 
 def forget_workers() -> None:

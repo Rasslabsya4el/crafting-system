@@ -1,5 +1,5 @@
-"""#2074: a pool's fork room charges a worker the share of its parent that workers of its kind were measured to hold of their own, never under
-the share a worker copies at once (`parallel.FLOOR_SHARE`) and a full copy before any was measured; a pool cut to fewer workers says so.
+"""#2074: a pool's fork room charges a worker `parallel.MARGIN` (1.5) times the share of its parent that workers of its kind were measured to
+copy at once, never under `parallel.LEAST_SHARE` (0.20), and a full copy before any was measured; a pool cut to fewer workers says so.
 
 Since #1813 a worker was charged a full copy of its parent, while workers of R06 and R24 held 3% to 19% of it (H100: `.claude/scratch/h100`):
 a 7 to 10 GB parent under a 12,288 MB net forked 0 to 2 workers, and the four-hour plans came out dearer (R24 2,184.44 against 2,119.45,
@@ -31,16 +31,19 @@ def _memory(monkeypatch, held: float, own: float) -> None:
     monkeypatch.setattr(budget, "process_mb", lambda pid=None: own)
 
 
-def test_the_share_starts_at_a_full_copy_follows_the_largest_measured_and_never_falls_under_the_floor():
+def test_the_share_starts_at_a_full_copy_then_is_one_and_a_half_times_the_largest_copy_and_never_under_the_least():
     assert parallel.worker_share("keys") == (1.0, "no worker of this kind measured yet: a full copy")
     parallel.record_worker("keys", 90.0, 298.0)  # R24's first pool: a parent under 1 GB notes nothing (the interpreter's own pages)
     assert parallel.worker_share("keys")[0] == 1.0
-    parallel.record_worker("keys", 725.0, 5_290.0)  # R24 at 08:45: 0.137
+    parallel.record_worker("keys", 500.0, 5_290.0)  # 0.095, x 1.5 = 0.142: under the least charge
     share, why = parallel.worker_share("keys")
-    assert share == parallel.FLOOR_SHARE == 0.35 and "the floor" in why and "14%" in why
-    parallel.record_worker("keys", 1_509.0, 2_978.0)  # R06's keys build at 08:11: 0.507, the pool the net stopped
+    assert (parallel.MARGIN, parallel.LEAST_SHARE) == (1.5, 0.20)
+    assert share == 0.20 and why == "the least charge (the most a worker of this kind copied at once was 9%)"
+    parallel.record_worker("keys", 725.0, 5_290.0)  # R24 at 08:45: 0.137, x 1.5 = 0.206
+    assert parallel.worker_share("keys") == (pytest.approx(1.5 * 725.0 / 5_290.0), "1.5 times the most a worker of this kind copied at once, 14%")
+    parallel.record_worker("keys", 1_800.0, 5_300.0)  # R14's search of #1813: 0.34 at once, x 1.5 = 0.51
     parallel.record_worker("keys", 620.0, 4_426.0)  # a later, smaller one: the largest stays
-    assert parallel.worker_share("keys") == (pytest.approx(1_509.0 / 2_978.0), "the most a worker of this kind copied at once in this run")
+    assert parallel.worker_share("keys")[0] == pytest.approx(1.5 * 1_800.0 / 5_300.0)
     assert parallel.worker_share("search")[0] == 1.0  # another kind is charged its own measure
     parallel.forget_workers()
     assert parallel.worker_share("keys")[0] == 1.0
@@ -49,17 +52,19 @@ def test_the_share_starts_at_a_full_copy_follows_the_largest_measured_and_never_
 @pytest.mark.parametrize(
     ("measured", "held", "own", "fits"),
     [
-        # R06 late: a 4,426 MB parent, its workers measured at 0.14 -> the floor, 1,549 MB a worker: 7,862 MB of room hold 5 (#1813's charge: 1)
-        ((620.0, 4_426.0), 4_426.0, 4_426.0, 5),
-        # R06 with its keys build's 0.507 (1,509 beside 2,978): 2,243 MB a worker, 3 of 6
-        ((1_509.0, 2_978.0), 4_426.0, 4_426.0, 3),
-        # R14's search of #1813 (5,300 MB of 12,288) with small workers measured before: the floor, 1,855 MB a worker, 3 (not the six that took
-        # 10.7 GB in 4 s: 3 x 1.8 GB copied at once is 10.7 GB with the parent, under the net)
-        ((500.0, 4_000.0), 5_300.0, 5_300.0, 3),
-        # R14 with its workers measured (3,379 beside 5,311: 0.636): 3,372 MB a worker, 2
-        ((3_379.0, 5_311.0), 5_300.0, 5_300.0, 2),
-        # R20's round 5, in one process since #1813 (parent 6,322 MB), with its workers measured (3,930 beside 4,529: 0.868): 5,486 MB, 1
-        ((3_930.0, 4_529.0), 6_322.0, 6_322.0, 1),
+        # R24's late pools of the rule-off run (h100), beside 5.4 GB, copied at most 804 of 5,364 MB in 10 s (0.150): charged 0.225, 1,214 MB,
+        # room for 5 of 6 (a constant 0.35 gave 3; #1813's full copy 1)
+        ((804.0, 5_364.0), 5_400.0, 5_400.0, 5),
+        # R06 late, beside 4,426 MB, its pools copying 555 of 4,240 MB (0.131): x 1.5 = 0.196, the least charge 0.20, 885 MB: all 6
+        ((555.0, 4_240.0), 4_426.0, 4_426.0, 6),
+        # R14's own pools copy up to 323 of 1,115 MB at 10 s (0.290): charged 0.435, 2,303 MB beside the 5,300 MB of #1813's search: 3 (the six
+        # of #1813 took 10.7 GB in 4 s; three copying 1.8 GB each at once hold 10.7 GB with the parent, under the net)
+        ((323.0, 1_115.0), 5_300.0, 5_300.0, 3),
+        # a kind that copied what R14's search did at once (0.34): charged 0.51, 2,700 MB: 2
+        ((1_800.0, 5_300.0), 5_300.0, 5_300.0, 2),
+        # R20's round 5, in one process since #1813 (parent 6,322 MB), its kind copying what round 3 did (554 of 1,678 MB, 0.330): charged
+        # 0.495, 3,131 MB: 1
+        ((554.0, 1_678.0), 6_322.0, 6_322.0, 1),
         # R08 (its peak 644 MB, recount-1204): a parent under 1 GB notes no share, and even a full copy leaves room for 18: all six fork
         ((600.0, 644.0), 644.0, 644.0, 6),
     ],
@@ -81,19 +86,18 @@ def test_before_any_measure_the_room_is_1813_s(monkeypatch):
 def test_a_pool_forked_fewer_than_asked_says_so_with_its_figures_and_a_whole_pool_says_nothing(monkeypatch):
     said: list[str] = []
     parallel.say_to(said.append)
-    parallel.record_worker("kind", 620.0, 4_426.0)
-    _memory(monkeypatch, held=4_426.0, own=4_426.0)
+    parallel.record_worker("kind", 620.0, 4_426.0)  # 0.140, charged 0.210: 930 MB of the 4,426 MB process
+    _memory(monkeypatch, held=8_000.0, own=4_426.0)
     with parallel.memory_net(NET):
-        assert parallel.fork_room(6, "kind") == 5
+        assert parallel.fork_room(6, "kind") == 4  # 4,288 MB of room
         assert parallel.fork_room(4, "kind") == 4
     assert said == [
-        "a pool forks 5 of the 6 workers asked for: this process and its workers held 4,426 MB, the limit is 12,288 MB, and a forked worker is "
-        "charged 35% of this process's 4,426 MB (the floor, what a worker copies at once (the most a worker of this kind copied was 14%)): "
-        "1,549 MB"
+        "a pool forks 4 of the 6 workers asked for: this process and its workers held 8,000 MB, the limit is 12,288 MB, and a forked worker is "
+        "charged 21% of this process's 4,426 MB (1.5 times the most a worker of this kind copied at once, 14%): 930 MB"
     ]
     with parallel.memory_net(NET):
-        _memory(monkeypatch, held=12_000.0, own=1_000.0)
-        with pytest.raises(parallel.NoRoomToFork, match="12,000 MB.*12,288 MB.*: 350 MB: no worker was forked"):
+        _memory(monkeypatch, held=12_100.0, own=1_000.0)
+        with pytest.raises(parallel.NoRoomToFork, match="12,100 MB.*12,288 MB.*: 210 MB: no worker was forked"):
             parallel.fork_room(6, "kind")
     assert len(said) == 1  # (the stop says itself, through its caller)
 
@@ -102,7 +106,7 @@ def test_a_pool_is_charged_its_factory_s_measure(monkeypatch):
     said: list[str] = []
     parallel.say_to(said.append)
     _memory(monkeypatch, held=1_000.0, own=1_000.0)
-    with parallel.memory_net(3_500.0):  # a full copy: room for 2; at the floor (350 MB): room for 7
+    with parallel.memory_net(3_500.0):  # a full copy: room for 2; at the least charge (200 MB): room for 12
         with WorkerPool(make_base, (7,), workers=4) as pool:
             parallel.record_worker(pool.kind, 100.0, 1_100.0)
             assert pool.map(add_offset, [1, 2, 3, 4, 5], chunk=1) == [8, 9, 10, 11, 12]
