@@ -5,7 +5,8 @@ requirements (by index) the mod is good enough for, which the caller computes fr
 the item's (`mod_weight.explicit_mods_add_tags`, #1988: one mod group holds mods that add different tags, the five elements' spell
 damage prefixes, so the groups do not tell them). A `State` is the item's rarity, its
 slots (a sorted tuple, so the order mods were added in is not seen), its unrevealed desecrated slots, its quality and its
-corrupted, sanctified and mirrored marks. The item's base, item level, implicits and limit raises are not in it: they are the
+corrupted, sanctified and mirrored marks, and the reveal floor of an unrevealed slot's bone (an Ancient bone's 40, #2025: the reveal
+reads it). The item's base, item level, implicits and limit raises are not in it: they are the
 constants of one search (no action of #1863, #1891 or #1920 changes them), and whoever builds the states checks that every item
 has the start's.
 
@@ -63,12 +64,13 @@ class Slot:
 class Junk:
     """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, for each floor of the search the pool
     weights (prefix, suffix) its mod groups block, whether it is crafted (kept only while a Perfect or Corrupted essence is
-    offered, #1920) and whether it is fractured (never removed; a Fracturing Orb may fracture a junk mod, #2034). `state_of` never
-    makes one; `Keying` does."""
+    offered, #1920), whether it is desecrated (a reveal's option, #2025) and whether it is fractured (never removed; a Fracturing Orb
+    may fracture a junk mod, #2034). `state_of` never makes one; `Keying` does."""
 
     side: Side
     weights: tuple[tuple[int, int], ...]
     crafted: bool = False
+    desecrated: bool = False  # a junk mod a reveal made (#2025): the bones, Light and the Abyss mark read the mark
     fractured: bool = False
 
 
@@ -84,6 +86,7 @@ class State:
     sanctified: bool = False
     mirrored: bool = False
     junk: tuple[Junk, ...] = ()  # sorted; only a search's `Keying` fills it, on a rare item
+    unrevealed_floor: int | None = None  # the reveal floor of the unrevealed slot's bone (`Item.unrevealed_floor`, #2025)
 
 
 def state_of(item: Item, data: GameData, meets: Callable[[str], tuple[int, ...]]) -> State:
@@ -103,5 +106,6 @@ def state_of(item: Item, data: GameData, meets: Callable[[str], tuple[int, ...]]
             )
         )
     return State(
-        item.rarity, tuple(sorted(slots)), item.unrevealed, item.quality, item.corrupted, item.sanctified, item.mirrored
+        item.rarity, tuple(sorted(slots)), item.unrevealed, item.quality, item.corrupted, item.sanctified, item.mirrored,
+        unrevealed_floor=item.unrevealed_floor,
     )
