@@ -51,6 +51,7 @@ from crafting_system_poe2.targets import Goal
 
 from .choice import Choice
 from .limits import STAGE, WALK_SHARE
+from .method_bound import MethodBound
 from .offers import Offer, action_name
 
 NO_RESET = get_rule("absent_methods.no_reroll_orbs")
@@ -97,8 +98,11 @@ class Search:
         base_price: float,
         clock: Clock | None = None,
         walk_until: float | None = None,
+        bound: MethodBound | None = None,
     ) -> None:
         self.data = data
+        self.bound = bound  # the lower bound per method (`method_bound.py`, #2075): a state it prunes only starts again
+        self.pruned = 0  # the states met that the bound left to start again, unbuilt
         self.clock = clock
         self.walk_until = walk_until  # the run clock's seconds the walk may reach, below `WALK_SHARE` of its net (`bound.py`)
         self.stopped: Binding | None = None  # the limit that stopped the walk, its `what` empty (the entry words it)
@@ -229,9 +233,12 @@ class Search:
             if reached is not None:
                 self.stopped = self.clock.bind(reached)  # type: ignore[union-attr]
         if self.stopped is None:
-            self.built += 1
-            for move, price, grouped in self.moves(state):
-                yield SolverAction(move, price, _weights(grouped))
+            if self.bound is not None and state != self.start and self.bound.prunes(state):
+                self.pruned += 1
+            else:
+                self.built += 1
+                for move, price, grouped in self.moves(state):
+                    yield SolverAction(move, price, _weights(grouped))
         if state != self.start:
             yield SolverAction(RESTART, self.base_price, ((self.start, 1),))
 

@@ -63,6 +63,8 @@ from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_targ
 from .bound import FIRST_SHARE, GROWTH, LeftOut, applies, upper_figure, within
 from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
 from .limits import STAGE, WALK_SHARE, machine_budget, solve_deadline
+from .method_bound import ISSUE as METHOD_BOUND_ISSUE
+from .method_bound import MethodBound
 from .offers import (
     DESECRATION_ISSUE,
     NOT_BY_DEFAULT_ISSUE,
@@ -138,6 +140,9 @@ class Plan:
     ceiling: float | None = None  # the upper figure of a whole plan's mean: every offer in `dearer` costs more a use
     searched: float | None = None  # with `untried`: the dearest price a use of the search this plan is from held
     solves: int = 1  # the searches the price bound's ladder made (`bound.py`)
+    pruned: int = 0  # the states of the plan's search the lower bound per method left to start again (`method_bound.py`, #2075)
+    pruned_above: float | None = None  # with `pruned`: the upper figure every action from them costs at least, by the bound
+    bound_off: str | None = None  # why the lower bound per method was off for the plan's search (it then prunes nothing)
 
     def mean_range(self) -> tuple[float, float]:
         """The mean cost less and plus its certified error: the base's price is a price, the start's value carries `error_bound`."""
@@ -194,6 +199,12 @@ class Plan:
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         found.extend(self.bound_lines())
+        if self.pruned:
+            found.append(
+                f"Not searched, starting again is as cheap: {self.pruned:,} states from which every action costs, by a lower bound "
+                f"of each method, at least {self.pruned_above:,.4g} Exalted Orbs on average, at least the plan's own mean "
+                f"({METHOD_BOUND_ISSUE})."
+            )
         if self.not_asked:  # desecration's line, before the others (#2047)
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
             found.append(f"Left out, desecration turned off by the caller ({DESECRATION_ISSUE}): {names}.")
@@ -287,9 +298,9 @@ def _plan(
         price, fact = bought.price.exalted, f"stated by the caller: {bought.price.source}"
         start_words = f"the bought start, {bought.words(base_name)}"
 
-    def solve(kept: tuple[Offer, ...], walk_until: float | None) -> Plan:
+    def solve(kept: tuple[Offer, ...], walk_until: float | None, upper: float | None = None) -> Plan:
         return _solved_plan(
-            target, data, goal, base_name, offers, kept, first, price, fact, start_words, clock, bought, walk_until
+            target, data, goal, base_name, offers, kept, first, price, fact, start_words, clock, bought, walk_until, upper
         )  # fmt: skip
 
     if not price_bound or not applies(Search.restarts_everywhere, price):
@@ -311,9 +322,13 @@ def _solved_plan(
     clock: Clock | None,
     bought: BoughtStart | None,
     walk_until: float | None,
+    upper: float | None = None,
 ) -> Plan:
-    """The plan of one search over the offers `kept`, or `PlanRefused` (`limited` when a limit stopped it)."""
-    search = Search(data, goal, kept, first, price, clock, walk_until)
+    """The plan of one search over the offers `kept`, or `PlanRefused` (`limited` when a limit stopped it). `upper`: an upper figure
+    of the cheapest plan's mean over `kept` (the price bound's, `_bounded`), which the lower bound per method prunes against
+    (`method_bound.py`, #2075); None, no state is pruned."""
+    bound = None if upper is None else MethodBound(data, goal, first, kept, upper)
+    search = Search(data, goal, kept, first, price, clock, walk_until, bound if bound is not None and bound.off is None else None)
     considered = tuple((action_name(data, offer.action), offer.price) for offer in kept)
     marked = tuple((action_name(data, offer.action), offer.marked) for offer in kept if offer.marked)
     try:
@@ -356,7 +371,8 @@ def _solved_plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
         crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None, bought=bought,
-        preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked,
+        preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked, pruned=search.pruned,
+        pruned_above=upper if search.pruned else None, bound_off=None if bound is None else bound.off,
     )  # fmt: skip
 
 
@@ -379,7 +395,10 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
         bound_before = len(clock.bindings) if clock is not None else 0
         try:
             final = last_chance or full or ceiling >= upper  # a search that may end the ladder walks until the walk time is spent
-            plan, refused = solve(kept, None if final else _walk_share(clock)), None
+            # a search holding every offer priced at most `upper` has a cheapest plan of mean at most `upper`: the lower bound per
+            # method prunes against it (`method_bound.py`, #2075)
+            prune = upper if math.isfinite(upper) and (full or ceiling >= upper) else None
+            plan, refused = solve(kept, None if final else _walk_share(clock), prune), None
         except PlanRefused as error:
             plan, refused = None, error
         solves += 1
