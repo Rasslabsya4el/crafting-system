@@ -260,7 +260,7 @@ def test_a_given_route_with_no_finite_mean_keeps_the_steps_own_count_on_its_page
 
     page = page_of(inp)
 
-    assert "Chaos Orb: 1 c each, you use about 27 (step 3)" in page  # ... the steps do, and the page says theirs
+    assert "Chaos Orb: 1 c each, you use about 26.7 (step 3)" in page  # ... the steps do, and the page says theirs
     assert not _NOT_A_NUMBER.search(re.sub(r"<[^>]+>", " ", page))
 
 
