@@ -1,11 +1,14 @@
 """The growth keeps its pattern model across rounds (#2051, board #1434 H94).
 
 Each growth round (`_rounds.widen`) built its bound from nothing, though most rounds offer what the round before offered and a few offers
-more or fewer: on R20 four rounds of about 1,000 s each rebuilt the same 4,000 keys. A `KeptModel` lives for one growth and holds the builder
+more or fewer: on R20 four rounds of about 1,000 s each rebuilt the same 4,000 keys, and after the growth 22 rounds of the queue (the plan's
+support and one group, a dozen offers) each built from nothing and stopped at a third of them (H101). A `KeptModel` lives for one run of
+the rounds (`_rounds.widen`: the growth and the queue after it) and holds the builder
 of the last round whose bound was built on the plain path (no offers' floors, no pieces: `_pattern_bound.pattern_lower_bound`), with the
 abstraction and the start it was built on.
 
-A round asks it for its abstraction (`take`) before its search. The kept builder serves the round when:
+A round on the plain path asks it for its abstraction (`take`) before its search; a round on the offers' floors (many offers) or counted in
+pieces neither asks nor drops it, and the kept model waits for the next plain round. The kept builder serves the round when:
 
 * the abstraction keeps it (`abstraction._keeping.keeps`): enabling the round's actions on the kept abstraction changes no key or kernel it made,
   whether the round's own states are the same or coarser;

@@ -97,7 +97,7 @@ def test_a_round_that_adds_a_metamod_is_refused_and_rebuilt_and_a_round_after_it
     kept = _same_runs(data, tmp_path, monkeypatch, [{EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, LOCK}, {EXALT, FILLER, FILLER_TWO}])
     assert kept.verdicts[0] == "none kept"
     assert kept.verdicts[1].startswith("refused:") and "metamods" in kept.verdicts[1]
-    assert kept.verdicts[2] == FINER and kept.reused == 1
+    assert kept.verdicts[2] == FINER
 
 
 def test_off_every_round_builds_from_nothing(data, tmp_path, monkeypatch):  # noqa: F811
@@ -112,11 +112,11 @@ def test_the_size_rule_extends_a_kept_model_whose_keys_the_round_reaches_and_reb
     # extending gives each expanded kept key the offers added; a build from nothing gives each key the round's held offers reach every offer
     # of the round. The second round holds every offer of the first and one more: it reaches every kept key, and is extended
     kept = _same_runs(data, tmp_path, monkeypatch, [WIDE, WIDE | {ELEMENTAL}])
-    assert kept.verdicts == ["none kept", SAME] and kept.reused == 1
+    assert kept.verdicts[:2] == ["none kept", SAME]
     # the second round holds only the Exalted Orb of the first and the elemental damage craft: from the start the Exalted Orb reaches a few of the Chaos
     # Orb's keys, so one offer more at every kept key costs more than the round's own model, and it is built from nothing
     kept = _same_runs(data, tmp_path, monkeypatch, [WIDE, {EXALT, ELEMENTAL}])
-    assert kept.verdicts[1].startswith("rebuilt: extending costs") and kept.reused == 0
+    assert kept.verdicts[1].startswith("rebuilt: extending costs")
     work, scratch = (int(n.replace(",", "")) for n in kept.verdicts[1].split("costs ")[1].split(" key-offer pairs, a build from nothing at least "))
     assert work > scratch
 
@@ -126,7 +126,7 @@ def test_a_craft_that_names_a_family_of_the_pool_changes_the_kinds_of_the_kept_s
     # are made without it and numbered again, so the kept states' kinds would change (`Kinds._distinct`, read through `Kinds.of`)
     armour = "Bench craft +(105-150) to Armour / +(11-15) to maximum Energy Shield"
     kept = _same_runs(data, tmp_path, monkeypatch, [WIDE, WIDE | {armour}])
-    assert kept.verdicts[1].startswith("refused: the kind of ") and kept.reused == 0
+    assert kept.verdicts[1].startswith("refused: the kind of ")
 
 
 def test_an_extension_a_net_stops_leaves_the_start_alone_as_the_bound_and_lets_the_kept_builder_go(data, tmp_path, monkeypatch):  # noqa: F811
@@ -147,7 +147,7 @@ def test_an_extension_a_net_stops_leaves_the_start_alone_as_the_bound_and_lets_t
         patch.setattr(_kept.KeptModel, "extend", stopped)
         patch.setattr(_envelope_plan, "pattern_lower_bound", bound)
         plan, _starts, (kept,) = _run(data, tmp_path, monkeypatch, [{EXALT, FILLER}, {EXALT, FILLER, FILLER_TWO}], True)
-    assert kept.verdicts[1] == SAME and kept.builder is None and kept.reused == 0
+    assert kept.verdicts[1] == SAME and kept.verdicts[2] == "none kept"  # the stopped builder was let go: the next round has none
     second = bounds[1]
     assert second.stopped == "the test's stop" and second.stats.keys == 1 and second.start_value <= bounds[0].start_value
     assert plan.mean_remaining == pytest.approx(3.2902297309753057, rel=1e-9)  # the run goes on: the widening after the growth finds the Chaos Orb's plan
@@ -166,7 +166,7 @@ def test_an_extension_that_raises_lets_the_kept_builder_go(data, tmp_path, monke
     with monkeypatch.context() as patch:
         patch.setattr(PatternBuilder, "extend", extend)
         _plan, _starts, (kept,) = _run(data, tmp_path, monkeypatch, [{EXALT, FILLER}, {EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO}], True)
-    assert kept.verdicts[1] == SAME and kept.verdicts[2] == "none kept" and kept.reused == 0
+    assert kept.verdicts[1] == SAME and kept.verdicts[2] == "none kept"
 
 
 def test_each_round_on_the_kept_model_has_notes_of_its_own(data, tmp_path, monkeypatch):  # noqa: F811
@@ -185,3 +185,12 @@ def test_each_round_on_the_kept_model_has_notes_of_its_own(data, tmp_path, monke
     second, third = seen[1:3]
     assert second is not third and second.gaps is not third.gaps and second.prunings is not third.prunings  # each its own round's (`own`)
     assert second._contexts is third._contexts  # one model: the same kinds and numbers
+
+
+def test_the_rounds_of_the_queue_after_the_growth_extend_the_kept_model_too_with_the_same_floors_and_plan(data, tmp_path, monkeypatch):  # noqa: F811
+    # after the growth the widening runs the queue: the base of the plan's support with one group each, a few offers on the plain path (R20's
+    # 22 groups, H101). They ask the kept model as a growth round does; the floors and the plan are those of a build from nothing
+    kept = _same_runs(data, tmp_path, monkeypatch, [{EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO, DAMAGE}])
+    growth, queue = kept.verdicts[:2], kept.verdicts[2:]
+    assert growth == ["none kept", SAME] and queue
+    assert any(verdict in (SAME, FINER) for verdict in queue) and kept.reused >= 2

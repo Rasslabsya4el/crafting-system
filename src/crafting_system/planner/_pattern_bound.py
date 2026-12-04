@@ -208,7 +208,7 @@ def pattern_lower_bound(
     (`PatternBound.table`). `closes` (a round with a plan in hand) says whether a figure at the start already ends the round, by the search's own
     rule (`_envelope.Search._beaten`): when the table's value at the start does, no model is grown and the start is a tip (phase "table").
 
-    `keeper` (a growth round, `_kept`, #2051): a bound on the plain path (no offers' floors, no pieces) extends the builder it keeps when `keeper.take`
+    `keeper` (a round of the rounds, `_kept`, #2051): a bound on the plain path (no offers' floors, no pieces) extends the builder it keeps when `keeper.take`
     gave the round its abstraction, and a complete plain build from nothing is kept for the next round.
     """
     say = progress or (lambda _text: None)
@@ -216,8 +216,7 @@ def pattern_lower_bound(
     began = time.perf_counter()
     plain = not (item is not None and len(priced) >= MIN_OFFERS) and pieces is None
     if keeper is not None and not plain:
-        keeper.drop()  # only a plain build is kept: its builder holds every offer at every key
-        keeper = None
+        keeper = None  # only a plain build is kept (its builder holds every offer at every key); the kept one waits for a later round
     if keeper is not None and keeper.serves(abstraction):
         return _kept_bound(keeper, all_offers, priced, stop, refuse_above, say, began)
     clock = stop  # the net of the clock and memory: the table's (`missing_mods_table`), which counts no pieces

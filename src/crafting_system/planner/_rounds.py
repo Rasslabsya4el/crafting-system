@@ -201,7 +201,7 @@ class RoundCall:
     # the seconds its share is at least, within the time left (`NEXT_KEEPS`, #1944): set for a round with a plan in hand after a round that ran
     # over its share, on the clock; None: its share is the time left over the rounds left
     floor: float | None = None
-    keeper: object | None = None  # a growth round: the model the growth keeps across its rounds (`_kept.KeptModel`, #2051)
+    keeper: object | None = None  # the model the rounds keep from one to the next (`_kept.KeptModel`, #2051): the growth's and the queue's after it
 
 
 @dataclass(frozen=True)
@@ -482,10 +482,12 @@ def widen(
         return plan, status, reason, lower, upper, within, touched, failed, shown
 
     grown = False  # the plan-led growth ran (`grow`): the rounds below widen the base of its plan's support
+    # the model kept from round to round (#2051): the growth's rounds and the queue's after it (the base of the plan's support and a group,
+    # most of them a dozen offers, the plain path: R20's 22 such groups each built from nothing and stopped at a third of the kept keys, H101)
+    keeper = _kept.KeptModel(_say) if _kept.KEEPS else None
     if grow is not None:
         unit = "seconds" if meter is None else meter.unit
         step = grow.seed()
-        keeper = _kept.KeptModel(grow.say) if _kept.KEEPS else None  # the growth's model, kept from round to round (#2051)
         while step is not None:
             positions, why = step
             if (time_left := left()) is not None and time_left <= 0.0:
@@ -536,8 +538,6 @@ def widen(
             if (still := left()) is not None and still <= 0.0:
                 break  # the run's net is spent: the next step is not read (its reading asks the net and would only meet it, #1566)
             step = _read_step(grow, ends)  # a growth that ends still runs its later group once (`_growth`, #1440)
-        if keeper is not None:
-            keeper.drop()  # the rounds after the growth build their own (their offers are the base and a group: floors, many offers)
         grown = best is not None  # (with no plan in hand the rounds below are main's, from their first)
         if best is not None:
             base = sorted(grow.support(best) | grow.asked)
@@ -579,7 +579,7 @@ def widen(
         cut = best_upper  # the figure this round is cut against (`_price_cut`): it proves no more than that
         least = floor_of(time_left, searches) if best is not None else None
         call = RoundCall(searches, best_upper, k == 0 and not grown, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
-                         blind=blind, floor=least)  # fmt: skip
+                         blind=blind, floor=least, keeper=keeper)  # fmt: skip
         share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
         _say(f"group round {len(records) + 1}: {', '.join(group.kinds)}: {len(chosen)} offers"
              + ("" if share is None else f", share {share:,.0f} {unit}") + f": {sorted({getattr(o, 'label', str(o)) for o in chosen})}")
@@ -660,6 +660,8 @@ def widen(
                                          reason=records[aside].reason + "; the last round held them again, with every method")  # fmt: skip
         plan = None
         gc.collect()  # the round's model goes before the next one is built (memory)
+    if keeper is not None:
+        keeper.drop()  # the rounds are done: the kept model goes
     # (it only relabels the records once every round has ended: no round, no share and no plan reads it, so the plan is the same with it or without)
     return Widened(best, tuple(beaten_later(records, best_upper, 0.0 if end_gap is None else end_gap())), error or proof)
 
