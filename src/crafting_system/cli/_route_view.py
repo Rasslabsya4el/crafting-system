@@ -3278,10 +3278,10 @@ class _View:
             return f"it has both {made[0]} and {made[1]}"
         return "it has " + (made[0] if len(made) == 1 else f"{', '.join(made[:-1])} and {made[-1]}")
 
-    def outcomes(self, step: Step) -> tuple[Outcome, ...]:
+    def outcomes(self, step: Step, drawn: bool = True) -> tuple[Outcome, ...]:
         """What a player sees after a use and where it sends the item, numbered (#1709 rule 6): the target first (its mods named), then the
         rows of `decisions` in item terms (`decision_said`), each with its share of uses and its card. Empty for a step whose every item goes on
-        one way (it says where in "Then")."""
+        one way (it says where in "Then"). Not `drawn`: the same lines with no card (the text report's list, #1984)."""
         action = step.action
         if action is None or action.label == RESTART:
             return ()
@@ -3294,8 +3294,8 @@ class _View:
                 place, to = f"go to step {self.finish_row}", self.finish_row
             else:
                 place, to = "done", None
-            card = self.card(states) if states else None
-            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.finished_or(card) if not self.finishing else card, not self.finishing))
+            card = self.card(states) if states and drawn else None
+            found.append(Outcome(self.goal_words(step, goals), chance, place, to, self.finished_or(card) if drawn and not self.finishing else card, not self.finishing))
         rows = self.decisions(step)
         if rows:
             stages, stage_of = self.decision_stages(step)
@@ -3311,9 +3311,10 @@ class _View:
                     place = f"{ALIKE_WORDS}: " + ", ".join(f"{self.place_words(step, edge.to)[0]} on {chance_text(part)}" for edge, part in went)
                     to = None
                 stage = stages[at] if at is not None else None
-                found.append(Outcome(said, share, place, to, self.card(states) if states else None, looks=self.looks(step, states), stage=stage))
+                card = self.card(states) if states and drawn else None
+                found.append(Outcome(said, share, place, to, card, looks=self.looks(step, states) if drawn else (), stage=stage))
                 items.append(list(states))
-            return self._named_twins(found, items)
+            return self._named_twins(found, items) if drawn else tuple(found)
         others: dict[int, list[Edge]] = {}
         for edge in step.edges:
             if edge.kind != "goal" and edge.to is not None and edge.states:
@@ -3788,6 +3789,53 @@ class _View:
             parts.append("items from this step")
         return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
 
+    def after_lines(self, step: Step, outcomes: tuple[Outcome, ...], sure: bool) -> list[Line]:
+        """The step's numbered list "After each use" (`outcomes`): its head, then each line, the groups of a long list headed by their words
+        and the rare groups folded under one line at the end. The route page's field and the text report's list of the step (#1984) both
+        say it with these lines."""
+        staged = any(outcome.stage is not None for outcome in outcomes)
+        head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
+        if not staged:
+            below = sorted({i for edge in step.edges for state in edge.states for i, status in enumerate(state.status) if status is Status.BELOW})
+            junk = set(self.page_lower_junk())  # a leaf the page says its lower tiers are unwanted of: its "below" is a roll only
+            shorts = [short for i in below if (short := self.short_words(i)) is not None]
+            rolls = [self.leaf_name(i) for i in below if i in junk and self.short_words(i) is None]
+            said = below_words([self.leaf_name(i) for i in below if i not in junk and self.short_words(i) is None], rolls, shorts)
+            head = lower_tier_head(head, [outcome.words for outcome in outcomes], said)
+        junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
+        if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
+            head += LOWER_AS_UNWANTED.format(names=_and([self.lower_named(i) for i in junk_lower], "or"))
+        lines = [Line(head)]
+        rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
+        rare_share, rare_count, stage = 0.0, 0, None
+        for at, outcome in enumerate(outcomes, 1):
+            words = outcome.words or ("anything else" if outcome.stage is None else "any item of this group" if _alone(outcomes, at - 1) else "anything else in this group")
+            text = f"{at}. {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
+            line = Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text)
+            if outcome.stage is not stage and outcome.stage is not None:
+                stage = outcome.stage
+                letter = _group_letter(sum(1 for line in lines if line.text.startswith("Group ")) + len([t for t in rare if t.startswith("Group ")]))
+                head = f"Group {letter}: {stage.words} ({chance_text(stage.share)} of uses)"
+                if stage.rare:
+                    rare.append(head)
+                    rare_share += stage.share
+                    rare_count += 1
+                else:
+                    lines.append(Line(head))
+            if stage is not None and stage.rare and outcome.stage is stage:
+                rare.append(text + (f" {line.anchor}" if line.anchor else ""))
+            else:
+                lines.append(line)
+        if rare:  # the rare stages are the last: a player whose item is none of the groups above opens them
+            # said as a heading, not as a row: readers took "none of the groups above: ..." for a line of the list (#1664)
+            first = next(text for text in rare if text.startswith("Group ")).split(":")[0].removeprefix("Group ")
+            lines.append(Line(
+                f"Rarer groups, from group {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
+                more=tuple(rare), more_title=f"show the {rare_count} rarer groups", more_apart=True,
+            ))
+        # every row of a stage shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
+        return lines
+
     def player_fields(self, step: Step, row: StepRow, outcomes: tuple[Outcome, ...]) -> tuple[Field, ...]:
         """The fields a player reads on a step (#1709): what it does, what it is used on, why (a bench craft that blocks), what to look at
         after each use (numbered, `outcomes`), the tier odds, one cost line, the notes. No planner field ("Goal", "Accepts")."""
@@ -3798,48 +3846,7 @@ class _View:
         does = self.does_lines(step)
         after: Field | None = None
         if outcomes:
-            staged = any(outcome.stage is not None for outcome in outcomes)
-            head = STAGED_MATCH if staged else FIRST_MATCH if not sure else SURE_MATCH
-            if not staged:
-                below = sorted({i for edge in step.edges for state in edge.states for i, status in enumerate(state.status) if status is Status.BELOW})
-                junk = set(self.page_lower_junk())  # a leaf the page says its lower tiers are unwanted of: its "below" is a roll only
-                shorts = [short for i in below if (short := self.short_words(i)) is not None]
-                rolls = [self.leaf_name(i) for i in below if i in junk and self.short_words(i) is None]
-                said = below_words([self.leaf_name(i) for i in below if i not in junk and self.short_words(i) is None], rolls, shorts)
-                head = lower_tier_head(head, [outcome.words for outcome in outcomes], said)
-            junk_lower = self.lower_as_junk([state for edge in step.edges for state in edge.states])
-            if junk_lower:  # the plan counts a lower tier of these as unwanted here (R20, audit 102)
-                head += LOWER_AS_UNWANTED.format(names=_and([self.lower_named(i) for i in junk_lower], "or"))
-            lines = [Line(head)]
-            rare: list[str] = []  # the rare stages' lines, folded under one line at the end (#1664)
-            rare_share, rare_count, stage = 0.0, 0, None
-            for at, outcome in enumerate(outcomes, 1):
-                words = outcome.words or ("anything else" if outcome.stage is None else "any item of this group" if _alone(outcomes, at - 1) else "anything else in this group")
-                text = f"{at}. {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
-                line = Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text)
-                if outcome.stage is not stage and outcome.stage is not None:
-                    stage = outcome.stage
-                    letter = _group_letter(sum(1 for line in lines if line.text.startswith("Group ")) + len([t for t in rare if t.startswith("Group ")]))
-                    head = f"Group {letter}: {stage.words} ({chance_text(stage.share)} of uses)"
-                    if stage.rare:
-                        rare.append(head)
-                        rare_share += stage.share
-                        rare_count += 1
-                    else:
-                        lines.append(Line(head))
-                if stage is not None and stage.rare and outcome.stage is stage:
-                    rare.append(text + (f" {line.anchor}" if line.anchor else ""))
-                else:
-                    lines.append(line)
-            if rare:  # the rare stages are the last: a player whose item is none of the groups above opens them
-                # said as a heading, not as a row: readers took "none of the groups above: ..." for a line of the list (#1664)
-                first = next(text for text in rare if text.startswith("Group ")).split(":")[0].removeprefix("Group ")
-                lines.append(Line(
-                    f"Rarer groups, from group {first} on ({rare_count} groups, {chance_text(rare_share)} of uses together): if the item fits none of the groups above, its group is here",
-                    more=tuple(rare), more_title=f"show the {rare_count} rarer groups", more_apart=True,
-                ))
-            # every row of a stage shown: a fold above the last row breaks a first-match reading (heavy page R13, rule H2)
-            after = Field("After each use" if not sure else "After it", tuple(lines))
+            after = Field("After each use" if not sure else "After it", tuple(self.after_lines(step, outcomes, sure)))
         elif NEXT in old or SURE_NEXT in old:
             after = replace(old.get(NEXT) or old[SURE_NEXT], label=THEN)
         else:

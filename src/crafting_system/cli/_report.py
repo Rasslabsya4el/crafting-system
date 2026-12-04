@@ -125,6 +125,10 @@ class ReportStep:
     # goods paid as another resource at a fixed price (`Action.stand_ins`, #1518): the resource's name -> (the goods, how many), so a cost
     # line names what a player hands over ("3 rare beast of any kind"), as the price list does, never the resource it is paid as (#1983)
     stand_ins: tuple[tuple[str, str, int], ...] = ()
+    # the route page's list of the step, "After each use" (`_View.after_lines`): its head, then its lines, where items a use leaves go on to
+    # different steps (#1984: R17's step 7 sent one visible loss three ways, and only this list says the sign that tells them apart)
+    places: tuple[str, ...] = ()
+    tiers: tuple[str, ...] = ()  # OR-31: the chance of each tier of a wanted family the step can add, in the page's words (`_View.tier_field`)
 
 
 @dataclass(frozen=True)
@@ -467,7 +471,10 @@ def percent(value: float) -> str:
         return "100%"
     if value >= 0.01:
         return f"{value * 100:.2f}%"
-    return f"{value * 100:.4g}%"
+    said = f"{value * 100:.4g}"
+    if "e" in said:  # never "3.317e-05%" (crafter on R17, #1984): the same four digits, written out
+        said = f"{value * 100:.{3 - math.floor(math.log10(value * 100))}f}".rstrip("0")
+    return f"{said}%"
 
 
 def interval(estimate: Estimate, divine: float) -> str:
@@ -668,8 +675,9 @@ def _step_lines(step: ReportStep) -> list[str]:
         lines.append(f"  the item: {step.item}")
     elif step.items > 1:
         shared = f"; what they all share: {step.item}" if step.item else ""
-        lines.append(f"  {step.items:,} items take this action{shared}")
-        lines.append("  (the chances below are the mixture of theirs)")
+        # a player holds one item: the count is of the items, told apart by their mods, that may come here (crafter on R17, #1984)
+        lines.append(f"  the item: any of {step.items:,} different items (by their mods){shared}")
+        lines.append("  (each chance below is the average over these items)")
     if step.acts:
         goods = {resource: (name, count) for resource, name, count in step.stand_ins}
         parts = " + ".join(
@@ -687,10 +695,14 @@ def _step_lines(step: ReportStep) -> list[str]:
             lines.append("  never finishes from here")
         elif step.uses is not None:
             lines.append(f"  used {step.uses:,.2f} times on average, {money(step.step_cost)} Chaos in all")
+    lines.extend(f"  tier chances: {text}" for text in step.tiers)
     if step.reached is not None:
         lines.append(f"  a run enters this step with chance {percent(step.reached)}")
     for outcome in step.outcomes:
         lines.append(f"    {percent(outcome.chance):>8}  {outcome.text}")
+    if step.places:  # which item goes where, by what a player sees on it (#1984)
+        lines.append(f"  Where the item goes: {step.places[0]}")
+        lines.extend(f"    {text}" for text in step.places[1:])
     return lines
 
 

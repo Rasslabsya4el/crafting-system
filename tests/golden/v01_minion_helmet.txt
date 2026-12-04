@@ -4,8 +4,8 @@ Approximate inputs (claims that no other source settles):
   Quality gems for a vendor recipe are counted as uncorrupted skill gems only, the narrowest reading. Source: the wiki asks for 'quality gems' with the tag and gives no rule for support, Awakened or corrupted gems.
   A vendor recipe is taken to keep the item level of the input, but it is not settled whether the flask or the gems can lower the result's item level. Source: two wiki pages that disagree in wording; no other source settles it.
   A vendor recipe is taken to keep the base type of the input item. Source: the wiki does not say whether the base type stays, and the one Reddit thread on it is split.
-  The price of Orb of Augmentation is 0.016 Chaos, an approximate input: where this price comes from is not recorded. Source: poe.ninja exchange, Allflame, 2026-10-31.
-  The price of Regal Orb is 0.0636 Chaos, an approximate input: where this price comes from is not recorded. Source: poe.ninja exchange, Allflame, 2026-10-31.
+  The price of Orb of Augmentation is 0.016 Chaos, an approximate input: where this price comes from is not recorded. The plan expects to buy about 107.2 of it. Source: poe.ninja exchange, Allflame, 2026-10-31.
+  The price of Regal Orb is 0.0636 Chaos, an approximate input: where this price comes from is not recorded. The plan expects to buy about 107.2 of it. Source: poe.ninja exchange, Allflame, 2026-10-31.
 Requirements: +1 to Level of all Minion Skill Gems; family IncreasedLife (top tier, not crafted)
 Prices: league Allflame, fetched 2026-10-31, 1 Divine = 372.20 Chaos
   Orb of Augmentation: 0.016 Chaos, poe.ninja exchange, Allflame, 2026-10-31, no supply recorded; approximate: where this price comes from is not recorded
@@ -39,16 +39,17 @@ Step 2: Orb of Augmentation
   a run enters this step with chance 100%
         100%  step 3: Regal Orb
 Step 3: Regal Orb
-  8 items take this action; what they all share: magic; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 suffix
-  (the chances below are the mixture of theirs)
+  the item: any of 8 different items (by their mods); what they all share: magic; has +1 to Level of all Minion Skill Gems; lacks family IncreasedLife (top tier, not crafted); other mods: 1 suffix
+  (each chance below is the average over these items)
   cost per use: 1 Regal Orb = 0.06 Chaos
   used 107.23 times on average, 6.82 Chaos in all
+  tier chances: +# to maximum Life: T1 about 0.93% (target), T2 to T10 about 0.93% each, none about 91%
   a run enters this step with chance 100%
      0.9326%  the target
       99.07%  step 4: Restart: make the start item at the vendor again
 Step 4: Restart: make the start item at the vendor again
-  79 items take this action; what they all share: rare; has +1 to Level of all Minion Skill Gems
-  (the chances below are the mixture of theirs)
+  the item: any of 79 different items (by their mods); what they all share: rare; has +1 to Level of all Minion Skill Gems
+  (each chance below is the average over these items)
   cost per use: 1 Helmet with +1 to Minion Skill Gems (vendor recipe) = 8.00 Chaos
   used 106.23 times on average, 849.85 Chaos in all
   a run enters this step with chance 99.07%

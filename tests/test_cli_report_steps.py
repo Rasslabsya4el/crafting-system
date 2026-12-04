@@ -44,7 +44,7 @@ def test_the_block_of_several_states_shows_the_mixture_of_their_chances_once():
     chaos = next(step for step in report.steps if step.title == "Chaos Orb")
 
     assert chaos.items == 2  # two item states take the action, and the block says so
-    assert "2 items take this action; what they all share: rare; " in render_text(report)
+    assert "the item: any of 2 different items (by their mods); what they all share: rare; " in render_text(report)  # words of #1984
     assert sum(outcome.chance for outcome in chaos.outcomes) == pytest.approx(1.0)
 
 
