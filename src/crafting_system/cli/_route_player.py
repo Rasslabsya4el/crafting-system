@@ -222,7 +222,7 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
         said.append(f"{_names(order(unpriced))}, whose price no market count backs: nothing shows the market holds that many")
     # the direction first: "may be a lower figure" was read as "may cost less" (crafter on R20, R17)
     # "too low, a lower figure" did not parse (crafter on R10, #2103): the figure's name in brackets, as a clause of its own
-    head = "The average cost above is too low (a lower figure of the craft's cost)" if past else "The average cost above may be too low (then a lower figure of the craft's cost)"
+    head = "The average cost above is too low, so read it as a lower figure of the craft's cost" if past else "The average cost above may be too low, so read it as a lower figure of the craft's cost"
     tail = "the craft costs more than this page says" if past else "the craft may cost more than this page says"
     names = frozenset(name for parts in (past, capped, unpriced) for _, name, _ in parts)
     return f"{head}: over the whole craft the plan buys {'; and '.join(said)}. If so, {tail}, by an amount no price reading shows.", names
@@ -262,7 +262,8 @@ def resting_line(view, uses, counted, whole: float, said: frozenset[str] = froze
     if beyond:
         # a count used up one at a time over the craft, never a buy at once ("you can buy that many" read as nonsense, readers of w0256)
         line += f" Nothing shows the market holds that many over the whole craft: {_names(beyond)}."
-    return line + " If they cost more, or cannot be had, the plan costs more."
+    # whether the market holds that many is `market_line`'s own sentence when it names any good: said once (#2103)
+    return line + (" If they cost more, the plan costs more." if said else " If they cost more, or cannot be had, the plan costs more.")
 
 
 USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)

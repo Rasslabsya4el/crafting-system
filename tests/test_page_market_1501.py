@@ -38,13 +38,13 @@ CHAOS = use("Chaos Orb", 1.0, 9000.0)  # the unit every price is in: no depth, n
 
 def test_a_plan_bought_past_a_day_s_trade_has_a_lower_figure_and_says_the_player_pays_more_or_waits():
     line, named = market_line(view(), (START, TRADED, CHAOS), {}, WHOLE)
-    assert line.startswith("The average cost above is too low (a lower figure of the craft's cost): over the whole craft the plan buys about 6,180 Essence against 3,894 units traded that day: ")
+    assert line.startswith("The average cost above is too low, so read it as a lower figure of the craft's cost: over the whole craft the plan buys about 6,180 Essence against 3,894 units traded that day: ")
     assert PAST_MARKET in line and "the craft costs more than this page says" in line and named == {"Essence"}
 
 
 def test_a_capped_count_or_an_unpriced_purchase_says_only_that_the_market_may_not_hold_it():
     line, named = market_line(view(), (START, WOLF, BEAST, SMALL, CHAOS, UNDER), {}, WHOLE)
-    assert line.startswith("The average cost above may be too low (then a lower figure of the craft's cost): ")
+    assert line.startswith("The average cost above may be too low, so read it as a lower figure of the craft's cost: ")
     assert "about 3,070 Wolf against at least 399 listings seen that day (poe.ninja counts no further): past the count of listings seen, which stops there, so the market may not hold that many" in line
     assert "about 12,600 Beast, whose price no market count backs: nothing shows the market holds that many" in line
     assert PAST_MARKET not in line and "may cost more" in line and named == {"Wolf", "Beast"}
