@@ -357,13 +357,17 @@ def _kept_bound(kept, offers: list[PatternOffer], priced: Sequence[PricedOffer],
     the plain path solves its model."""
     model, stopped = kept.extend(offers, stop, say)
     built = time.perf_counter()
-    graph = pack_pattern_model(model, offers, _tip_floor(priced))
     try:
-        solved = solve_packed(graph, progress=None, refuse_above=refuse_above)
-    except ConvergenceError:
-        if refuse_above == math.inf:
-            raise
-        solved = solve_packed(graph, progress=None, refuse_above=math.inf)
+        graph = pack_pattern_model(model, offers, _tip_floor(priced))
+        try:
+            solved = solve_packed(graph, progress=None, refuse_above=refuse_above)
+        except ConvergenceError:
+            if refuse_above == math.inf:
+                raise
+            solved = solve_packed(graph, progress=None, refuse_above=math.inf)
+    except BaseException:  # the round raises as a build from nothing would; the kept builder goes with it (its next round builds afresh)
+        kept.drop()
+        raise
     phases = {"floors": 0.0, "model": built - began, "solve": time.perf_counter() - built}
     value = np.asarray(solved.value[: len(model.keys) + 1])
     say(

@@ -16,15 +16,24 @@ A round asks it for its abstraction (`take`) before its search. The kept builder
   when `expanded keys x offers added <= keys reached x offers of the round`. A kept model much larger than the round needs (R04's round 3:
   38,780 keys where the round reaches 8,099; 139 s by reuse against 41 s) is built again.
 
-Served, the round runs on the kept abstraction, its actions enabled (`_keeping.enable`): its bound, its search and its plan, so the keys the
-search reads are the model's by construction. The bound is the kept builder extended by the offers it lacks, its rows masked to the round's
-offers (the offer numbers renumbered to their positions in the round), and solved as the plain path solves its model. A key reached only
-through a dropped offer stays, unreachable: it changes no value the round reaches. Not served, the kept builder is let go before the round
-builds (two never sit in memory), and the round's own complete plain build is kept in its place.
+Served, the round runs on the kept abstraction, its own actions enabled (`_keeping.enable`): its bound, its search and its plan, so the keys
+the search reads are the model's by construction. It runs on a copy of it that shares its kinds, numbers and memos and has notes of its own
+(the model gaps and prunings its search meets), so a plan says only what its own round met. The bound is the kept builder extended by the
+offers it lacks, its rows masked to the round's offers (the offer numbers renumbered to their positions in the round), and solved as the
+plain path solves its model. A key reached only through a dropped offer stays, unreachable: it changes no value the round reaches. Not
+served, the kept builder is let go before the round builds (two never sit in memory), and the round's own complete plain build is kept in
+its place. An extension that a net stops or that raises leaves offers built at some keys only: the kept builder is let go, and a stopped
+one's bound is the start alone (every key a tip at the cheapest offer), a lower bound all the same.
+
+What the size rule leaves out, said here: a key the added offers find is given every offer the builder holds, the dropped ones too, so the
+kept model grows towards the union of the offers held since it was built; and on a finer kept model the keys reached are finer keys, more
+than the round's own model would hold. A round that adds no offer builds nothing and is always served: it pays the mask and the solve of
+the kept rows, where a build from nothing pays its own solve and every pair.
 
 `KEEPS` False turns it off: every round builds from nothing, as before (the tests compare the two).
 """
 
+import copy
 import dataclasses
 import time
 from collections.abc import Callable, Sequence
@@ -32,6 +41,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from crafting_system.abstraction import Abstraction, CompressedState
+from crafting_system.abstraction._gaps import ModelGaps, Prunings
 from crafting_system.abstraction._keeping import FINER, enable, keeps
 from crafting_system.abstraction._packed_rows import Held, Rows
 from crafting_system.abstraction._pattern import CHOICE, PatternBuilder, PatternModel, PatternOffer, Ruin
@@ -76,20 +86,23 @@ class KeptModel:
         work, scratch = self._sizes(offers, len(adding))
         if work > scratch:
             return self._refuse(f"rebuilt: extending costs {work:,} key-offer pairs, a build from nothing at least {scratch:,}", own, start)
-        actions = [offer.action for offer in adding if offer.action is not None]
-        enable(self.ab, actions)
-        twin = self.builder.pattern._twin
-        if twin is not None:
-            enable(twin, actions)
         if self.builder.ruin is not None and Ruin.of(self.ab, [*self.builder.offers, *adding]) is None:
             return self._refuse("refused: the ruined keys' test does not hold with the round's offers", own, start)
+        enable(self.ab, own._actions)  # the actions `keeps` judged: those the round's own abstraction was made with
+        twin = self.builder.pattern._twin
+        if twin is not None:
+            enable(twin, own._actions)
         self.verdicts.append(keeping.verdict)
         self.say(
             f"kept model: the round's states are {'finer in' if keeping.verdict == FINER else 'those of'} the kept model's; it is extended by "
             f"{len(adding):,} offers ({work:,} key-offer pairs, against at least {scratch:,} from nothing; asked in {time.perf_counter() - self.asked:.1f} s)"
         )
-        self.armed = self.ab
-        return self.ab, kept_start
+        # the round's own view of the kept abstraction: the same kinds, numbers and memos (one object each), and notes of its own, so the model
+        # gaps and prunings its search meets are its plan's alone (`_plan.finished` reads them off the plan's abstraction), as on a round of its own
+        mine = copy.copy(self.ab)
+        mine.gaps, mine.prunings = ModelGaps(), Prunings()
+        self.armed = mine
+        return mine, kept_start
 
     def _refuse(self, why: str, own: Abstraction, start: CompressedState) -> tuple[Abstraction, CompressedState]:
         self.verdicts.append(why)
@@ -148,15 +161,19 @@ class KeptModel:
         builder.stop, builder.progress, builder.began, builder.grow = stop, say, time.perf_counter(), True
         try:
             model = builder.extend(adding)
+        except BaseException:  # the offers added are built at some keys only: the builder serves no later round
+            self.drop()
+            raise
         finally:
-            builder.close()
+            if self.builder is not None:
+                builder.close()
         if model.stopped is not None:  # the kept keys do not all hold the offers added: only the start stands (every key a tip)
             reason = model.stopped
             self.drop()
             start = model.keys[0]
             alone = dataclasses.replace(
                 model, keys=[start], goal=[model.goal[0]], actions=Rows.of([[]]), kernels=[], index={start: 0}, expanded=[False], narrow=Held(),
-                ruined=None,
+                ruined=None, stats=dataclasses.replace(model.stats, keys=1, goal_keys=int(model.goal[0]), kernels=0, abstract_actions=0, abstract_edges=0),
             )  # fmt: skip
             return alone, reason
         self.reused += 1

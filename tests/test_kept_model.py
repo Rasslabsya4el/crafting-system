@@ -127,3 +127,60 @@ def test_a_craft_that_names_a_family_of_the_pool_changes_the_kinds_of_the_kept_s
     armour = "Bench craft +(105-150) to Armour / +(11-15) to maximum Energy Shield"
     kept = _same_runs(data, tmp_path, monkeypatch, [WIDE, WIDE | {armour}])
     assert kept.verdicts[1].startswith("refused: the kind of ") and kept.reused == 0
+
+
+def test_an_extension_a_net_stops_leaves_the_start_alone_as_the_bound_and_lets_the_kept_builder_go(data, tmp_path, monkeypatch):  # noqa: F811
+    # a stop inside the extension leaves the kept keys without the offers added at some of them: their rows are not the round's, so only the
+    # start stands, a tip at the cheapest offer (a lower bound), and no later round extends that builder
+    bounds = []
+    real_extend, real_bound = _kept.KeptModel.extend, _envelope_plan.pattern_lower_bound
+
+    def stopped(self, offers, stop, say):
+        return real_extend(self, offers, lambda: "the test's stop", say)
+
+    def bound(*args, **kwargs):
+        found = real_bound(*args, **kwargs)
+        bounds.append(found)
+        return found
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_kept.KeptModel, "extend", stopped)
+        patch.setattr(_envelope_plan, "pattern_lower_bound", bound)
+        plan, _starts, (kept,) = _run(data, tmp_path, monkeypatch, [{EXALT, FILLER}, {EXALT, FILLER, FILLER_TWO}], True)
+    assert kept.verdicts[1] == SAME and kept.builder is None and kept.reused == 0
+    second = bounds[1]
+    assert second.stopped == "the test's stop" and second.stats.keys == 1 and second.start_value <= bounds[0].start_value
+    assert plan.mean_remaining == pytest.approx(3.2902297309753057, rel=1e-9)  # the run goes on: the widening after the growth finds the Chaos Orb's plan
+
+
+def test_an_extension_that_raises_lets_the_kept_builder_go(data, tmp_path, monkeypatch):  # noqa: F811
+    from crafting_system.abstraction._pattern import PatternBuilder
+
+    real = PatternBuilder.extend
+
+    def extend(self, offers, *args, **kwargs):
+        if self.grow:  # the kept builder's extension (a plain build from nothing does not keep members)
+            raise ValueError("the test's model gap")
+        return real(self, offers, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(PatternBuilder, "extend", extend)
+        _plan, _starts, (kept,) = _run(data, tmp_path, monkeypatch, [{EXALT, FILLER}, {EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO}], True)
+    assert kept.verdicts[1] == SAME and kept.verdicts[2] == "none kept" and kept.reused == 0
+
+
+def test_each_round_on_the_kept_model_has_notes_of_its_own(data, tmp_path, monkeypatch):  # noqa: F811
+    seen = []
+    real = _kept.KeptModel.take
+
+    def take(self, own, start, item, offers):
+        found = real(self, own, start, item, offers)
+        seen.append(found[0])
+        return found
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_kept.KeptModel, "take", take)
+        _run(data, tmp_path, monkeypatch, [{EXALT, FILLER}, {EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO, DAMAGE}], True)
+    second, third = seen[1:3]
+    assert second is not third and second.gaps is not third.gaps and second.prunings is not third.prunings
+    assert second._contexts is third._contexts  # one model: the same kinds and numbers
