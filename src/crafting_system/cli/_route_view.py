@@ -4218,7 +4218,7 @@ class _View:
         lines = []
         for to, (lost, share, rerolls, parts) in sorted(places.items()):
             holding = None
-            if parts is not None:  # a mod held on a sliver of the items sent is no news (crafter on R14 step 12: Attack Speed on < 0.001%)
+            if parts is not None:  # a mod held on a sliver of the items sent is no news (crafter on R14 step 12: Attack Speed on ≈0.0012%)
                 said = {word: math.fsum(part for part, words in parts if word in words) for word in lost}
                 lost = [word for word in lost if said[word] >= THROWN_NAMED_MIN]
                 holding = math.fsum(part for part, words in parts if words & set(lost))
@@ -4234,6 +4234,7 @@ class _View:
             elif holding >= share * (1 - 1e-9):  # every item sent holds one: not two figures that only round alike (checker)
                 held = f"every item sent there holds {mods} and loses {loses} there"
             elif items:
+                loses = loses.replace("what it holds", "what they hold")
                 held = f"{chance_text(holding)} of the items go there holding {mods}, and lose {loses} there"
             else:
                 held = f"{chance_text(holding)} of uses send it there holding {mods}, and it loses {loses} there"
@@ -5176,7 +5177,8 @@ def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Targe
 
 PRICES_FIELD = "Prices"  # the goal card's field of every price the page uses
 AFTER_EACH_USE = "After each use"  # the label of a step's list of what to look at after a use
-THROWN_NAMED_MIN = 1e-5  # a wanted mod held on fewer of the uses sent on than this ("< 0.001%") is not named in a step's thrown note (#2116)
+THROWN_NAMED_MIN = 1e-4  # a wanted mod held on fewer than one in 10,000 of the step's uses is not named in its thrown note (#2116: R14 step 12
+# named Attack Speed T1 held on ≈0.0012% beside the gems on ≈2.7%, read as the start over costing the Attack Speed)
 FREE_SPEND = 0.005  # Chaos: a spend gap under half a hundredth of a Chaos is the planner's epsilon cost of a free step, not money (#2088)
 
 

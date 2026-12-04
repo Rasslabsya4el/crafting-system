@@ -158,7 +158,7 @@ def test_a_closed_element_of_one_card_is_said_in_the_singular():
 
 
 def test_a_mod_held_on_a_sliver_of_the_items_sent_is_not_named_and_several_named_read_as_what_it_holds(monkeypatch):
-    """Crafter on R14 step 12: the note named Attack Speed T1, held on < 0.001% of the uses sent to the start over, beside the gems held on
+    """Crafter on R14 step 12: the note named Attack Speed T1, held on ≈0.0012% of the uses sent to the start over, beside the gems held on
     ≈2.7%; a mod held on fewer than `THROWN_NAMED_MIN` of the uses is not named, and the share holding counts only the mods named. And
     with several named, "loses what it holds of them" (step 9: "loses that mod" after three mods)."""
     view = _View.__new__(_View)
@@ -175,6 +175,11 @@ def test_a_mod_held_on_a_sliver_of_the_items_sent_is_not_named_and_several_named
     assert _View.thrown_lines(view, step) == [
         "40% of uses send the item to step 4 (Essence of Hysteria), which rerolls the item; 15% of uses send it there holding A or B, and it "
         "loses what it holds of them there"
+    ]
+    monkeypatch.setattr(_View, "sure", staticmethod(lambda action: True))  # a list that counts items says it of the items
+    assert _View.thrown_lines(view, step) == [
+        "40% of the items go on to step 4 (Essence of Hysteria), which rerolls the item; 15% of the items go there holding A or B, and lose "
+        "what they hold of them there"
     ]
     parts[:] = [(THROWN_NAMED_MIN / 10, frozenset({"C"}))]  # only a sliver holds anything: no note
     monkeypatch.setattr(_View, "thrown", lambda self, step, edge: (["C"], True, parts))
