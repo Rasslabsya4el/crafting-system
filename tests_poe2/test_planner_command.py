@@ -21,7 +21,9 @@ from crafting_system_poe2.data import normalize as normalize_module
 from crafting_system_poe2.data.load import normalize_game_data
 from crafting_system_poe2.data.pin import PinnedFile, WeightsPin
 from crafting_system_poe2.data.weights import parse_coe
-from crafting_system_poe2.planner.__main__ import BAD_ARGUMENTS, PLAN, REFUSED, main
+from crafting_system_poe2.planner import plan_target
+from crafting_system_poe2.planner.__main__ import BAD_ARGUMENTS, PLAN, REFUSED, load_target, main
+from crafting_system_poe2.planner.text import _visits, plan_text
 from crafting_system_poe2.prices.price_file import load_price_file, write_price_file
 
 HERE = Path(__file__).parent
@@ -74,7 +76,7 @@ Step 3. Magic Tasalian Greaves: +(16-19)% to Chaos Resistance · T3 or better
    - else (83.3%): buy a new Tasalian Greaves and start again (step 1)
 Step 4. Magic Tasalian Greaves: 35% increased Movement Speed · T1; +(16-19)% to Chaos Resistance · T3 or better
    Greater Essence of the Mind (0.09525 Exalted Orbs a use)
-   - then: done
+   - then it turns rare: done
 """
 
 
@@ -164,8 +166,8 @@ def test_a_bought_start_prints_its_buy_line_and_restarts_on_another_such_item(da
     lines = text.splitlines()
     assert lines[:3] == [
         f"Mean cost: {float(mean):.4g} Exalted Orbs (best plan found, not proved).",
-        "Start: buy a magic Tasalian Greaves of item level 82 with MovementVelocity6: 20 Exalted Orbs (stated by the caller: a "
-        "figure the test states).",
+        "Start: buy a magic Tasalian Greaves, item level 82, with 35% increased Movement Speed · T1: 20 Exalted Orbs (stated by "
+        "the caller: a figure the test states).",
         "",
     ]
     assert lines[3:7] == [
@@ -203,6 +205,79 @@ def test_a_bad_target_file_exits_2_with_what_is_wrong(data, files, capsys, chang
     with pytest.raises(SystemExit) as exit_:
         run(data, target, files / "prices.json")
     assert exit_.value.code == BAD_ARGUMENTS and words in capsys.readouterr().err
+
+
+def test_a_bought_start_that_meets_the_target_prints_no_step(data, files):
+    target = files / "speed-only.json"
+    target.write_text(json.dumps({**SMALL_TARGET, "rarity": "magic", "requirements": [{"groups": ["MovementVelocity"]}]}), encoding="utf-8")
+    code, text = run(data, target, files / "prices.json", "--start", files / "start.json")
+    lines = text.splitlines()
+    assert code == PLAN and lines[0] == "Mean cost: 20 Exalted Orbs (best plan found, not proved)."
+    assert lines[2] == "It meets the target as bought: no step." and lines[3] == "" and lines[4].startswith("Considered: ")
+
+
+def _speed_plan(data, files):
+    """The plan of movement speed alone on a magic pair (`test_the_states_that_differ_only_...`) and two of the suffix states its
+    step 2 merges, a state that meets the target and one that starts again."""
+    target = files / "speed-only.json"
+    target.write_text(json.dumps({**SMALL_TARGET, "rarity": "magic", "requirements": [{"groups": ["MovementVelocity"]}]}), encoding="utf-8")
+    plan = plan_target(load_target(str(target)), load_price_file(files / "prices.json"), data)
+    acting = [step for step in plan.steps if not step.move.restart and step.state != plan.start]
+    first, second = acting[0], acting[1]
+    restart = next(step for step in plan.steps if step.move.restart)
+    goal = next(outcome for outcome, _ in plan.steps[0].outcomes if all(outcome != step.state for step in plan.steps))
+    return plan, first, second, restart, goal
+
+
+def test_a_merged_steps_chances_are_per_use_weighed_by_how_often_each_state_is_used(data, files):
+    """A made-up plan over the real states: the start leads to two suffix states A and B (half each), which look alike and take the
+    same action; on A it leaves the item as it was half the time and meets the target else; on B it meets the target a quarter of
+    the time and starts again else. A is used 0.5 / (1 - 0.5) = 1 time a try, B 0.5: per use, "nothing changes" 2/3 * 1/2 = 1/3,
+    done 2/3 * 1/2 + 1/3 * 1/4 = 5/12, else 1/3 * 3/4 = 1/4."""
+    plan, first, second, restart, goal = _speed_plan(data, files)
+    start = plan.steps[0]
+    made = dataclasses.replace(plan, steps=(
+        dataclasses.replace(start, outcomes=((first.state, Fraction(1, 2)), (second.state, Fraction(1, 2)))),
+        dataclasses.replace(first, outcomes=((first.state, Fraction(1, 2)), (goal, Fraction(1, 2)))),
+        dataclasses.replace(second, outcomes=((goal, Fraction(1, 4)), (restart.state, Fraction(3, 4)))),
+        restart,
+    ))  # fmt: skip
+    lines = plan_text(made, data)
+    at = lines.index("Step 2. Magic Tasalian Greaves: any suffix the target does not use")
+    assert lines[at + 2:at + 5] == (
+        "   - if it gains 35% increased Movement Speed · T1 (41.7%): done",
+        "   - if nothing changes (33.3%): use it again",
+        "   - else (25%): buy a new Tasalian Greaves and start again (step 1)",
+    )
+
+
+def test_the_reach_of_a_loop_through_two_states(data, files):
+    """Start to A; A to B or done, half each; B back to A or a new start, half each: A is reached 1 / (1 - 1/4) = 4/3 times a try,
+    B 2/3."""
+    plan, first, second, restart, goal = _speed_plan(data, files)
+    start = plan.steps[0]
+    made = dataclasses.replace(plan, steps=(
+        dataclasses.replace(start, outcomes=((first.state, Fraction(1)),)),
+        dataclasses.replace(first, outcomes=((second.state, Fraction(1, 2)), (goal, Fraction(1, 2)))),
+        dataclasses.replace(second, outcomes=((first.state, Fraction(1, 2)), (restart.state, Fraction(1, 2)))),
+        restart,
+    ))  # fmt: skip
+    visits = _visits(made, {restart.state})
+    assert visits[first.state] == pytest.approx(4 / 3, rel=1e-9) and visits[second.state] == pytest.approx(2 / 3, rel=1e-9)
+
+
+def test_a_bad_start_file_exits_2(data, files, capsys):
+    for change in ({"quality": {"percent": "20"}}, {"quality": {"percent": True}}, {"quality": {"percent": 20.5}}, {"mods": "x"}):
+        start = files / "bad-start.json"
+        start.write_text(json.dumps({**BOUGHT_START, **change}), encoding="utf-8")
+        with pytest.raises(SystemExit) as exit_:
+            run(data, files / "target.json", files / "prices.json", "--start", start)
+        assert exit_.value.code == BAD_ARGUMENTS
+    deep = files / "deep.json"
+    deep.write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_:
+        run(data, deep, files / "prices.json")
+    assert exit_.value.code == BAD_ARGUMENTS and "not valid JSON" in capsys.readouterr().err
 
 
 def test_bad_arguments_exit_2(data, files, capsys):

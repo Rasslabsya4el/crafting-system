@@ -46,6 +46,7 @@ from .start import BoughtStart
 from .text import plan_text, refusal_text
 
 PLAN, REFUSED, BAD_ARGUMENTS = 0, 1, 2
+MAX_QUALITY = 100  # a file's quality above it is a typo; whether the item may hold it is the item model's check (`Item.validate`)
 
 _TARGET_KEYS = {"base", "item_level", "rarity", "requirements", "raised"}
 _REQUIREMENT_KEYS = {"groups", "worst_tier", "ladder"}
@@ -61,7 +62,10 @@ class FileError(ValueError):
 def main(argv: Sequence[str] | None = None, *, data: GameData | None = None, out: TextIO | None = None) -> int:
     """Run the command on `argv` (the process's own without it) and print to `out` (standard output without it). `data` is the
     game data; without it, the pinned export in the cache."""
-    out = sys.stdout if out is None else out
+    if out is None:
+        out = sys.stdout
+        if hasattr(out, "reconfigure"):  # a mod's text and "·" print on a Windows console too (OR-57)
+            out.reconfigure(encoding="utf-8")
     parser = _parser()
     args = parser.parse_args(argv)
     try:
@@ -168,6 +172,11 @@ def load_start(path: Path) -> BoughtStart:
     _keys(price, {"exalted", "source"}, {"exalted", "source"}, f"{where}: price")
     quality = document.get("quality", {})
     _keys(quality, {"percent", "catalyst"}, set(), f"{where}: quality")
+    percent, catalyst = quality.get("percent", 0), quality.get("catalyst")
+    if type(percent) is not int or not 0 <= percent <= MAX_QUALITY:
+        raise FileError(f"{where}: quality percent must be a whole number from 0 to {MAX_QUALITY}, not {percent!r}")
+    if catalyst is not None and not isinstance(catalyst, str):
+        raise FileError(f"{where}: quality catalyst must be a tag name or null")
     item_level = document["item_level"]
     if type(item_level) is not int:
         raise FileError(f"{where}: item_level must be a whole number")
@@ -176,7 +185,7 @@ def load_start(path: Path) -> BoughtStart:
             _text(document["base"], f"{where}: base"), item_level, document["rarity"], tuple(explicit),
             StatedPrice(price["exalted"], _text(price["source"], f"{where}: price source")),
             unrevealed=tuple(document.get("unrevealed", ())),
-            quality=Quality(quality.get("percent", 0), quality.get("catalyst")),
+            quality=Quality(percent, catalyst),
             raised=_raise(document.get("raised"), f"{where}: raised"),
         )  # fmt: skip
     except (TypeError, ValueError) as error:
@@ -190,7 +199,7 @@ def _document(path: Path) -> Any:
         raise FileError(f"{path}: cannot be read: {error.strerror or error}") from error
     try:
         return json.loads(text)
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, RecursionError) as error:  # a nesting too deep for the reader is not a target either
         raise FileError(f"{path}: not valid JSON: {error}") from error
 
 

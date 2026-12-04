@@ -29,7 +29,7 @@ from collections.abc import Iterable
 
 from crafting_system_poe2.abstraction import State
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import Item
+from crafting_system_poe2.items import Item, tier_table
 
 from .entry import CERTIFIED, Plan, Step
 from .search import stop_words
@@ -37,14 +37,14 @@ from .search import stop_words
 _MARKUP = re.compile(r"\[(?:[^|\]]*\|)?([^\]]*)\]")  # "[Resistances|Chaos Resistance]" -> "Chaos Resistance"
 _NUMBERS = re.compile(r"\(\d+-\d+\)|\d+")  # "+(6-11) to Stun Threshold" -> "+# to Stun Threshold"
 _LOOKS = 12  # the most sets of mods the target does not use a step or a catch lists; past it, how many more (#2039)
-_VISIT_ROUNDS = 100_000  # the most rounds `_visits` takes to settle the reach of a plan with loops (a plan without loops needs its depth)
+_VISIT_ROUNDS = 10_000  # the most rounds `_visits` takes to settle the reach of a plan with a loop through several states
 
 
 def plan_text(plan: Plan, data: GameData) -> tuple[str, ...]:
     """The plan in words, one line a string; see the module docstring."""
-    found = [*_head(plan), ""]
-    found.extend(_steps(plan, data))
-    found.append("")
+    found = [*_head(plan, data), ""]
+    steps = _steps(plan, data)
+    found.extend([*steps, ""] if steps else [])
     found.append(f"Considered: {', '.join(f'{name} ({price:.4g} Exalted Orbs)' for name, price in plan.considered)}.")
     if plan.unpriced:
         found.append(f"Left out, no price in the price file: {', '.join(item.name for item in plan.unpriced)}.")
@@ -59,7 +59,7 @@ def refusal_text(reason: str) -> tuple[str, ...]:
     return (f"No plan: {reason}",)
 
 
-def _head(plan: Plan) -> list[str]:
+def _head(plan: Plan, data: GameData) -> list[str]:
     found = [f"Mean cost: {plan.mean_cost:.4g} Exalted Orbs ({plan.label})."]
     if plan.error_bound > CERTIFIED:
         low, high = plan.mean_range()
@@ -74,7 +74,7 @@ def _head(plan: Plan) -> list[str]:
     if plan.bought is None:
         found.append(f"Start: buy a normal {plan.base_name}, item level {plan.target.item_level}: {price}.")
     else:
-        found.append(f"Start: buy {plan.bought.words(plan.base_name)}: {price}.")
+        found.append(f"Start: buy {_bought(plan, data)}: {price}.")
         if not plan.steps:
             found.append("It meets the target as bought: no step.")
     return found
@@ -108,9 +108,9 @@ def _steps(plan: Plan, data: GameData) -> list[str]:
             looks = sorted({"; ".join(_unused(step.item, plan, data, texts=True)) or "none" for step in steps})
             more = f" / and {len(looks) - _LOOKS} other sets" if len(looks) > _LOOKS else ""
             item += f" (the mods the target does not use: {' / '.join(looks[:_LOOKS])}{more})"
-        reach = [visits.get(step.state, 0.0) for step in steps]
-        total = sum(reach)
-        shares = [share / total for share in reach] if total > 0 else [1 / len(steps)] * len(steps)
+        uses = [visits.get(step.state, 0.0) / (1 - _stays(step)) if _stays(step) < 1 else 0.0 for step in steps]
+        total = sum(uses)
+        shares = [share / total for share in uses] if total > 0 else [1 / len(steps)] * len(steps)
         catches: dict[object, float] = {}
         levels: dict[object, list[tuple[tuple[str, str], ...]]] = {}
         for step, share in zip(steps, shares):
@@ -135,7 +135,7 @@ def _steps(plan: Plan, data: GameData) -> list[str]:
         for where in order:
             lead = "done" if where == "done" else f"step {where}"
             if alone:
-                found.append(f"   - then: {lead}")
+                found.append(f"   - then {' or '.join(signs[where])}: {lead}")
             else:
                 found.append(f"   - if {' or '.join(signs[where])} ({_percent(catches[where])}): {lead}")
         if "repeat" in catches:
@@ -158,11 +158,8 @@ def _told_apart(levels: dict[object, list[tuple[tuple[str, str], ...]]]) -> dict
             others = {sign[level] for other, theirs in levels.items() if other != where for sign in theirs}
             if not mine & others or level == depth - 1:
                 break
-        if level == depth - 1:  # what the item holds afterwards: the step it leads to lists it (an item done is the target)
-            chosen[where] = list(dict.fromkeys(
-                sign[1][0] if where == "done" else
-                f"{sign[level][0]}, and it then holds mods the target does not use that step {where} is taken on" for sign in signs
-            ))  # fmt: skip
+        if where == "done" and level == depth - 1:  # an item done is the target: what it holds besides needs no telling
+            chosen[where] = list(dict.fromkeys(sign[1][0] for sign in signs))
             continue
         details: dict[str, list[str]] = {}
         for sign in signs:
@@ -172,6 +169,11 @@ def _told_apart(levels: dict[object, list[tuple[tuple[str, str], ...]]]) -> dict
                 found.append(detail)
         chosen[where] = [head + _alternatives(found) for head, found in details.items()]
     return chosen
+
+
+def _stays(step: Step) -> float:
+    """The chance an action leaves the item as it was (it is then used again)."""
+    return sum(float(probability) for outcome, probability in step.outcomes if outcome == step.state)
 
 
 def _visits(plan: Plan, restarting: set[State]) -> dict[State, float]:
@@ -187,7 +189,7 @@ def _visits(plan: Plan, restarting: set[State]) -> dict[State, float]:
             step = by_state.get(state)
             if step is None or state in restarting:
                 continue
-            stays = sum(float(probability) for outcome, probability in step.outcomes if outcome == state)
+            stays = _stays(step)
             uses = reach / (1 - stays) if stays < 1 else 0.0
             for outcome, probability in step.outcomes:
                 if outcome in by_state and outcome != state:
@@ -199,6 +201,21 @@ def _visits(plan: Plan, restarting: set[State]) -> dict[State, float]:
         if settled:
             break
     return visits
+
+
+def _bought(plan: Plan, data: GameData) -> str:
+    """The bought start in the one format of OR-15: each mod by its text and its own tier on the base (OR-3), with its marks."""
+    bought = plan.bought
+    tiers = tier_table(data, plan.goal.base_id, bought.raised.tags)
+    mods = []
+    for mod in bought.mods:
+        known = data.mods.get(mod.mod_id)
+        text = _MARKUP.sub(r"\1", known.text).replace("\n", " and ") if known and known.text else mod.mod_id
+        tier = tiers.get(mod.mod_id)
+        mods.append(text + (f" · T{tier}" if tier is not None else "") + _marks(mod))
+    mods.extend(f"an unrevealed desecrated {side}" for side in bought.unrevealed)
+    held = f", with {'; '.join(mods)}" if mods else ", with no mod"
+    return f"a {bought.rarity} {plan.base_name}, item level {bought.item_level}{held}"
 
 
 def _item(state: State, plan: Plan, data: GameData) -> str:
@@ -263,7 +280,7 @@ def _signs(
 ) -> tuple[tuple[str, str], ...]:
     """What an action changed on the item, in words, at four levels of detail, each a sign and its detail: the wanted mods it added
     or took and the rarity it made; and the mods the target does not use that it added or took; and those by their text (the detail:
-    "one of" them); and the first with the mods the target does not use that the item holds afterwards, which the step it leads to lists. `after_item` is
+    "one of" them); and the first with the mods the target does not use that the item holds afterwards (the detail). `after_item` is
     None for a state the plan does not act in (one that meets the target): the levels past the second are then the second."""
     old, new = Counter(_wanted_mods(before, plan, data)), Counter(_wanted_mods(after, plan, data))
     wanted = []
@@ -277,7 +294,8 @@ def _signs(
         return first, second, second, second
     named = Counter(_unused(after_item, plan, data, texts=True)) - Counter(_unused(before_item, plan, data, texts=True))
     third = (second[0], "; ".join(sorted(named.elements())))
-    return first, second, third, (first[0], "")
+    holds = "; ".join(_unused(after_item, plan, data, texts=True)) or "none"
+    return first, second, third, (f"{first[0]}, and it then holds, of the mods the target does not use", holds)
 
 
 def _alternatives(details: list[str]) -> str:
