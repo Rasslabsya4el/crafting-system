@@ -94,5 +94,22 @@ def test_an_action_that_adds_an_unnamed_crafted_mod_names_it():
 
 
 def test_a_start_item_that_holds_the_metamod_names_it():
-    assert HARVEST_TAG_METAMOD_CLAIM in named(plan_of(amulet(NO_CASTER)), HarvestReforge("lightning"))
+    for metamod in (NO_ATTACK, NO_CASTER):
+        assert HARVEST_TAG_METAMOD_CLAIM in named(plan_of(amulet(metamod)), HarvestReforge("lightning"))
     assert HARVEST_TAG_METAMOD_CLAIM not in named(plan_of(amulet(MULTI)), HarvestReforge("lightning"))
+
+
+def test_a_likelihood_reforge_names_it_only_with_the_metamod():
+    assert HARVEST_TAG_METAMOD_CLAIM not in named(plan_of(amulet()), HarvestReforgeLikelihood(more=True))
+    assert HARVEST_TAG_METAMOD_CLAIM in named(plan_of(amulet()), BenchCraft(NO_ATTACK), HarvestReforgeLikelihood(more=True))
+
+
+class Unreadable:
+    """An action that cannot say what it adds from the data alone."""
+
+    def adds(self, data=None, item=None):  # noqa: ANN001, ANN201
+        raise ValueError("needs the item")
+
+
+def test_an_action_whose_adds_cannot_be_read_counts_as_one_that_may():
+    assert may_hold_tag_metamod(plan_of(amulet()), [Step(Unreadable()), Step(HarvestReforge("lightning"))], DATA)
