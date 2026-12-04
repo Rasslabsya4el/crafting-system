@@ -62,9 +62,8 @@ class Fracture:
         held = len(item.mods) + len(item.unrevealed)
         if held < MIN_MODS:
             return f"{self.name} needs at least {MIN_MODS} explicit mods, this item has {held} ({FRACTURE.id})"
-        fractured = next((mod.mod_id for mod in item.mods if mod.fractured), None)
-        if fractured is not None:
-            return f"the item is fractured already ({fractured}), and {self.name} needs an item not fractured yet ({FRACTURE.id})"
+        if any(mod.fractured for mod in item.mods):  # the reason names no mod: two items of one search key are refused alike
+            return f"the item has a fractured mod already, and {self.name} needs an item not fractured yet ({FRACTURE.id})"
         eligible = [mod for mod in item.mods if not mod.desecrated]
         if not eligible:
             return f"every mod of the item is desecrated, and a desecrated mod is never fractured ({NOT_DESECRATED.id})"

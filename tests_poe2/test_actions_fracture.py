@@ -90,7 +90,7 @@ def test_refusals_with_their_reasons(data):
     )
     fractured = boots(data, Rarity.RARE, mod("MovementVelocity6", fractured=True), "IncreasedLife9", "Dexterity6", "ChaosResist6")
     assert orb.refusal(data, fractured) == (
-        "the item is fractured already (MovementVelocity6), and Fracturing Orb needs an item not fractured yet (fracturing_orb.locks_mod)"
+        "the item has a fractured mod already, and Fracturing Orb needs an item not fractured yet (fracturing_orb.locks_mod)"
     )
     for mark, rule in (("corrupted", "corrupted"), ("mirrored", "mirrored"), ("sanctified", "sanctified")):
         marked = Item(BOOTS, 82, Rarity.RARE, tuple(ExplicitMod(m) for m in FOUR), **{mark: True})

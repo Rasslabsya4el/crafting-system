@@ -14,6 +14,9 @@ other tags), and half the time its crafted mark moved to a random mod or taken o
 add tags that refuse mods of other groups, for two goals, at 180 pairs each. #2015 adds the side omens of the rare orbs (Exalted with
 Sinistral, Dextral and Greater Exaltation and Greater with a side, Chaos with Sinistral and Dextral Erasure, Annulment with
 Sinistral and Dextral Annulment, every tier), offered as the planner offers them, for the two goals at 90 pairs each (the Greater omen makes each pair dear).
+#2034 adds the Fracturing Orb: for the two goals at 180 pairs each, X has one mod fractured half the time (Y the mod in its place),
+and the Fracturing Orb and every rare orb (with its side omens) give X and Y the same outcomes by key: a fractured junk mod is a
+`Junk` with the fractured mark, and a Fracturing Orb that fractures a junk mod of X and the junk mod in its place on Y leaves one key.
 """
 
 import dataclasses
@@ -25,7 +28,7 @@ from test_planner_entry import BOOTS, PRICES, RUIN, RUIN_NAME, data, with_prices
 from test_planner_rare import BASE
 
 from crafting_system_poe2.abstraction import Keying
-from crafting_system_poe2.actions import Annulment, Chaos, Exalted, OrbTier, ReplaceWithEssence
+from crafting_system_poe2.actions import Annulment, Chaos, Exalted, Fracture, OrbTier, ReplaceWithEssence
 from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, Side, pool
 from crafting_system_poe2.planner import offers_for
 from crafting_system_poe2.planner.search import Search
@@ -54,7 +57,8 @@ def searched(data, prices, target, replacing):
     return Search(data, resolve_target(target, data), tuple(offers), start, BASE.exalted), [o.action for o in offers]
 
 
-def random_rare(data, rng, base=BOOTS):
+def random_rare(data, rng, base=BOOTS, fractured=False):
+    """A random rare (see the module docstring); with `fractured`, one of its mods fractured half the time (#2034)."""
     item = Item.build(data, base, 82, Rarity.RARE)
     for _ in range(rng.randint(1, 6)):
         entries = sorted(pool(data, item).entries, key=lambda entry: entry.mod_id)
@@ -64,6 +68,9 @@ def random_rare(data, rng, base=BOOTS):
     if rng.random() < 0.5:
         crafted = rng.randrange(len(item.mods))
         item = dataclasses.replace(item, mods=tuple(dataclasses.replace(m, crafted=i == crafted) for i, m in enumerate(item.mods)))
+    if fractured and rng.random() < 0.5:
+        chosen = rng.randrange(len(item.mods))
+        item = dataclasses.replace(item, mods=tuple(dataclasses.replace(m, fractured=i == chosen) for i, m in enumerate(item.mods)))
     return item
 
 
@@ -90,10 +97,10 @@ def partner(data, key, item, rng, by_weights, mods_of, base=BOOTS):
         if choices:
             other = rng.choice(choices)
             held.add(other)
-            mods.append(ExplicitMod(rng.choice(mods_of[other]), crafted=mod.crafted))
+            mods.append(ExplicitMod(rng.choice(mods_of[other]), crafted=mod.crafted, fractured=mod.fractured))
             swapped = True
         elif same and rng.random() < 0.5:  # an explicit slot: another mod of its groups meeting the same requirements (#1988)
-            mods.append(ExplicitMod(rng.choice(same), crafted=mod.crafted))
+            mods.append(ExplicitMod(rng.choice(same), crafted=mod.crafted, fractured=mod.fractured))
             swapped = True
         else:
             mods.append(mod)
@@ -140,8 +147,21 @@ def test_pairs_of_one_key_give_every_side_omen_orb_the_same_outcomes_by_key(data
     check_pairs(data, search.key, OMEN_ORBS, BOOTS, f"2015 {goal}", count=PAIRS // 4)
 
 
-def check_pairs(data, key, actions, base, seed, count=PAIRS):
-    """`count` pairs of rares of `base` (item level 82) of one key, each giving every action of `actions` the same outcomes by key."""
+@pytest.mark.parametrize("goal", GOALS)
+def test_pairs_of_one_key_give_the_fracturing_orb_the_same_outcomes_by_key(data, prices, goal):
+    """#2034: the Fracturing Orb, offered by the planner, stays in `POOL_ONLY_ON_A_RARE` (the key's module docstring says why); on
+    pairs of one key, a fractured mod among them half the time, it and every rare orb give the same outcomes by key."""
+    search, offered = searched(data, prices, GOALS[goal], False)
+    assert Fracture() in offered and search.key.reader is None
+    actions = (Fracture(), *ORBS, *OMEN_ORBS)
+    used = check_pairs(data, search.key, actions, BOOTS, f"2034 {goal}", count=PAIRS // 2, fractured=True)
+    assert used[Fracture()] >= PAIRS // 12  # the orb acted (was not refused) on a fair share of the pairs (43 and more of 180)
+
+
+def check_pairs(data, key, actions, base, seed, count=PAIRS, fractured=False):
+    """`count` pairs of rares of `base` (item level 82) of one key, each giving every action of `actions` the same outcomes by key;
+    returns how many pairs each action acted on (was not refused)."""
+    used = dict.fromkeys(actions, 0)
     by_weights: dict = {}
     for groups, weights in sorted(key.junk.items()):  # sorted: the key's dict order follows the hash seed
         by_weights.setdefault(weights, []).append(groups)
@@ -154,13 +174,16 @@ def check_pairs(data, key, actions, base, seed, count=PAIRS):
     while pairs < count:
         tries += 1
         assert tries < 20 * count, f"only {pairs} pairs in {tries} tries"
-        first = random_rare(data, rng, base)
+        first = random_rare(data, rng, base, fractured)
         second = partner(data, key, first, rng, by_weights, mods_of, base)
         if second is None or key(first) != key(second):
             continue
         for action in actions:
-            assert by_key(data, key, first, action) == by_key(data, key, second, action), (action.name, first.mods, second.mods)
+            found = by_key(data, key, first, action)
+            assert found == by_key(data, key, second, action), (action.name, first.mods, second.mods)
+            used[action] += not isinstance(found, str)
         pairs += 1
+    return used
 
 
 WAND = "Metadata/Items/Weapons/OneHandWeapons/Wands/FourWand3"  # Attuned Wand
