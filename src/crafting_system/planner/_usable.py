@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 from ._growth import step_shares
 from ._plan import PlanError
-from ._proof_words import PROVED, proof_words, unusable_words  # the proof sentences are made in one place (ADR-0063)
+from ._proof_words import PROVED, finished_over_offered, named_only, proof_words, unusable_words  # the proof sentences are made in one place (ADR-0063)
 
 USABLE_STEP_USES = 100_000  # the most expected uses of one step a plan may need and still be shown as one (OR-12's source: "100k orbs on one step is useless to a player")
 
@@ -59,7 +59,9 @@ class UnusablePlan(PlanError):
         self.plan, self.step, self.line, self.words = plan, step, line, words
         # what the answer in a player's words reads (`_no_plan`, #1760), kept apart from the plan so a record of it needs no plan
         self.cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)
-        self.proved = proof_words(plan).case == PROVED
+        # finished over the actions offered: proved, or of a run that named its methods proved over them (#2090), which `named` says
+        self.proved = proof_words(plan).case == PROVED or finished_over_offered(plan)
+        self.named = named_only(plan)
         self.wanted = tuple(getattr(plan, "wanted", ()) or ())
         from ._entry import plans_on  # (the entry imports this module: read at the call)
 

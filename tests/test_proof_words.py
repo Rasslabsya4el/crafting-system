@@ -17,6 +17,7 @@ from test_stop_is_not_unreachable import _settings, _target
 from crafting_system.budget import NO_PLAN
 from crafting_system.planner import PROOF_BEST_FOUND, PROOF_NO_PLAN, PROOF_PROVED, PlanError, _growth, _offers, _rounds, no_plan_words, plan_target, proof_words
 from crafting_system.planner import _plan as planner_plan
+from crafting_system.planner import _proof_words
 
 SEARCH_WORDS = re.compile(r"\brounds?\b|\bbounds?\b|\bkeys?\b|envelope", re.IGNORECASE)
 
@@ -32,6 +33,9 @@ def rounds(monkeypatch):
 
     monkeypatch.setattr(_offers, "BLOCKING_CRAFTS", True)
     monkeypatch.setattr(planner_plan, "offer_groups", groups)
+    # the world's run names its methods only to stay small: its 5 actions stand for every action open to the craft here. A run whose
+    # methods setting left methods out is never said proved (#2090): `test_named_methods_2090.py` tests it on this same world
+    monkeypatch.setattr(_proof_words, "named_only", lambda plan: False)
 
 
 def test_every_group_finished_is_proved(tmp_path, data, rounds):

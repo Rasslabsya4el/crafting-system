@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_OUT_OF_TIME, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
+from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_NAMED_OUT, PROOF_OUT_OF_TIME, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text, uses_text
 
@@ -89,21 +89,30 @@ def how_sure(plan) -> str:
             + (f" (all {among.group(1)} crafts it can use here)" if among else "")
             + ", each checked to the end. Methods not offered are listed at the bottom."
         )
+    named = PROOF_NAMED_OUT.strip() if PROOF_NAMED_OUT in words.sentence else ""  # a run whose methods setting left methods out says so (#2090, OR-59)
     if "proved this plan only to within" in words.sentence:
         gap = re.search(r"only to within ([0-9.]+%)", words.sentence)
         return (
             f"How sure: the best plan found, not proved the cheapest: every method offered was checked, but this plan is proved only to within "
-            f"{gap.group(1) if gap else 'more than 1%'} of the cheapest."
+            f"{gap.group(1) if gap else 'more than 1%'} of the cheapest." + (f" {named}" if named else "")
+        )
+    if words.case.startswith("best") and named and "no cheaper plan exists" in words.sentence:  # proved over the methods named only (#2090)
+        among = re.search(r"among all ([\d,]+) crafts", words.sentence)
+        return (
+            "How sure: the best plan found, not proved the cheapest over every method: it is the cheapest, to within 1% of the crafting cost, "
+            f"of the methods this run was asked to use{f' (all {among.group(1)} crafts of them)' if among else ''}, each checked to the end. "
+            f"{named} What was not offered is listed at the bottom."
         )
     if words.case.startswith("best") and PROOF_OUT_OF_TIME not in words.sentence:  # the proof's own reason: a hint's group, imprints left out (#2014)
         reason = words.sentence.split(": ", 1)[1] if ": " in words.sentence else words.sentence
         return f"How sure: the best plan found, not proved the cheapest: {reason} What was not checked is listed at the bottom."
     if words.case.startswith("best"):
         checked = re.search(r"only ([\d,]+) of the ([\d,]+) crafts", words.sentence)  # what was considered (OR-59), by the proof's own count
-        counted = f" It checked {checked.group(1)} of the {checked.group(2)} crafts it can use on this item to the end." if checked else ""
+        where = "of the methods it was asked to use" if named else "it can use on this item"
+        counted = f" It checked {checked.group(1)} of the {checked.group(2)} crafts {where} to the end." if checked else ""
         return (
             "How sure: the best plan found, not proved the cheapest. The search stopped (time or memory) before it finished checking every "
-            f"method, so a cheaper plan may exist; what was not checked to the end is listed at the bottom.{counted}"
+            f"method, so a cheaper plan may exist; what was not checked to the end is listed at the bottom.{counted}" + (f" {named}" if named else "")
         )
     return f"How sure: {words.sentence}"
 

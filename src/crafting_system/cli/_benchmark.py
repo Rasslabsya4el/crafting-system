@@ -87,6 +87,9 @@ class ExpectedStart:
     why: str
 
 
+GUIDE_METHODS = "the guide's"  # `BenchmarkRoute.methods`: the run's methods setting is the actions the guide's route and its completed one name (#2090)
+
+
 @dataclass(frozen=True)
 class BenchmarkRoute:
     """A benchmark route that has a target, usually a given route, and sometimes an expected start; paths count from the project root.
@@ -99,6 +102,12 @@ class BenchmarkRoute:
 
     `waits` is set for a reference craft the planner cannot plan yet: what it waits for, with the open issue (none since R06 plans, #1267).
     No plan is tried, with or without --heavy; the entry's error says "not planned" and why (the published outcomes, which need no plan, are still read).
+
+    `methods` is set for a reference craft that names the methods it is planned with (#2090): `GUIDE_METHODS`, the guide's own methods (the
+    actions its route and its completed route name, `_route_labels`), as a user's request names them in its methods setting (`PlanSettings.methods`,
+    `--methods`, the site's `methods.allowed`; OR-5). Both its plans, with and without the net, are then made with that setting only; the
+    answer lists the methods left out ("Not offered", "Offered only as named") and is never said proved over every method (OR-59,
+    `planner.named_only`), and the entry and the record say which methods were named. None (the default): every beta method (OR-41).
     """
 
     id: str
@@ -112,6 +121,13 @@ class BenchmarkRoute:
     completed: str | None = None  # the given route with a last rule that restarts, so that its mean is finite (the guide's own route has gaps): evaluated beside it
     reference: bool = True
     waits: str | None = None
+    methods: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.methods not in (None, GUIDE_METHODS):
+            raise ValueError(f"{self.id}: a benchmark route names its methods as {GUIDE_METHODS!r} (its guide's own) or not at all, not {self.methods!r}")
+        if self.methods is not None and self.route is None:
+            raise ValueError(f"{self.id}: a route with no guide's route has no guide's methods to name")
 
 
 GEM = "+1 to Level of all Lightning Skill Gems"
@@ -483,6 +499,7 @@ def run_route(
         "guide_not_evaluable": None,
         "guide_judged_on": None,
         "unusable": None,
+        "methods": None,
     }
     timings: dict[str, float | None] = {"solver": None, "risk_evaluate": None, "route_evaluate": None}
     loaded: PriceFile | None = None
@@ -512,8 +529,10 @@ def run_route(
         site = budget is not None
         judged = bench.route is not None and not site
         named = None if not judged else _route_labels(root, bench)
+        methods = named_methods(root, bench)  # a reference that names its methods is planned with them only, with or without the net (#2090)
+        entry["methods"] = None if methods is None else list(methods)
         recipes = config.recipe_starts if site else bench.start is not None
-        settings = PlanSettings(recipe_starts=recipes, judges_route=judged, route_actions=named, budget=budget)
+        settings = PlanSettings(recipe_starts=recipes, judges_route=judged, route_actions=named, budget=budget, methods=methods)
         plan = plan_target(data, target, loaded, settings)  # a route with no start entry plans from the target's own item
         entry["start"] = _start_entry(plan, data, bench.start)
         shift = plan.start_price.chaos
@@ -521,7 +540,7 @@ def run_route(
         entry["solver"] = _totals(risk.success_probability, risk.mean, risk.p50, risk.p90, shift)
         entry["solver"]["seconds"] = plan.solve_seconds
         if budget is not None:
-            entry["record"] = _record(plan, entry["solver"]["mean"], shift)
+            entry["record"] = _record(plan, entry["solver"]["mean"], shift, methods)
         timings["solver"], timings["risk_evaluate"] = plan.solve_seconds, plan.risk_seconds
         if keep is not None:
             keep(entry)  # the plan's record is written before anything optional is built (#1381)
@@ -630,15 +649,17 @@ def _judge_guide(
         entry["solver_not_dearer_than_completed"] = _not_dearer(solver, entry["completed_route"]["mean"])
 
 
-def _record(plan: Plan, mean: float | None, shift: float) -> dict:
-    """The heavy benchmark's record of one plan (`benchmark_record`): its cost, its lower bound and the start item's price both included."""
+def _record(plan: Plan, mean: float | None, shift: float, methods: Sequence[str] | None = None) -> dict:
+    """The heavy benchmark's record of one plan (`benchmark_record`): its cost, its lower bound and the start item's price both included. Of
+    a route that names its methods (#2090) the stop says its proof is over those methods only (OR-59)."""
     search = plan.search
     if search is None:
         return record_of_plan(mean, None, plan.solve_seconds, None, "not the envelope search")
+    of = "" if methods is None else f", over the {len(methods)} method{'' if len(methods) == 1 else 's'} named only"
     if search.exact:
-        stop = "exact"
+        stop = "exact" + of
     elif search.within is not None:
-        stop = f"proved within {search.within:.2%} of the cheapest"
+        stop = f"proved within {search.within:.2%} of the cheapest{of}"
     else:
         stop = f"stopped: {search.stopped}"
     finishes = plan.craft_mean - plan.mean_remaining  # the finish steps are exact and follow every goal: the bound of the mods plus them (#1234)
@@ -775,6 +796,17 @@ def _given_route(
         first_action = None if divergence is None else divergence.solver_action
         found["mean_ratio"] = review_of(ratio, review_line, None if reviewing is None else reviewing.judge(ratio, first_action))
     return found
+
+
+def named_methods(root: Path, bench: BenchmarkRoute) -> tuple[str, ...] | None:
+    """The methods setting a reference is planned with (`BenchmarkRoute.methods`, #2090): the guide's own methods (`_route_labels`), or None
+    for every beta method."""
+    if bench.methods is None:
+        return None
+    labels = _route_labels(root, bench)
+    if not labels:
+        raise ValueError(f"{bench.id} names its guide's methods, but its route files name no action")
+    return labels
 
 
 def _route_labels(root: Path, bench: BenchmarkRoute) -> tuple[str, ...]:

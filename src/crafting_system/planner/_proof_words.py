@@ -6,7 +6,10 @@ Four cases, no more:
 * **Proved** (`PROVED`): the search held every action open to the craft together and finished, and its plan is proved within 1% of the
   cheapest (`budget.PROOF_GAP`; exact when the gap is 0). Only then does the sentence say "proved" without a qualifier.
 * **Best found, not proved** (`BEST_FOUND`): any other plan, and always the plan of a group of methods the caller named to be searched
-  first (a method hint, `_hint`, #1927), which is proved at most over that group's methods. The sentence says how many of the actions open to the craft were searched to the
+  first (a method hint, `_hint`, #1927), which is proved at most over that group's methods, and always the plan of a run whose methods
+  setting left methods out (`PlanSettings.methods`, `--methods`, the site's `methods.allowed`, a reference that names its methods: the
+  limits "Not offered" and "Offered only as named", #2090), which is proved at most over the methods it was asked to use; its sentence
+  counts the crafts of those methods, never "all the crafts this planner can use on this item". The sentence says how many of the actions open to the craft were searched to the
   end together with the plan (`tried_together`): the most actions of a group of methods that finished with the plan in hand, from the group
   whose plan the run ended with on; a group that finished early because it could not beat the plan counts, a group that showed only that its
   methods alone do not reach the target does not (it did not hold the plan's actions). With a guide's route, its cost beside the plan's.
@@ -123,9 +126,25 @@ def _open(plan) -> int:
     return len(plan.offers)
 
 
-def _all(total: int) -> str:
-    """ "all 10,873 crafts this planner can use on this item", or "every craft ..." when the count is unknown."""
-    return f"all {total:,} crafts this planner can use on this item" if total else "every craft this planner can use on this item"
+CAN_USE = "this planner can use on this item"
+ASKED = "of the methods this run was asked to use"  # the crafts a run whose methods setting left methods out was offered (#2090)
+NAMED_OUT = (
+    " The other methods were left out by the run's own setting (listed below as not offered or offered only as named), so a plan that "
+    "uses them may be cheaper."
+)
+
+
+def named_only(plan) -> bool:
+    """Whether the run's methods setting left methods out (#2090, OR-5): its limits hold "Not offered" (kinds it does not name) or "Offered
+    only as named" (kinds it names single actions of). Such a plan is proved, at most, over the methods it was asked to use (OR-59)."""
+    return any(limit.kind in (_limits.NOT_NAMED, _limits.NAMED_IN_PART) for limit in plan.limits)
+
+
+def _all(total: int, named: bool = False) -> str:
+    """ "all 10,873 crafts this planner can use on this item", or "every craft ..." when the count is unknown; of a run whose methods
+    setting left methods out, "all 14 crafts of the methods this run was asked to use" (#2090)."""
+    where = ASKED if named else CAN_USE
+    return f"all {total:,} crafts {where}" if total else f"every craft {where}"
 
 
 _LEFT_OUT = " Methods it cannot use yet are listed below the prices, and one of them could be cheaper."
@@ -167,20 +186,26 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
             "a cheaper plan it finds replaces it, and its answer says what it proved."
         )
         return ProofWords(BEST_FOUND, said + against, total, 0, guide)
+    named = named_only(plan)
+    tail = NAMED_OUT if named else ""
     if any(limit.kind == _limits.HINT and limit.what == _limits.HINT_KEPT for limit in plan.limits):  # the hint's group's plan (#1927)
         said = (
             f"Best plan found, not proved to be the cheapest: it comes from the {f'{total:,} ' if total else ''}crafts of the group of methods "
-            "this run was asked to search first, and it was checked only against them; the search over every craft this planner can use on this "
-            "item, run after it, ended with no cheaper plan, so a cheaper plan that uses other crafts may exist."
+            f"this run was asked to search first, and it was checked only against them; the search over every craft {ASKED if named else CAN_USE}, "
+            "run after it, ended with no cheaper plan, so a cheaper plan that uses other crafts may exist."
         )
-        return ProofWords(BEST_FOUND, said + against, total, _tried_together(plan, total), guide)
+        return ProofWords(BEST_FOUND, said + tail + against, total, _tried_together(plan, total), guide)
     gap = _proved_gap(plan)
     if gap is not None and any(limit.kind == _limits.IMPRINTS for limit in plan.limits):  # the search left imprints out by its rule (#1567, #1580)
         said = (
-            f"Best plan found, not proved to be the cheapest: the search checked {_all(total)} together to the end, but it would imprint "
+            f"Best plan found, not proved to be the cheapest: the search checked {_all(total, named)} together to the end, but it would imprint "
             "only an item worth coming back to, so a plan that imprints the item elsewhere may be cheaper."
         )
-        return ProofWords(BEST_FOUND, said + against, total, total, guide)
+        return ProofWords(BEST_FOUND, said + tail + against, total, total, guide)
+    if gap is not None and gap <= PROOF_GAP + 1e-12 and named:  # proved, but only over the methods the run was asked to use (#2090, OR-59)
+        within = "" if gap == 0.0 else f", to within {PROOF_GAP * 100:g}% of the crafting cost,"
+        said = f"Best plan found, not proved to be the cheapest: no cheaper plan exists{within} among {_all(total, named)}, every one checked to the end."
+        return ProofWords(BEST_FOUND, said + tail + against, total, total, guide)
     if gap is not None and gap <= PROOF_GAP + 1e-12:
         within = "" if gap == 0.0 else f", to within {PROOF_GAP * 100:g}% of the crafting cost,"
         return ProofWords(
@@ -192,36 +217,45 @@ def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> 
         )
     if gap is not None:  # every action held and finished, but only within a gap wider than 1%
         said = (
-            f"Best plan found, not proved to be the cheapest: the search checked {_all(total)} together to the end, but it "
+            f"Best plan found, not proved to be the cheapest: the search checked {_all(total, named)} together to the end, but it "
             f"proved this plan only to within {gap * 100:.2f}% of the cheapest, not 1%."
         )
-        return ProofWords(BEST_FOUND, said + against, total, total, guide)
+        return ProofWords(BEST_FOUND, said + tail + against, total, total, guide)
     if plan.approximation is not None:
         said = "Best plan found, not proved to be the cheapest: the search worked on a simplified model of the craft, so a cheaper plan may exist."
         return ProofWords(BEST_FOUND, said + against, total, 0, guide)
     tried = _tried_together(plan, total)
+    where = ASKED if named else CAN_USE
     if tried:
         said = (
             f"Best plan found, not proved to be the cheapest: the search {OUT_OF_TIME} after checking only "
-            f"{tried:,} {f'of the {total:,} ' if total else ''}crafts this planner can use on this item fully checked in combination with this plan (the "
+            f"{tried:,} {f'of the {total:,} ' if total else ''}crafts {where} fully checked in combination with this plan (the "
             "groups are under \"How the methods were searched\"), so a cheaper plan that uses the other crafts may exist."
         )
     elif info_rounds(plan):
         said = (
             f"Best plan found, not proved to be the cheapest: the search {OUT_OF_TIME} before it finished checking any group of crafts "
-            f"that held this plan, so a cheaper plan may exist among the {f'{total:,} ' if total else ''}crafts this planner can use on this item."
+            f"that held this plan, so a cheaper plan may exist among the {f'{total:,} ' if total else ''}crafts {where}."
         )
     else:
         said = (
             f"Best plan found, not proved to be the cheapest: the search {OUT_OF_TIME} before it finished checking the "
-            f"{f'{total:,} ' if total else ''}crafts this planner can use on this item together, so a cheaper plan may exist."
+            f"{f'{total:,} ' if total else ''}crafts {where} together, so a cheaper plan may exist."
         )
-    return ProofWords(BEST_FOUND, said + against, total, tried, guide)
+    return ProofWords(BEST_FOUND, said + tail + against, total, tried, guide)
 
 
 def info_rounds(plan) -> bool:
     """Whether the methods were searched in groups (the rounds of `_rounds`)."""
     return plan.search is not None and bool(plan.search.widening)
+
+
+def finished_over_offered(plan) -> bool:
+    """Whether the search held every action offered together, finished and proved its plan within 1% of the cheapest of them (the imprint rule
+    aside): `PROVED` for a run that left no method out, "proved over the methods it was asked to use" for one that did (#2090). More time
+    would not give a cheaper plan of those actions."""
+    gap = _proved_gap(plan)
+    return gap is not None and gap <= PROOF_GAP + 1e-12 and not any(limit.kind == _limits.IMPRINTS for limit in plan.limits)
 
 
 def unusable_words(plan, label: str, uses: float, line: float) -> ProofWords:
@@ -233,17 +267,19 @@ def unusable_words(plan, label: str, uses: float, line: float) -> ProofWords:
         f"No usable plan found within the limit: the best plan found costs {_chaos(cost)} and expects about {uses:,.0f} uses of {label}, "
         f"more than the {line:,.0f} uses of one step a player can follow, so it is not shown as a plan."
     )
-    if best.case == PROVED:
-        considered = f" No cheaper plan exists among {_all(best.open)}; a plan that uses one step fewer times, if there is one, costs more."
+    named = named_only(plan)
+    where = ASKED if named else CAN_USE
+    if best.case == PROVED or finished_over_offered(plan):  # a run that named its methods finished over them (#2090, checker)
+        considered = f" No cheaper plan exists among {_all(best.open, named)}; a plan that uses one step fewer times, if there is one, costs more."
     elif best.tried_together:
         considered = (
-            f" The search checked only {best.tried_together:,} {f'of the {best.open:,} ' if best.open else ''}crafts this planner can use on "
-            "this item fully in combination with that plan before it ran out of time or memory; a longer run may find a usable plan."
+            f" The search checked only {best.tried_together:,} {f'of the {best.open:,} ' if best.open else ''}crafts {where} "
+            "fully in combination with that plan before it ran out of time or memory; a longer run may find a usable plan."
         )
     else:
         considered = (
-            f" The search ran out of time or memory before it finished checking the {f'{best.open:,} ' if best.open else ''}crafts this planner "
-            "can use on this item together; a longer run may find a usable plan."
+            f" The search ran out of time or memory before it finished checking the {f'{best.open:,} ' if best.open else ''}crafts {where} "
+            "together; a longer run may find a usable plan."
         )
     return ProofWords(NO_USABLE, said + considered, best.open, best.tried_together)
 
@@ -253,4 +289,4 @@ def no_plan_words() -> ProofWords:
     return ProofWords(NO_PLAN, NO_PLAN_SENTENCE)
 
 
-__all__ = ["BEST_FOUND", "NO_PLAN", "NO_PLAN_SENTENCE", "NO_USABLE", "PROVED", "ProofWords", "no_plan_words", "proof_words", "unusable_words"]
+__all__ = ["BEST_FOUND", "NO_PLAN", "NO_PLAN_SENTENCE", "NO_USABLE", "PROVED", "ProofWords", "finished_over_offered", "named_only", "no_plan_words", "proof_words", "unusable_words"]
