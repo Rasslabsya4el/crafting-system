@@ -184,3 +184,12 @@ def test_a_result_whose_items_go_one_way_and_on_alike_draws_one_card(toy_view):
                 # one kind, or the parts of one count each that `_by_count` splits by (#1885): never one per column the list reads
                 counts = {tuple(len(toy_view.reader.read(state).rows[side]) + toy_view.reader.read(state).junk[side] for side in SIDES) for state in states}
                 assert len(outcome.looks) <= (len(counts) if len(counts) > 1 else 0), (outcome.words, len(outcome.looks))
+
+
+def test_a_free_step_is_no_difference_against_the_guide():
+    """#2088 (R13 step 2): the check of the bought item costs the planner's epsilon on one route and nothing on the other; it is no spend."""
+    planned = (_row(1, "Buy", 5.0), _row(2, "Check the mods the bought item came with", 1e-9, 1.0), _row(3, "Chaos Orb", 20.0, 20.0))
+    given = (_row(1, "Buy", 5.0), _row(2, "Chaos Orb", 60.0, 60.0))
+    lines = [line.text for line in against_guide(planned, given).lines]
+    assert not any("Check the mods" in line for line in lines), lines
+    assert any("Chaos Orb" in line for line in lines), lines

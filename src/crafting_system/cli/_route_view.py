@@ -3120,6 +3120,11 @@ class _View:
         player = _fields(replace(old["Accepts"], label="Buy") if "Accepts" in old else old.get("Start item"), trade, price)
         short = f"{row.title} ({money(row.cost)})." if row.cost else f"{row.title}."
         caption = "The item you buy" + (" (its other mods do not matter: the next step rerolls them)" if self._next_rerolls() else "")
+        if self.plan.start_price.searched is not None and self.buy is not None and self.buy.spec is not None:
+            # the card is the plan's item, the link finds a wider one: the card says so (#2102: R12's card read "item level 84" under a buy of 75 or more)
+            caption = "The item the plan is worked out on (the link finds a wider one: what that changes is under Price)"
+            if self._next_rerolls():
+                caption += "; its other mods do not matter: the next step rerolls them"
         return replace(row, player=player, caption=caption, short=short, price=money(row.cost) if row.cost else "")
 
     def start_price_source(self) -> str:
@@ -4057,7 +4062,7 @@ class _View:
         notes = [note for note in notes if note != essence]
         failure = old.get("On failure")
         if failure is not None and self.rerolls(step):  # a reforge: a wanted mod of an earlier try is expected to go (#1709 rule 8)
-            lost = math.fsum(edge.chance for edge in step.edges if edge.kind == "failure")
+            lost = self.losing_share(step)  # every use that rerolls away a wanted mod the item held, its own last roll's too (#2104)
             notes.insert(0, f"Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈{chance_text(lost).lstrip('≈')} of uses lose one). That is expected; the list above says where the item goes.")
             failure = None
         notes.extend(self.thrown_lines(step))  # what a step the item is sent to rerolls or takes off of the wanted mods it holds (#1954)
@@ -4150,6 +4155,40 @@ class _View:
             found.update(getattr(leaf, "mod_ids", None) or ())
         return frozenset(found)
 
+    def _units(self, i: int) -> list[int]:
+        """The leaves read together with leaf `i`: its k-of-n group's members (read by the count met, `thrown`), else `i` alone."""
+        group = self.leaf_group(i)
+        return [i] if group is None else list(group[1])
+
+    def losing_share(self, step: Step) -> float:
+        """The share of the step's uses, by the expected visits of its items, on which the item loses a wanted mod it held when the use was
+        made: read from the chain's kernels, a k-of-n group by the count of its members met (#2104: R10's essence said "≈0.17% of uses lose
+        one", the failure lines only, where its own "use it again" items with Life T1 lose it too, ≈0.9% in all)."""
+        index = self.__dict__.get("_state_index")
+        if index is None:
+            index = self.__dict__["_state_index"] = {state: i for i, state in enumerate(self.chain.states)}
+        chain, kernels, met = self.chain, self.chain.kernels, _met(self.chain)
+        weights = step.weights or (1.0,) * len(step.states)
+        total = lost = 0.0
+        read: dict[tuple[int, bytes], float] = {}
+        for state, weight in zip(step.states, weights):
+            row = index.get(state)
+            if row is None or chain.kernel[row] < 0:
+                continue
+            k, held = int(chain.kernel[row]), met[row]
+            total += weight
+            key = (k, held.tobytes())
+            if key not in read:
+                span = slice(kernels.k_ptr[k], kernels.k_ptr[k + 1])
+                succ, prob = kernels.k_succ[span], kernels.k_prob[span]
+                units = {tuple(self._units(int(i))) for i in np.flatnonzero(held)}
+                drop = np.zeros(len(succ), dtype=bool)
+                for members in units:
+                    drop |= met[succ][:, list(members)].sum(axis=1) < held[list(members)].sum()
+                read[key] = float(prob[drop].sum())
+            lost += weight * read[key]
+        return lost / total if total > 0 else 0.0
+
     def thrown_lines(self, step: Step) -> list[str]:
         """One note per step the uses of `step` send the item on to that throws away wanted mods it holds (`thrown`): R24 step 4's Exalted
         Orb sends ≈67% of uses back to step 2's essence, which rerolls the resistance the item held (#1954, #1942, #1800, #1798)."""
@@ -4167,10 +4206,13 @@ class _View:
         of = "the items go on to" if self.wipe_senders(step) else "uses send the item to"  # a start over's second orb: its row reads what the orb made, no use (#1961)
         for to, (lost, share, rerolls) in sorted(places.items()):
             there = self.flow.steps[to - 1]
-            what = "rerolls the item" if rerolls else "takes mods off the item"
+            locked = rerolls and there.action is not None and self.lock_reroll_note(there.action, there) is not None
+            # under a side lock the reroll keeps the locked side (crafter on R20: "rerolls the item" read as Mine T1 lost too)
+            what = "rerolls the side its lock does not hold, the lock among them" if locked else "rerolls the item" if rerolls else "takes mods off the item"
+            fractured = rerolls and any(getattr(state, "fractured", ()) for edge in step.edges if edge.to == to for state in edge.states)
             lines.append(
                 f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses what it holds of "
-                f"{_and(lost, 'or')}" + ("; a fractured mod stays" if rerolls else "")
+                f"{_and(lost, 'or')}" + ("; a fractured mod stays" if fractured else "")  # said only where an item there holds one (crafter on R20)
             )
         return lines
 
@@ -5086,6 +5128,9 @@ def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Targe
     return guide_plan(data, target, plan.prices if prices is None else prices, labels)
 
 
+FREE_SPEND = 0.005  # Chaos: a spend gap under half a hundredth of a Chaos is the planner's epsilon cost of a free step, not money (#2088)
+
+
 def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | None, figures: tuple[float, float] | None = None, reading: str = "") -> Field | None:
     """The block near the top of the page that says how the plan stands against the guide's route and where the two part (#1584, OR-46,
     OR-59): the two costs and their ratio, then the kinds of step whose spend differs most, the largest first, each by its name, its Chaos and
@@ -5141,7 +5186,8 @@ def against_guide(planned: tuple[StepRow, ...], given: tuple[StepRow, ...] | Non
     if not split or same:
         return Field(AGAINST_GUIDE, tuple(lines))
     gap = {kind: abs(ours.get(kind, 0.0) - theirs.get(kind, 0.0)) for kind in set(ours) | set(theirs)}
-    kinds = sorted((kind for kind in gap if gap[kind] > 0), key=lambda kind: (-gap[kind], kind))
+    # a step that costs a player nothing (a draw's check, an unveil: the planner's epsilon) is no difference of spend (#2088, R13 step 2)
+    kinds = sorted((kind for kind in gap if gap[kind] >= FREE_SPEND), key=lambda kind: (-gap[kind], kind))
     named, rest = kinds[:SHOWN_DIFFERENCES], kinds[SHOWN_DIFFERENCES:]
 
     def spent(kind: str, cost: dict[str, float], used: dict[str, float]) -> str:

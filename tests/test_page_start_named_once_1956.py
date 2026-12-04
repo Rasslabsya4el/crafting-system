@@ -88,3 +88,10 @@ def test_the_page_names_the_start_once_and_says_what_the_wider_item_changes(tmp_
     assert f"{bought}: 4 Chaos" in text and "taken for a wider item (" not in text.split("Prices league", 1)[1].split("Divine Orb")[0]
     assert text.count("what the wider item changes: ") == 1  # one line, under step 1's price
     assert "what the wider item changes: an item of level 75 to 83 lacks up to 4 mods of the plan's pool (they need item levels 76 to 84; 1 of them a tier of a wanted mod)" in text
+
+
+def test_the_card_of_a_start_bought_wider_says_it_is_the_plans_item(tmp_path):
+    """#2102 (R12: the card read "item level 84" under a buy of "item level 75 or more"): the card is the plan's item, and its caption says so."""
+    text = _page(tmp_path)
+    assert "The item the plan is worked out on (the link finds a wider one: what that changes is under Price)" in text
+    assert "The item you buy" not in text
