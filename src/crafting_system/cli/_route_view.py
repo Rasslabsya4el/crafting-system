@@ -2349,34 +2349,31 @@ class _View:
         return 2 if any(edge.kind == "goal" for edge in step.edges) else 1
 
     def _loss_pairs(self, step: Step, edge: Edge, taken: tuple[int, ...]) -> str:
-        """`rows_said`'s pairs: "" unless the edge loses one of several mods, lands on several list lines, and the items of each line lack
-        exactly one of the mods it may lose, and the lines go by at least two different mods."""
+        """`rows_said`'s pairs: where a loss of one of several mods lands on several list lines, each kind of item it leaves (by the lost
+        mods it is left without) with the lines that take it: "; lines 2 and 5 of the list above take it: an item left without Area Damage
+        T1, line 2; one left without Burning Damage T1 and Area Damage T1, lines 2 and 5". An item may lack a mod it never held (R20 step
+        8: line 5's items lack both), so the words say what the item is left without, never which mod the use took. "" where the lost
+        mods are fewer than two, the lines fewer than two, or every item is left without the same mods."""
         lost = sorted(edge.lost)
         if len(taken) < 2 or len(lost) < 2:
             return ""
         items = self.decision_items(step)
         first, landing = self._first_row(step), set(edge.states)
-        # per line, the lost mods every item it takes lacks; a mod all the lines' items lack tells no line apart (an item may lack a mod it
-        # never held: R20 step 8's Area line lacks Burning too), so the sign of a line is what is left, and it must be one mod
-        lacking = {row: {i for i in lost if all(state.status[i] is not Status.PASSING for state in landing.intersection(items[row - first]))} for row in taken}
-        common = set.intersection(*lacking.values())
-        per_mod: dict[int, list[int]] = {}
+        kinds: dict[tuple[int, ...], set[int]] = {}
         for row in taken:
-            gone = lacking[row] - common
-            if len(gone) != 1:
-                return ""
-            per_mod.setdefault(gone.pop(), []).append(row)
-        if len(per_mod) < 2:
+            for state in landing.intersection(items[row - first]):
+                kinds.setdefault(tuple(i for i in lost if state.status[i] is not Status.PASSING), set()).add(row)
+        kinds.pop((), None)
+        if len(kinds) < 2:
             return ""
-        order = sorted(per_mod.items(), key=lambda pair: pair[1][0])
+        order = sorted(kinds.items(), key=lambda pair: (min(pair[1]), len(pair[0]), pair[0]))
         parts = []
-        for at, (index, lines) in enumerate(order):
+        for at, (without, rows) in enumerate(order):
+            names = _and([self.tier_named(i) for i in without], "and")
+            lines = sorted(rows)
             where = f"line {lines[0]}" if len(lines) == 1 else f"lines {_and([str(n) for n in lines], 'and')}"
-            if at == 0:
-                parts.append(f"where {self.tier_named(index)} is the one lost, {where} of the list above {'takes' if len(lines) == 1 else 'take'} it")
-            else:
-                parts.append(f"where {self.tier_named(index)} is, {where}")
-        return "; " + "; ".join(parts)
+            parts.append(f"{'an item' if at == 0 else 'one'} left without {names}, {where}")
+        return _rows_said(taken) + ": " + "; ".join(parts)
 
     def _loss_shared(self, edge: Edge, rows: dict[int, tuple[int, ...]], failing: list[Edge]) -> bool:
         """Whether another failure line of the step loses a mod this edge loses and goes on by another list line (#1978 point 2)."""

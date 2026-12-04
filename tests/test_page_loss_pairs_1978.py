@@ -44,14 +44,20 @@ def test_a_loss_of_one_of_two_mods_on_two_list_lines_pairs_each_mod_with_its_lin
     lost = edge([NO_AREA, NO_BURNING], lost=(2, 3))
     fake = view([[], [NO_AREA], [], [], [NO_BURNING]], ["a", "b", "c", "d", "e"])
     said = _View.rows_said(fake, STEP, lost, {id(lost): (2, 5)}, [lost])
-    assert said == "; where Area Damage T1 is the one lost, line 2 of the list above takes it; where Burning Damage T1 is, line 5"
+    assert said == "; lines 2 and 5 of the list above take it: an item left without Area Damage T1, line 2; one left without Burning Damage T1, line 5"
 
 
-def test_lines_a_mod_cannot_tell_apart_keep_the_plain_words():
-    both = item((P, P, A, A))
-    lost = edge([both, NO_BURNING], lost=(2, 3))
-    fake = view([[both], [NO_BURNING]], ["a", "b"])
-    assert _View.rows_said(fake, STEP, lost, {id(lost): (1, 2)}, [lost]) == "; lines 1 and 2 of the list above take it"
+def test_an_item_left_without_both_is_said_so_and_not_paired_with_one_lost_mod():
+    # R20 step 8 as drawn: line 2 takes items left without Area alone and items left without both; line 5 only items without both
+    both, both_too = item((P, P, A, A)), item((P, P, A, A))
+    lost = edge([NO_AREA, both, both_too], lost=(2, 3))
+    fake = view([[NO_AREA, both], [both_too]], ["a", "b"])
+    assert _View.rows_said(fake, STEP, lost, {id(lost): (1, 2)}, [lost]) == (
+        "; lines 1 and 2 of the list above take it: an item left without Area Damage T1, line 1; "
+        "one left without Burning Damage T1 and Area Damage T1, lines 1 and 2"
+    )
+    same = edge([both, both_too], lost=(2, 3))  # every item left without the same mods: the plain words
+    assert _View.rows_said(fake, STEP, same, {id(same): (1, 2)}, [same]) == "; lines 1 and 2 of the list above take it"
 
 
 def test_two_failure_lines_of_one_lost_mod_say_the_words_of_their_list_lines():
@@ -75,4 +81,4 @@ def test_the_pairs_count_the_target_as_line_1_where_the_step_can_make_it():
     fake = view([[NO_AREA], [], [NO_BURNING]], ["a", "b", "c"])
     goal = SimpleNamespace(edges=(SimpleNamespace(kind="goal"),))
     said = _View.rows_said(fake, goal, lost, {id(lost): (2, 4)}, [lost])
-    assert said == "; where Area Damage T1 is the one lost, line 2 of the list above takes it; where Burning Damage T1 is, line 4"
+    assert said == "; lines 2 and 4 of the list above take it: an item left without Area Damage T1, line 2; one left without Burning Damage T1, line 4"
