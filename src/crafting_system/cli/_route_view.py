@@ -4166,8 +4166,8 @@ class _View:
             there = self.flow.steps[to - 1]
             what = "rerolls the item" if rerolls else "takes mods off the item"
             lines.append(
-                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses any of "
-                f"{_and(lost, 'or')} it holds" + ("; a fractured mod stays" if rerolls else "")
+                f"{chance_text(share)} of {of} step {to + 1} ({self.title(there.action, there)}), which {what}: there the item loses what it holds of "
+                f"{_and(lost, 'or')}" + ("; a fractured mod stays" if rerolls else "")
             )
         return lines
 

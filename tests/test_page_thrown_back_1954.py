@@ -34,15 +34,15 @@ def test_a_step_that_sends_the_item_to_a_reroll_names_the_wanted_mods_it_throws_
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
     remove = next(row for row in section.rows if row.title.endswith("Remove Crafted Mods"))
     essence = next(row for row in section.rows if row.title.startswith("Essence of Hysteria"))
-    thrown = [note for note in _notes(remove) if "the item loses any of" in note]
+    thrown = [note for note in _notes(remove) if "the item loses what it holds of" in note]
     assert len(thrown) == 1, _notes(remove)
     note = thrown[0]
-    assert note.startswith(f"100% of uses send the item to step {essence.number} (Essence of Hysteria), which rerolls the item: there the item loses any of "), note
-    assert "+# to maximum Life · any tier" in note and "Cold Resistance" not in note and note.endswith("it holds; a fractured mod stays")
-    assert not [note for note in _notes(essence) if "the item loses any of" in note]  # a step that rerolls says so itself
+    assert note.startswith(f"100% of uses send the item to step {essence.number} (Essence of Hysteria), which rerolls the item: there the item loses what it holds of "), note
+    assert "+# to maximum Life · any tier" in note and "Cold Resistance" not in note and note.endswith("; a fractured mod stays")
+    assert not [note for note in _notes(essence) if "the item loses what it holds of" in note]  # a step that rerolls says so itself
 
 
 def test_a_step_whose_next_step_keeps_what_it_holds_says_nothing():
     start = crafted_damage(belt(FRACTURED_COLD))  # no Life held: the essence throws away nothing wanted (the Cold Resistance is fractured)
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
-    assert not [note for row in section.rows for note in _notes(row) if "the item loses any of" in note]
+    assert not [note for row in section.rows for note in _notes(row) if "the item loses what it holds of" in note]
