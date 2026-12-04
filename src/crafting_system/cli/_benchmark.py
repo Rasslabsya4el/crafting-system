@@ -278,7 +278,7 @@ BENCHMARKS = (
         "examples/targets/r17-lightning-talisman.yaml",
         "examples/routes/r17-lightning-talisman.yaml",
         (),
-        heavy="with the guide's 14 methods the search builds about a million states and proves its plan within 1% of those methods in about 95 minutes of six processes and 7 GB, then the guide's walk and the page take about as long again (#2090)",
+        heavy="with the guide's 14 methods the search builds about a million states and proves its plan within 1% of those methods in about 85 to 90 minutes of six processes and about 12 GB; its risk figures take about 50 minutes more, and its text and page are drawn after (#2090)",
         methods=GUIDE_METHODS,
     ),
     # The guide publishes no odds (its own words: "about 70 essences", 16% and 15% for its two Harvest steps, pinned beside ours in
