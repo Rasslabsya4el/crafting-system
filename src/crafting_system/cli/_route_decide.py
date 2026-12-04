@@ -142,7 +142,8 @@ class _Candidates:
         self.useful = np.flatnonzero(on.any(axis=1) & ~on.all(axis=1))  # as `[c for c in ... if covers some and not all of left]`, in order
         here = labels[left]
         # the labels held, as `np.unique` gives them; counted when they are small whole numbers (the page's), as sorting them took a fifth
-        self.kinds = np.flatnonzero(np.bincount(here)) if here.dtype.kind in "iu" and here.min() >= 0 else np.unique(here)
+        small = here.dtype.kind == "i" and here.min() >= 0 and here.max() <= 4 * here.size + 1024
+        self.kinds = np.flatnonzero(np.bincount(here)) if small else np.unique(here)
         label_at = np.searchsorted(self.kinds, here)
         columns = on[self.useful].astype(np.float64)
         weights = mass[left].astype(np.float64)

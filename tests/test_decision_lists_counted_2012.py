@@ -48,6 +48,30 @@ def one_by_one(tests, labels, mass, left, by_mass, skip=None, memo=None):
     return best
 
 
+def isolating_one_by_one(tests, labels, left, memo):
+    """The item said by its facts before #2012: per held condition, the still covered items it rules out, as masks."""
+
+    def said(j):
+        other = left & (labels != labels[j])
+        chosen = []
+        while other.any():
+            c = max((c for c in range(tests.shape[0]) if tests[c, j]), key=lambda c: int((other & ~tests[c]).sum()))
+            if not (other & ~tests[c]).any():
+                break
+            chosen.append(c)
+            other &= tests[c]
+        return tuple(sorted(chosen))
+
+    return said
+
+
+def own_one_by_one(at, tests, labels, mass, negative, views=None):
+    """A part's list before #2012: `decision_list` on the part's items, sorted into views again."""
+    if np.unique(labels[at]).size == 1:
+        return [(None, int(labels[at][0]))]
+    return _route_decide.heavy_first(decision_list(tests[:, at], labels[at], mass[at], negative), tests[:, at], labels[at], mass[at])
+
+
 def table(seed: int, facts: int, items: int, places: int, tied: bool):
     """Items told by `facts` facts (a column "with" and one "without" each), each pattern sent to one place by a hidden rule of two or
     three facts with some noise; `tied` masses are small whole numbers, so many candidates weigh the same and the tie-break decides."""
@@ -81,6 +105,8 @@ def test_the_counted_search_gives_the_lists_of_the_one_by_one_search(monkeypatch
 
     counted = lists(tests, labels, mass, stage, negative)
     monkeypatch.setattr(_route_decide, "_best_row", one_by_one)
+    monkeypatch.setattr(_route_decide, "_Isolating", isolating_one_by_one)
+    monkeypatch.setattr(_route_decide, "_own", own_one_by_one)
     before = lists(tests, labels, mass, stage, negative)
 
     assert counted == before
