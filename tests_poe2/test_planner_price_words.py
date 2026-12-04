@@ -40,8 +40,8 @@ def line_of(plan, action: str) -> str:
 
 
 def test_a_plan_says_which_goods_it_prices_at_a_thin_or_an_old_price(data, ruin_priced, marked):
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, marked, data)
-    assert plan.mean_cost == plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data).mean_cost  # offered at its figure (OR-8)
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, marked, data, desecration=False)
+    assert plan.mean_cost == plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, desecration=False).mean_cost  # offered at its figure (OR-8)
     used = {step.move.action for step in plan.steps}
     assert {TRANSMUTATION, AUGMENTATION, MIND, RUIN_NAME} <= used
 
@@ -71,7 +71,7 @@ def test_a_start_base_priced_by_a_thin_line_of_the_price_file_says_so(data, mark
     """With no trade-site base of item level 82, the start is the price file's line by the base's name; a thin one is marked."""
     base = PriceEntry(3.0, "poe.ninja", "Armour", counted=1, thin=True)
     prices = dataclasses.replace(marked, bases={}, prices={**marked.prices, "Tasalian Greaves": base})
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, prices, data)
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, prices, data, desecration=False)
     assert plan.start_price == 3.0 and plan.start_fact == base.words(prices)
     assert (
         "Buy a normal Tasalian Greaves, item level 82: 3 Exalted Orbs (a thin market, not a market price: 1 trade counted that day "
@@ -79,7 +79,7 @@ def test_a_start_base_priced_by_a_thin_line_of_the_price_file_says_so(data, mark
     )
     market = dataclasses.replace(base, counted=40, thin=False)
     at_market = dataclasses.replace(prices, prices={**prices.prices, "Tasalian Greaves": market})
-    priced = plan_target(MOVEMENT_SPEED_AND_RUIN, at_market, data)
+    priced = plan_target(MOVEMENT_SPEED_AND_RUIN, at_market, data, desecration=False)
     assert priced.start_fact is None and "Buy a normal Tasalian Greaves, item level 82: 3 Exalted Orbs." in priced.lines()
 
 
@@ -92,9 +92,9 @@ def test_a_replacing_essence_offered_when_asked_carries_its_price_words(data, ma
 
     goal = resolve_target(MOVEMENT_SPEED_AND_RUIN, data)
     horror = "Essence of Horror"
-    asked = offers_for(data, goal.base_id, marked, replacing_essences=True)
+    asked = offers_for(data, goal.base_id, marked, replacing_essences=True, desecration=False)
     replacing = [offer for offer in asked.offered if isinstance(offer.action, ReplaceWithEssence)]
     offer = next(offer for offer in replacing if data.essences[offer.action.essence_id].name == horror)
     assert offer.marked == marked.prices[horror].words(marked) and marked.prices[horror].thin
-    left_out = {item.name: item.marked for item in offers_for(data, goal.base_id, marked).not_offered}
+    left_out = {item.name: item.marked for item in offers_for(data, goal.base_id, marked, desecration=False).not_offered}
     assert left_out[horror] == offer.marked

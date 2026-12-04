@@ -33,7 +33,7 @@ def side_offers(offers) -> dict[str, object]:
 
 
 def test_each_orb_is_offered_with_each_priced_omen_at_the_sum_of_the_prices(data, snapshot):
-    offers = offers_for(data, BOOTS, snapshot)
+    offers = offers_for(data, BOOTS, snapshot, desecration=False)
     found = side_offers(offers)
     price = {name: snapshot.prices[name].exalted for name in snapshot.prices}
     expected = {}
@@ -61,12 +61,12 @@ def test_each_orb_is_offered_with_each_priced_omen_at_the_sum_of_the_prices(data
 def test_an_omen_with_no_price_stands_once_in_unpriced_and_no_offer_names_it(data, snapshot):
     for omen in sorted(OMENS):
         prices = dataclasses.replace(snapshot, prices={name: entry for name, entry in snapshot.prices.items() if name != omen})
-        offers = offers_for(data, BOOTS, prices)
+        offers = offers_for(data, BOOTS, prices, desecration=False)
         assert [item.name for item in offers.unpriced].count(omen) == 1
         assert not any(omen in offer.action.name for offer in offers.offered)
     assert len(side_offers(offers_for(data, BOOTS, dataclasses.replace(snapshot, prices={
         name: entry for name, entry in snapshot.prices.items() if name != GREATER_EXALTATION
-    })))) == 23 - 9  # fmt: skip
+    }), desecration=False))) == 23 - 9  # fmt: skip
 
 
 ALCHEMY = Fraction("2.28833")
@@ -132,10 +132,10 @@ def test_the_cheapest_plan_uses_an_exalted_orb_with_omen_of_sinistral_exaltation
     hand = base + (constant + multiple * base) / (1 - multiple)
 
     priced = only(snapshot, "Orb of Alchemy", "Perfect Exalted Orb", SINISTRAL_EXALTATION)
-    plan = plan_target(SPEED_1, priced, data, base_price=DEAR)
+    plan = plan_target(SPEED_1, priced, data, base_price=DEAR, desecration=False)
     assert plan.mean_cost == pytest.approx(float(hand), rel=1e-9)
     assert plan.label == NOT_PROVED
     assert "Perfect Exalted Orb with Omen of Sinistral Exaltation" in {step.move.action for step in plan.steps}
-    without = plan_target(SPEED_1, only(snapshot, "Orb of Alchemy", "Perfect Exalted Orb"), data, base_price=DEAR)
+    without = plan_target(SPEED_1, only(snapshot, "Orb of Alchemy", "Perfect Exalted Orb"), data, base_price=DEAR, desecration=False)
     assert plan.mean_cost < without.mean_cost
     assert "Omen" not in " ".join(step.move.action for step in without.steps)

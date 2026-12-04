@@ -53,7 +53,7 @@ def only(prices: PriceFile, *names: str) -> PriceFile:
 def test_a_regal_on_a_bought_magic_item(data, snapshot):
     """A magic item with MovementVelocity6 bought at a stated 3 Exalted Orbs; one Regal Orb makes it rare and meets the target:
     mean cost 3 + 2.483 = 5.483."""
-    plan = plan_target(RARE_SPEED, only(snapshot, "Regal Orb"), data, start=MAGIC_START)
+    plan = plan_target(RARE_SPEED, only(snapshot, "Regal Orb"), data, start=MAGIC_START, desecration=False)
     assert plan.mean_cost == pytest.approx(float(3 + REGAL), rel=1e-9, abs=1e-9)
     assert plan.label == NOT_PROVED
     assert plan.bought == MAGIC_START and plan.start_price == 3.0
@@ -68,7 +68,7 @@ def test_a_regal_on_a_bought_magic_item(data, snapshot):
 
 def test_a_bought_item_that_meets_the_target_is_a_plan_of_no_step(data, snapshot):
     """The same start, the target a magic item with movement speed: it is met as bought, mean cost its price, 3."""
-    plan = plan_target(MAGIC_SPEED, only(snapshot, "Regal Orb"), data, start=MAGIC_START)
+    plan = plan_target(MAGIC_SPEED, only(snapshot, "Regal Orb"), data, start=MAGIC_START, desecration=False)
     assert plan.steps == ()
     assert plan.mean_cost == 3.0
     assert plan.label == NOT_PROVED
@@ -91,7 +91,7 @@ def test_a_start_that_differs_from_the_target_is_refused(data, snapshot, start, 
     other = dataclasses.replace(data.base_items[BOOTS], id=OTHER, name="Other Greaves")
     with_other = dataclasses.replace(data, base_items=MappingProxyType({**data.base_items, OTHER: other}))
     with pytest.raises(PlanRefused, match="the bought start differs from the target") as refused:
-        plan_target(RARE_SPEED, only(snapshot, "Regal Orb"), with_other, start=start)
+        plan_target(RARE_SPEED, only(snapshot, "Regal Orb"), with_other, start=start, desecration=False)
     assert words in str(refused.value)
 
 
@@ -99,7 +99,7 @@ def test_an_invalid_start_is_refused_with_the_item_models_reason(data, snapshot)
     """A rare with two mods of one group (MovementVelocity5 and MovementVelocity6): `Item.validate`'s reason."""
     start = dataclasses.replace(MAGIC_START, rarity=Rarity.RARE, mods=("MovementVelocity5", "MovementVelocity6"))
     with pytest.raises(PlanRefused, match="not an item the game holds: mods MovementVelocity5 and MovementVelocity6 share the mod group"):
-        plan_target(RARE_SPEED, only(snapshot, "Regal Orb"), data, start=start)
+        plan_target(RARE_SPEED, only(snapshot, "Regal Orb"), data, start=start, desecration=False)
 
 
 def test_a_start_no_action_takes_to_the_target_is_refused_naming_it(data, snapshot):
@@ -107,7 +107,7 @@ def test_a_start_no_action_takes_to_the_target_is_refused_naming_it(data, snapsh
     start = BoughtStart(BOOTS, 82, Rarity.RARE, ("MovementVelocity6",), MAGIC_PRICE)
     with pytest.raises(PlanRefused, match="no sequence of the offered actions reaches the target from the bought start, a rare "
                        "Tasalian Greaves of item level 82 with MovementVelocity6") as refused:
-        plan_target(MAGIC_SPEED, only(snapshot, "Regal Orb"), data, start=start)
+        plan_target(MAGIC_SPEED, only(snapshot, "Regal Orb"), data, start=start, desecration=False)
     assert "restarts on another such bought item" in str(refused.value)
 
 
@@ -128,7 +128,7 @@ def test_every_retry_buys_the_bought_rare_again(data, snapshot, price):
     )
     hit, total = Fraction(1000), Fraction(53550)
     s = (EXALTED + (total - hit) / total * price) / (hit / total)
-    plan = plan_target(SPEED_AND_FIRE, only(snapshot, "Exalted Orb"), data, start=start)
+    plan = plan_target(SPEED_AND_FIRE, only(snapshot, "Exalted Orb"), data, start=start, desecration=False)
     assert plan.mean_cost == pytest.approx(float(price + s), rel=1e-9)
     assert float(price + s) == pytest.approx(53.55 * (1 + float(price)), rel=1e-12)
     assert plan.steps[0].move.action == "Exalted Orb" and plan.steps[0].state == plan.start

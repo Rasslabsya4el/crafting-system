@@ -118,7 +118,7 @@ def test_the_ladder_tightens_the_ceiling_to_a_plans_upper_figure(data, snapshot)
     """The base at 1: the first ceiling is the base's price, then four times it, until a plan's upper figure is at most the ceiling
     searched (that search held every offer the bound keeps) or the ceiling becomes that figure. On the small rare target the ladder
     takes more than one search, and the plan names the ceiling it left the dearer offers out at."""
-    plan = plan_target(SMALL_RARE, snapshot, data, base_price=BASE)
+    plan = plan_target(SMALL_RARE, snapshot, data, base_price=BASE, desecration=False)
     assert plan.solves >= 2
     bounded_well(plan)
     assert max(price for _, price in plan.considered) <= plan.ceiling
@@ -138,13 +138,13 @@ def test_a_states_net_stopped_plan_gives_a_valid_ceiling_and_the_ladder_ends(dat
     search's. That stopped plan is one the player can follow: its upper figure is at least the cheapest mean, a valid ceiling. With
     the bound under the same net the ladder ends (the essence, 144, is needed, so the ceilings under it find no plan and the last
     search holds every offer) and gives a plan no dearer than the one search's."""
-    every = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), price_bound=False)
-    stopped = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100), price_bound=False)
+    every = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), price_bound=False, desecration=False)
+    stopped = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100), price_bound=False, desecration=False)
     assert every.stopped is None and stopped.stopped is not None and stopped.mean_cost > every.mean_cost
     assert upper_figure(stopped.mean_cost, stopped.start_price, stopped.error_bound) >= every.mean_cost
-    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100))
+    plan = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.in_states(100), desecration=False)
     assert plan.mean_cost <= stopped.mean_cost * (1 + 1e-9) and 1 < plan.solves <= 6
-    bounded = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited())
+    bounded = plan_target(MOVEMENT_SPEED_AND_RUIN, ruin_priced, data, budget=Budget.unlimited(), desecration=False)
     assert bounded.stopped is None and bounded.mean_cost == pytest.approx(every.mean_cost, rel=1e-9)
 
 
@@ -174,13 +174,13 @@ def test_an_orb_with_its_omen_is_judged_by_the_sum(data, snapshot):
     """An offer of two goods is paid both a use, so it is judged by the sum: here the Greater Exalted Orb and Omen of Greater Exaltation
     are each priced at 0.6 of the plan's upper figure, so each alone is under it, and the two together are left out; the mean is
     the same."""
-    first = plan_target(SPEED_1, snapshot, data, base_price=BASE)
+    first = plan_target(SPEED_1, snapshot, data, base_price=BASE, desecration=False)
     figure = 0.6 * first.ceiling
     goods = {"Greater Exalted Orb": figure, "Omen of Greater Exaltation": figure}
     prices = dataclasses.replace(
         snapshot, prices={**snapshot.prices, **{n: dataclasses.replace(snapshot.prices[n], exalted=p) for n, p in goods.items()}}
     )
-    plan, every = both(SPEED_1, prices, data, base_price=BASE)
+    plan, every = both(SPEED_1, prices, data, base_price=BASE, desecration=False)
     assert plan.mean_cost == pytest.approx(every.mean_cost, rel=1e-9) == pytest.approx(first.mean_cost, rel=1e-9)
     dearer = {item.name: item.price for item in plan.dearer}
     assert dearer["Greater Exalted Orb with Omen of Greater Exaltation"] == pytest.approx(2 * figure)

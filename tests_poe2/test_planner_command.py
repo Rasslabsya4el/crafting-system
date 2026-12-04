@@ -99,9 +99,11 @@ def files(tmp_path_factory):
     return folder
 
 
-def run(data, *argv):
+def run(data, *argv, desecration=False):
+    """The command in-process. The plans this file hand-works are without desecration, which the command offers by default (#2047):
+    `--no-desecration` unless `desecration`."""
     out = io.StringIO()
-    code = main([str(arg) for arg in argv], data=data, out=out)
+    code = main([str(arg) for arg in argv] + ([] if desecration else ["--no-desecration"]), data=data, out=out)
     return code, out.getvalue()
 
 
@@ -126,11 +128,24 @@ def test_the_small_target_prints_its_steps_and_its_hand_worked_cost(data, files)
     tail = text[len(GOLDEN):].splitlines()
     assert tail[0] == "" and tail[1].startswith("Considered: Orb of Transmutation (0.005681 Exalted Orbs), ")
     assert tail[2].startswith("Left out, no price in the price file: Regal Orb, ") and "Greater Essence of Ruin" in tail[2]
+    assert tail[3].startswith("Left out, desecration turned off: Preserved Rib")  # `--no-desecration` (#2047)
     thin = "a thin market, not a market price: {} trades counted that day (poe.ninja Essences, Runes of Aldur, read 2026-12-03)"
-    assert tail[3] == (
+    assert tail[4] == (
         f"Left out, offered only when asked: Fracturing Orb, Essence of Horror ({thin.format(2)}), Essence of Hysteria "
         f"({thin.format(3)}), Essence of the Abyss, Omen of Sinistral Crystallisation, Omen of Dextral Crystallisation."
     )
+
+
+def test_the_command_offers_desecration_by_default(data, files):
+    """Without `--no-desecration` the bones and the reveal are offered (#2047): the small target's plan considers the Preserved Rib,
+    and its cost is no dearer than without them."""
+    code, text = run(data, files / "target.json", files / "prices.json", desecration=True)
+    assert code == PLAN
+    considered = next(line for line in text.splitlines() if line.startswith("Considered: "))
+    assert "Preserved Rib (" in considered and "Left out, desecration turned off" not in text
+    without = run(data, files / "target.json", files / "prices.json")[1]
+    cost = lambda words: float(words.splitlines()[0].split()[2].replace(",", ""))  # noqa: E731
+    assert cost(text) <= cost(without) * (1 + 1e-3)
 
 
 def test_the_states_that_differ_only_in_a_mod_the_target_does_not_use_are_one_step(data, files):
@@ -225,7 +240,7 @@ def _speed_plan(data, files):
     step 2 merges, a state that meets the target and one that starts again."""
     target = files / "speed-only.json"
     target.write_text(json.dumps({**SMALL_TARGET, "rarity": "magic", "requirements": [{"groups": ["MovementVelocity"]}]}), encoding="utf-8")
-    plan = plan_target(load_target(str(target)), load_price_file(files / "prices.json"), data)
+    plan = plan_target(load_target(str(target)), load_price_file(files / "prices.json"), data, desecration=False)
     acting = [step for step in plan.steps if not step.move.restart and step.state != plan.start]
     first, second = acting[0], acting[1]
     restart = next(step for step in plan.steps if step.move.restart)

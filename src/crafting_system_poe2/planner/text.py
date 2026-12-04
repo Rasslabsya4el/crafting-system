@@ -49,6 +49,9 @@ def plan_text(plan: Plan, data: GameData) -> tuple[str, ...]:
     if plan.unpriced:
         found.append(f"Left out, no price in the price file: {', '.join(item.name for item in plan.unpriced)}.")
     found.extend(plan.bound_lines())  # the offers the price bound left out, dearer than a whole plan (#2047)
+    if plan.not_asked:  # desecration turned off by the caller (#2047)
+        names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in plan.not_asked)
+        found.append(f"Left out, desecration turned off: {names}.")
     if plan.not_offered:
         names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in plan.not_offered)
         found.append(f"Left out, offered only when asked: {names}.")

@@ -131,7 +131,7 @@ class Plan:
     junk_merged: bool = True  # the key holds a junk mod as its side and pool weights (`Keying.reader` None): its words say so
     bought: BoughtStart | None = None  # the item bought with mods on it the plan starts from (#2016); None: a normal base
     preferences: tuple[tuple[State, Preference], ...] = ()  # at each reveal the plan makes, which option the player keeps (#2025)
-    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers, left out unless the caller asks (`offers.Offers.not_asked`, #2047)
+    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers when the caller turned it off (`offers.Offers.not_asked`, #2047)
     rounds: int = 0  # solves of the reveal's reaction loop (`choice.py`); `choice.MAX_ROUNDS` and a reaction still changing: not settled
     settled: bool = True  # whether the reaction loop reached its fixed point (`choice.py`): else the plan is the last round's
     dearer: tuple[LeftOut, ...] = ()  # offers left out as dearer a use than a whole plan (`bound.py`, #2047)
@@ -197,7 +197,7 @@ class Plan:
         found.extend(self.bound_lines())
         if self.not_asked:  # desecration's line, before the others (#2047)
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
-            found.append(f"Left out, offered only when asked ({DESECRATION_ISSUE}): {names}.")
+            found.append(f"Left out, desecration turned off by the caller ({DESECRATION_ISSUE}): {names}.")
         if self.not_offered:
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_offered)
             issues = ", ".join(sorted({item.issue or NOT_BY_DEFAULT_ISSUE for item in self.not_offered}))
@@ -238,7 +238,7 @@ def plan_target(
     replacing_essences: bool = False,
     start: BoughtStart | None = None,
     fracturing: bool = False,
-    desecration: bool = False,
+    desecration: bool = True,
     price_bound: bool = True,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
@@ -247,7 +247,7 @@ def plan_target(
     `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936). `start` is an
     item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read. `fracturing` offers the
     Fracturing Orb too (off by default, #2042). `desecration` offers the bones, the reveal and Omen of Light (`offers.offers_for`,
-    off by default, #2047). `price_bound` leaves out the offers dearer a use than a whole plan already found (`bound.py`, #2047): the
+    on by default since the price bound, #2047; False turns it off). `price_bound` leaves out the offers dearer a use than a whole plan already found (`bound.py`, #2047): the
     same mean, a smaller search; False searches every offer at once (for a comparison)."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
         return _plan(target, prices, data, base_price, clock, replacing_essences, start, fracturing, desecration, price_bound)
@@ -262,7 +262,7 @@ def _plan(
     replacing_essences: bool,
     bought: BoughtStart | None = None,
     fracturing: bool = False,
-    desecration: bool = False,
+    desecration: bool = True,
     price_bound: bool = True,
 ) -> Plan:
     try:
@@ -412,7 +412,8 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
         assert refused is not None
         if not full:  # the ladder ended at a ceiling under the dearest offer: the refusal names what it never searched
             never = ", ".join(action_name(data, offer.action) for offer in within(offers, ceiling)[1])
-            raise PlanRefused(f"{refused}; not searched, dearer than {ceiling:,.4g} Exalted Orbs a use: {never}", limited=refused.limited)
+            words = f"{refused}; not searched, dearer than {ceiling:,.4g} Exalted Orbs a use: {never}"
+            raise PlanRefused(words, limited=refused.limited) from refused.__cause__
         raise refused
     left = lambda chosen: tuple(LeftOut(action_name(data, offer.action), offer.price, offer.marked) for offer in chosen)  # noqa: E731
     # not in the plan's search: each dearer a use than a plan's upper figure (in no cheapest plan, `bound.py`), or not

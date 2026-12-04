@@ -1,6 +1,6 @@
-"""Desecration in plans (#2025), offered when the caller asks (`desecration=True`, #2047): the bones with the Necromancy omens, the reveal as the player's choice (with Omen of Abyssal Echoes as
-a reroll of the options) and the Orb of Annulment with Omen of Light, offered by `offers_for` and planned by `plan_target`, each plan
-against a hand equation.
+"""Desecration in plans (#2025), offered by default since the price bound (#2047; `desecration=False` turns it off): the bones
+with the Necromancy omens, the reveal as the player's choice (with Omen of Abyssal Echoes as a reroll of the options) and the Orb
+of Annulment with Omen of Light, offered by `offers_for` and planned by `plan_target`, each plan against a hand equation.
 
 Data and prices: as `test_planner_rare.py` (the planner's excerpt, Tasalian Greaves with its whole pool of domain `item`: no exclusive
 desecrated mod, so every reveal here shows ordinary mods; the dated snapshot without its `bases`). Prices of the snapshot (Exalted
@@ -135,10 +135,11 @@ def test_the_cheapest_plan_puts_a_sure_sided_slot_with_a_rib_and_keeps_movement_
     assert "keep the first shown of, in this order: MovementVelocity1; then " in text
     without = plan_target(SPEED_1, only(snapshot, "Orb of Alchemy"), data, base_price=DEAR)
     assert plan.mean_cost < without.mean_cost
-    not_asked = plan_target(SPEED_1, priced, data, base_price=DEAR)  # desecration is offered only when asked (#2047)
+    assert plan_target(SPEED_1, priced, data, base_price=DEAR).mean_cost == plan.mean_cost  # offered by default (#2047)
+    not_asked = plan_target(SPEED_1, priced, data, base_price=DEAR, desecration=False)  # turned off by the caller
     assert not_asked.mean_cost == pytest.approx(without.mean_cost) and not not_asked.preferences
     assert {item.name for item in not_asked.not_asked} >= {"Preserved Rib", f"Preserved Rib with {SINISTRAL_NAME}", REVEAL}
-    assert any(line.startswith("Left out, offered only when asked (#2047): Preserved Rib") for line in not_asked.lines())
+    assert any(line.startswith("Left out, desecration turned off by the caller (#2047): Preserved Rib") for line in not_asked.lines())
 
 
 START_PRICE = StatedPrice(1000.0, "stated by #2025's test: a bought rare Greaves of item level 1 with three suffixes")

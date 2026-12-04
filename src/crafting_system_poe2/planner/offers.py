@@ -20,8 +20,9 @@ the base's kind (Gnawed, Preserved, Ancient) alone and with Omen of Sinistral or
 one is offered, the reveal at the Well of Souls (free, `desecration.reveal_costs_nothing`, given `choice.FREE_SHARE` of the
 cheapest offer, as the solver needs a cost above zero), the reveal with Omen of Abyssal Echoes at the omen's price, and the Orb of
 Annulment with Omen of Light at the sum of the two; a bone or omen with no price stands once in `unpriced`. Desecration is offered
-only when the caller asks (`desecration`): offered, it grows the search 5 to 7 times on the excerpt's boots (#2047); not asked,
-each of its priced offers stands in `not_asked`, and its goods with no price are not listed. An action is priced by
+by default (#2047): it grows the search 5 to 7 times on the excerpt's boots, which the price bound of the entry (`bound.py`) takes
+back (speed_82 with it: 14,127 states, 13 s, against 59,076 and 531 s without the bound); a caller that turns it off
+(`desecration=False`) finds each of its priced offers in `not_asked`, and its goods with no price are not listed. An action is priced by
 its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
 name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
 A price that is not a market price is offered at its figure and marked (OR-8, #1947): a thin line (`PriceEntry.thin`, fewer trades
@@ -100,7 +101,7 @@ class Offers:
     offered: tuple[Offer, ...]
     unpriced: tuple[Unpriced, ...]
     not_offered: tuple[Unpriced, ...] = ()  # priced, but left out unless the caller asks (the Perfect and Corrupted essences, #1936)
-    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers when the caller did not ask for it (#2047)
+    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers when the caller turned it off (#2047)
 
 
 def offers_for(
@@ -110,10 +111,10 @@ def offers_for(
     *,
     replacing_essences: bool = False,
     fracturing: bool = False,
-    desecration: bool = False,
+    desecration: bool = True,
 ) -> Offers:
     """The actions a plan on `base_id` may use at `prices`, in a fixed order: orbs by tier, then essences by name. A Perfect or
-    Corrupted essence only with `replacing_essences`, the Fracturing Orb only with `fracturing`, desecration only with `desecration`
+    Corrupted essence only with `replacing_essences`, the Fracturing Orb only with `fracturing`, desecration unless `desecration` is False
     (see the module docstring)."""
     orbs: list[Action] = [orb(tier) for orb in (Transmutation, Augmentation, Regal, Exalted, Chaos) for tier in OrbTier]
     orbs += [Alchemy(), Annulment(), Fracture()]
@@ -150,7 +151,7 @@ def offers_for(
     bone_offers, bone_unpriced = _desecration(data, base_id, prices, offered + side_offers)
     not_asked = []
     if not desecration:
-        why = f"desecration is offered only when asked: it grows the search 5 to 7 times ({DESECRATION_ISSUE})"
+        why = f"desecration was turned off by the caller (`desecration=False`, {DESECRATION_ISSUE})"
         not_asked = [Unpriced(action_name(data, offer.action), why, offer.marked, DESECRATION_ISSUE) for offer in bone_offers]
         bone_offers, bone_unpriced = [], []
     return Offers(
