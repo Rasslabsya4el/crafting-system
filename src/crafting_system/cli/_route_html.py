@@ -289,7 +289,10 @@ def _player_section(section, heading: bool) -> str:
             cards = _outcome_cards(row)
         elif getattr(row, "kinds", ()):  # an imprint or a restore that takes items of several kinds: a card to each (#2058)
             head = f'<div class="cd"><div class="cap">{escape(row.caption)}: {len(row.kinds)} kinds of item, each its card below</div></div>'
-            cards = head + "".join(_item(kind.card, caption=kind.caption) for kind in row.kinds)
+            rest = [_item(kind.card, caption=kind.caption) for kind in row.kinds if kind.folded]
+            told = "the rarer kind" if len(rest) == 1 else f"the {len(rest)} rarer kinds"
+            more = f"<details><summary>{escape(f'{told} of step {row.number}')}</summary>{''.join(rest)}</details>" if rest else ""
+            cards = head + "".join(_item(kind.card, caption=kind.caption) for kind in row.kinds if not kind.folded) + more
         else:
             cards = _item(row.after, target=row.final, caption=row.caption)
         fields = row.player if row.player is not None else row.fields

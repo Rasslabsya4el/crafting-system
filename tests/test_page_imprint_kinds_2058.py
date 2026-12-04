@@ -66,6 +66,7 @@ def test_the_imprint_step_draws_a_card_to_each_kind_it_takes_named_by_what_the_i
         assert "any mod or empty" not in slots and "empty" in slots
         assert any(GEMS.startswith(text) or RESIST.startswith(text) for text in slots)
     assert _slots(row.kinds[0].card) != _slots(row.kinds[1].card)
+    assert not any(kind.folded for kind in row.kinds)  # each at 5% of the step's uses or more (`LOOK_SHOWN`): both open
     page = render_page(Page("x", (section,)))
     assert escape(f"{row.caption}: 2 kinds of item, each its card below") in page
     for caption in captions:
@@ -98,3 +99,22 @@ def test_a_start_priced_as_any_base_names_no_planned_base_on_the_kinds_cards(mon
     plan = plan_target(DATA, parse_target(TARGET, DATA, source="amulet.yaml"), prices, settings)
     (row,) = [row for row in build_section(route_input(plan), DATA).rows if row.title.startswith("Imprint with the Craicic Croaker")]
     assert len(row.kinds) == 2 and all(kind.card.name == "Amulet, any base" and kind.card.implicits == () for kind in row.kinds)
+
+
+def test_a_kind_under_its_share_of_the_steps_uses_sits_in_a_closed_element(monkeypatch):
+    """R17's step 8 takes 16 kinds: those under `LOOK_SHOWN` of the step's uses are drawn in one closed element, as a result's rarer kinds are."""
+    from crafting_system.cli import _route_view
+
+    monkeypatch.setattr(_route_view, "LOOK_SHOWN", 0.1)  # the gems kind (≈5% of uses) is then a rarer kind
+    prices = price_file()
+    for name, chaos in (("Craicic Croaker", 0.05), ("Orb of Alteration", 1.0), ("Orb of Augmentation", 0.5)):
+        prices.prices[name] = PriceEntry(chaos, "poe.ninja")
+    settings = PlanSettings(recipe_starts=False, solver="envelope", methods=("alteration-orb", "augmentation-orb", "imprint", "restore"))
+    monkeypatch.setattr(_plan, "IMPRINTS_WORTH_SAVING", False)
+    plan = plan_target(DATA, parse_target(TARGET, DATA, source="amulet.yaml"), prices, settings)
+    section = build_section(route_input(plan), DATA)
+    (row,) = [row for row in section.rows if row.title.startswith("Imprint with the Craicic Croaker")]
+    assert [kind.folded for kind in row.kinds] == [False, True]
+    page = render_page(Page("x", (section,)))
+    closed = page.split(escape(f"the rarer kind of step {row.number}"), 1)[1].split("</details>", 1)[0]
+    assert escape(row.kinds[1].caption) in closed and escape(row.kinds[0].caption) not in closed
