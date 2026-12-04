@@ -101,7 +101,8 @@ THE LAWS (one row per kind of offer; `_Build`)
 * **Veil** (Veiled Exalted Orb): removes one held mod (crafted or not) and puts the placeholder on either side with room: the least h over those
   landings and the ones with nothing removed, A kept.
 * **Implicit change** (Ember, Ichor, Orb of Conflict, Blessed): no explicit mod changes: phi(s') = phi(s), no constraint.
-* **Harvest resistance / damage swap** when no leaf of U' has such a stat: one mod changes its element, the count and the crafted flag kept,
+* **Harvest resistance / damage swap** when no mod a leaf of U' accepts shares a family with a mod of the swap's rows of the game's Mod
+  Equivalencies table (`swapped_families`, #1872): one mod changes its element, the count and the crafted flag kept,
   no leaf of U' can pass by it: A(s') within A at the same room, no constraint. Otherwise a CUT.
 * **Restart** (buy the start again): c + h(phi(start)); c + h(L) when the start is an unopened listing L (THE LISTING).
 * **The draw that opens a listing** (`opens_listing`): no law at the in-model states, where its flag refuses it; its law is at L (THE LISTING).
@@ -619,7 +620,7 @@ class _Build:
                     else:
                         self.cuts.append((s, cost))
                     continue
-                if (word := action.swapped_stat()) is not None and not self._swap_hits(word):
+                if (swapped := action.swapped_families(data)) is not None and not self._swap_hits(swapped):
                     continue  # no constraint (THE LAWS)
                 if entry.kind in (kinds.REROLL, kinds.MOVE):
                     adds = action.adds(data, view.item)
@@ -722,8 +723,11 @@ class _Build:
                 law[x] = law.get(x, ZERO) + p  # an OFF outcome counts 0
         return {x: float(p) for x, p in law.items()}
 
-    def _swap_hits(self, word: str) -> bool:
-        return any(word in stat.id for leaf in self.U for m in self.info[leaf]["ok"] if m in self.data.mods for stat in self.data.mods[m].stats)
+    def _swap_hits(self, families: frozenset[str]) -> bool:
+        """Whether a mod some leaf accepts shares a family with a mod the swap can take or give (else the swap changes no goal family)."""
+        return any(
+            not families.isdisjoint(self.data.mods[m].families) for leaf in self.U for m in self.info[leaf]["ok"] if m in self.data.mods
+        )
 
     def _prepare_crafts(self) -> None:
         data, goal = self.data, self.ab.goal

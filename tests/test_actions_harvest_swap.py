@@ -9,7 +9,8 @@ The small pool (`abstraction_pool.SMALL`) holds one Fire and one Cold resistance
 `AddedLightningDamage1` and `AddedLightningDamage2` (levels 3 and 13, tiers 2 and 1). The Fire and Cold damage mods, the
 maximum resistances, a spell damage pair and a crafted resistance are not in it, so `WORLD` below derives them by hand: the
 stat ids and the tags of a pool mod with the element word replaced, a new family, the same side. The Cold damage tier 1 needs
-level 15 (Fire's and Lightning's 13), to have an element whose target needs more than the source.
+level 15 (Fire's and Lightning's 13), to have an element whose target needs more than the source. Which mod becomes which is the
+world's own Mod Equivalencies table, `ROWS`, typed by hand: one row per tier of a kind of mod (ticket #1872).
 """
 
 import dataclasses
@@ -115,9 +116,18 @@ def _world():
     )
     for metamod in (PCBC, NO_ATTACK, NO_CASTER):
         mods[metamod] = DATA.mods[metamod]
-    return dataclasses.replace(SMALL, mods=mods)
+    return dataclasses.replace(SMALL, mods=mods, mod_equivalences=ROWS)
 
 
+# the world's Mod Equivalencies table, by hand (ticket #1872): the mods of one tier of the three elements, a row per tier; the spell
+# damage and the maximum resistances have no lightning mod here (an empty cell), and the lightning resistances of tiers 2 and 3 none
+ROWS = (
+    (FIRE_RESIST, COLD_RESIST, RESIST_3),
+    (MAX_FIRE, MAX_COLD, None),
+    (FIRE_DAMAGE_1, COLD_DAMAGE_1, DAMAGE_1),
+    (FIRE_DAMAGE_2, COLD_DAMAGE_2, DAMAGE_2),
+    (FIRE_SPELL, COLD_SPELL, None),
+)
 WORLD = _world()
 
 # the tier of each mod in WORLD, by hand (the item model checks it against the data when it builds an item)
@@ -325,10 +335,10 @@ def test_when_every_source_clashes_the_swap_is_refused():
 
 
 def test_the_lightning_tiers_of_the_small_pool_decide_which_lightning_mods_can_swap():
-    # LightningResist1 is tier 3 and LightningResist2 tier 2: Fire and Cold have a tier 1 only
+    # LightningResist1 is tier 3 and LightningResist2 tier 2: Fire and Cold have a tier 1 only, so the table has no row for them
     for start in (RESIST_1, RESIST_2):
         for target in ("fire", "cold"):
-            with pytest.raises(NotApplicableError, match="same tier"):
+            with pytest.raises(NotApplicableError, match="equivalent in the game's table"):
                 resist("lightning", target).outcomes(WORLD, amulet(mod(start)))
     # the other way: the tier-1 fire mod becomes the tier-1 lightning mod, LightningResist3
     assert swapped(resist("fire", "lightning"), amulet(mod(FIRE_RESIST))) == {tuple(line(mod(RESIST_3))): Fraction(1)}

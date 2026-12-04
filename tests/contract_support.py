@@ -181,7 +181,10 @@ def _fixture_data():
     # the fixture amulet is a Talisman as far as the beast crafts go: the tag is all they read, and no mod spawns on it
     amulet = bases[AMULET]
     bases[AMULET] = dataclasses.replace(amulet, tags=(*amulet.tags, "talisman"))
-    return dataclasses.replace(DATA, mods=mods, base_items=bases, bench_options=tuple(options))
+    # the world's Mod Equivalencies table (ticket #1872), by hand: the tier-1 resistances of the three elements, and the cold damage
+    # prefix with the tier-1 lightning damage mod (no fire damage mod here)
+    rows = ((FIRE_RESIST, COLD_RESIST, "LightningResist3"), (None, COLD_DAMAGE, "AddedLightningDamage2"))
+    return dataclasses.replace(DATA, mods=mods, base_items=bases, bench_options=tuple(options), mod_equivalences=rows)
 
 
 SHAPER_PREFIX = "ContractShaperPrefix1"

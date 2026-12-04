@@ -9,29 +9,28 @@ they are no explicit mod, so the removal never takes them). A magic item takes t
 rarity and Craft of Exile checks none.
 
 Swaps (`harvest_swap`): six resistance swaps and six damage swaps change one mod of the item into the mod of another
-element with the same tier number and roll its value again. Which mods qualify as sources is a list of stat ids in the
-claims; the target is the mod whose stat ids are the source's with the element word replaced. The sources that can
-be swapped are equally likely.
+element and roll its value again. Which mods qualify as sources and what each becomes is the game's Mod Equivalencies table
+(`GameData.mod_equivalences`, datamined by poedb, #1872): a mod of an enabled row becomes the row's mod of the target element;
+a row with a `damage` mod belongs to the damage swaps, one with a `resistance` mod and no `damage` mod to the resistance swaps.
+The sources that can be swapped are equally likely.
 
 An answer is a `RolledFinite`: a `Finite` whose results keep a new mod at its lowest values, like every `Finite`, and
 whose `sample` rolls the values of the new mod inside its range.
 """
 
 import random
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from crafting_system.data import GameData, Mod
 from crafting_system.items import ExplicitMod, Item, Rarity
-from crafting_system.items.words import mod_words_of
 from crafting_system.rules import Rule, get_rule
 
 from .catalog import kind
 from .contract import Action, Adds, Reads
 from .draw import refuse_unmodelled
-from .errors import NotApplicableError, OutOfScopeError
+from .errors import NotApplicableError
 from .finite import Finite
 from .metamods import locked_sides, on_locked_side
 from .pool import build_pool, tiers_of
@@ -185,9 +184,7 @@ def _harvest_add_remove(data: GameData, item: Item):
             yield HarvestAddRemove(craft)
 
 
-def _element_word(stat_id: str, source: str, target: str) -> str:
-    """`stat_id` with the element word `source` replaced by `target` (a whole word between underscores)."""
-    return re.sub(rf"(?<![a-z]){source}(?![a-z])", target, stat_id)
+ELEMENT_COLUMN = {"fire": 0, "cold": 1, "lightning": 2}  # the columns of a row of `GameData.mod_equivalences`
 
 
 def _check_swap_pair(swaps: Rule, source: str, target: str) -> None:
@@ -196,74 +193,88 @@ def _check_swap_pair(swaps: Rule, source: str, target: str) -> None:
         raise ValueError(f"there is no Harvest swap from {source!r} to {target!r}; known: {known}")
 
 
+def _row_swap(data: GameData, row: tuple[str | None, ...]) -> Rule | None:
+    """The claim of the swap that takes a row of the Mod Equivalencies table: the damage swap's when a mod of the row has the tag
+    `harvest_swap.damage_source_stats` names (`damage`), else the resistance swap's when one has the tag of
+    `harvest_swap.resistance_source_stats` (`resistance`), else None (no swap takes the row)."""
+    tags = {tag for mod_id in row if mod_id is not None and mod_id in data.mods for tag in data.mods[mod_id].implicit_tags}
+    if DAMAGE_SOURCE_STATS.value in tags:
+        return DAMAGE_SOURCE_STATS
+    if RESISTANCE_SOURCE_STATS.value in tags:
+        return RESISTANCE_SOURCE_STATS
+    return None
+
+
+_SWAP_PAIRS: dict[tuple[int, str, str, str], tuple[GameData, Mapping[str, str]]] = {}
+
+
+def _swap_pairs(data: GameData, swap: Rule, source: str, target: str) -> Mapping[str, str]:
+    """source mod id -> target mod id: the enabled rows of the game's Mod Equivalencies table that `swap` takes and that hold a mod of
+    both elements (`harvest_swap.sources_are_mod_equivalencies`); cached per game data object."""
+    key = (id(data), swap.id, source, target)
+    hit = _SWAP_PAIRS.get(key)
+    if hit is not None and hit[0] is data:
+        return hit[1]
+    pairs = {
+        row[ELEMENT_COLUMN[source]]: row[ELEMENT_COLUMN[target]]
+        for row in data.mod_equivalences
+        if row[ELEMENT_COLUMN[source]] is not None and row[ELEMENT_COLUMN[target]] is not None and _row_swap(data, row) is swap
+    }
+    found = {old: new for old, new in pairs.items() if old in data.mods and new in data.mods}
+    _SWAP_PAIRS[key] = (data, found)
+    return found
+
+
 _SWAP_FAMILIES: dict[tuple[int, str, str, str], tuple[GameData, frozenset[str]]] = {}
 
 
-def _swap_families(data: GameData, source_stats: Rule, source: str, target: str) -> frozenset[str]:
+def swap_families(data: GameData, swap: Rule, source: str, target: str) -> frozenset[str]:
     """The families of the mods of an item that can be a source or a target of the swap from `source` to `target`.
 
-    A mod qualifies by a stat of the claim written with either element, and it is a prefix or suffix of the item domain that
-    spawns somewhere (what a pool can hold: the monster, altar, graft and Eldritch mods with such a stat are no source). Such
-    a mod keeps its tier through the swap and the target's family is refused by a mod of the item that holds it, so the
-    compressed state must tell these families apart by mod (`Reads.by_mod`): the junk of any other family cannot change what a
-    swap does. A mod of several families is never drawable (`pool_candidates`), so it is left out; cached per game data object.
+    A mod counts when it is a mod of the swap's rows of the table (`_swap_pairs`, either way round) and it is a prefix or suffix of the
+    item domain that spawns somewhere (what a pool can hold). Such a mod becomes a mod of the same row and the target's family is refused
+    by a mod of the item that holds it, so the compressed state must tell these families apart by mod (`Reads.by_mod`): the junk of
+    any other family cannot change what a swap does. A mod of several families is never drawable (`pool_candidates`), so it is left
+    out; cached per game data object.
     """
-    key = (id(data), source_stats.id, source, target)
+    key = (id(data), swap.id, source, target)
     hit = _SWAP_FAMILIES.get(key)
     if hit is not None and hit[0] is data:
         return hit[1]
-    stats = {template.replace("X", element) for template in source_stats.value for element in (source, target)}
+    ids = {*_swap_pairs(data, swap, source, target).items()}
+    named = {mod_id for pair in ids for mod_id in pair}
     found = frozenset(
         mod.families[0]
-        for mod in data.mods.values()
-        if len(mod.families) == 1
+        for mod_id in named
+        if len((mod := data.mods[mod_id]).families) == 1
         and mod.domain == "item"
         and mod.generation_type in ("prefix", "suffix")
         and any(weight.weight > 0 for weight in mod.spawn_weights)
-        and not stats.isdisjoint(stat.id for stat in mod.stats)
     )
     _SWAP_FAMILIES[key] = (data, found)
     return found
 
 
-def _swap_outcomes(data: GameData, item: Item, source: str, target: str, source_stats: Rule, what: str) -> RolledFinite:
+def _swap_outcomes(data: GameData, item: Item, source: str, target: str, swap: Rule, what: str) -> RolledFinite:
     """The shared swap: one result per source mod that can be swapped, each with chance 1/n. See `HarvestResistanceSwap.outcomes`."""
     if item.rarity is Rarity.NORMAL:
         raise NotApplicableError("a Harvest swap works on a magic or rare item only, and this item is normal")
     if item.corrupted:
         raise NotApplicableError("the item is corrupted, and a corrupted item takes no Harvest swap")
     refuse_unmodelled(data, item, "the swap crafts are modelled for regular items only, so this craft on a jewel is not modelled yet")
+    pairs = _swap_pairs(data, swap, source, target)
     tiers: Mapping[str, int] = tiers_of(data, item)
     locked = locked_sides(data, item)
-    wanted = {template.replace("X", source) for template in source_stats.value}
     with_target = 0
     swaps: list[tuple[ExplicitMod, ExplicitMod]] = []
     for entry in item.mods:
-        mod = data.mods[entry.mod_id]
         if entry.fractured or entry.crafted or on_locked_side(data, entry, locked):
             continue
-        if entry.mod_id not in tiers or wanted.isdisjoint(stat.id for stat in mod.stats):
-            continue
-        tier = tiers[entry.mod_id]
-        stat_ids = tuple(_element_word(stat.id, source, target) for stat in mod.stats)
-        found = [
-            other
-            for other_id, other_tier in tiers.items()
-            if other_tier == tier
-            and (other := data.mods[other_id]).generation_type == mod.generation_type
-            and other.domain == mod.domain
-            and tuple(stat.id for stat in other.stats) == stat_ids
-        ]
-        if len(found) > 1:
-            names = ", ".join(sorted(other.id for other in found))
-            raise OutOfScopeError(
-                f"the swap of {mod_words_of(data, entry.mod_id)} to {target} is ambiguous: tier {tier} has several {target} mods",
-                detail=f"the swap of {entry.mod_id} to {target} is ambiguous: tier {tier} has several {target} mods ({names})",
-            )
-        if not found:
-            continue
+        new_id = pairs.get(entry.mod_id)
+        if new_id is None or entry.mod_id not in tiers or new_id not in tiers:
+            continue  # no row of the table, or a row whose mod cannot spawn on this item (harvest_swap.target_spawns_on_the_item)
         with_target += 1
-        new = found[0]
+        new = data.mods[new_id]
         if new.required_level > item.item_level or item.remove_mod(data, entry.mod_id).blocks(data, new):
             continue
         swaps.append((entry, ExplicitMod(new.id, _lowest(new))))
@@ -271,10 +282,10 @@ def _swap_outcomes(data: GameData, item: Item, source: str, target: str, source_
         if with_target == 0:
             raise NotApplicableError(
                 f"a {what} cannot be used here: no mod of the item that is not fractured, not crafted and not on a locked side "
-                f"grants {source} and has a {target} mod of the same tier"
+                f"has a {target} equivalent in the game's table that can spawn on this item"
             )
         raise NotApplicableError(
-            f"a {what} cannot be used here: the {target} mod of the same tier of every {source} mod of the item is above "
+            f"a {what} cannot be used here: the {target} equivalent of every {source} mod of the item is above "
             "the item level or shares a family with another mod of the item"
         )
     share = Fraction(1, len(swaps))
@@ -293,8 +304,8 @@ class HarvestResistanceSwap(Action):
     def __post_init__(self) -> None:
         _check_swap_pair(RESISTANCE_SWAPS_EXIST, self.source, self.target)
 
-    def swapped_stat(self) -> str:
-        return "resist"
+    def swapped_families(self, data: GameData) -> frozenset[str]:
+        return swap_families(data, RESISTANCE_SOURCE_STATS, self.source, self.target)
 
     def label(self, data: GameData | None = None) -> str:
         return f"Harvest Swap Resistance {self.source.title()} to {self.target.title()}"
@@ -303,9 +314,9 @@ class HarvestResistanceSwap(Action):
         return dict(RESISTANCE_SWAPS_EXIST.value[self.source][self.target])
 
     def reads(self, data: GameData) -> Reads:
-        # The result depends on the tier of each mod of a source or target family (the swap keeps it) and on the families a
-        # target would clash with: those families are told apart, by mod (#149). The implicits, the quality and the offer are not read (ADR-0027).
-        names = _swap_families(data, RESISTANCE_SOURCE_STATS, self.source, self.target)
+        # The result depends on which mod of a source or target family the item holds (its row of the table names the target) and on
+        # the families a target would clash with: those families are told apart, by mod (#149). The implicits, the quality and the offer are not read (ADR-0027).
+        names = swap_families(data, RESISTANCE_SOURCE_STATS, self.source, self.target)
         return Reads(junk=True, families=names, by_mod=names)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
@@ -314,14 +325,14 @@ class HarvestResistanceSwap(Action):
     def outcomes(self, data: GameData, item: Item) -> RolledFinite:
         """The outcomes of using the swap on `item`: one result per source mod that can be swapped, each with chance 1/n.
 
-        A source mod is not fractured, not crafted, not on a locked side and has a stat of the claim; its target is the
-        mod of the other element with the same stats, side, domain and tier number, which replaces it at its lowest
-        values. A source whose target is above the item level or shares a family with another mod of the item
-        is left out. The rarity and the other mods stay; an influenced item is allowed.
+        A source mod is not fractured, not crafted, not on a locked side and is a mod of an enabled resistance row of the game's
+        Mod Equivalencies table (`GameData.mod_equivalences`, `harvest_swap.sources_are_mod_equivalencies`); its target is the
+        row's mod of the target element, which replaces it at its lowest values. A source whose target cannot spawn on the item
+        (`harvest_swap.target_spawns_on_the_item`), is above the item level or shares a family with another mod of the item is
+        left out. The rarity and the other mods stay; an influenced item is allowed.
 
         Raises `NotApplicableError` for a normal or a corrupted item and for an item with no source that can be swapped,
-        and `OutOfScopeError` for a jewel, for an influenced item whose class has no influence class key
-        and for a source with several targets.
+        and `OutOfScopeError` for a jewel and for an influenced item whose class has no influence class key.
         """
         return _swap_outcomes(data, item, self.source, self.target, RESISTANCE_SOURCE_STATS, "Harvest resistance swap")
 
@@ -336,8 +347,8 @@ class HarvestDamageSwap(Action):
     def __post_init__(self) -> None:
         _check_swap_pair(DAMAGE_SWAPS_EXIST, self.source, self.target)
 
-    def swapped_stat(self) -> str:
-        return "damage"
+    def swapped_families(self, data: GameData) -> frozenset[str]:
+        return swap_families(data, DAMAGE_SOURCE_STATS, self.source, self.target)
 
     def label(self, data: GameData | None = None) -> str:
         return f"Harvest Swap Damage {self.source.title()} to {self.target.title()}"
@@ -346,20 +357,19 @@ class HarvestDamageSwap(Action):
         return dict(DAMAGE_SWAPS_EXIST.value[self.source][self.target])
 
     def reads(self, data: GameData) -> Reads:
-        # The result depends on the tier of each mod of a source or target family (the swap keeps it) and on the families a
-        # target would clash with: those families are told apart, by mod (#149). The implicits, the quality and the offer are not read (ADR-0027).
-        names = _swap_families(data, DAMAGE_SOURCE_STATS, self.source, self.target)
+        # The result depends on which mod of a source or target family the item holds (its row of the table names the target) and on
+        # the families a target would clash with: those families are told apart, by mod (#149). The implicits, the quality and the offer are not read (ADR-0027).
+        names = swap_families(data, DAMAGE_SOURCE_STATS, self.source, self.target)
         return Reads(junk=True, families=names, by_mod=names)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
         return Adds()  # a swap changes a mod for another and leaves the implicits, the quality and the offer alone (ADR-0027)
 
     def outcomes(self, data: GameData, item: Item) -> RolledFinite:
-        """The outcomes of using the swap on `item`, as `HarvestResistanceSwap.outcomes` but for the damage stats of the claim.
+        """The outcomes of using the swap on `item`, as `HarvestResistanceSwap.outcomes` but for the damage rows of the table.
 
         Raises `NotApplicableError` for a normal or a corrupted item and for an item with no source that can be swapped,
-        and `OutOfScopeError` for a jewel, for an influenced item whose class has no influence class key
-        and for a source with several targets.
+        and `OutOfScopeError` for a jewel and for an influenced item whose class has no influence class key.
         """
         return _swap_outcomes(data, item, self.source, self.target, DAMAGE_SOURCE_STATS, "Harvest damage swap")
 

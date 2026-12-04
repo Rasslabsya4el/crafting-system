@@ -1,4 +1,4 @@
-"""Command line of the data layer: `python -m crafting_system.data fetch|verify|diff|pin|elevated`.
+"""Command line of the data layer: `python -m crafting_system.data fetch|verify|diff|pin|elevated|equivalences`.
 
 `fetch` downloads the pinned repoe-fork files into the cache folder (only what is missing or
 wrong) and checks their hashes; `verify` re-checks the cache without any network. One line per
@@ -25,12 +25,17 @@ commit message (`Export <version>`) on GitHub.
 `poec_data.json` in COE_FOLDER (git-ignored third-party data, `sources/raw/coe/` of the main checkout) and the cached pinned `mods.json`
 (see `elevated`); it prints how many mods it linked and how many table entries it could not.
 
+`equivalences PAGE --read DATE --patch-shown PATCH` rebuilds `mod_equivalencies.json`, the game's Mod Equivalencies table that the
+Harvest swaps read, from poedb's Harvest league page saved to PAGE (https://poedb.tw/us/Harvest_league) and the cached pinned
+`mods.json` (see `equivalences`); DATE is the day the page was read and PATCH the patch it shows. It prints how many rows it kept.
+
 A `DataError` prints `error: <message>` to stderr and exits 1; wrong usage exits 2 (argparse).
 The later cli module wraps this.
 """
 
 import argparse
 import dataclasses
+import datetime
 import hashlib
 import json
 import os
@@ -42,6 +47,7 @@ from pathlib import Path
 from .candidate import MANIFEST_NAME, candidate_pin
 from .diff import diff_game_data
 from .elevated import ELEVATED_FILE, build_elevated, load_poedb_pairs, parse_poec_data, render_elevated
+from .equivalences import EQUIVALENCES_FILE, build_equivalences, render_equivalences
 from .errors import DataError, FetchError, RawFormatError
 from .fetch import OpenUrl, fetch, read_verified_files, verify_cache, version_folder
 from .impact import compute_impact, find_repo_root, render_impact
@@ -235,6 +241,14 @@ def _drop_learned(commit: str) -> None:
         pass  # something else is in it: leave it
 
 
+def _iso_date(text: str) -> str:
+    """`text` when it is a date written YYYY-MM-DD (argparse calls it)."""
+    try:
+        return datetime.date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a date written YYYY-MM-DD") from None
+
+
 def _elevated(coe_folder: Path, output: Path, pin: RepoePin) -> None:
     """Write the Elevated mapping of Craft of Exile's table in `coe_folder` against the pinned export, and print the tally."""
     try:
@@ -262,6 +276,24 @@ def _elevated(coe_folder: Path, output: Path, pin: RepoePin) -> None:
     finally:
         partial.unlink(missing_ok=True)
     print(f"{output}: {len(document['elevated'])} top-tier mods linked to an Elevated mod; {len(document['unresolved'])} kinds of table entry ({entries} keys) not linked")
+
+
+def _equivalences(page: Path, output: Path, pin: RepoePin, read: str, patch_shown: str) -> None:
+    """Write the Mod Equivalencies table of poedb's saved page `page` against the pinned export, and print the tally."""
+    try:
+        text = page.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise DataError(f"cannot read {page}: {error}") from error
+    mods = json.loads(read_verified_files(pin)[MODS_FILE])
+    document = build_equivalences(text, mods, repoe_version=pin.version, read=read, patch_shown=patch_shown)
+    partial = output.with_name(output.name + ".partial")
+    try:
+        partial.write_text(render_equivalences(document), encoding="utf-8", newline="\n")
+        os.replace(partial, output)
+    finally:
+        partial.unlink(missing_ok=True)
+    enabled = sum(row["enabled"] for row in document["rows"])
+    print(f"{output}: {len(document['rows'])} rows linked to the export {pin.version}, {enabled} enabled")
 
 
 def main(
@@ -327,6 +359,19 @@ def main(
     )
     elevated.add_argument("coe_folder", type=Path, metavar="COE_FOLDER", help="the folder holding poec_data.json")
     elevated.add_argument("--output", type=Path, default=ELEVATED_FILE, help="the file to write (default: elevated.json beside the package)")
+    equivalences = commands.add_parser(
+        "equivalences",
+        help="rebuild mod_equivalencies.json (the game's Mod Equivalencies table) from poedb's saved Harvest league page",
+        description=(
+            "Read poedb's Harvest league page saved to PAGE (https://poedb.tw/us/Harvest_league) and the cached pinned mods.json, "
+            "name every cell of its Mod Equivalencies table by its mod id of the export, and write "
+            "src/crafting_system/data/mod_equivalencies.json (or --output). Run it again whenever the pin moves."
+        ),
+    )
+    equivalences.add_argument("page", type=Path, metavar="PAGE", help="the saved page")
+    equivalences.add_argument("--read", required=True, type=_iso_date, help="the day the page was read (YYYY-MM-DD)")
+    equivalences.add_argument("--patch-shown", required=True, help="the patch the page shows (3.30.0E)")
+    equivalences.add_argument("--output", type=Path, default=EQUIVALENCES_FILE, help="the file to write (default: beside the package)")
     try:
         args = parser.parse_args(argv)
         if args.command == "diff":
@@ -351,6 +396,8 @@ def main(
             _pin(args.target, args.version, pin, pin_file, open_url, args.league)
         elif args.command == "elevated":
             _elevated(args.coe_folder, args.output, pin)
+        elif args.command == "equivalences":
+            _equivalences(args.page, args.output, pin, args.read, args.patch_shown)
         else:
             sides = (_side(old, pin, open_url), _side(new, pin, open_url))
             if sides[0].spec == sides[1].spec:  # two names of one export
