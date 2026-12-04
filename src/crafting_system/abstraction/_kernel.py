@@ -126,6 +126,8 @@ Origins = dict[tuple[str, bool, bool], "FracturedMod | Slot"]  # (mod id, fractu
 KEPT_VIEW = True  # an action that erases the ordinary mods, at an item whose lock keeps one side, is given the item without the other side's (`_kept_sides`, #1352); False: the whole item
 CRAFTED_VIEW = True  # an action that erases the ordinary and the crafted mods (`Adds.keeps_crafted` False) is given the item without the crafted mods that hold no metamod (`_reads_crafted`, #1358); False: with every crafted mod
 METAMOD_FAMILIES = frozenset(metamod.value for metamod in Metamod)
+NARROWING_FAMILIES = frozenset(metamod.value for metamod in BLOCKING)  # the locks and the tag filters (`Abstraction._crafted_role`, #2036)
+NARROWS, MULTIMOD = "narrows", "multimod"  # what `Abstraction._crafted_role` says of a crafted metamod
 TYPES_KEPT = 65_536  # the families of pool tables whose type is remembered by object (`Abstraction._pool_types`); past it the memory starts again
 SHARED_PAIRS = 4_096  # the prepared pairs kept from state to state (`Abstraction._shared_by`): past it the least recently used leaves. It is the size
 # of a cache, the same for every route: a pair holds an item, its splits and, for each part, a tuple of the families of its pool. Those are the
@@ -300,6 +302,7 @@ class Abstraction:
         self._fracturing: dict[Action, bool] = {}  # an action -> whether it may fracture a mod it draws (`lumps`)
         self._crafted_kept: dict[Action, bool] = {}  # an action -> whether a crafted mod survives it (`Adds.keeps_crafted`; `_reads_crafted`)
         self._metamod_kinds: dict[str, bool] = {}  # a crafted slot's mod id -> whether the mod is a metamod (`_view`)
+        self._narrowing: dict[str, str | None] = {}  # a crafted slot's mod id -> a lock or a tag filter, the multimod, or neither (`_crafted_role`)
         self.gaps = ModelGaps()  # the actions the model had no rule for, written by whoever walks this abstraction (ticket #506)
         self.prunings = Prunings()  # the offers left out of the states that cannot use them (K13)
         self._reading = reading
@@ -834,13 +837,24 @@ class Abstraction:
         A player imprints an item he wants to come back to: one that already holds a wanted mod and nothing he would have to take off
         again, so that a miss of the next slam or annulment is undone by restoring it, and one whose progress is dear to make again: it
         holds the wanted mod hardest to roll (`rarest_leaves`: least weight in the base's pool; R17's +1 to all Skill Gems, 50 against
-        200 to 1,000 for the others). An item that holds no mod, a crafted one (a bench mod comes off and goes back on at its price), more
+        200 to 1,000 for the others). An item that holds no mod, a crafted one other than a metamod that narrows the next actions (a bench
+        mod comes off and goes back on at its price), more
         mods than wanted mods pass on it (so at least one is unwanted, a veiled placeholder and a fractured mod counted as held), or not
         the rarest wanted mod is not worth a beast; and an item of more than one mod is worth one only once it holds every rare wanted mod
         (one that weighs less than half the commonest wanted mod: R17's +1 to all Skill Gems and +1 to Lightning Skill Gems): the
         rarest alone is the item a player annuls down to, the rare ones together the base he slams the common ones on. Without the
         last two tests, on R17 every rare Talisman holding any of its wanted mods was imprinted: the bound of the second round had
-        118,033 keys, with the rarest alone 54,495, against 27,267 with both, and neither found a plan in its share. It reads only the statuses, the crafted slots and the count
+        118,033 keys, with the rarest alone 54,495, against 27,267 with both, and neither found a plan in its share.
+
+        A crafted metamod that narrows the next actions (a tag filter, `Cannot roll Attack` / `Caster Modifiers`, or a lock of a side,
+        `_crafted_role`; #2036) does not keep the imprint out: the imprint restores the crafted mods with the others (`imprint.restores_state`),
+        so a filter crafted once inside it filters every Exalted Orb of the slam loop and is not paid again at each restore, and a lock inside it
+        makes the Annulment that undoes a miss hit only the open side. Such a metamod is not counted among the mods held (it is not a mod the
+        player would have to take off: it comes off with the bench's Remove Crafted Mods at the end, or stays), and the other tests read the
+        rest of the item as before. The multimod counts with them only beside two or more of them (it is what lets them sit together); with
+        any other crafted mod (a bench mod of a stat, or the multimod beside one metamod or none) the imprint is still left out.
+
+        It reads only the statuses, the crafted slots and the count
         of the other mods, which a pattern key holds (`_pattern.PatternKey`): every member of a key answers alike, so the bound's build,
         which asks one member, leaves out at a key exactly what the search leaves out at each of its states. Only with `imprints_worth_saving` set (the
         planner sets it on the model it plans with): unlike `quality_offer_pruned` this is not exact, it removes options, so the answer
@@ -853,9 +867,11 @@ class Abstraction:
         move = action.imprint_move()
         if move is None or move.restore:
             return False
-        if any(slot.crafted for slot in state.slots):
+        crafted = [self._crafted_role(slot.kind) for slot in state.slots if slot.crafted]
+        narrowing = crafted.count(NARROWS)
+        if any(role is None or (role == MULTIMOD and narrowing < 2) for role in crafted):
             return True
-        held = len(state.slots) + len(state.fractured)
+        held = len(state.slots) - len(crafted) + len(state.fractured)
         if held == 0 or held > sum(1 for each in state.status if each is Status.PASSING):
             return True
         rarest, rare = self.rarest_leaves()
@@ -1742,6 +1758,18 @@ class Abstraction:
         if found is None:
             found = self._metamod_kinds[mod_id] = not METAMOD_FAMILIES.isdisjoint(self.data.mods[mod_id].families)
         return found
+
+    def _crafted_role(self, mod_id: str) -> str | None:
+        """What a crafted mod of this id is to `imprint_offer_pruned` (#2036): `NARROWS` for a metamod that narrows what the next actions can do
+        to the item, a lock of a side (`Prefixes` / `Suffixes Cannot Be Changed`) or a tag filter (`Cannot roll Attack` / `Caster Modifiers`),
+        the four that essences refuse (`metamods.BLOCKING`); `MULTIMOD` for "Can have up to 3 Crafted Modifiers", which narrows nothing but
+        is what lets two of them sit on one item; None for any other crafted mod (a bench mod of a stat)."""
+        if mod_id not in self._narrowing:
+            families = self.data.mods[mod_id].families
+            self._narrowing[mod_id] = (
+                NARROWS if not NARROWING_FAMILIES.isdisjoint(families) else MULTIMOD if Metamod.MULTIPLE_CRAFTED_MODS.value in families else None
+            )
+        return self._narrowing[mod_id]
 
     def _view(self, state: CompressedState, erasing: bool, kept: frozenset | None = None, crafted: bool = True) -> _View:
         """The projection of `state` an action's kernel reads: all but the status, and without the ordinary slots and the offer when it erases them
