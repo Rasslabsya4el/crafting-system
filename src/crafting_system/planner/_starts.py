@@ -276,7 +276,7 @@ def break_even(data: GameData, target: Target, prices: PriceFile, candidate: Sta
     try:
         plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, **settings)
     except PlanError as error:
-        return ConsideredStart(candidate, NOT_PRICED, None, None, False, f"its break-even was not worked out: {error}")
+        return ConsideredStart(candidate, NOT_PRICED, None, None, False, f"its break-even was not worked out: no plan from it with this run's methods and prices ({error})")
     finally:
         stopped = [] if clock is None else clock.bindings[held:]
         if clock is not None:
