@@ -2764,7 +2764,7 @@ class _View:
 
     def _one_imprint_held(self) -> bool:
         """Whether the plan's imprints hold one at most (a new imprint replaces the one held, ADR-0060)."""
-        moves = [priced.offer.action.imprint_move() for priced in self.plan.offers if getattr(priced.offer, "action", None) is not None]
+        moves = [priced.offer.action.imprint_move() for priced in self.plan.offers]
         return {move.held for move in moves if move is not None and not move.restore} == {1}
 
     def imprint_title(self, label: str, move) -> str:

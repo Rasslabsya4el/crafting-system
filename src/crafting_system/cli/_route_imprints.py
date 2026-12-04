@@ -8,7 +8,7 @@ same price and the same next step, told apart only by an imprint the item holds,
 
 `joined_imprints` makes the chain the page draws: the states of the two actions are one step, under the key of the imprint made with no
 imprint held (the first of them the page meets otherwise). Nothing else changes: each state keeps its own kernel and price, so the
-chances, the uses and the cost are the plan's. Two imprints are joined only when they are one purchase (the same beast, `made_label`), at
+chances, the uses and the cost are the plan's. Two imprints are joined only when they are one purchase (the same goods: the beast), at
 one price, and the item holds one imprint at most; several imprints held keep their numbers, which tell them apart.
 """
 
@@ -39,12 +39,13 @@ def _joined(chain: Chain, offer_of: Callable[[Hashable], object | None]) -> Chai
         if not (isinstance(key, tuple) and len(key) == 2 and key[0] == "action"):
             continue
         priced = offer_of(key[1])
-        action = getattr(getattr(priced, "offer", None), "action", None)
-        move = action.imprint_move() if action is not None else None
-        made = getattr(action, "made_label", None)
-        if move is None or move.restore or move.held != 1 or made is None:
+        if priced is None:
             continue
-        groups.setdefault((made(), float(priced.cost)), []).append(k)
+        move = priced.offer.action.imprint_move()
+        if move is None or move.restore or move.held != 1:
+            continue
+        # one purchase: the same goods (the beast and its rare beasts) at the same price, whatever slot the planner's label names
+        groups.setdefault((tuple(sorted(priced.offer.resources.items())), float(priced.cost)), []).append(k)
         replacing[k] = move.index is not None
     used = set(np.unique(chain.key).tolist()) if chain.m else set()
     remap = np.arange(len(chain.keys), dtype=np.int64)
