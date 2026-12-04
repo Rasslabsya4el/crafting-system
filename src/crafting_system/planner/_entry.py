@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
 
+from crafting_system import parallel
 from crafting_system.actions import OutOfScopeError
 from crafting_system.budget import NO_PLAN, Budget
 from crafting_system.data import GameData
@@ -474,4 +475,5 @@ def say_progress_to(sink: Callable[[str], None] | None) -> Callable[[str], None]
     """Say the phases of a long plan to `sink` from now on (None: to nobody); returns the sink before, for the caller to put back."""
     previous = _packed.PROGRESS
     _packed.PROGRESS = sink
+    parallel.say_to(sink)  # and each pool that forks fewer workers than asked (#2074)
     return previous

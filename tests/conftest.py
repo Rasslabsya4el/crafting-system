@@ -49,9 +49,12 @@ def progress_sink_restored(monkeypatch):
     A script run in the test's own process (`state_bloat.main`, `family_bench`, ...) sets it to a printer and leaves it set; a later test of
     the same shard then found those lines in what it captured (`test_planner_entry`, PR #944).
     """
+    from crafting_system import parallel
     from crafting_system.planner import _packed
 
     monkeypatch.setattr(_packed, "PROGRESS", _packed.PROGRESS)
+    monkeypatch.setattr(parallel, "_sink", [parallel._sink[0]])  # and where a cut pool says so (`parallel.say_to`, #2074)
+    parallel.forget_workers()  # a test's pools are charged the start value, not the shares a pool of an earlier test was measured at (#2074)
 
 
 # The net of the suite's machine (#886, OR-39: a planner limit is a setting of the machine a run is on; docs/ci.md, "The suite's machine
