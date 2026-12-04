@@ -2562,7 +2562,8 @@ class _View:
         """Each price the policy buys with, its source, supply and marks (#616, OR-7, OR-23), solved once for the page."""
         found = self.__dict__.get("_price_uses")
         if found is None:
-            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, chain=self.chain)
+            # every good's count, not only those whose market depth could matter: the shopping list says how many of each a craft uses (#2004)
+            found = price_uses(self.plan, self.inp.policy, self.inp.risk.mean.value, all_uses=True, chain=self.chain)
             self._price_uses = found
         return found
 

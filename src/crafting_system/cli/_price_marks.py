@@ -91,12 +91,19 @@ def _labels(plan: Plan, policy: Mapping) -> dict[str, Action]:
 
 
 def _counts(plan: Plan, labels: Mapping[str, Action]) -> dict[str, dict[str, int]]:
-    """Resource -> {offer label -> units one use of the offer consumes}, for the resources of the labels."""
+    """Resource -> {offer label -> units one use of the offer consumes}, for the resources of the labels.
+
+    A resource an action pays in place of goods no price list holds (`Action.stand_ins`: a beast recipe's rare beasts, paid as Chaos Orbs) is
+    counted as those goods (`_stand_ins`), never also as the resource (it is listed with no uses of its own): the rows of the list then add up to the plan's cost once (#2004: R17's hinted
+    plan listed its 679.57 rare beasts again as 679.57 Chaos Orbs), as the page's shopping list counts them (`_route_player._counts`)."""
+    data = getattr(getattr(plan, "abstraction", None), "data", None)
     counts: dict[str, dict[str, int]] = {}
     for label, action in labels.items():
-        for name, count, _, _ in plan.offer_of(action).parts:
-            if count:
-                counts.setdefault(name, {})[label] = count
+        priced = plan.offer_of(action)
+        paid = priced.offer.action.stand_ins(data)
+        for name, count, _, _ in priced.parts:
+            if count:  # the resource stays listed, as the currency the goods are paid in, with none of its own uses
+                counts.setdefault(name, {})[label] = 0 if name in paid else count
     return counts
 
 
@@ -154,7 +161,7 @@ def price_uses(
     if (need or stand_ins) and solve_uses and policy is not None and labels:
         per_label = expected_uses(chain if chain is not None else chain_of_policy(plan.start, policy, plan.is_goal), labels)
         for name in need:
-            total = math.fsum(per_label[label] * count for label, count in counts.get(name, {}).items())
+            total = math.fsum(per_label[label] * count for label, count in counts.get(name, {}).items() if count)  # (a stand-in's currency: none)
             total += first.get(name, 0)  # the first purchase of the start item (or of its recipe's goods), before any restart
             solved[name] = total + finishing.get(name, 0.0)
     for name in need:
