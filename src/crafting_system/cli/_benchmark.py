@@ -269,14 +269,17 @@ BENCHMARKS = (
         heavy="the exact graph has 816,153 states: the packed solver takes about 32 minutes and 9 GB, and no approximate level exists for a route with metamods (ticket #70)",
         completed="examples/routes/r14-hunter-bow-restart.yaml",
     ),
-    # The guide publishes no odds (#223); the beasts of its imprint and the start Talisman are priced from its own price file.
+    # The guide publishes no odds (#223); the beasts of its imprint and the start Talisman are priced from its own price file. It is planned
+    # with its guide's own methods (the owner's yes to the guide's hints, 2026-12-04, #2090): with every beta method its plan was 61,076.85 c
+    # at the five-hour net, 1.79 times the guide's 34,099.35 c; with the guide's 14 it is 28,666.16 c, not proved over every method (OR-59).
     BenchmarkRoute(
         "R17",
         "+2 Lightning rare Talisman with the rare-Talisman imprint (Reddit guide)",
         "examples/targets/r17-lightning-talisman.yaml",
         "examples/routes/r17-lightning-talisman.yaml",
         (),
-        heavy="with no net the one search's count of the cheapest cost did not end in 55 minutes at the week-one prices (heavy run 43828591390: 54,703 keys, 23,230 expanded; #1057); at the 10-minute net it plans with a gap (#1031)",
+        heavy="with the guide's 14 methods the search builds about a million states and proves its plan within 1% of those methods in about 95 minutes of six processes and 7 GB, then the guide's walk and the page take about as long again (#2090)",
+        methods=GUIDE_METHODS,
     ),
     # The guide publishes no odds (its own words: "about 70 essences", 16% and 15% for its two Harvest steps, pinned beside ours in
     # tests/test_cli_r20_real.py); the start helmet, made by the guide with an Awakener's Orb, is hand-set in the route's price file (#901, #1046).
