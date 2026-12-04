@@ -54,6 +54,7 @@ from ._start_types import (
 PLAIN_KEY = "plain"
 PLAIN_LABEL = "the target's own start item"
 SOURCES: tuple[StartSource, ...] = (vendor_recipe_starts, fractured_mod_starts)  # a bought-item source (research #337) is one more entry
+LOWEST_PRICE = 0.01  # Chaos: the least an item is sold for, at which a break-even plan's restarts cost least (#354)
 NO_TIME_LEFT = "its break-even was not worked out: the run's limit had ended when its turn came"
 NOT_FOR_A_PLAN = ("watch", "route_actions", "judges_route")  # what a break-even's plan does not take: it is no plan of the answer, and judges no route
 
@@ -304,22 +305,39 @@ def break_even(data: GameData, target: Target, prices: PriceFile, candidate: Sta
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, NO_TIME_LEFT)
     if not (0.0 < total < math.inf):
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, "its break-even was not worked out: the answer has no total above 0 to beat")
-    held = len(clock.bindings) if clock is not None else 0
     settings = {key: value for key, value in kwargs.items() if key not in NOT_FOR_A_PLAN}
     moved = dataclasses.replace(target, start_item=candidate.item, start=StartKind.BOUGHT)
-    price = StartPrice(candidate.price_name, total, "the answer's total, for the break-even")
-    try:
-        plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, **settings)
-    except PlanError as error:
-        return ConsideredStart(candidate, NOT_PRICED, None, None, False, f"its break-even was not worked out: {unworked_words(error)}")
-    finally:
-        stopped = [] if clock is None else clock.bindings[held:]
-        if clock is not None:
-            del clock.bindings[held:]
-    crafting = plan.mean_remaining + plan.finish_value
-    notes = [_proved(plan)] if _proved(plan) else []
-    notes.extend(f"its search stopped: {binding.words()}" for binding in stopped)
-    return ConsideredStart(candidate, NOT_PRICED, crafting, None, plan.approximation is not None, "; ".join(notes), max(total - crafting, 0.0))
+
+    def crafting_at(chaos: float, why: str) -> tuple[float, list[str]] | str:
+        """The crafting cost of the plan from the candidate bought at `chaos` and what its row says of that plan, or the words of a refusal."""
+        held = len(clock.bindings) if clock is not None else 0
+        try:
+            plan = make_plan(data, moved, prices, start_price_of=StartPrice(candidate.price_name, chaos, why), with_risk=False, **settings)
+        except PlanError as error:
+            return f"its break-even was not worked out: {unworked_words(error)}"
+        finally:
+            stopped = [] if clock is None else clock.bindings[held:]
+            if clock is not None:
+                del clock.bindings[held:]
+        notes = [_proved(plan)] if _proved(plan) else []
+        notes.extend(f"its search stopped: {binding.words()}" for binding in stopped)
+        return plan.mean_remaining + plan.finish_value, notes
+
+    found = crafting_at(total, "the answer's total, for the break-even")
+    if isinstance(found, str):
+        return ConsideredStart(candidate, NOT_PRICED, None, None, False, found)
+    crafting, notes = found
+    if total - crafting > 0:
+        return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join(notes), total - crafting)
+    # its restarts at `total` make it no cheaper; a cheap item restarts cheaply, so the claim "at any price" needs the plan at the lowest price
+    low = crafting_at(LOWEST_PRICE, "the lowest price, for the break-even")
+    if isinstance(low, str):
+        return ConsideredStart(candidate, NOT_PRICED, None, None, False, low)
+    crafting, notes = low
+    if LOWEST_PRICE + crafting >= total:  # P + C(P) >= P + C(LOWEST_PRICE) >= total for every price P of LOWEST_PRICE or more
+        return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join(notes), 0.0)
+    words = f"it can be cheaper than this plan only if it costs under {total - crafting:,.2f} Chaos, and the price under which it is was not worked out"
+    return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join([words, *notes]))
 
 
 def _claims(chosen: StartCandidate, order: list[StartCandidate], by_reading: tuple[ReadingChoice, ...]) -> tuple[str, ...]:

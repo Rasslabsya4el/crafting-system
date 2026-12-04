@@ -336,9 +336,11 @@ def _with_starts(data: GameData, target: Target, prices: PriceFile, settings: Pl
 
 def _break_evens(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, plan: Plan, budget: Budget | None, second: Budget | None, began: float) -> Plan:
     """The answer with the break-even of each start option it lists with no price (#354), worked out after the whole answer on what is left
-    of the craft's limit (the second limit when the run has one, else the first; OR-39, OR-40), so it takes nothing from the answer."""
+    of the limit the answer ran under (the second limit when its stage ran, else the first; OR-39, OR-40), so it takes nothing from the answer
+    and a plan proved at the first limit does not wait for the second."""
     under = budget
-    limit = second.seconds if second is not None else budget.seconds if budget is not None else None
+    ran_second = second is not None and plan_stage(plan) == 2  # the limit the answer ran under: a proved first stage returns at once (checker, F1)
+    limit = second.seconds if ran_second else budget.seconds if budget is not None else None
     if budget is not None and limit is not None and not budget.counted:
         under = replace(budget, seconds=max(limit - (time.perf_counter() - began), 0.0))
     return with_break_evens(

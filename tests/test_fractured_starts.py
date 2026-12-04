@@ -261,3 +261,65 @@ def test_when_the_craft_s_limit_has_nothing_left_the_rows_say_so_and_the_answer_
     rows = [each for each in spent.starts.considered if each.unpriced]
     assert rows and all(each.break_even is None and each.note == "its break-even was not worked out: the run's limit had ended when its turn came" for each in rows)
     assert all(each.break_even is not None for each in roomy.starts.considered if each.unpriced)
+
+
+def test_a_proved_answer_at_the_first_limit_gives_its_break_evens_only_what_is_left_of_that_limit(monkeypatch):
+    """Checker F1: with a second limit set and the answer proved at the first, the break-evens get what is left of the first limit, never of the
+    second (a proved plan returns at once, OR-39, OR-40)."""
+    from crafting_system.budget import Budget
+    from crafting_system.planner import _entry
+
+    seen = []
+    real = _entry.with_break_evens
+    monkeypatch.setattr(_entry, "with_break_evens", lambda data, target_, prices_, plan, budget, **kw: seen.append(budget) or real(data, target_, prices_, plan, budget, **kw))
+    settings = dataclasses.replace(CHAOS_ONLY, budget=Budget(aim_seconds=None, seconds=600.0, memory_mb=None), second_limit_seconds=3600.0)
+
+    plan = plan_target(TOY, target(), price_file(), settings)
+
+    (budget,) = seen
+    assert 590.0 < budget.seconds <= 600.0
+    assert all(each.break_even is not None for each in plan.starts.considered if each.unpriced)
+
+
+def fake_plans(monkeypatch, crafting_at):
+    """`make_plan` in `_starts` made to answer a crafting cost that depends on the start price, as restarts at that price would make it."""
+    from types import SimpleNamespace
+
+    from crafting_system.planner import _starts
+
+    monkeypatch.setattr(_starts, "make_plan", lambda data, target_, prices_, *, start_price_of, **kw: SimpleNamespace(mean_remaining=crafting_at(start_price_of.chaos), finish_value=0.0, search=None))
+
+
+def candidate():
+    (found,) = [each for each in fractured_mod_starts(StartContext(TOY, target(), price_file())).candidates if each.key == SPEED_KEY]
+    return found
+
+
+def test_a_start_dear_to_craft_at_the_plans_total_but_cheap_with_cheap_restarts_is_not_called_never_cheaper(monkeypatch):
+    """Checker F2, by hand: the plan costs 100; from the start bought at 100 crafting costs 120 (its restarts buy it again at 100), at 0.01 it
+    costs 40. It may beat the plan below 60, so the row never says "at any price": it says under 60 at most, not worked out."""
+    from crafting_system.planner._starts import break_even
+
+    fake_plans(monkeypatch, lambda price: 120.0 if price >= 100.0 else 40.0)
+    found = break_even(TOY, target(), price_file(), candidate(), 100.0)
+
+    assert found.break_even is None and found.mean_remaining == 40.0
+    assert found.note.startswith("it can be cheaper than this plan only if it costs under 60.00 Chaos")
+
+
+def test_a_start_dear_to_craft_at_any_price_is_never_cheaper(monkeypatch):
+    """By hand: crafting from it costs 150 at any price, more than the plan's 100: no price makes it cheaper."""
+    from crafting_system.cli._start_report import break_even_words
+    from crafting_system.planner._starts import break_even
+
+    fake_plans(monkeypatch, lambda price: 150.0)
+    found = break_even(TOY, target(), price_file(), candidate(), 100.0)
+
+    assert found.break_even == 0.0 and break_even_words(found).startswith("not cheaper than this plan at any price")
+
+
+def test_a_start_whose_plan_at_the_total_still_saves_gives_that_break_even(monkeypatch):
+    from crafting_system.planner._starts import break_even
+
+    fake_plans(monkeypatch, lambda price: 30.0)
+    assert break_even(TOY, target(), price_file(), candidate(), 100.0).break_even == 70.0
