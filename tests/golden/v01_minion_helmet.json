@@ -2,8 +2,8 @@
   "format": "crafting-system-policy/3",
   "unit": "chaos",
   "proof": {
-    "case": "proved",
-    "sentence": "Proved: no cheaper plan exists among all 4 crafts this planner can use on this item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.",
+    "case": "best found, not proved",
+    "sentence": "Best plan found, not proved to be the cheapest: no cheaper plan exists among all 4 crafts of the methods this run was asked to use, every one checked to the end. The other methods were left out by the run's own setting (listed below as not offered or offered only as named), so a plan that uses them may be cheaper.",
     "actions_open": 4,
     "actions_tried_together": 4,
     "guide_cost": null
