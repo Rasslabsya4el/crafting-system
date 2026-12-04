@@ -143,3 +143,65 @@ def test_the_currency_a_stand_in_is_paid_in_counts_none_of_its_uses():
 
     assert counts == {"Farric Wolf Alpha": {"swap": 1}, "Chaos Orb": {"swap": 0}}
     assert set(swap.stand_ins(DATA)) == {"Chaos Orb"}
+
+
+def test_inside_the_report_net_the_factors_are_not_begun_past_it_and_the_counts_are_said_not_computed(small_machine, monkeypatch):
+    """The page draws inside `report_net`; the incomplete factors (one call no `ask` can cut) are refused past its net (`NoRoom`), the visits
+    are left unsolved and the counts are not finite (the page says they could not be computed), never a run killed by the kernel."""
+    from crafting_system import parallel
+    from crafting_system.cli._report_net import report_net
+
+    monkeypatch.setattr(parallel, "held_mb", lambda under=None, paced=True: 1_000.0)
+    with report_net(1_000.5):
+        assert parallel.active_memory_net() == 1_000.5
+        uses = expected_uses(ring(), LABELS)
+    assert parallel.active_memory_net() is None
+    assert all(math.isinf(count) for count in uses.values())
+
+
+@pytest.fixture(scope="module")
+def two_leaves_plan():
+    """A plan through the planner's entry whose policy has 199 item states on 13 kernels (a bought item, a reforge that loops back, swaps)."""
+    from cli_support import price_file
+    from test_cli_route_view import TWO_LEAVES, judged_plan
+
+    from crafting_system.prices import PriceEntry
+    from crafting_system.targets import parse_target, start_price_key
+
+    target = parse_target(TWO_LEAVES, DATA, source="two.yaml")
+    prices = price_file(start=None)
+    prices.prices[start_price_key(DATA, target)] = PriceEntry(4.0, "trade-api")
+    return judged_plan(target, prices)
+
+
+def test_through_the_planners_entry_a_plan_whose_visits_only_the_preconditioned_solve_gives_has_every_count_adding_to_its_cost(two_leaves_plan, monkeypatch):
+    """A planned item (a reforge that loops back) with the plain solves taken away: no dense solve, BiCGSTAB
+    stopped at one step, no exact solve by the cycles; its counts come from the preconditioned solve, and the rows of its price list times their
+    prices add up to the plan's cost: the start price and the crafting cost (OR-7)."""
+    from crafting_system.cli._price_marks import price_uses
+    from crafting_system.cli._route_chain import chain_of_plan
+    from crafting_system.solver import _packed_ilu, _packed_linear
+
+    made: list = []
+
+    class Spied(_packed_ilu.Preconditioned):
+        def __init__(self, system, drop=None, fill=None):
+            super().__init__(system, drop, fill)
+            self.max_iter = 4_000  # (the plain iteration's rail is cut to one step below; the preconditioned one keeps its own)
+            made.append(self.size)
+
+    monkeypatch.setattr(_route_flow, "DENSE_LIMIT", 0)
+    monkeypatch.setattr(_packed_linear, "BICGSTAB_ITERATIONS", 1)
+    monkeypatch.setattr(_route_flow._PushTerms, "exact", lambda self: None)
+    monkeypatch.setattr(_packed_ilu, "Preconditioned", Spied)
+    plan = two_leaves_plan
+
+    uses = price_uses(plan, plan.view_policy, chain=chain_of_plan(plan), all_uses=True)
+
+    assert made  # the counts came from the preconditioned solve
+    assert uses and all(use.uses is not None and math.isfinite(use.uses) for use in uses)
+    total = math.fsum(use.uses * use.chaos for use in uses)
+    cost = plan.start_price.chaos + plan.craft_mean
+    assert total == pytest.approx(cost, rel=0.01)  # the ticket's bar
+    # exactly, but for the first draw of the bought item, which buys nothing and is counted at 0.05 c once (ADR-0064, the start is visited once)
+    assert total + 0.05 == pytest.approx(cost, rel=1e-9)
