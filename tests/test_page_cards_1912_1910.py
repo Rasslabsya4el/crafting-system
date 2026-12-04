@@ -77,12 +77,15 @@ def test_a_start_over_in_two_orbs_gives_the_step_with_both_orbs():
     text = _page_text()  # Scouring 1 c, Transmutation 0.2 c: the start over is step 6, its Transmutation step 7
     row = text[text.index("6. Start over on the same item", text.index("What you are making")) :]
     six = re.search(r"≈ ([\d.,]+) c for the step The Orb of Transmutation", row).group(1)
-    seven = row[row.index("7. Orb of Transmutation") :]
-    seven = re.search(r"≈ ([\d.,]+) c for the step", seven).group(1)
     both = re.search(r"both orbs 1\.2 c a start over; ≈ ([\d.,]+) c for the step with both orbs", row)
     assert both is not None, row[:1500]
-    assert math.isclose(_figure(both.group(1)), _figure(six) + _figure(seven), abs_tol=0.011)
-    assert "this orb's cost is in the figure for both orbs of step 6; do not add it again" in row[row.index("7. Orb of Transmutation") :]
+    # one Transmutation (0.2 c) to each Scouring (1 c): the step's Scourings and as many Transmutations
+    assert math.isclose(_figure(both.group(1)), _figure(six) * 1.2, rel_tol=0.01)
+    seven = row[row.index("7. Orb of Transmutation") :]
+    seven = seven[: seven.index("Result 1")]
+    # the second orb's row has no figure of its own: its orbs are in step 6's (#1961, OR-18)
+    assert "free: nothing is used here; the Orb of Transmutation was used in step 6, and its cost is in the figure for both orbs there" in seven
+    assert " c for the step" not in seven and " a use" not in seven and "you come to this step" not in seven
 
 
 def _row(number: int, title: str, cost: float, uses: float | None = None, second=None) -> StepRow:
