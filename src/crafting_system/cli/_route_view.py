@@ -2552,10 +2552,14 @@ class _View:
         return priced_lines(self.data, self.plan.offer_of(action), self.supply() if uses is not None else None, uses)
 
     def supply(self) -> dict[str, PriceUse]:
-        """The plan's priced resources by name (`price_uses`, made once for the page): the steps say a part bought past its market (#1597)."""
+        """The plan's priced resources by name (`price_uses`, made once for the page): the steps say a part bought past its market (#1597).
+        Each count is the one the shopping list reads (`_route_player.units_of`): the solved count, else the steps' own (#2004)."""
         found = self.__dict__.get("_supply")
         if found is None:
-            found = {use.name: use for use in self.price_uses()}
+            from ._route_player import _counts, units_of  # the count a run buys, read as the shopping list reads it (#2004)
+
+            counted = _counts(self)
+            found = {use.name: replace(use, uses=units_of(use, counted)) for use in self.price_uses()}
             self._supply = found
         return found
 
@@ -4453,7 +4457,9 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
     lines.extend(f"{name}: {mark}" for name, mark in priced.marks)  # OR-8: a part priced from a thin market carries its mark
     for name, count_, _, _ in priced.parts:
         use = (supply or {}).get(name)
-        if use is None or name in stand_ins or uses is None or use.uses is None or use.depth is None or use.uses <= use.depth:
+        if use is None or name in stand_ins or uses is None or use.uses is None or use.depth is None:
+            continue
+        if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
             continue
         here = units_text(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)

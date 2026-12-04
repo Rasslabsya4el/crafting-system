@@ -11,6 +11,7 @@ Hand-worked numbers: a run goes round the ring until it leaves, so every state i
 """
 
 import math
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -237,3 +238,57 @@ def test_a_verifying_simulation_whose_workers_pass_the_net_runs_its_blocks_here(
     report = simulate(DATA, chain_policy(coin), ITEMS["S"], holds_target, runs=40, seed=5, block=10, workers=2)
 
     assert report == alone
+
+
+_NOT_A_NUMBER = re.compile(r"\b(inf|nan)\b", re.IGNORECASE)
+_MARKET_CLAIMS = ("more than the market showed", "whether the market holds that many")
+
+
+def test_a_given_route_with_no_finite_mean_keeps_the_steps_own_count_on_its_page():
+    """The gap route of `test_cli_route_view`: its policy never finishes, so the solved count of every good is not finite, while its steps
+    have finite uses: the page's Buy list says the steps' figure (the Chaos Orb's ≈27), never "inf", "nan" or "could not be computed" for it."""
+    from test_cli_route_view import GAP_ROUTE, given, page_of, two_leaf_plan  # noqa: F401  (the module's helpers, not its fixtures)
+
+    from crafting_system.cli._price_marks import price_uses
+    from crafting_system.cli._route_player import _counts, units_of
+    from crafting_system.cli._route_view import _View
+
+    plan = two_leaf_plan.__wrapped__()
+    inp = given(plan, GAP_ROUTE)
+    solved = {use.name: use for use in price_uses(plan, inp.policy, inp.risk.mean.value, all_uses=True)}
+    assert math.isinf(solved["Chaos Orb"].uses)  # the mix: the solve gives no count ...
+
+    page = page_of(inp)
+
+    assert "Chaos Orb: 1 c each, you use about 27 (step 3)" in page  # ... the steps do, and the page says theirs
+    assert not _NOT_A_NUMBER.search(re.sub(r"<[^>]+>", " ", page))
+
+
+@pytest.mark.parametrize("unsolved", [math.inf, math.nan], ids=["inf", "nan"])
+def test_a_count_that_could_not_be_solved_makes_no_market_claim_and_prints_no_inf_or_nan(unsolved, monkeypatch):
+    """R12's plan with a thin Lifeforce market (10 units, where the plan buys hundreds) and its visits not solved: the step's cost lines make
+    no claim on the market (`priced_lines`), and no line prints "inf" or "nan"; the count is said not computed."""
+    from cli_support import LIFEFORCE, R12, price_file
+
+    from crafting_system.cli import _price_marks, make_plan
+    from crafting_system.cli._route_view import route_page
+    from crafting_system.cli._report import build_report
+    from crafting_system.prices import PriceEntry
+    from crafting_system.prices.provenance import EXCHANGE, Provenance
+    from crafting_system.targets import load_target
+
+    prices = price_file()
+    prices.prices[LIFEFORCE] = PriceEntry(0.01, "poe.ninja", None, None, Provenance(EXCHANGE, "Test", "2026-10-30", 10.0))
+    plan = make_plan(DATA, load_target(R12, DATA), prices)
+    assert any(claim in route_page(build_report(plan, DATA), DATA) for claim in _MARKET_CLAIMS)  # solved: the thin market is said
+
+    monkeypatch.setattr(_route_flow, "DENSE_LIMIT", 0)
+    monkeypatch.setattr(_route_flow, "_linear", lambda n, terms, b: None)  # the visits are refused
+    real = _price_marks.expected_uses
+    monkeypatch.setattr(_price_marks, "expected_uses", lambda chain, labels: {label: unsolved for label in real(chain, labels)})
+    page = route_page(build_report(plan, DATA), DATA)
+
+    text = re.sub(r"<[^>]+>", " ", page)
+    assert not _NOT_A_NUMBER.search(text)
+    assert not any(claim in text for claim in _MARKET_CLAIMS)
+    assert "could not be computed" in text

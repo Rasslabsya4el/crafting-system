@@ -380,20 +380,21 @@ def _counts(view) -> dict[str, float]:
     """The units of each priced resource a run uses on average, by the steps' mean uses (the page's own figures)."""
     found: dict[str, float] = {}
     for step in view.flow.steps:
-        if step.action is None or step.action.label in view.unpriced_labels or step.uses is None or not math.isfinite(step.uses):
+        if step.action is None or step.action.label in view.unpriced_labels or step.uses is None:
             continue
         priced = view.plan.offer_of(step.action)
         stand_ins = priced.offer.action.stand_ins(view.data)  # goods paid as another resource: counted as the goods, not as that resource (R10's beasts)
         for name, units, *_ in priced.parts:
             if name not in stand_ins:
-                found[name] = found.get(name, 0.0) + step.uses * units
+                # a step whose own uses are not finite makes its goods' count not computed (inf), never the sum of the other steps (#2004)
+                found[name] = math.inf if not math.isfinite(step.uses) else found.get(name, 0.0) + step.uses * units
     for step in view.finishing:
         for name, units, *_ in step.priced.parts:
             found[name] = found.get(name, 0.0) + float(step.uses) * units
     start = view.plan.start_price.name
     if start:  # the start item, bought once and again at each restart (rule H9: the money line counts every purchase)
-        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None and math.isfinite(step.uses))
-        found[start] = 1.0 + again
+        again = math.fsum(step.uses for step in view.flow.steps if step.action is not None and step.action.label == view.restart_label and step.uses is not None)
+        found[start] = 1.0 + again if math.isfinite(again) else math.inf  # a restart used without end: not computed, never "1" (#2004)
     return found
 
 
