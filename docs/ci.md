@@ -7,8 +7,8 @@ The full test suite, the real-data tests included, runs on GitHub's machines in 
 
 | Event | Systems | Test jobs | Who it is for |
 |---|---|---|---|
-| a push to a pull request | Ubuntu | 8, plus the PoE2 job and `CI summary` | the PR's own session: feedback while it works |
-| `workflow_dispatch` of `ci.yml` | Ubuntu and Windows | 16, plus the PoE2 job on each system and `CI summary` | the integration run, and on-demand runs of `main` or any branch |
+| a push to a pull request | Ubuntu | 8, plus the PoE2 job and `CI summary` (10 jobs) | the PR's own session: feedback while it works |
+| `workflow_dispatch` of `ci.yml` | Ubuntu and Windows | 16, plus the PoE2 job on each system and `CI summary` (19 jobs) | the integration run, and on-demand runs of `main` or any branch |
 
 No PR lands on its own CI. The main chat lands PRs only after an integration run (a process-text PR excepted, see "Landing a pull request"): a `workflow_dispatch` of `ci.yml` on
 an `integ/...` branch that holds current `main` plus the PRs. That run is where Windows is checked, so the landing rule
@@ -54,7 +54,19 @@ workflow by hand: `gh workflow run ci.yml --ref main`.
   `CRAFTING_POE2_DATA_REQUIRED=1`, so a test that needs the export (the fixture `pinned_export` of `tests_poe2/conftest.py`)
   fails there when it is missing instead of skipping. Locally: `uv run --no-sync pytest tests_poe2`; without the data in the
   cache those tests skip.
-
+- **The PoE2 job runs in 4 slots (#2063).** One serial process took 4.5 to 10.6 minutes on Ubuntu and 6.7 to 11.4 on Windows over
+  the runs of 2026-12-03 and 2026-12-04, and once passed its cap of 15 (integration run 47274205970, no test failed): the same suite
+  differs by 1.5x or more between GitHub's machines. The job now runs it as one shard of 4 slots, `run_shard.py --shard 1/1
+  --procs 4`, with PoE1's hooks (`tests_poe2/conftest.py` takes them from `tests/shard_support.py`) and its own balance file,
+  `tests_poe2/shard_durations.json`; its time is about that of its slowest module (`test_planner_rare_key_pairs.py`, about 180 of
+  the suite's 350 seconds on the server), not the sum: on the server the 4 slots took 3.1 minutes, one process 5.8. Its cap is 20 minutes, the slots' own timeout 15, so a hang still ends the job
+  red and its slots' files say where. It stays one job per system rather than two shards: the same 4 slots on one runner give the same
+  time, and an integration run keeps 19 jobs (16 shards, 2 PoE2 jobs, `CI summary`; a PR run 10), so it still fits the 20 runners at
+  once with heavy runs held back only as before. `CI summary` checks it the way it checks a shard: `ci_summary.py --prefix
+  results-poe2` reads the artifact `results-poe2-<system>-1` and is red when it is missing, a test failed, a slot ran other tests than
+  it was given, fewer than 700 were collected, or a test skipped for lack of the data. The measured seconds are the artifact
+  `shard-durations-poe2`; commit them as `tests_poe2/shard_durations.json` to rebalance. The slowest tests assert exact figures of a
+  real craft (#1896's state counts and mean cost), so they stay as they are: a smaller hand-made case would not pin those figures.
 The tests that cannot run on GitHub skip, and the summary lists them: those of `tests/test_proto_coe_comparison.py`
 need a local copy of Craft of Exile, which is third-party data that stays out of the repo (ADR-0003).
 

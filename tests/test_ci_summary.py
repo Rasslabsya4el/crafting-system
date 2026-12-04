@@ -15,9 +15,11 @@ DATA_SKIP = "the real game data is not in the cache: missing"
 COE_SKIP = "no local Craft of Exile copy"
 
 
-def write_shard(results, system, number, *, tests=3, selected=None, collected=6, skips=(), failures=0, seconds=2.0):
+def write_shard(
+    results, system, number, *, tests=3, selected=None, collected=6, skips=(), failures=0, seconds=2.0, prefix="results"
+):
     """A shard folder as the job uploads it: `tests` test cases, the first `len(skips)` skipped, then `failures` failed."""
-    folder = results / f"results-{system}-{number}"
+    folder = results / f"{prefix}-{system}-{number}"
     folder.mkdir(parents=True)
     cases = []
     for index in range(tests):
@@ -172,3 +174,29 @@ def test_a_run_that_collected_fewer_tests_than_the_floor_fails(tmp_path, capsys)
 
     assert code == 1
     assert "only 6 tests were collected, at least 7 are expected" in capsys.readouterr().out
+
+
+def test_the_poe2_shards_are_checked_apart_by_their_prefix_and_a_missing_or_skipping_one_fails(tmp_path, capsys):
+    """The PoE2 suite's shards (#2063) upload `results-poe2-<system>-<n>` next to PoE1's `results-...` in one download folder:
+    each check reads only its own prefix, and the PoE2 check fails on a missing shard and on a skip for lack of data as PoE1's does."""
+    results = tmp_path / "results"
+    full_run(results)
+    for system in ("ubuntu-latest", "windows-latest"):
+        for number in (1, 2):
+            write_shard(results, system, number, tests=4, collected=8, prefix="results-poe2")
+    poe2 = ["--prefix", "results-poe2", "--title", "PoE2 summary"]
+
+    assert run(results, tmp_path)[0] == 0  # PoE1's check does not count the PoE2 folders
+    assert run(results, tmp_path, *poe2)[0] == 0
+    out = capsys.readouterr().out
+    assert "## PoE2 summary: all shards passed" in out
+    assert "| windows-latest | 2/2 | 8 | 8 | 0 | 0 |" in out
+
+    (results / "results-poe2-windows-latest-2").rename(tmp_path / "gone")
+    assert run(results, tmp_path, *poe2)[0] == 1
+    assert "windows-latest shard 2/2: no result files" in capsys.readouterr().out
+    assert run(results, tmp_path)[0] == 0  # PoE1's shards are all there
+
+    write_shard(results, "windows-latest", 2, tests=4, collected=8, skips=["the pinned PoE2 export is not in the cache: x"], prefix="results-poe2")
+    assert run(results, tmp_path, *poe2)[0] == 1
+    assert "skipped for lack of data" in capsys.readouterr().out
