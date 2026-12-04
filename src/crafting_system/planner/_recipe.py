@@ -683,6 +683,12 @@ def _solve(w: _Walk) -> _Solved:
         refused = RecipeRefused("never finishes", f"an item the recipe meets can never be finished by it (it loops without the target; "
                                 f"{len(stuck):,} of {n:,} pairs, at {len(steps)} step(s))", j if isinstance(j, int) else None)
         refused.steps = tuple(steps)  # every step an item can be stuck at (the search mends them all at once)
+        stuck_looks: dict = defaultdict(set)
+        for i in stuck.tolist():
+            sj, st = w.pairs[i]
+            if isinstance(sj, int):
+                stuck_looks[sj].add(w.looks[st])
+        refused.looks = dict(stuck_looks)  # per step, the looks of the items stuck there
         raise refused
     S = sp.csr_matrix((np.ones(n), (np.arange(n), node_of)), shape=(n, nk))
     E = sp.csr_matrix((e_p, (e_node, e_dst)), shape=(nk, n))
@@ -731,6 +737,24 @@ def _iterate(A, b: np.ndarray) -> np.ndarray:
         x = x + dx
         if info != 0:
             break
+    r = float(np.linalg.norm(b - A @ x))
+    if r <= RESIDUAL * scale:
+        return x
+    # a chain the diagonal does not tame (a draft whose items cycle long before they finish): an incomplete LU as preconditioner, the
+    # settings of R17's route-page flow solve (#2013, cli/_route_flow.py: drop 1e-5, fill 4)
+    try:
+        ilu = spl.spilu(A.tocsc(), drop_tol=1e-5, fill_factor=4)
+    except (RuntimeError, MemoryError) as failed:
+        raise RuntimeError(f"the chain of {A.shape[0]:,} nodes was not solved (residual {r / scale:.1e}; no incomplete LU: {failed})") from failed
+    P = spl.LinearOperator(A.shape, ilu.solve)
+    for _ in range(3):
+        rr = b - A @ x
+        if float(np.linalg.norm(rr)) <= RESIDUAL / 100 * scale:
+            return x
+        dx, info = spl.gmres(A, rr, rtol=RESIDUAL / 100, atol=0.0, restart=RESTART_EVERY, maxiter=ITERATIONS, M=P)
+        if not np.all(np.isfinite(dx)):
+            break
+        x = x + dx
     r = float(np.linalg.norm(b - A @ x))
     if r <= RESIDUAL * scale:
         return x

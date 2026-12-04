@@ -104,18 +104,24 @@ class PlanWorld:
             return got
         if self._built >= PEEK_BUILDS:
             return UNKNOWN
+        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: R04's essence kernels are large
+            self._built = PEEK_BUILDS
+            return UNKNOWN
         self._built += 1
         return self.use(state, action)
+
+    @staticmethod
+    def _over_share() -> bool:
+        from .. import parallel
+
+        held = parallel.own_mb()
+        return held is not None and held >= LET_GO_SHARE * (parallel.active_memory_net() or DEFAULT_NET_MB)
 
     def let_go(self) -> None:
         """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's
         memos (the label distributions its kernels are built from) once the process holds `LET_GO_SHARE` of its memory net."""
         self._built = 0
-        from .. import parallel
-
-        net = parallel.active_memory_net() or DEFAULT_NET_MB
-        held = parallel.own_mb()
-        if held is not None and held < LET_GO_SHARE * net:
+        if not self._over_share():
             return  # the memos are what makes the next kernels cheap (R17: dropping them each time cut a walk to 50 pairs a second)
         release = getattr(self.plan.abstraction, "release_memos", None)
         if release is not None:

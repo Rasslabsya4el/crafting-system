@@ -381,6 +381,14 @@ def _refused_lines(gathered: dict, actions: dict, Q: _Q) -> dict:
             if c < best_cost:
                 best, best_cost = e, c
         out[d] = best
+    for d in actions:  # refused lines never go round in a circle (an item every step of the circle refuses would loop for nothing)
+        seen, cur = {d}, out[d]
+        while isinstance(cur, int):
+            if cur in seen:
+                out[d] = START_OVER
+                break
+            seen.add(cur)
+            cur = out.get(cur, START_OVER)
     return out
 
 
@@ -671,18 +679,29 @@ def _convert(world, lists: dict, views: dict, actions, start, wish, signs, catch
             break
         view, dests = views[j]
         best = None
+        rest = {k: f for k, f in plain.items() if k != j}
         for alt in _alternatives(view, signs, catches, dests.index(j))[:CONVERT_TRIES]:
-            trial = dict(out); trial[j] = (alt, dests, lists[j][2])
-            rest = {k: f for k, f in plain.items() if k != j}
-            try:
-                w = _walk(world, _draft_of(trial, actions, start), reach_cap, by_item=rest)
-                mean = _solve(w).mean
-            except (RecipeRefused, RuntimeError, MemoryError):
-                continue
-            finally:
+            v = view
+            for _ in range(STUCK_MENDS + 1):  # items stuck at this step: their look may not go where it went, the list is chosen again
+                if time.monotonic() > deadline:
+                    break
+                trial = dict(out); trial[j] = (alt, dests, lists[j][2])
                 solves += 1
-            if best is None or mean < best[0]:
-                best = (mean, alt)
+                try:
+                    w = _walk(world, _draft_of(trial, actions, start), reach_cap, by_item=rest)
+                    mean = _solve(w).mean
+                except (RecipeRefused, RuntimeError, MemoryError) as failed:
+                    stuck = getattr(failed, "looks", {})
+                    say(f"step '{actions[j]}', a list of {len(alt.catches)} catches: {failed}")
+                    nv = _forbid(v, alt, stuck)
+                    if nv is None:
+                        break
+                    v = nv
+                    alt = _choose(v, signs, catches, dests.index(j))
+                    continue
+                if best is None or mean < best[0]:
+                    best = (mean, alt)
+                break
         if best is not None:
             out[j] = (best[1], dests, lists[j][2])
             plain.pop(j, None)
@@ -690,6 +709,26 @@ def _convert(world, lists: dict, views: dict, actions, start, wish, signs, catch
         else:
             say(f"step '{actions[j]}': none of its lists finishes with the other steps as the plan routes them")
     return out, solves
+
+
+STUCK_MENDS = 3
+
+
+def _forbid(view: _StepView, lst: _List, stuck: dict) -> _StepView | None:
+    """The view with each of the step's outcome looks forbidden where `lst` sent it, when items of that look are stuck there (`stuck`:
+    step id -> looks); None when no look of the step was sent where items are stuck."""
+    n = len(view.looks)
+    dest = np.full(n, lst.otherwise)
+    for _, d, m in lst.catches:
+        dest[m] = d
+    cost = view.cost.copy()
+    hit = False
+    for a, lk in enumerate(view.looks):
+        to = view.dests[dest[a]]
+        if isinstance(to, int) and lk in stuck.get(to, ()) and cost[a, dest[a]] < _INF:
+            cost[a, dest[a]] = _INF
+            hit = True
+    return replace(view, cost=cost) if hit else None
 
 
 def _plain_target(x):
