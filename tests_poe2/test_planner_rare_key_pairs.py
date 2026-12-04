@@ -6,10 +6,12 @@ The pairs are drawn, seeded (and in a sorted order, so the same in every process
 (`test_planner_entry.BOOTS`) for two goals: T1 (movement speed at the top tier) and reference craft 1 (`MOVEMENT_SPEED_BOOTS`), each
 with and without the replacing essences of the dated snapshot offered. An item X is 1 to 6 mods, each drawn from the pool of the
 item as it stands (a random tier of a random pool mod), one of them crafted half the time. Its partner Y holds, in place of each junk
-mod of X, a mod of another junk group set of the same weights (a random tier of it), and half the time its crafted mark moved to a
-random mod or taken off; a pair counts when the key says X and Y are one (a moved mark is one key only where the key drops the
-mark, no replacing essence offered). #1896's checker ran such a check by hand (~1,440 pairs, no difference); this keeps it, at
-1,440 pairs.
+mod of X, a mod of another junk group set of the same weights (a random tier of it), half the time in place of each other mod
+another mod of its groups that meets the same requirements (#1988: on a wand, another element's spell damage prefix, which adds
+other tags), and half the time its crafted mark moved to a random mod or taken off; a pair counts when the key says X and Y are one
+(a moved mark is one key only where the key drops the mark, no replacing essence offered). #1896's checker ran such a check by hand
+(~1,440 pairs, no difference); this keeps it, at 1,440 pairs. #1988 adds an Attuned Wand of the pinned export, where explicit mods
+add tags that refuse mods of other groups, for two goals, at 180 pairs each.
 """
 
 import dataclasses
@@ -20,6 +22,7 @@ import pytest
 from test_planner_entry import BOOTS, PRICES, RUIN, RUIN_NAME, data, with_prices  # noqa: F401 (data: the fixture)
 from test_planner_rare import BASE
 
+from crafting_system_poe2.abstraction import Keying
 from crafting_system_poe2.actions import Annulment, Chaos, Exalted, OrbTier, ReplaceWithEssence
 from crafting_system_poe2.items import ExplicitMod, Item, ItemError, Rarity, pool
 from crafting_system_poe2.planner import offers_for
@@ -44,8 +47,8 @@ def searched(data, prices, target, replacing):
     return Search(data, resolve_target(target, data), tuple(offers), start, BASE.exalted), [o.action for o in offers]
 
 
-def random_rare(data, rng):
-    item = Item.build(data, BOOTS, 82, Rarity.RARE)
+def random_rare(data, rng, base=BOOTS):
+    item = Item.build(data, base, 82, Rarity.RARE)
     for _ in range(rng.randint(1, 6)):
         entries = sorted(pool(data, item).entries, key=lambda entry: entry.mod_id)
         if not entries:
@@ -57,7 +60,7 @@ def random_rare(data, rng):
     return item
 
 
-def partner(data, key, item, rng, by_weights, mods_of):
+def partner(data, key, item, rng, by_weights, mods_of, base=BOOTS):
     """Y for X (see the module docstring), or None when no swap is possible."""
     held = {tuple(sorted(data.mods[mod.mod_id].groups)) for mod in item.mods}
 
@@ -74,10 +77,16 @@ def partner(data, key, item, rng, by_weights, mods_of):
                 for other in by_weights[key.junk[groups]]
                 if other != groups and other not in held and other in mods_of and junk_when(other, mod.crafted)
             ]
+        same = [
+            other for other in mods_of.get(groups, ()) if other != mod.mod_id and key.meets(other) == key.meets(mod.mod_id)
+        ]
         if choices:
             other = rng.choice(choices)
             held.add(other)
             mods.append(ExplicitMod(rng.choice(mods_of[other]), crafted=mod.crafted))
+            swapped = True
+        elif same and rng.random() < 0.5:  # an explicit slot: another mod of its groups meeting the same requirements (#1988)
+            mods.append(ExplicitMod(rng.choice(same), crafted=mod.crafted))
             swapped = True
         else:
             mods.append(mod)
@@ -88,7 +97,7 @@ def partner(data, key, item, rng, by_weights, mods_of):
     if not swapped:
         return None
     try:
-        return Item.build(data, BOOTS, 82, Rarity.RARE, mods)
+        return Item.build(data, base, 82, Rarity.RARE, mods)
     except ItemError:
         return None
 
@@ -112,22 +121,44 @@ def test_pairs_of_one_key_give_every_rare_action_the_same_outcomes_by_key(data, 
     assert key.reader is None and key.crafted is replacing
     actions = (*ORBS, *(action for action in offered if isinstance(action, ReplaceWithEssence)))
     assert any(isinstance(action, ReplaceWithEssence) for action in actions) is replacing
+    check_pairs(data, key, actions, BOOTS, f"1915 {goal} {replacing}")
+
+
+def check_pairs(data, key, actions, base, seed, count=PAIRS):
+    """`count` pairs of rares of `base` (item level 82) of one key, each giving every action of `actions` the same outcomes by key."""
     by_weights: dict = {}
     for groups, weights in sorted(key.junk.items()):  # sorted: the key's dict order follows the hash seed
         by_weights.setdefault(weights, []).append(groups)
-    start = pool(data, Item.build(data, BOOTS, 82, Rarity.RARE))
+    start = pool(data, Item.build(data, base, 82, Rarity.RARE))
     mods_of: dict = {}
     for entry in sorted(start.entries, key=lambda entry: entry.mod_id):
         mods_of.setdefault(tuple(sorted(data.mods[entry.mod_id].groups)), []).append(entry.mod_id)
-    rng = random.Random(f"1915 {goal} {replacing}")
+    rng = random.Random(seed)
     pairs = tries = 0
-    while pairs < PAIRS:
+    while pairs < count:
         tries += 1
-        assert tries < 20 * PAIRS, f"only {pairs} pairs in {tries} tries"
-        first = random_rare(data, rng)
-        second = partner(data, key, first, rng, by_weights, mods_of)
+        assert tries < 20 * count, f"only {pairs} pairs in {tries} tries"
+        first = random_rare(data, rng, base)
+        second = partner(data, key, first, rng, by_weights, mods_of, base)
         if second is None or key(first) != key(second):
             continue
         for action in actions:
             assert by_key(data, key, first, action) == by_key(data, key, second, action), (action.name, first.mods, second.mods)
         pairs += 1
+
+
+WAND = "Metadata/Items/Weapons/OneHandWeapons/Wands/FourWand3"  # Attuned Wand
+WAND_GOALS = {"cast speed": ("IncreasedCastSpeed",), "ignite chance": ("IgniteChanceIncrease",)}
+
+
+@pytest.mark.parametrize("goal", WAND_GOALS)
+def test_on_a_wand_pairs_of_one_key_give_every_rare_orb_the_same_outcomes_by_key(pinned_export, goal):
+    """#1988: on an Attuned Wand (pinned export) the spell damage prefixes, the spell gem levels and the ignite, freeze and shock
+    suffixes add tags that refuse each other across mod groups (`mod_weight.explicit_mods_add_tags`). The goal is one mod group
+    (any tier of it meets it); the key's junk must leave those groups out, and its slots hold the tags their mods add."""
+    data = pinned_export
+    start = Item.build(data, WAND, 82, Rarity.NORMAL)
+    wanted = WAND_GOALS[goal]
+    key = Keying.of(data, start, lambda mod_id: (0,) if data.mods[mod_id].groups == wanted else (), ORBS)
+    assert key.reader is None and key.junk
+    check_pairs(data, key, ORBS, WAND, f"1988 {goal}", count=PAIRS // 2)

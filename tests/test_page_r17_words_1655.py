@@ -21,7 +21,7 @@ def view(limit=1):
 
 def test_an_item_of_one_imprint_says_no_slot_number():
     fake, (_, _, replacing, restore) = view()
-    assert _View.imprint_title(fake, replacing.label(), replacing.imprint_move()) == "Imprint with the Fenumal Plagued Arachnid, replacing the imprint the item holds"
+    assert _View.imprint_title(fake, replacing.label(), replacing.imprint_move()) == "Imprint with the Fenumal Plagued Arachnid again (a new imprint; this route only ever restores the newest one)"
     assert _View.imprint_title(fake, restore.label(), restore.imprint_move()) == "Restore the item to its imprint (the one you last made, at step 4, 9 or 10)"
 
 
@@ -55,4 +55,4 @@ def test_an_imprint_over_the_one_held_is_the_same_kind_as_the_first_in_the_block
     # #1655 comment 1: step 10 (the same beast, replacing) fell into "the other kinds" beside step 9's ≈435 uses
     from crafting_system.cli._route_view import spend_kind
 
-    assert spend_kind("Imprint with the Fenumal Plagued Arachnid, replacing the imprint the item holds") == "Imprint with the Fenumal Plagued Arachnid"
+    assert spend_kind("Imprint with the Fenumal Plagued Arachnid again (a new imprint; this route only ever restores the newest one)") == "Imprint with the Fenumal Plagued Arachnid"

@@ -178,6 +178,8 @@ class Search:
         return self._clock_over()
 
     def actions(self, state: State) -> Iterator[SolverAction[State]]:
+        """Plain solver actions only, with no `extra_inputs`: the packed solve refuses a `VariantAction`, a `Peek` or an input with a
+        `ValueError`, not a `PlanRefused` (#1931, `test_planner_solver_actions.py`)."""
         if self.stopped is None:
             reached = self.over()
             if reached is not None:

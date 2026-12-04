@@ -5,7 +5,10 @@ their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), and ever
 item class (`GameData.essence_mods`), a Lesser, normal or Greater one as `ApplyEssence`, a Perfect or Corrupted one as
 `ReplaceWithEssence` (#1920), the latter only when the caller asks (`replacing_essences`): offered, they keep the crafted mark in
 the rare key and grow the search 3 to 4 times on the reference boots (#1936), so they are off by default until that is settled. An
-essence that names no mod on the class can act on no item of the base and is not listed. An action is priced by
+essence that names no mod on the class can act on no item of the base and is not listed. With a Perfect or Corrupted essence come
+its two uses with a Crystallisation omen (`ReplaceWithEssence.omen`, #1934), offered when the essence is and both the essence and
+the omen are priced, at the sum of the two prices (the omen is used up with the essence); an omen with no price stands once in
+`unpriced`, and, not asked, once in `not_offered`. An action is priced by
 its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
 name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
 A price that is not a market price is offered at its figure and marked (OR-8, #1947): a thin line (`PriceEntry.thin`, fewer trades
@@ -36,7 +39,7 @@ from crafting_system_poe2.actions import (
     ReplaceWithEssence,
     Transmutation,
 )
-from crafting_system_poe2.actions.essence import REPLACING
+from crafting_system_poe2.actions.essence import CRYSTALLISATION, REPLACING
 from crafting_system_poe2.data import GameData
 from crafting_system_poe2.prices.price_file import PriceEntry, PriceFile, base_price, is_price
 
@@ -90,7 +93,32 @@ def offers_for(data: GameData, base_id: str, prices: PriceFile, *, replacing_ess
             not_offered.append(Unpriced(name, why, price_words(entry, prices)))
         else:
             offered.append(Offer(action, entry.exalted, price_words(entry, prices)))
+            if isinstance(action, ReplaceWithEssence):
+                offered += _with_omens(action, name, entry, prices)
+    if any(isinstance(action, ReplaceWithEssence) for action, _ in actions):
+        for rule in CRYSTALLISATION.values():
+            omen = rule.value["item"]
+            entry = prices.prices.get(omen)
+            if entry is None:
+                unpriced.append(Unpriced(omen, _why_unpriced(prices, omen)))
+            elif not replacing_essences:
+                why = f"{omen} acts with a Perfect or Corrupted essence ({rule.id}) and is offered only with one ({NOT_BY_DEFAULT_ISSUE})"
+                not_offered.append(Unpriced(omen, why, price_words(entry, prices)))
     return Offers(tuple(offered), tuple(unpriced), tuple(not_offered))
+
+
+def _with_omens(action: ReplaceWithEssence, name: str, entry: PriceEntry, prices: PriceFile) -> list[Offer]:
+    """The essence of `action` with each priced Crystallisation omen (#1934), at the sum of the two prices, with the words of
+    each price that is not a market price."""
+    found = []
+    for side, rule in CRYSTALLISATION.items():
+        omen = prices.prices.get(rule.value["item"])
+        if omen is None:
+            continue
+        words = [(name, price_words(entry, prices)), (rule.value["item"], price_words(omen, prices))]
+        marked = "; ".join(f"{good}: {said}" for good, said in words if said) or None
+        found.append(Offer(ReplaceWithEssence(action.essence_id, side), entry.exalted + omen.exalted, marked))
+    return found
 
 
 def _essence_action(data: GameData, essence_id: str) -> Action:
@@ -107,6 +135,8 @@ def price_words(entry: PriceEntry, prices: PriceFile) -> str | None:
 
 def action_name(data: GameData, action: Action) -> str:
     """What a plan calls an action: an essence by its English name, an orb by its own name."""
+    if isinstance(action, ReplaceWithEssence) and action.omen is not None:
+        return f"{data.essences[action.essence_id].name} with {action.omen_name}"
     if isinstance(action, ApplyEssence | ReplaceWithEssence):
         return data.essences[action.essence_id].name
     return action.name
