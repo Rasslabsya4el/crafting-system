@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
+from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_OUT_OF_TIME, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text
 
@@ -95,6 +95,9 @@ def how_sure(plan) -> str:
             f"How sure: the best plan found, not proved the cheapest: every method offered was checked, but this plan is proved only to within "
             f"{gap.group(1) if gap else 'more than 1%'} of the cheapest."
         )
+    if words.case.startswith("best") and PROOF_OUT_OF_TIME not in words.sentence:  # the proof's own reason: a hint's group, imprints left out (#2014)
+        reason = words.sentence.split(": ", 1)[1] if ": " in words.sentence else words.sentence
+        return f"How sure: the best plan found, not proved the cheapest: {reason} What was not checked is listed at the bottom."
     if words.case.startswith("best"):
         checked = re.search(r"only ([\d,]+) of the ([\d,]+) crafts", words.sentence)  # what was considered (OR-59), by the proof's own count
         counted = f" It checked {checked.group(1)} of the {checked.group(2)} crafts it can use on this item to the end." if checked else ""

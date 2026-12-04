@@ -245,6 +245,21 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+def loss_figures(step, edge) -> tuple[float, ...]:
+    """The shares a loss line prints (`_View.loss_share`): its own, and where uses that lose no wanted mod go to the same step too, those and
+    the sum ("in all"). One source for the line's words and for `_View.failure_tied`, which ties the line to the list by any of them (#2007)."""
+    if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+        return (edge.chance,)
+    there = [each for each in step.edges if each.to == edge.to]
+    losing = [each for each in there if each.kind == "failure"]
+    if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
+        return (edge.chance,)
+    other = math.fsum(each.chance for each in there if each.kind != "failure")
+    if other < 1e-5:
+        return (edge.chance,)
+    return (edge.chance, other, math.fsum(each.chance for each in there))
+
+
 def _rows_said(rows) -> str:
     """The end of a failure line tied to the step's list (`_View.failure_rows`): "; line 8 of the list above takes it"; "" for no line."""
     rows = list(rows)
@@ -2402,18 +2417,23 @@ class _View:
 
     def failure_tied(self, step: Step, failing: list[Edge]) -> bool:
         """Whether a step's failure lines name the lines of its list that take their items (#1805): where a failure line's share, as the
-        page prints it, is the share of a line of the list that takes none of its items. A player matches the two blocks by their shares
+        page prints it (its own, or the "another" and "in all" figures of `loss_share`), is the share of a line of the list that takes none of
+        its items, the target's line 1 included (#2007). A player matches the two blocks by their shares
         (R20 step 8: "one of these lost ... (≈16%)" read as line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's
         other result; line 8, "anything else", takes it)."""
         rows = self.decisions(step)
         items = self.decision_items(step)
         if not rows or any(stage is not None for stage in self.decision_stages(step)[1]):
             return False  # a list said group by group: its items are matched by their group first, the lines are many (R04)
+        goals = [edge for edge in step.edges if edge.kind == "goal"]
+        # the list's lines with their shares as printed: the target first (line 1, its items never a failure line's), then the rows (#2007)
+        lines = [(math.fsum(edge.chance for edge in goals), frozenset())] if goals else []
+        lines += [(row[3], frozenset(taken)) for row, taken in zip(rows, items, strict=True)]
         for edge in failing:
             if self.restarts(edge) or not edge.states:
                 continue
-            shown = chance_text(edge.chance).lstrip("≈")  # "≈16%" and "16%" read alike
-            if any(chance_text(row[3]).lstrip("≈") == shown and not set(taken).intersection(edge.states) for row, taken in zip(rows, items, strict=True)):
+            shown = {chance_text(share).lstrip("≈") for share in loss_figures(step, edge)}  # "≈16%" and "16%" read alike
+            if any(chance_text(share).lstrip("≈") in shown and not taken.intersection(edge.states) for share, taken in lines):
                 return True
         return False
 
@@ -2447,19 +2467,14 @@ class _View:
         and the sum (#1840: R06's Annulment said "≈23% of uses" lose the Attributes mod or the essence's Strength, while its list sent ≈34% to
         step 2: the other ≈11% take off an Attributes mod under the asked roll, or the item held none, and lose no wanted mod). The list's
         rows count every use that goes there, so the two figures add up only when both are said."""
-        said = f"{chance_text(edge.chance)} of uses"
-        if edge.kind != "failure" or edge.to is None or edge.to == step.number:
+        figures = loss_figures(step, edge)
+        said = f"{chance_text(figures[0])} of uses"
+        if len(figures) == 1:
             return said
-        there = [each for each in step.edges if each.to == edge.to]
-        losing = [each for each in there if each.kind == "failure"]
-        if max(losing, key=lambda each: each.chance) is not edge:  # several loss lines to one step: the others to it are said once, on the largest
-            return said
-        other = math.fsum(each.chance for each in there if each.kind != "failure")
-        if other < 1e-5:
-            return said
+        _, other, whole = figures
         return (
             f"{said}; another {chance_text(other)} of uses go to step {edge.to + 1} losing no wanted mod at the tier or roll the target asks, "
-            f"{chance_text(math.fsum(each.chance for each in there))} of uses to step {edge.to + 1} in all"
+            f"{chance_text(whole)} of uses to step {edge.to + 1} in all"
         )
 
     def restart_lines(self, step: Step, edges: list[Edge]) -> list[Line]:

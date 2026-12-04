@@ -129,8 +129,13 @@ class Imprint(RareBeastFee, Action):
         return BEAST_RECIPES.value[self.beast]
 
     def label(self, data: GameData | None = None) -> str:
-        text = f"Imprint with the {self.beast_name}"
+        text = self.made_label()
         return text if self.replaces is None else f"{text}, replacing imprint {self.replaces + 1}"
+
+    def made_label(self) -> str:
+        """The imprint as a player buys it, the beast alone: what a note of the imprints made names (`PRUNED_IMPRINT`, #2008), where the
+        slot it replaces is the planner's index and an imprint and its replacing twin are one purchase."""
+        return f"Imprint with the {self.beast_name}"
 
     def resources(self, data: GameData | None = None) -> Mapping[str, int]:
         return recipe_resources(IMPRINT_RECIPES[self.beast], self.rare_creature_price)
