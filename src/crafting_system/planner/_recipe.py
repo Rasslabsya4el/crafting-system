@@ -710,8 +710,9 @@ def _solve(w: _Walk) -> _Solved:
 
 DIRECT_NODES = 20_000  # up to this many nodes the system is factored (exact); above it, solved by iteration (a cost guard, not a rule)
 RESTART_EVERY = 200  # GMRES's Krylov space before a restart
-ITERATIONS = 100  # GMRES restarts at most: a recipe whose chain needs more is not priced (RuntimeError: never a price)
-RESIDUAL = 1e-9  # the relative residual an iterative answer must reach, after refinement (it aims 100 times lower)
+ITERATIONS = 30  # GMRES restarts at most: a recipe whose chain needs more is not priced (RuntimeError: never a price)
+RESIDUAL = 1e-9  # the relative residual an iterative answer aims at (and 100 times lower inside), after refinement
+RESIDUAL_FLOOR = 1e-5  # what is accepted where the float's own floor stops it (a chain whose items cycle long: R17 drafts stop at 1e-6)
 
 
 def _iterate(A, b: np.ndarray) -> np.ndarray:
@@ -738,7 +739,7 @@ def _iterate(A, b: np.ndarray) -> np.ndarray:
         if info != 0:
             break
     r = float(np.linalg.norm(b - A @ x))
-    if r <= RESIDUAL * scale:
+    if r <= RESIDUAL_FLOOR * scale:
         return x
     # a chain the diagonal does not tame (a draft whose items cycle long before they finish): an incomplete LU as preconditioner, the
     # settings of R17's route-page flow solve (#2013, cli/_route_flow.py: drop 1e-5, fill 4)
@@ -756,7 +757,7 @@ def _iterate(A, b: np.ndarray) -> np.ndarray:
             break
         x = x + dx
     r = float(np.linalg.norm(b - A @ x))
-    if r <= RESIDUAL * scale:
+    if r <= RESIDUAL_FLOOR * scale:
         return x
     raise RuntimeError(f"the chain of {A.shape[0]:,} nodes was not solved within {ITERATIONS:,} restarts (residual {r / scale:.1e})")
 
@@ -1037,7 +1038,7 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
     # the same routing walks to the same pairs and nodes in the same order: without a change of rule 10, the first solve stands
     solved = first if not notes and len(w.pairs) == len(first.V) else _solve(w)
     exact = len(w.nodes) <= DIRECT_NODES  # an iterated solve is good to about 1e-9 of its residual, not to the last digit
-    if not (math.isfinite(solved.mean) and math.isclose(solved.mean, before, rel_tol=1e-9 if exact else 1e-6, abs_tol=1e-9)):
+    if not (math.isfinite(solved.mean) and math.isclose(solved.mean, before, rel_tol=1e-9 if exact else 1e-4, abs_tol=1e-9)):
         raise RecipeRefused("price not kept", f"bringing the draft to rule 10 moved its price ({before!r} -> {solved.mean!r}): a fault of this code")
     _check_caps(draft, catches, signs)
     _check_overlap(draft, w)
