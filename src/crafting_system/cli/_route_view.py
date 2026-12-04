@@ -123,7 +123,7 @@ from ._route_trade import BuyStep, buy_step
 from ._start_report import break_even_words
 from ._start_step import ROLE_GEMS, FirstStep, first_step
 
-UNPRICED = "Starts not priced"  # the goal card's field of the starts the planner could buy and has no price for (#354)
+UNPRICED = "Start items with no price"  # the goal card's field of the starts the planner could buy and has no price for (#354)
 
 # the planner's route, by what it is; how far it is proved the cheapest is the "Proof" field beside it (`_route_proof`, #1161): a plan whose
 # search a net stopped is never called the cheapest

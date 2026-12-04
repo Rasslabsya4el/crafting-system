@@ -97,9 +97,10 @@ def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | 
     return planned.chaos, mark, entry.source
 
 
-def _label(data: GameData, key: str) -> str:
-    """The option as a player buys it: its price key with the base said in words (its implicit where bases share the name, #1749)."""
-    return f"bought: {plain_base_names(data, key)}"
+def _label(data: GameData, key: str, tier: int) -> str:
+    """The option as a player buys it: its price key with the base said in words (its implicit where bases share the name, #1749), the
+    fractured mod's tier, and that the listing is a Rare with other mods (OR-43; the crafter on #354)."""
+    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, its other mods whatever the listing has)"
 
 
 def fractured_mod_starts(context: StartContext) -> StartList:
@@ -132,7 +133,7 @@ def fractured_mod_starts(context: StartContext) -> StartList:
             words = f"{base_name} bought with {mod_words_of(data, mod_id)} fractured"
             refused.append(RefusedStart(f"fractured:{mod_id}", words, CANNOT_BE_FRACTURED, str(error)))
             continue
-        label = _label(data, spec.name)
+        label = _label(data, spec.name, tier_table(data, target.base_id)[mod_id])
         chaos, mark, source = _stated_mark(context, spec.name)
         candidates.append(
             StartCandidate(

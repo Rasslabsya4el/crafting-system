@@ -144,9 +144,9 @@ def test_with_no_price_the_plan_is_unchanged_and_the_page_says_the_break_even():
     life = row(plan, f"fractured:{LIFE}")
     assert life.outcome == NOT_PRICED and 0 < life.break_even < speed.break_even  # the Life is the easier mod to roll, so it saves less
 
-    words = f"cheaper than this plan if it costs under {even:,.2f} Chaos (crafting from it costs {crafting:,.2f} Chaos)"
+    words = f"on average cheaper than this plan if it costs under {even:,.2f} Chaos (crafting from it costs {crafting:,.2f} Chaos)"
     text = render_text(build_report(plan, TOY))
-    assert f"not priced: bought: Toy Boots, item level 86-100, fractured 30% increased Movement Speed: {words}" in text
+    assert f"not priced: Toy Boots, item level 86-100, fractured 30% increased Movement Speed (a Rare, its fractured mod tier 2, its other mods whatever the listing has): {words}" in text
     page = render_page(Page("x", (build_section(route_input(plan), TOY),)))
     assert UNPRICED in page and "fractured 30% increased Movement Speed" in page and f"{even:,.2f}" in page
     options = {option["key"]: option for option in start_document(plan.starts)["options"]}

@@ -74,7 +74,7 @@ def break_even_words(row: ConsideredStart) -> str:
     if row.break_even <= 0:
         words = f"not cheaper than this plan at any price: {crafting}, more than the whole plan"
     else:
-        words = f"cheaper than this plan if it costs under {money(row.break_even)} Chaos ({crafting}); no price for it in the price list"
+        words = f"on average cheaper than this plan if it costs under {money(row.break_even)} Chaos ({crafting}); no price for it in the price list"
     return f"{words} ({row.note})" if row.note else words
 
 
