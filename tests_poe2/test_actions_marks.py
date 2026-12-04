@@ -13,6 +13,7 @@ from crafting_system_poe2.actions import (
     Augmentation,
     Chaos,
     Exalted,
+    Fracture,
     OrbTier,
     Regal,
     Transmutation,
@@ -35,6 +36,7 @@ CASES = [
     (Chaos(OrbTier.GREATER), Rarity.RARE, RARE_FOUR),
     (Alchemy(), Rarity.NORMAL, ()),
     (Annulment(), Rarity.RARE, RARE_FOUR),
+    (Fracture(), Rarity.RARE, RARE_FOUR),
 ]
 MARKS = ["corrupted", "mirrored", "sanctified"]
 

@@ -1,7 +1,9 @@
 """The actions a PoE2 plan may use on a target's base, each with its price from the price file, and the start's price.
 
 Offered: the Orb of Transmutation and the Orb of Augmentation in their three tiers (#1863), the Regal, Exalted and Chaos Orbs in
-their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), and every essence of the data that names a mod on the base's
+their three tiers, the Orb of Alchemy and the Orb of Annulment (#1891), the Fracturing Orb (#2034, one offer at its price, only
+when the caller asks, `fracturing`: offered, it grows the search 4 to 6 times on the reference boots with no change of plan, and
+reference craft 1 then stops at its time net, #2042), and every essence of the data that names a mod on the base's
 item class (`GameData.essence_mods`), a Lesser, normal or Greater one as `ApplyEssence`, a Perfect or Corrupted one as
 `ReplaceWithEssence` (#1920), the latter only when the caller asks (`replacing_essences`): offered, they keep the crafted mark in
 the rare key and grow the search 3 to 4 times on the reference boots (#1936), so they are off by default until that is settled. An
@@ -47,6 +49,7 @@ from crafting_system_poe2.actions import (
     Chaos,
     Desecrate,
     Exalted,
+    Fracture,
     OrbTier,
     Regal,
     ReplaceWithEssence,
@@ -69,6 +72,7 @@ FREE_WORDS = (
     "free at the Well of Souls (desecration.reveal_costs_nothing): the figure is a token a millionth of the cheapest offer, "
     "which the solver needs, and the mean carries it"
 )  # the reveal's price words (OR-8: a figure that is no market price is said)
+FRACTURING_ISSUE = "#2042"
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +92,7 @@ class Unpriced:
     name: str
     reason: str
     marked: str | None = None
+    issue: str | None = None  # in `Offers.not_offered`: the issue that says why it is offered only when asked
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,12 +104,19 @@ class Offers:
 
 
 def offers_for(
-    data: GameData, base_id: str, prices: PriceFile, *, replacing_essences: bool = False, desecration: bool = False
+    data: GameData,
+    base_id: str,
+    prices: PriceFile,
+    *,
+    replacing_essences: bool = False,
+    fracturing: bool = False,
+    desecration: bool = False,
 ) -> Offers:
     """The actions a plan on `base_id` may use at `prices`, in a fixed order: orbs by tier, then essences by name. A Perfect or
-    Corrupted essence only with `replacing_essences`, desecration only with `desecration` (see the module docstring)."""
+    Corrupted essence only with `replacing_essences`, the Fracturing Orb only with `fracturing`, desecration only with `desecration`
+    (see the module docstring)."""
     orbs: list[Action] = [orb(tier) for orb in (Transmutation, Augmentation, Regal, Exalted, Chaos) for tier in OrbTier]
-    orbs += [Alchemy(), Annulment()]
+    orbs += [Alchemy(), Annulment(), Fracture()]
     actions: list[tuple[Action, str]] = [(orb, orb.name) for orb in orbs]
     essences = sorted(
         (essence.name, essence_id) for essence_id, essence in data.essences.items() if data.essence_mods(essence_id, base_id)
@@ -117,7 +129,10 @@ def offers_for(
             unpriced.append(Unpriced(name, _why_unpriced(prices, name)))
         elif isinstance(action, ReplaceWithEssence) and not replacing_essences:
             why = f"{name} replaces a mod on a rare and is offered only when asked ({NOT_BY_DEFAULT_ISSUE})"
-            not_offered.append(Unpriced(name, why, price_words(entry, prices)))
+            not_offered.append(Unpriced(name, why, price_words(entry, prices), NOT_BY_DEFAULT_ISSUE))
+        elif isinstance(action, Fracture) and not fracturing:
+            why = f"{name} grows the search 4 to 6 times and is offered only when asked ({FRACTURING_ISSUE})"
+            not_offered.append(Unpriced(name, why, price_words(entry, prices), FRACTURING_ISSUE))
         else:
             offered.append(Offer(action, entry.exalted, price_words(entry, prices)))
             if isinstance(action, ReplaceWithEssence):
@@ -130,13 +145,13 @@ def offers_for(
                 unpriced.append(Unpriced(omen, _why_unpriced(prices, omen)))
             elif not replacing_essences:
                 why = f"{omen} acts with a Perfect or Corrupted essence ({rule.id}) and is offered only with one ({NOT_BY_DEFAULT_ISSUE})"
-                not_offered.append(Unpriced(omen, why, price_words(entry, prices)))
+                not_offered.append(Unpriced(omen, why, price_words(entry, prices), NOT_BY_DEFAULT_ISSUE))
     side_offers, side_unpriced = _orb_omens(prices)
     bone_offers, bone_unpriced = _desecration(data, base_id, prices, offered + side_offers)
     not_asked = []
     if not desecration:
         why = f"desecration is offered only when asked: it grows the search 5 to 7 times ({DESECRATION_ISSUE})"
-        not_asked = [Unpriced(action_name(data, offer.action), why, offer.marked) for offer in bone_offers]
+        not_asked = [Unpriced(action_name(data, offer.action), why, offer.marked, DESECRATION_ISSUE) for offer in bone_offers]
         bone_offers, bone_unpriced = [], []
     return Offers(
         tuple(offered + side_offers + bone_offers), tuple(unpriced + side_unpriced + bone_unpriced), tuple(not_offered), tuple(not_asked)

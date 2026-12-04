@@ -31,7 +31,8 @@ def test_the_planner_offers_each_replacing_essence_with_each_priced_omen_at_the_
     assert sinistral.price == pytest.approx(248.3 + 248.3)
     assert pairs[f"Essence of Horror with {DEXTRAL}"].price == pytest.approx(248.3 + 41.7492)
     assert sinistral.marked == f"Essence of Horror: {horror.words(snapshot)}"
-    assert not asked.not_offered and not any(item.name in (SINISTRAL, DEXTRAL) for item in asked.unpriced)
+    assert [item.name for item in asked.not_offered] == ["Fracturing Orb"]  # offered only when asked for itself (#2042)
+    assert not any(item.name in (SINISTRAL, DEXTRAL) for item in asked.unpriced)
 
 
 def test_an_omen_with_no_price_is_left_out_once_and_its_pairs_not_offered(data, snapshot):

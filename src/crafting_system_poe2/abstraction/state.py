@@ -26,6 +26,9 @@ Why two items with one state are one state of the search (exact, not an estimate
   free sides and its groups); the Alchemy first drops every mod, so it reads only the rarity. A Chaos Orb and an Orb of Annulment
   remove one of the removable slots with equal chance (every slot but a fractured one, and each unrevealed slot): they read how many
   there are and the marks, and the item left after removing one slot is in the state of the state left after removing that slot.
+- A Fracturing Orb (#2034) reads the rarity, how many slots and unrevealed slots there are, and the fractured and desecrated marks,
+  and fractures one slot that is not desecrated with equal chance: all in the state, and the item left is in the state of the
+  state with that slot fractured.
 - The goal check reads the base, the rarity and the item level, and matches each mod to the requirements it meets (`meets`), one
   mod to one requirement; it never reads which mod of a ladder it is beyond that.
 
@@ -60,13 +63,15 @@ class Slot:
 @dataclass(frozen=True, slots=True, order=True)
 class Junk:
     """A junk mod of a rare item as one search's key holds it (`keying.py`, #1896): its side, for each floor of the search the pool
-    weights (prefix, suffix) its mod groups block, and whether it is crafted (kept only while a Perfect or Corrupted essence is
-    offered, #1920), and whether it is desecrated (a reveal's option, #2025). `state_of` never makes one; `Keying` does."""
+    weights (prefix, suffix) its mod groups block, whether it is crafted (kept only while a Perfect or Corrupted essence is
+    offered, #1920), whether it is desecrated (a reveal's option, #2025) and whether it is fractured (never removed; a Fracturing Orb
+    may fracture a junk mod, #2034). `state_of` never makes one; `Keying` does."""
 
     side: Side
     weights: tuple[tuple[int, int], ...]
     crafted: bool = False
     desecrated: bool = False  # a junk mod a reveal made (#2025): the bones, Light and the Abyss mark read the mark
+    fractured: bool = False
 
 
 @dataclass(frozen=True, slots=True)

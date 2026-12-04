@@ -169,10 +169,13 @@ class Plan:
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
-        for issue, left in ((DESECRATION_ISSUE, self.not_asked), (NOT_BY_DEFAULT_ISSUE, self.not_offered)):
-            if left:
-                names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in left)
-                found.append(f"Left out, offered only when asked ({issue}): {names}.")
+        if self.not_asked:  # desecration's line, before the others (#2047)
+            names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
+            found.append(f"Left out, offered only when asked ({DESECRATION_ISSUE}): {names}.")
+        if self.not_offered:
+            names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_offered)
+            issues = ", ".join(sorted({item.issue or NOT_BY_DEFAULT_ISSUE for item in self.not_offered}))
+            found.append(f"Left out, offered only when asked ({issues}): {names}.")
         return tuple(found)
 
 
@@ -185,16 +188,18 @@ def plan_target(
     budget: Budget | None = None,
     replacing_essences: bool = False,
     start: BoughtStart | None = None,
+    fracturing: bool = False,
     desecration: bool = False,
 ) -> Plan:
     """The cheapest plan for `target` at `prices` over the offered actions, or `PlanRefused` with the reason. `base_price` is the
     start base's price when the price file has none for the target's item level, with its source (`offers.start_price`). `budget` is
     the run's limits, else the machine's planner settings (`limits.py`); a run already holding a clock (`budget.running`) keeps its own.
     `replacing_essences` offers the Perfect and Corrupted essences too (`offers.offers_for`, off by default, #1936). `start` is an
-    item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read. `desecration` offers the
-    bones, the reveal and Omen of Light (`offers.offers_for`, off by default, #2047)."""
+    item bought with mods on it to begin at, at its stated price (#2016); `base_price` is then not read. `fracturing` offers the
+    Fracturing Orb too (off by default, #2042). `desecration` offers the bones, the reveal and Omen of Light (`offers.offers_for`,
+    off by default, #2047)."""
     with running((budget if budget is not None else machine_budget()).start()) as clock:
-        return _plan(target, prices, data, base_price, clock, replacing_essences, start, desecration)
+        return _plan(target, prices, data, base_price, clock, replacing_essences, start, fracturing, desecration)
 
 
 def _plan(
@@ -205,6 +210,7 @@ def _plan(
     clock: Clock | None,
     replacing_essences: bool,
     bought: BoughtStart | None = None,
+    fracturing: bool = False,
     desecration: bool = False,
 ) -> Plan:
     try:
@@ -212,7 +218,9 @@ def _plan(
     except TargetError as error:
         raise PlanRefused(f"the target cannot be held: {error}") from error
     base_name = data.base_items[goal.base_id].name
-    offers = offers_for(data, goal.base_id, prices, replacing_essences=replacing_essences, desecration=desecration)
+    offers = offers_for(
+        data, goal.base_id, prices, replacing_essences=replacing_essences, fracturing=fracturing, desecration=desecration
+    )
     if bought is None:
         try:
             price, fact = start_price(data, goal.base_id, prices, base_price, target.item_level)
@@ -404,7 +412,9 @@ def _described(item: Item, crafted_kept: bool, junk_merged: bool = True) -> str:
     the state covers no item crafted otherwise (#1935). A junk mod stands for another group only when the key merges junk
     (`junk_merged`: no `Keying.reader`)."""
     marked = item.rarity is not Rarity.RARE or crafted_kept
-    mods = ", ".join(f"{mod.mod_id}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods)
+    mods = ", ".join(
+        f"{mod.mod_id}{' (fractured)' if mod.fractured else ''}{' (crafted)' if mod.crafted and marked else ''}" for mod in item.mods
+    )  # the fractured mark is always in the state and its key (OR-47, #2034)
     if not mods:
         return f"a {item.rarity} item with no mod"
     same = "another tier of the same groups that meets the same requirements"
