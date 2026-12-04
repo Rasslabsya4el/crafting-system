@@ -98,7 +98,7 @@ from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS
 
 from ._interval import IntervalAnswer
 from ._marking import approximate_inputs, approximate_page_lines, price_inputs
-from crafting_system.prices.price_marks import provenance_of, units_text
+from crafting_system.prices.price_marks import provenance_of, significant_text, units_text, uses_text as count_words
 from crafting_system.prices.price_file import DIVINE_ORB
 
 from ._price_marks import RATE_WORDS, PriceUse, price_uses, supply_words, use_line
@@ -120,7 +120,10 @@ from ._route_unveil import joined_picks
 from ._route_decide import SHOWN_ROWS, decision_list, staged_list
 from ._route_player import PlayerTop, player_top
 from ._route_trade import BuyStep, buy_step
+from ._start_report import break_even_words
 from ._start_step import ROLE_GEMS, FirstStep, first_step
+
+UNPRICED = "Start items with no price"  # the goal card's field of the starts the planner could buy and has no price for (#354)
 
 # the planner's route, by what it is; how far it is proved the cheapest is the "Proof" field beside it (`_route_proof`, #1161): a plan whose
 # search a net stopped is never called the cheapest
@@ -403,16 +406,7 @@ def given_route_input(plan: Plan, route: Route, result: RouteResult) -> RouteInp
 # --- numbers -----------------------------------------------------------------------------------------------
 
 
-def _significant(value: float, digits: int) -> tuple[str, bool]:
-    """`value` to `digits` significant digits with thousands commas, and whether that is exact."""
-    if value == 0:
-        return "0", True
-    rounded = float(f"{value:.{digits}g}")
-    decimals = max(0, digits - 1 - math.floor(math.log10(abs(rounded))))
-    text = f"{rounded:,.{decimals}f}"
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return text, math.isclose(rounded, value, rel_tol=1e-9)
+_significant = significant_text  # one rounding for the page's figures (`prices.price_marks`, #2014)
 
 
 def money(chaos: float) -> str:
@@ -4395,6 +4389,14 @@ class _View:
             lines.append(f"{head}: {candidate.label}: {money(row.total)} in all (start {start} + crafting {money(row.mean_remaining or 0.0)}{proved})")
         return _plain("Start", *lines)
 
+    def unpriced_field(self) -> Field | None:
+        """The goal card's "Start items with no price" field (#354): each start the planner could buy and has no price for, with the price under which
+        it beats this plan (its break-even); None when there is none."""
+        if self.plan.starts is None:
+            return None
+        rows = [row for row in self.plan.starts.considered if row.unpriced]
+        return _plain(UNPRICED, *(f"{row.candidate.label}: {break_even_words(row)}" for row in rows), tone="warn")
+
     def proof_field(self) -> Field | None:
         """The goal card's "Proof" field: the planner's one proof sentence (`planner.proof_words`, OR-59), the same as the text report's and the
         JSON's; None for a given route."""
@@ -4481,6 +4483,7 @@ class _View:
             _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
+            self.unpriced_field(),
             _plain("Mean", mean),
             _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
             _plain("9 runs in 10", p90),
@@ -4534,15 +4537,15 @@ def priced_lines(data: GameData, priced, supply: Mapping[str, PriceUse] | None =
             continue
         if not math.isfinite(use.uses) or use.uses <= use.depth:  # a count that could not be computed says nothing of the market (#2004)
             continue
-        here = units_text(uses * count_)
+        here = count_words(uses * count_)
         if use.supply is not None and use.supply.startswith("at least "):  # a count at its cap: whether the market holds this many is not known (#930)
             lines.append(
-                f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against {use.supply} in the "
+                f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against {use.supply} in the "
                 "market reading of its price: whether the market holds that many is not known; if it does not, you will pay more or wait for it to refill"
             )
             continue
         lines.append(
-            f"{name}: this step buys about {here} in a run, the plan about {units_text(use.uses)} in all, against "
+            f"{name}: this step buys about {here} in a run, the plan about {count_words(use.uses)} in all, against "
             f"{use.supply or units_text(use.depth) + ' units'} in the market reading of its price: more than the market showed on the day of the "
             "prices, so you will pay more or wait for it to refill"
         )

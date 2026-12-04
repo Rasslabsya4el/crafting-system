@@ -45,8 +45,8 @@ def test_a_plan_bought_past_a_day_s_trade_has_a_lower_figure_and_says_the_player
 def test_a_capped_count_or_an_unpriced_purchase_says_only_that_the_market_may_not_hold_it():
     line, named = market_line(view(), (START, WOLF, BEAST, SMALL, CHAOS, UNDER), {}, WHOLE)
     assert line.startswith("The average cost above may be too low, a lower figure: ")
-    assert "about 3,066 Wolf against at least 399 listings seen that day (poe.ninja counts no further): past the count of listings seen, which stops there, so the market may not hold that many" in line
-    assert "about 12,603 Beast, whose price no market count backs: nothing shows the market holds that many" in line
+    assert "about 3,070 Wolf against at least 399 listings seen that day (poe.ninja counts no further): past the count of listings seen, which stops there, so the market may not hold that many" in line
+    assert "about 12,600 Beast, whose price no market count backs: nothing shows the market holds that many" in line
     assert PAST_MARKET not in line and "may cost more" in line and named == {"Wolf", "Beast"}
     for absent in ("Toy Boots", "Recipe essence", "Chaos Orb", "Essence against"):
         assert absent not in line, absent

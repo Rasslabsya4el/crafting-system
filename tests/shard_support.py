@@ -1,7 +1,9 @@
 """Splitting the suite over CI jobs (ticket #165): which test goes to which shard, and how long each took.
 
-The pieces are plain functions so that `tests/test_shard.py` can check them; `tests/conftest.py` wires them to
-pytest (`--shard SLOT/TOTAL`, `--shard-durations FILE`, `--record-durations FILE`, `--shard-report FILE`).
+The pieces are plain functions so that `tests/test_shard.py` can check them; the pytest hooks at the end of this file wire them
+to pytest (`--shard SLOT/TOTAL`, `--shard-durations FILE`, `--record-durations FILE`, `--shard-report FILE`). A conftest takes
+the hooks by importing them (`tests/conftest.py` for PoE1, `tests_poe2/conftest.py` for PoE2, #2063); this module imports no
+code of either game.
 
 A *group* is the unit that is never split: all tests of one module, or, when a module-scoped (or wider) fixture
 is parametrized, all tests of one module and one value of that fixture. Such a fixture is where the expensive
@@ -13,8 +15,11 @@ coordinator is needed: the groups go to slots longest first, each to the slot wi
 import json
 import re
 import statistics
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+
+import pytest
 
 WIDE_SCOPES = frozenset({"module", "package", "session"})
 UNKNOWN_SECONDS = 1.0  # one test's time when no durations file is given at all
@@ -103,3 +108,80 @@ def recording(seconds: Mapping[str, float], groups: Mapping[str, str]) -> dict[s
         entry["tests"] += 1
     rounded = {group: {"seconds": round(entry["seconds"], 3), "tests": int(entry["tests"])} for group, entry in by_group.items()}
     return {"tests": {nodeid: round(spent, 3) for nodeid, spent in seconds.items()}, "groups": rounded}
+
+
+# --- the pytest hooks (a conftest imports them by name) ---------------------------------------------------------
+
+RECORDED: dict[str, float] = defaultdict(float)
+GROUPS: dict[str, str] = {}  # node id -> group, kept for the recording
+
+
+def pytest_addoption(parser):
+    group = parser.getgroup("shard", "split the suite over CI jobs")
+    group.addoption("--shard", metavar="I/N", help="run only slot I of N (from 1); every slot must see the same tests")
+    group.addoption("--shard-durations", metavar="FILE", help="JSON file of seconds per node id that balances the slots")
+    group.addoption("--record-durations", metavar="FILE", help="write the seconds of every test that ran to FILE")
+    group.addoption("--shard-report", metavar="FILE", help="write how many tests were collected and selected to FILE")
+
+
+def _wide_params(item) -> dict[str, int]:
+    """Index of the value of each parametrized fixture of module scope or wider that the test uses."""
+    callspec = getattr(item, "callspec", None)
+    if callspec is None:
+        return {}
+    return {
+        name: callspec.indices[name]
+        for name, scope in callspec._arg2scope.items()
+        if getattr(scope, "value", scope) in WIDE_SCOPES
+    }
+
+
+def pytest_collection_modifyitems(config, items):
+    option = config.getoption("shard")
+    if config.getoption("record_durations"):
+        GROUPS.update({item.nodeid: group_name(item.nodeid, _wide_params(item)) for item in items})
+    if option is None:
+        return
+    try:
+        index, count = parse_shard(option)
+        durations = read_durations(
+            Path(config.getoption("shard_durations")) if config.getoption("shard_durations") else None
+        )
+    except (ValueError, OSError) as problem:
+        raise pytest.UsageError(str(problem)) from problem
+
+    group_of = {id(item): group_name(item.nodeid, _wide_params(item)) for item in items}
+    members: dict[str, list[str]] = defaultdict(list)
+    for item in items:
+        members[group_of[id(item)]].append(item.nodeid)
+    seconds = group_seconds(members, durations)
+    plan = assign(seconds, count)
+
+    mine = [name for name, slot in plan.items() if slot == index]
+    start = {name: place for place, name in enumerate(order_longest_first(mine, seconds))}
+    selected = sorted((item for item in items if group_of[id(item)] in start), key=lambda item: start[group_of[id(item)]])
+    chosen = {id(item) for item in selected}
+    dropped = [item for item in items if id(item) not in chosen]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = selected
+
+    report = config.getoption("shard_report")
+    if report:
+        write_json(
+            Path(report),
+            {
+                "slot": index, "slots": count, "collected": len(dropped) + len(selected),
+                "selected": len(selected), "groups": len(mine), "seconds": round(sum(seconds[name] for name in mine), 1),
+            },
+        )  # fmt: skip
+
+
+def pytest_runtest_logreport(report):
+    RECORDED[report.nodeid] += report.duration
+
+
+def pytest_sessionfinish(session):
+    target = session.config.getoption("record_durations")
+    if target:
+        write_json(Path(target), recording(RECORDED, GROUPS))

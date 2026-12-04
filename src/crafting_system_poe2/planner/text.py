@@ -32,11 +32,15 @@ from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import Item, tier_table
 
 from .entry import CERTIFIED, Plan, Step
+from .offers import DESECRATION_ISSUE, FRACTURING_ISSUE, NOT_BY_DEFAULT_ISSUE, Unpriced
 from .search import stop_words
 
 _MARKUP = re.compile(r"\[(?:[^|\]]*\|)?([^\]]*)\]")  # "[Resistances|Chaos Resistance]" -> "Chaos Resistance"
 _NUMBERS = re.compile(r"\(\d+-\d+\)|\d+")  # "+(6-11) to Stun Threshold" -> "+# to Stun Threshold"
 _LOOKS = 12  # the most sets of mods the target does not use a step or a catch lists; past it, how many more (#2039)
+# The command's option that asks for each group of goods offered only when asked (`__main__._parser`; the issue that says why each
+# is left out by default): a line of left-out goods names it, so the player knows how to have them used (#2056)
+ASKING_OPTIONS = {DESECRATION_ISSUE: "--desecration", FRACTURING_ISSUE: "--fracturing", NOT_BY_DEFAULT_ISSUE: "--replacing-essences"}
 _VISIT_ROUNDS = 10_000  # the most rounds `_visits` takes to settle the reach of a plan with a loop through several states
 
 
@@ -49,13 +53,24 @@ def plan_text(plan: Plan, data: GameData) -> tuple[str, ...]:
     if plan.unpriced:
         found.append(f"Left out, no price in the price file: {', '.join(item.name for item in plan.unpriced)}.")
     found.extend(plan.bound_lines())  # the offers the price bound left out, dearer than a whole plan (#2047)
-    if plan.not_asked:  # desecration turned off by the caller (#2047)
-        names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in plan.not_asked)
-        found.append(f"Left out, desecration turned off: {names}.")
     if plan.not_offered:
-        names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in plan.not_offered)
-        found.append(f"Left out, offered only when asked: {names}.")
+        found.extend(_not_asked_for(plan.not_offered))
+    found.extend(_not_asked_for(plan.not_asked))  # desecration's goods (#2047): its own line, as each group (#2056)
     return tuple(found)
+
+
+def _not_asked_for(left: Iterable[Unpriced]) -> list[str]:
+    """The goods left out because the command was not asked for them, one line for each option that asks (`ASKING_OPTIONS`), in the
+    order the plan lists them (#2056); goods no option asks for, on a line of their own."""
+    groups: dict[str | None, list[str]] = {}
+    for item in left:
+        groups.setdefault(ASKING_OPTIONS.get(item.issue or NOT_BY_DEFAULT_ISSUE), []).append(
+            item.name + (f" ({item.marked})" if item.marked else "")
+        )
+    return [
+        f"Not used unless you add {option}: {', '.join(names)}." if option else f"Left out, offered only when asked: {', '.join(names)}."
+        for option, names in groups.items()
+    ]
 
 
 def refusal_text(reason: str) -> tuple[str, ...]:

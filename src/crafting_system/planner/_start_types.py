@@ -3,7 +3,8 @@
 A **start candidate** is one priced item a plan can start from, with the **source** it comes from. Today there are two
 sources: the target's own start item (`plain`) and the Magic item a vendor recipe makes from a Normal base and cheap goods
 (`vendor recipe`); a third, the target's base bought at an item level of each equal-pool group (`bought base`, #351), is listed
-but not yet planned (#359). The list is deliberately a list of priced candidates with a source and not a recipe-only code path:
+but not yet planned (#359); a fourth, the start item bought already holding one wanted mod fractured (`bought with a wanted mod
+fractured`, #354), is planned when it has a price and otherwise listed with its break-even (outcome `not priced`). The list is deliberately a list of priced candidates with a source and not a recipe-only code path:
 research #337 asks whether the planner should choose what to buy at any state (the start item, the donors, mid-route), and
 a bought item is one more source whose candidates are priced by a trade query. Such a source needs a function that returns a
 `StartList` (`_start_options.StartSource`) and one entry in the list of sources; the choice (`_starts.plan_with_starts`)
@@ -20,6 +21,7 @@ from crafting_system.prices.price_source import SourcedPrice
 SOURCE_PLAIN = "plain"
 SOURCE_VENDOR_RECIPE = "vendor recipe"
 SOURCE_BOUGHT_BASE = "bought base"
+SOURCE_FRACTURED_MOD = "bought with a wanted mod fractured"  # #354: the start item bought already holding one wanted mod, fractured
 
 # why a recipe start is refused (`RefusedStart.reason`)
 NO_TARGET_MOD = "no target mod"
@@ -32,6 +34,8 @@ DOMINATED = "dominated"
 INVALID_ITEM = "the game data refuses the item"
 NO_INFLUENCED_BASE = "no influenced base is listed"  # a bought-base start (#351): the influence set a requirement needs is not listed, and why
 NOT_A_PLAIN_BASE = "the start item is not a plain base"  # a bought-base start (#351): the start item carries what a base row does not price
+CANNOT_BE_FRACTURED = "no item of this start holds the mod fractured"  # #354: the start or the mod rules out a bought fractured item, and why
+NOT_PRICED = "not priced"  # `ConsideredStart.outcome` of a start option with no price (#354): planned only for its break-even, never chosen
 
 Reading = tuple[tuple[str, str], ...]  # one (rule axis, value) per axis, sorted by axis; () when a run reads no axis
 Goods = tuple[tuple[str, int, float, str], ...]  # (price name, count, Chaos for all of them, where the price came from)
@@ -158,11 +162,17 @@ class ConsideredStart:
     """
 
     candidate: StartCandidate
-    outcome: str  # "chosen" | "planned" | "failed" | "not planned"
+    outcome: str  # "chosen" | "planned" | "failed" | "not planned" | "not priced" (#354)
     mean_remaining: float | None
     total: float | None
     approximate: bool
     note: str = ""
+    break_even: float | None = None  # a start option with no price (#354): the plan is beaten when it costs under this many Chaos; None when not worked out
+
+    @property
+    def unpriced(self) -> bool:
+        """A start option with no price (#354): listed with its break-even, never chosen."""
+        return self.outcome == NOT_PRICED
 
 
 @dataclass(frozen=True)
