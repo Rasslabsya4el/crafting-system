@@ -111,6 +111,7 @@ class Plan:
     junk_merged: bool = True  # the key holds a junk mod as its side and pool weights (`Keying.reader` None): its words say so
     bought: BoughtStart | None = None  # the item bought with mods on it the plan starts from (#2016); None: a normal base
     preferences: tuple[tuple[State, Preference], ...] = ()  # at each reveal the plan makes, which option the player keeps (#2025)
+    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers, left out unless the caller asks (`offers.Offers.not_asked`, #2047)
     rounds: int = 0  # solves of the reveal's reaction loop (`choice.py`); `choice.MAX_ROUNDS` and a reaction still changing: not settled
     settled: bool = True  # whether the reaction loop reached its fixed point (`choice.py`): else the plan is the last round's
 
@@ -168,8 +169,7 @@ class Plan:
         found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
-        for issue in (NOT_BY_DEFAULT_ISSUE, DESECRATION_ISSUE):
-            left = [item for item in self.not_offered if (DESECRATION_ISSUE in item.reason) is (issue == DESECRATION_ISSUE)]
+        for issue, left in ((DESECRATION_ISSUE, self.not_asked), (NOT_BY_DEFAULT_ISSUE, self.not_offered)):
             if left:
                 names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in left)
                 found.append(f"Left out, offered only when asked ({issue}): {names}.")
@@ -269,7 +269,7 @@ def _plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
         crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None, bought=bought,
-        preferences=preferences, rounds=rounds, settled=settled,
+        preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked,
     )  # fmt: skip
 
 
@@ -279,7 +279,8 @@ def _solved(
     """The walk over the states (`pack_model`, which builds each state's actions once), then the solve on what it kept: the
     certified error the solve may give is `STOPPED_ERROR` when a limit stopped the walk, else the solver's own (`CERTIFIED`), since
     only the walk says whether it stopped (#1930). `solve_packed_model`'s steps, split there; it is stopped `AFTER_NET` past the net.
-    With reveals in the walk, the solve is repeated with the player's reaction at each reveal until it settles (`choice.py`): the
+    With reveals in the walk, the solve is repeated with the player's reaction at each reveal until it settles (`choice.py`; a later
+    round that does not end or certify leaves the last round's plan, unsettled): the
     solution, each reveal's last reaction by (state, position), the solves made and whether the loop settled."""
     packed = pack_model(search, [search.start])
     refuse_above = None if search.stopped is None else STOPPED_ERROR
@@ -299,6 +300,7 @@ def _solved(
         if rounds >= MAX_ROUNDS:
             settled = False
             break
+        kept = (graph, solved, reactions)
         reactions = found
         kernels = {}
         for choice in choices:
@@ -306,7 +308,12 @@ def _solved(
             action = int(graph.act_ptr[packed.index[choice.state]]) + choice.position
             kernels[action] = ([packed.index[choice.results[i]] for i in indices], wt)
         graph = rewritten(packed.graph, kernels)
-        solved = solve_packed(graph, refuse_above=refuse_above, late=solve_deadline(clock))
+        try:
+            solved = solve_packed(graph, refuse_above=refuse_above, late=solve_deadline(clock))
+        except ConvergenceError:  # `Late` too: the last round's plan is a proper one, shown with its loop unsettled (OR-39)
+            graph, solved, reactions = kept
+            settled = False
+            break
         rounds += 1
     values, actions = solved.value.tolist(), solved.action.tolist()
     revealed = {

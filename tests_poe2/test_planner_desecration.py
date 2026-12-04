@@ -16,6 +16,8 @@ mana, armour, movement speed: 1000 each) and seven suffixes.
 import dataclasses
 from fractions import Fraction
 
+from crafting_system.solver import Late
+
 import pytest
 from test_planner_entry import BOOTS, data  # noqa: F401 (data: the fixture)
 from test_planner_rare import SPEED_1, greaves, only, snapshot  # noqa: F401 (snapshot: the fixture)
@@ -25,7 +27,9 @@ from crafting_system_poe2.abstraction import state_of
 from crafting_system_poe2.actions import ActionRefused, AnnulDesecrated, Annulment, Desecrate, Reveal, reveal_options
 from crafting_system_poe2.items import ExplicitMod, Rarity, Side, StateError
 from crafting_system_poe2.planner import NOT_PROVED, BoughtStart, StatedPrice, offers_for, plan_target
+from crafting_system_poe2.planner import entry as entry_module
 from crafting_system_poe2.planner.choice import FREE_SHARE
+from crafting_system_poe2.planner.offers import FREE_WORDS
 from crafting_system_poe2.planner.search import Meets
 
 RIB = Fraction("1.5484")
@@ -48,6 +52,7 @@ def test_the_ribs_with_their_omens_the_reveals_and_light_are_offered_at_their_pr
     assert not any("Jawbone" in name or "Collarbone" in name or "Cranium" in name for name in found)  # boots take a Rib only
     cheapest = min(offer.price for offer in offers.offered if offer.action != Reveal())
     assert found[REVEAL].price == pytest.approx(FREE_SHARE * cheapest)
+    assert found[REVEAL].marked == FREE_WORDS  # a figure that is no market price is said (OR-8)
     assert found[f"{REVEAL} with {ECHOES_NAME}"].price == pytest.approx(price[ECHOES_NAME])
     assert found[f"Orb of Annulment with {LIGHT_NAME}"].price == pytest.approx(price["Orb of Annulment"] + price[LIGHT_NAME])
     assert [item.name for item in offers.unpriced].count("Gnawed Rib") == 1  # no price in the snapshot
@@ -132,7 +137,7 @@ def test_the_cheapest_plan_puts_a_sure_sided_slot_with_a_rib_and_keeps_movement_
     assert plan.mean_cost < without.mean_cost
     not_asked = plan_target(SPEED_1, priced, data, base_price=DEAR)  # desecration is offered only when asked (#2047)
     assert not_asked.mean_cost == pytest.approx(without.mean_cost) and not not_asked.preferences
-    assert {item.name for item in not_asked.not_offered} >= {"Preserved Rib", f"Preserved Rib with {SINISTRAL_NAME}", REVEAL}
+    assert {item.name for item in not_asked.not_asked} >= {"Preserved Rib", f"Preserved Rib with {SINISTRAL_NAME}", REVEAL}
     assert any(line.startswith("Left out, offered only when asked (#2047): Preserved Rib") for line in not_asked.lines())
 
 
@@ -170,3 +175,28 @@ def test_with_abyssal_echoes_the_player_rerolls_when_movement_speed_is_not_shown
     assert "reroll the options once when none of MovementVelocity1 is shown" in "\n".join(plan.lines())
     no_omen = plan_target(SPEED_1, only(snapshot, "Preserved Rib"), data, start=THREE_SUFFIXES, desecration=True)
     assert no_omen.mean_cost == pytest.approx(float(price + plain), rel=1e-12)
+
+
+def test_a_round_of_the_choice_that_does_not_end_leaves_the_last_rounds_plan(data, snapshot, monkeypatch):
+    """A solve of the reaction loop past the first that a deadline stops (`Late`) does not refuse the plan (OR-39): the plan is the
+    last round's, here the first, the walk's kernel, whose player keeps one of the distinct states a set shows at random. The three
+    prefixes other than movement speed are one state (desecrated junk of one weight), so a set shows {junk} (1/4) or {movement
+    speed, junk} (3/4), kept at random: met 3/4 x 1/2 = 3/8. The plain reveal (free) is taken over the Echoes one (its kernel the
+    same, at 61.0818). V = (1.5484 + free + (5/8) 1000) / (3/8); the mean is 1,000 + V."""
+    real = entry_module.solve_packed
+    calls = []
+
+    def stopped_after_one(*args, **kwargs):
+        calls.append(1)
+        if len(calls) > 1:
+            raise Late("stopped by the test", 0.0, "a round")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(entry_module, "solve_packed", stopped_after_one)
+    plan = plan_target(SPEED_1, only(snapshot, "Preserved Rib", ECHOES_NAME), data, start=THREE_SUFFIXES, desecration=True)
+    free = Fraction(FREE_SHARE) * RIB
+    met = Fraction(3, 8)
+    value = (RIB + free + (1 - met) * Fraction(START_PRICE.exalted)) / met
+    assert not plan.settled and plan.rounds == 1 and len(calls) == 2
+    assert plan.mean_cost == pytest.approx(float(Fraction(START_PRICE.exalted) + value), rel=1e-12)
+    assert any(line.startswith("The choice at the reveals was still improving after 1 solves") for line in plan.lines())

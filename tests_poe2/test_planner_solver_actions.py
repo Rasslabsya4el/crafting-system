@@ -54,12 +54,12 @@ def test_every_action_the_search_yields_to_the_solver_is_a_plain_action_with_no_
         return packing(Recorded(search), starts)
 
     monkeypatch.setattr(entry_module, "pack_model", pack_model)
-    plan = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True)
+    plan = plan_target(SMALL, snapshot, data, base_price=BASE, replacing_essences=True, desecration=True)
 
     assert plan.steps and len(yielded) > 1000
 
     walked = {move.action for move in {action.label for action in yielded} if not move.restart}
-    offered = offers_for(data, BOOTS, snapshot, replacing_essences=True).offered
+    offered = offers_for(data, BOOTS, snapshot, replacing_essences=True, desecration=True).offered
     kinds = {type(offer.action) for offer in offered if action_name(data, offer.action) in walked}
     assert kinds == exported_actions()  # a new kind of action is walked here, or this fails until it is
     assert any(move.restart for move in {action.label for action in yielded})

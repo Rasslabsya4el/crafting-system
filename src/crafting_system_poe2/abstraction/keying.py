@@ -227,10 +227,11 @@ class _Cuts:
 
 
 def _reveal_floors(actions: tuple[Action, ...]) -> set[int | None]:
-    """The reveal floors of the offered bones (`bone_floor`: None or an Ancient bone's 40) when a reveal is offered."""
+    """The reveal floors when a reveal is offered: None (a slot of a Preserved or Gnawed bone, or one the start holds) and the
+    offered bones' (`bone_floor`: an Ancient bone's 40)."""
     if not any(isinstance(action, Reveal) for action in actions):
         return set()
-    return {bone_floor(action.bone) for action in actions if isinstance(action, Desecrate)}
+    return {None} | {bone_floor(action.bone) for action in actions if isinstance(action, Desecrate)}
 
 
 def _desecration_cuts(data: GameData, start: Item, actions: tuple[Action, ...]) -> _Cuts:

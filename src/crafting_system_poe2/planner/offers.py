@@ -19,7 +19,7 @@ one is offered, the reveal at the Well of Souls (free, `desecration.reveal_costs
 cheapest offer, as the solver needs a cost above zero), the reveal with Omen of Abyssal Echoes at the omen's price, and the Orb of
 Annulment with Omen of Light at the sum of the two; a bone or omen with no price stands once in `unpriced`. Desecration is offered
 only when the caller asks (`desecration`): offered, it grows the search 5 to 7 times on the excerpt's boots (#2047); not asked,
-each of its priced offers stands in `not_offered`, and its goods with no price are not listed. An action is priced by
+each of its priced offers stands in `not_asked`, and its goods with no price are not listed. An action is priced by
 its name in the price file (`Transmutation(OrbTier.PERFECT).name` is "Perfect Orb of Transmutation", an essence by its English
 name); one with no price there is not offered and stands in `unpriced` with the price file's reason, never at zero (ADR-0007).
 A price that is not a market price is offered at its figure and marked (OR-8, #1947): a thin line (`PriceEntry.thin`, fewer trades
@@ -65,6 +65,10 @@ from .choice import FREE_SHARE
 NO_BASE_PRICE_ISSUE = "#1876"
 NOT_BY_DEFAULT_ISSUE = "#1936"
 DESECRATION_ISSUE = "#2047"
+FREE_WORDS = (
+    "free at the Well of Souls (desecration.reveal_costs_nothing): the figure is a token a millionth of the cheapest offer, "
+    "which the solver needs, and the mean carries it"
+)  # the reveal's price words (OR-8: a figure that is no market price is said)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +95,7 @@ class Offers:
     offered: tuple[Offer, ...]
     unpriced: tuple[Unpriced, ...]
     not_offered: tuple[Unpriced, ...] = ()  # priced, but left out unless the caller asks (the Perfect and Corrupted essences, #1936)
+    not_asked: tuple[Unpriced, ...] = ()  # desecration's priced offers when the caller did not ask for it (#2047)
 
 
 def offers_for(
@@ -128,11 +133,14 @@ def offers_for(
                 not_offered.append(Unpriced(omen, why, price_words(entry, prices)))
     side_offers, side_unpriced = _orb_omens(prices)
     bone_offers, bone_unpriced = _desecration(data, base_id, prices, offered + side_offers)
+    not_asked = []
     if not desecration:
         why = f"desecration is offered only when asked: it grows the search 5 to 7 times ({DESECRATION_ISSUE})"
-        not_offered += [Unpriced(action_name(data, offer.action), why, offer.marked) for offer in bone_offers]
+        not_asked = [Unpriced(action_name(data, offer.action), why, offer.marked) for offer in bone_offers]
         bone_offers, bone_unpriced = [], []
-    return Offers(tuple(offered + side_offers + bone_offers), tuple(unpriced + side_unpriced + bone_unpriced), tuple(not_offered))
+    return Offers(
+        tuple(offered + side_offers + bone_offers), tuple(unpriced + side_unpriced + bone_unpriced), tuple(not_offered), tuple(not_asked)
+    )
 
 
 def _desecration(data: GameData, base_id: str, prices: PriceFile, paid: list[Offer]) -> tuple[list[Offer], list[Unpriced]]:
@@ -144,7 +152,7 @@ def _desecration(data: GameData, base_id: str, prices: PriceFile, paid: list[Off
     offered = _priced(actions, prices)
     if offered:
         cheapest = min(offer.price for offer in paid + offered)
-        offered.append(Offer(Reveal(), FREE_SHARE * cheapest))
+        offered.append(Offer(Reveal(), FREE_SHARE * cheapest, FREE_WORDS))
         offered += _priced([(Reveal(True), (ECHOES_OMEN.value["item"],)), (AnnulDesecrated(), (Annulment().name, LIGHT.value["item"]))], prices)
     names = [*bones, *omens, ECHOES_OMEN.value["item"], LIGHT.value["item"]]
     return offered, [Unpriced(name, _why_unpriced(prices, name)) for name in names if name not in prices.prices]
