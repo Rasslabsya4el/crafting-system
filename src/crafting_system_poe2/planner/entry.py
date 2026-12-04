@@ -67,6 +67,7 @@ from .method_bound import ISSUE as METHOD_BOUND_ISSUE
 from .method_bound import MethodBound
 from .offers import (
     DESECRATION_ISSUE,
+    FREE_WORDS,
     NOT_BY_DEFAULT_ISSUE,
     NoStartPrice,
     Offer,
@@ -184,7 +185,7 @@ class Plan:
             where = _described(first.item, self.crafted_kept, self.junk_merged)
             where += f" and {len(steps) - 1} other states" if len(steps) > 1 else ""
             mark = None if move.restart else marks.get(move.action)
-            price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
+            price = FREE_WORDS if mark == FREE_WORDS else f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
             words = move.words(self.base_name) if not (move.restart and self.bought) else "buy another such item and start again"
             found.append(f"{words} ({price}): on {where}.")
             for step in steps:
@@ -196,7 +197,8 @@ class Plan:
                 f"The choice at the reveals was still improving after {self.rounds} solves: the plan is the last one's, its mean exact "
                 "for that choice."
             )
-        found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
+        priced = (f"{name} ({FREE_WORDS if marks.get(name) == FREE_WORDS else f'{price:.4g}'})" for name, price in self.considered)
+        found.append(f"Considered: {', '.join(priced)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         found.extend(self.bound_lines())

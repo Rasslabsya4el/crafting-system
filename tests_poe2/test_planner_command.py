@@ -77,7 +77,7 @@ Step 3. Magic Tasalian Greaves: +(16-19)% to Chaos Resistance · T3 or better
    - else (83.3%): buy a new Tasalian Greaves and start again (step 1)
 Step 4. Magic Tasalian Greaves: 35% increased Movement Speed · T1; +(16-19)% to Chaos Resistance · T3 or better
    Greater Essence of the Mind (0.09525 Exalted Orbs a use)
-   - then it turns rare: done
+   - then it turns rare and gains +(80-89) to maximum Mana · Greater Essence of the Mind: done
 """
 
 
@@ -321,10 +321,7 @@ THIN_OMEN = (
     "Omen of Sinistral Necromancy: a thin market, not a market price: 6 trades counted that day (poe.ninja Ritual, Runes of Aldur, read "
     "2026-12-03)"
 )
-FREE_REVEAL = (
-    "free at the Well of Souls (desecration.reveal_costs_nothing): the figure is a token a millionth of the cheapest offer, which the "
-    "solver needs, and the mean carries it"
-)
+FREE_REVEAL = "free at the Well of Souls"  # the reveal's price note in a player's words, the solver's token left to the code (#2067)
 DESECRATION_LINE = (  # the small target's desecration goods with a price in the snapshot (#2047), not asked for
     f"Not used unless you add --desecration: Preserved Rib, Ancient Rib, Preserved Rib with Omen of Sinistral Necromancy ({THIN_OMEN}), "
     f"Preserved Rib with Omen of Dextral Necromancy, Ancient Rib with Omen of Sinistral Necromancy ({THIN_OMEN}), Ancient Rib with Omen "

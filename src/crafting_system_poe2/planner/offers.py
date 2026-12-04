@@ -69,10 +69,10 @@ from .choice import FREE_SHARE
 NO_BASE_PRICE_ISSUE = "#1876"
 NOT_BY_DEFAULT_ISSUE = "#1936"
 DESECRATION_ISSUE = "#2047"
-FREE_WORDS = (
-    "free at the Well of Souls (desecration.reveal_costs_nothing): the figure is a token a millionth of the cheapest offer, "
-    "which the solver needs, and the mean carries it"
-)  # the reveal's price words (OR-8: a figure that is no market price is said)
+# The reveal's price words, as a player reads them (OR-8: a figure that is no market price is said; #2067). The reveal costs nothing
+# (`desecration.reveal_costs_nothing`), but the solver needs a cost above zero: the offer's figure is a token, `choice.FREE_SHARE` of
+# the cheapest offer, and the plan's mean carries it. That is the code's note, not the player's: he pays nothing at the Well of Souls.
+FREE_WORDS = "free at the Well of Souls"
 FRACTURING_ISSUE = "#2042"
 
 
