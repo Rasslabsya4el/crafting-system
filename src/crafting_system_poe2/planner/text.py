@@ -218,7 +218,8 @@ def _deciding(
 
     1. with two moves, one mod the target does not use, by its text with the numbers left out, that every state of one move holds
        and no state of the other ("when it holds +# to maximum Mana" / "when it holds no +# to maximum Mana"): an essence refused
-       where its group is held turns on it, not on a weight;
+       where its group is held turns on it, not on a weight. Only where no state keys junk by weight (`State.junk`): a keyed rare
+       state stands for items whose junk differs, so a mod one item holds says nothing of the others;
     2. that weight on one side, under one orb's floor (`_FLOORS`, none first), whose ranges for the moves do not overlap, said as a
        threshold ("less than 13,000", "at least 13,000");
     3. an orb of a floor against the plain one: the pool left to one side (the weight of the mods the item can still gain there)
@@ -228,7 +229,8 @@ def _deciding(
     Where none does, each move is said with every set of mods the target does not use it is taken on, none left out."""
     first = next(iter(by_move.values()))[0].item
     held = {move: [set(_unused(step.item, plan, data)) for step in steps] for move, steps in by_move.items()}
-    if len(held) == 2:
+    exact = all(not step.state.junk for steps in by_move.values() for step in steps)  # every item of each state holds its mods
+    if len(held) == 2 and exact:
         (one, mine), (other, theirs) = held.items()
         for keeper, kept, rest, losing in ((one, mine, theirs, other), (other, theirs, mine, one)):
             common = set.intersection(*kept) - set.union(*rest)

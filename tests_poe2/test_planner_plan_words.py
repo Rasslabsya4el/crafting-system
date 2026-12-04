@@ -120,8 +120,10 @@ NARROWED_REFERENCE = Target(  # reference craft 1 narrowed as #2039 names it: mo
 )
 LOOKS = "Rare Tasalian Greaves: +(16-19)% to Chaos Resistance · T3 or better; any prefix the target does not use"
 ALIKE = {  # step number: its line, on the snapshot with no desecration (the command's default)
-    14: f"{LOOKS}; any suffix the target does not use; any suffix the target does not use, when it holds no #% increased Armour",
-    15: f"{LOOKS}; any suffix the target does not use; any suffix the target does not use, when it holds #% increased Armour",
+    14: f"{LOOKS}; any suffix the target does not use; any suffix the target does not use, when its prefix the target does not use "
+    "weighs less than 5,000 among the tiers of modifier level 35 or more",
+    15: f"{LOOKS}; any suffix the target does not use; any suffix the target does not use, when its prefix the target does not use "
+    "weighs at least 5,000 among the tiers of modifier level 35 or more",
     16: "Magic Tasalian Greaves: 35% increased Movement Speed · T1; any suffix the target does not use, when its suffix the target "
     "does not use weighs less than 5,000 among the tiers of modifier level 35 or more",
     19: "Magic Tasalian Greaves: 35% increased Movement Speed · T1; any suffix the target does not use, when its suffix the target "
@@ -142,9 +144,9 @@ def narrowed(data):
 
 def test_items_that_look_the_same_but_take_different_actions_are_named_by_one_sign(data, narrowed):
     """The plan of #2039 (the narrowed reference craft 1, the whole snapshot, no desecration): three pairs of steps whose items read
-    the same, each named by the one sign its action turns on: a mod the target does not use that one holds and the other not, the
-    weight its mods the target does not use block, or the ratio of the pool left to the prefixes over every tier to that among the
-    tiers a Greater Exalted Orb draws (modifier level 35 or more).
+    the same, each named by the one sign its action turns on: the weight its mods the target does not use block, or the ratio of
+    the pool left to the prefixes over every tier to that among the tiers a Greater Exalted Orb draws (modifier level 35 or more).
+    A rare's state stands for items whose junk differs but blocks the same weights, so no mod held is a sign there.
     No step lists sets of mods, and a catch that leads to either step of a pair says both."""
     lines = plan_text(narrowed, data)
     headers = {int(line.split(".")[0][5:]): line.split(". ", 1)[1] for line in lines if line.startswith("Step ")}
@@ -158,9 +160,8 @@ def test_items_that_look_the_same_but_take_different_actions_are_named_by_one_si
 
 def test_the_sign_holds_on_every_state_of_its_steps(data, narrowed):
     """The sign is the decision's on every state of the plan behind those steps, read independently of the words: for steps 14 and
-    15, the Greater Exalted Orb's items hold #% increased Armour and the Exalted Orb's do not (and the search's own key,
-    `Junk.weights`, the weight a junk mod blocks under each floor: none, modifier level 35, 50, puts the Exalted Orb's states under
-    5,000 at modifier level 35 and the others at 5,000 or more); for steps 24 and 25, the pool of each state's item
+    15, the search's own key (`Junk.weights`, the weight a junk mod blocks under each floor: none, modifier level 35, 50) puts the
+    Exalted Orb's states under 5,000 and the others at 5,000 or more; for steps 24 and 25, the pool of each state's item
     (`items.pool`, cut by `actions.floored`) gives the ratio on each side of 2.07."""
     rare = [  # the rares holding chaos resistance and junk only, as steps 14, 15, 24 and 25
         step for step in narrowed.steps if step.state.rarity is Rarity.RARE and not step.move.restart
@@ -172,8 +173,6 @@ def test_the_sign_holds_on_every_state_of_its_steps(data, narrowed):
         (prefix,) = (junk for junk in step.state.junk if junk.side is Side.PREFIX)
         assert len(prefix.weights) == 3
         assert (prefix.weights[1][0] < 5000) == (step.move.action == "Exalted Orb")
-        texts = {_NUMBERS.sub("#", _MARKUP.sub(r"\1", data.mods[mod.mod_id].text)) for mod in step.item.mods}
-        assert ("#% increased Armour" in texts) == (step.move.action != "Exalted Orb")
 
     two_prefixes = [s for s in rare if len(s.state.junk) == 4 and sum(j.side is Side.PREFIX for j in s.state.junk) == 2]
     assert {s.move.action for s in two_prefixes} == {"Exalted Orb", "Greater Exalted Orb"}
@@ -202,7 +201,8 @@ def test_two_essences_on_items_that_look_the_same_are_told_apart_by_the_mod_one_
     """Chaos resistance tier 3 or better alone, the whole snapshot, no desecration: on magic boots with chaos resistance and a prefix
     the target does not use, the plan uses Greater Essence of the Mind unless that prefix is the mana it would add (the essence is
     refused where its group is held), then Greater Essence of Grounding. Pool weights do not tell the two apart (a life prefix and a
-    mana prefix block as much); the sign is the mod held, and each state's item agrees with its step's sign."""
+    mana prefix block as much); the sign is the mod held, and each state's item agrees with its step's sign. A magic item's state
+    holds its mods by their groups (no junk keyed by weight), so the mod one item holds every item of the state holds."""
     target = Target(BOOTS_ID, 82, Rarity.RARE, (Requirement(("ChaosResistance",), worst_tier=3),))
     plan = plan_target(target, load_price_file(PRICES), data, desecration=False)
     lines = plan_text(plan, data)
