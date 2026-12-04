@@ -141,7 +141,8 @@ class Plan:
     searched: float | None = None  # with `untried`: the dearest price a use of the search this plan is from held
     solves: int = 1  # the searches the price bound's ladder made (`bound.py`)
     pruned: int = 0  # the states of the plan's search the lower bound per method left to start again (`method_bound.py`, #2075)
-    pruned_above: float | None = None  # with `pruned`: the upper figure every action from them costs at least, by the bound
+    pruned_above: float | None = None  # with `pruned` or `left_out`: the upper figure the bound judged against
+    left_out: int = 0  # the (state, action) pairs the bound left out as costing at least starting again (`method_bound.py`)
     bound_off: str | None = None  # why the lower bound per method was off for the plan's search (it then prunes nothing)
 
     def mean_range(self) -> tuple[float, float]:
@@ -199,11 +200,11 @@ class Plan:
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         found.extend(self.bound_lines())
-        if self.pruned:
+        if self.pruned or self.left_out:
             found.append(
-                f"Not searched, starting again is as cheap: {self.pruned:,} states from which every action costs, by a lower bound "
-                f"of each method, at least {self.pruned_above:,.4g} Exalted Orbs on average, at least the plan's own mean "
-                f"({METHOD_BOUND_ISSUE})."
+                f"Not searched, starting again is as cheap: {self.pruned:,} states from which every action costs, and {self.left_out:,} "
+                f"actions on other states that cost, by a lower bound of each method, at least {self.pruned_above:,.4g} Exalted Orbs "
+                f"on average with what follows, at least the plan's own mean ({METHOD_BOUND_ISSUE})."
             )
         if self.not_asked:  # desecration's line, before the others (#2047)
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
@@ -372,7 +373,7 @@ def _solved_plan(
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
         crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None, bought=bought,
         preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked, pruned=search.pruned,
-        pruned_above=upper if search.pruned else None, bound_off=None if bound is None else bound.off,
+        pruned_above=upper if search.pruned or search.left_out else None, left_out=search.left_out, bound_off=None if bound is None else bound.off,
     )  # fmt: skip
 
 

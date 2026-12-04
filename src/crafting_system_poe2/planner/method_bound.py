@@ -16,6 +16,13 @@ it built, a plan of the whole search (no limit reached), not "best found" in the
 search's own offers: the entry passes the price bound's upper figure only to a search that holds every offer priced at most it
 (`bound.py`: then the search's cheapest plan is the cheapest over every offer, whose mean is at most `U`).
 
+**An action's cut** (`dear`). The same argument for one action: `Q*(s, a) >= Q_U(s, a) - (U - M)`, and its lower figure
+`c(a) + L_a(phi(s), h)` bounds `Q_U(s, a)`; at or above `U`, the action costs at least starting again at `s`, so the search does not
+build it there (a state that is not pruned keeps its other actions and "start again"): no state's value changes. On reference craft
+1 with desecration (#2075's hand test on the whole search, `.claude/scratch/t2075/`) the state prune alone at the exact mean leaves
+36,349 of 162,202 states to build; with the action cut 31,951 (85,849 at the first plan's figure, 4,367.93), and the search ends in
+497 s at the whole search's mean, 1,200.54, where it stopped at 600 s with 1,434.40 before.
+
 **The abstract state** (`Abstract`) of a rare item: which requirements its mods meet (a multiset: a requirement met by two mods is
 there twice, as removing one leaves it met), how many of its mods meet none on each side ("junk", a desecrated one included), the
 side and reveal floor of its unrevealed desecrated slot, and which of its slots is the desecrated one (a met requirement's or a junk
@@ -138,7 +145,8 @@ class MethodBound:
         self._index = {x: i for i, x in enumerate(self._states)}
         self._compile()
         self._solve()
-        self._lower = {x: self._figure_without_stop(i) for i, x in enumerate(self._states)}
+        self._actions = {x: self._figures_of(i) for i, x in enumerate(self._states)}
+        self._lower = {x: min(figures.values(), default=math.inf) if not self.goal_met(x) else 0.0 for x, figures in self._actions.items()}
 
     # --- what the laws read of the data
     def _figures(self, data: GameData, goal: Goal, rare: Item, offers: tuple[Offer, ...]) -> str | None:
@@ -424,14 +432,17 @@ class MethodBound:
     # --- the figures
     def _compile(self) -> None:
         self._laws: list[list[tuple[float, object]]] = []
+        self._law_actions: list[list[object]] = []  # the action of each law
         for x in self._states:
-            laws = []
+            laws, actions = [], []
             if not self.goal_met(x):
                 for offer in self.offers:
                     found = self._law(offer, x)
                     if found is not None:
                         laws.append(found)
+                        actions.append(offer.action)
             self._laws.append(laws)
+            self._law_actions.append(actions)
 
     def _value(self, node, h: list[float]) -> float:
         if node is None:
@@ -464,10 +475,13 @@ class MethodBound:
                 break
         self._h = h
 
-    def _figure_without_stop(self, i: int) -> float:
-        if self.goal_met(self._states[i]):
-            return 0.0
-        return min((price + self._value(node, self._h) for price, node in self._laws[i]), default=math.inf)
+    def _figures_of(self, i: int) -> dict[object, float]:
+        """Each action's lower figure at abstract state `i` (its price and the least E[h] after it), by action; the actions refused
+        on every item of the state are not in it."""
+        return {
+            action: price + self._value(node, self._h)
+            for action, (price, node) in zip(self._law_actions[i], self._laws[i], strict=True)
+        }
 
     def figure(self, x: Abstract) -> float:
         """The lower bound of `x` with the stop at `upper` (`h`), for a test or a line of the plan."""
@@ -509,6 +523,16 @@ class MethodBound:
             return 0.0
         x = self.of(state)
         return 0.0 if x is None else self._lower[x]
+
+    def dear(self, state: State) -> frozenset[object]:
+        """The actions whose lower figure at `state` is at least `upper`: each costs at least starting again there, so leaving it out
+        changes no state's value (the state keeps "start again"); empty off the model. Not for the start, which cannot start again."""
+        if self.off is not None:
+            return frozenset()
+        x = self.of(state)
+        if x is None:
+            return frozenset()
+        return frozenset(action for action, figure in self._actions[x].items() if figure >= self.upper)
 
     def prunes(self, state: State) -> bool:
         """Whether starting again is a cheapest action at `state` by the bound: its lower figure is at least `upper`."""

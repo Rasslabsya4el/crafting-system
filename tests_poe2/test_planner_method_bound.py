@@ -24,6 +24,7 @@ from crafting_system.solver import pack_model, solve_packed
 from crafting_system_poe2.items import Item, Rarity, Side
 from crafting_system_poe2.planner import StatedPrice, offers_for, plan_target
 from crafting_system_poe2.planner.method_bound import Abstract, MethodBound, _least
+from crafting_system_poe2.planner.offers import action_name
 from crafting_system_poe2.planner.search import Search
 from crafting_system_poe2.targets import Requirement, Target, resolve_target
 
@@ -73,6 +74,7 @@ def test_a_dear_orb_plan_restarts_where_the_bound_says_and_keeps_the_hand_mean(d
     prefixes = {sum(1 for mod in step.item.mods if data.mods[mod.mod_id].generation_type == "prefix") for step in pruned}
     assert prefixes == {2, 3}
     assert any(line.startswith(f"Not searched, starting again is as cheap: {plan.pruned:,} states") for line in plan.lines())
+    assert every.left_out == 0
 
 
 @pytest.mark.parametrize(
@@ -93,8 +95,8 @@ def test_the_same_mean_with_and_without_the_bound(data, snapshot, target, names,
 
 
 def whole_search(data, target, prices, desecration=True):
-    """Every state of the search over every offer, its exact value and its least figure over the actions other than starting
-    again (W), and the plan's mean."""
+    """Every state of the whole search over every offer with each action's exact figure (its price and the exact mean after it,
+    the reveal's player keeping an option at random), and the plan's mean."""
     goal = resolve_target(target, data)
     offers = offers_for(data, goal.base_id, prices, desecration=desecration).offered
     start = Item.build(data, goal.base_id, target.item_level, Rarity.NORMAL)
@@ -104,14 +106,15 @@ def whole_search(data, target, prices, desecration=True):
     graph, value = packed.graph, solved.value
     least = {}
     for i, state in enumerate(packed.states):
-        figures = []
+        figures = {}
         for a in range(int(graph.act_ptr[i]), int(graph.act_ptr[i + 1])):
-            if packed.actions[a].label.restart:
+            label = packed.actions[a].label
+            if label.restart:
                 continue
             k = int(graph.act_kernel[a])
             edges = slice(int(graph.k_ptr[k]), int(graph.k_ptr[k + 1]))
-            figures.append(float(graph.act_cost[a]) + float((graph.k_prob[edges] * value[graph.k_succ[edges]]).sum()))
-        least[state] = min(figures, default=math.inf)
+            figures[label.action] = float(graph.act_cost[a]) + float((graph.k_prob[edges] * value[graph.k_succ[edges]]).sum())
+        least[state] = figures
     mean = BASE.exalted + float(value[packed.index[search.start]])
     return goal, offers, start, search, least, mean
 
@@ -120,18 +123,23 @@ def whole_search(data, target, prices, desecration=True):
 def test_the_bound_is_never_above_a_states_exact_figure(data, snapshot, target):
     """Over every state of the whole search with desecration (the reveal's options kept at random: a plan the player can follow,
     whose figures the bound must not pass either), the bound at U = the exact mean is at most the state's least figure over the
-    actions other than starting again, and it prunes some state."""
-    goal, offers, start, search, least, mean = whole_search(data, target, snapshot)
+    actions other than starting again, each action's lower figure at most its exact one, and it prunes some state and leaves out
+    some action."""
+    goal, offers, start, search, exact, mean = whole_search(data, target, snapshot)
     bound = MethodBound(data, goal, start, offers, mean)
     assert bound.off is None
-    judged = pruned = 0
-    for state, figure in least.items():
+    judged = pruned = dear = 0
+    for state, figures in exact.items():
         if state == search.start or search.is_goal(state) or bound.of(state) is None:
             continue
         judged += 1
-        assert bound.lower(state) <= figure * (1 + 1e-9) + 1e-12, state
+        assert bound.lower(state) <= min(figures.values(), default=math.inf) * (1 + 1e-9) + 1e-12, state
+        lower = {action_name(data, action): figure for action, figure in bound._actions[bound.of(state)].items()}
+        for name, figure in figures.items():
+            assert lower[name] <= figure * (1 + 1e-9) + 1e-12, (state, name)
         pruned += bound.lower(state) >= mean
-    assert judged and pruned
+        dear += len(bound.dear(state)) if bound.lower(state) < mean else 0
+    assert judged and pruned and dear
 
 
 def test_a_rare_with_no_room_for_the_wanted_side_and_only_exalted_orbs_is_pruned(data, snapshot):

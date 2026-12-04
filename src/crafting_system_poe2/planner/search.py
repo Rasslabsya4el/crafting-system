@@ -103,6 +103,7 @@ class Search:
         self.data = data
         self.bound = bound  # the lower bound per method (`method_bound.py`, #2075): a state it prunes only starts again
         self.pruned = 0  # the states met that the bound left to start again, unbuilt
+        self.left_out = 0  # the (state, action) pairs the bound left out as costing at least starting again
         self.clock = clock
         self.walk_until = walk_until  # the run clock's seconds the walk may reach, below `WALK_SHARE` of its net (`bound.py`)
         self.stopped: Binding | None = None  # the limit that stopped the walk, its `what` empty (the entry words it)
@@ -143,10 +144,14 @@ class Search:
         during the build stops it (`stopped`) and keeps the actions built before it (see the module docstring)."""
         item = self.item_of[state]
         found = []
+        dear = self.bound.dear(state) if self.bound is not None and state != self.start else frozenset()
         with asking(self._asked if self.clock is not None else None, every=DRAW_ASK):
             for index, offer in enumerate(self.offers):
                 if index and self._late():
                     break
+                if offer.action in dear:  # it costs at least starting again here, by the lower bound per method (#2075)
+                    self.left_out += 1
+                    continue
                 known = len(self.item_of)
                 try:
                     if isinstance(offer.action, Reveal):
