@@ -96,7 +96,7 @@ and which mods may be drawn reads whether that side has a removable slot and whi
 """
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, fields, replace
 
 from crafting_system_poe2.actions import (
     Action,
@@ -120,9 +120,9 @@ from crafting_system_poe2.actions import (
 from crafting_system_poe2.actions.desecration import ABYSS_MARK, DESECRATED_DOMAIN
 from crafting_system_poe2.actions.essence import FROM as ESSENCE_FROM
 from crafting_system_poe2.data import GameData
-from crafting_system_poe2.items import Item, Rarity, Side, crafted_limit, item_tags, pool
+from crafting_system_poe2.items import ExplicitMod, Item, Rarity, Side, crafted_limit, item_tags, pool
 
-from .state import Junk, State, state_of
+from .state import Junk, Slot, State, slot_of, state_of
 
 # The actions that read of a rare item only its rarity, its free sides, its mod groups and how many removable slots it has: the
 # magic orbs and the essences refuse a rare item (`ApplyEssence` is the lower essences' action, magic items only, and refuses a
@@ -166,6 +166,7 @@ class Keying:
     crafted: bool = False
     read: frozenset[tuple[str, ...]] = frozenset()
     read_free: frozenset[tuple[str, ...]] = frozenset()
+    _held: dict[tuple, tuple] = field(default_factory=dict, init=False, compare=False, repr=False)  # each mod's `_keyed`, by its id and marks
 
     @classmethod
     def of(cls, data: GameData, start: Item, meets: Callable[[str], tuple[int, ...]], actions: Iterable[Action]) -> "Keying":
@@ -196,19 +197,47 @@ class Keying:
         return cls(data, meets, reader, ordered, junk, bool(replacing), read, free)
 
     def __call__(self, item: Item) -> State:
-        state = state_of(item, self.data, self.meets)
         if self.reader is not None or item.rarity is not Rarity.RARE:
-            return state
+            return state_of(item, self.data, self.meets)
+        held = self._held
         slots, junk = [], []
-        for slot in state.slots:
-            weights = self.junk.get(slot.groups)  # a fractured (#2034) or desecrated (#2025) junk mod keeps its marks in `Junk`
-            if weights is not None and slot.groups in self.read and not (slot.crafted and slot.groups in self.read_free):
-                weights = None
-            if weights is None:
-                slots.append(slot if self.crafted else replace(slot, crafted=False))
-            else:
-                junk.append(Junk(slot.side, weights, self.crafted and slot.crafted, desecrated=slot.desecrated, fractured=slot.fractured))
-        return replace(state, slots=tuple(sorted(slots)), junk=tuple(sorted(junk)))
+        for mod in item.mods:
+            marks = (mod.mod_id, mod.crafted, mod.fractured, mod.desecrated)
+            found = held.get(marks)
+            if found is None:
+                found = held[marks] = self._keyed(mod)
+            (junk if found[2] else slots).append(found)
+        if len(slots) > 1:
+            slots.sort(key=_order)
+        if len(junk) > 1:
+            junk.sort(key=_order)
+        return State(
+            item.rarity, tuple(found[1] for found in slots), item.unrevealed, item.quality, item.corrupted, item.sanctified,
+            item.mirrored, tuple(found[1] for found in junk), item.unrevealed_floor,
+        )  # fmt: skip
+
+    def _keyed(self, mod: ExplicitMod) -> tuple[tuple, Slot | Junk, bool]:
+        """What one mod is in the key (#2080: kept per mod id and marks, `_held`): its order (the fields `Slot` or `Junk` sort by,
+        so the key's slots sort as `sorted` sorts them), its `Slot` or `Junk`, and whether it is junk. `state_of`'s slot, then
+        the cuts of the module docstring."""
+        slot = slot_of(mod, self.data, self.meets)
+        weights = self.junk.get(slot.groups)  # a fractured (#2034) or desecrated (#2025) junk mod keeps its marks in `Junk`
+        if weights is not None and slot.groups in self.read and not (slot.crafted and slot.groups in self.read_free):
+            weights = None
+        if weights is None:
+            kept = slot if self.crafted else replace(slot, crafted=False)
+            return _fields_of(kept), kept, False
+        held = Junk(slot.side, weights, self.crafted and slot.crafted, desecrated=slot.desecrated, fractured=slot.fractured)
+        return _fields_of(held), held, True
+
+
+def _fields_of(held: Slot | Junk) -> tuple:
+    """The fields of a `Slot` or `Junk` in order: what its `order=True` comparison compares, so sorting by it sorts as `sorted` does."""
+    return tuple(getattr(held, each.name) for each in fields(held))
+
+
+def _order(found: tuple) -> tuple:
+    return found[0]
 
 
 def _read_free(
