@@ -45,7 +45,7 @@ from ._axes import axis_what
 from ._offer_kinds import merge_twins
 from ._decide import Rates, decide
 from ._finish import FinishRefused, PlanFinish, finish_limits, plan_finish, split_names, without_finish_kinds
-from . import _implicit_finish, _quality_finish
+from . import _kept, _implicit_finish, _quality_finish
 from ._finish_steps import FinishStep, with_finish_chain
 from ._implicit_finish import ImplicitFinish, ImplicitFinishRefused, implicit_finish_limits, plan_implicit_finish
 from ._quality_finish import QualityFinish, QualityFinishRefused, plan_quality_finish, quality_finish_limits
@@ -1539,11 +1539,17 @@ def widened_plan(
         return None  # (a refusal or a net before the floors is `_rounds.figure_of`'s: the group then has no figure)
 
     meter = states_meter(clock)
-    widened = _rounds.widen(
-        groups, grouped, run, upper_of=known_upper, mean_of=lambda plan: float(plan.mean_remaining), ended=round_end,
-        left=(lambda: None) if clock is None else clock.left, clock_now=time.perf_counter if clock is None else clock.elapsed, meter=meter,
-        gap=0.0 if clock is None else clock.budget.gap, floor=floor, release=release_round, grow=grower, end_gap=lambda: end_gap(clock),
-    )  # fmt: skip
+    keeper = _kept.KeptModel(_rounds.say) if _kept.KEEPS else None  # the model kept from round to round (#2051): the growth's and the queue's
+    try:
+        widened = _rounds.widen(
+            groups, grouped, run, upper_of=known_upper, mean_of=lambda plan: float(plan.mean_remaining), ended=round_end,
+            left=(lambda: None) if clock is None else clock.left, clock_now=time.perf_counter if clock is None else clock.elapsed, meter=meter,
+            gap=0.0 if clock is None else clock.budget.gap, floor=floor, release=release_round, grow=grower, end_gap=lambda: end_gap(clock),
+            keeper=keeper,
+        )  # fmt: skip
+    finally:
+        if keeper is not None:
+            keeper.drop()  # whatever ended the rounds, the kept model goes with them
     if widened.plan is None:
         said = _rounds.no_plan_words(widened.records)
         if said is not None:  # a net stopped a round, or left one untried: no plan found yet, never "no plan reaches the goal" (#1168, OR-33)

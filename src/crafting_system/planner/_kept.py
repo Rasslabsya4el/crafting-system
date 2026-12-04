@@ -24,8 +24,10 @@ the search reads are the model's by construction. It runs on a copy of it that s
 (the model gaps and prunings its search meets), so a plan says only what its own round met. The bound is the kept builder extended by the
 offers it lacks, its rows masked to the round's offers (the offer numbers renumbered to their positions in the round), and solved as the
 plain path solves its model. A key reached only through a dropped offer stays, unreachable: it changes no value the round reaches. Not
-served, the kept builder is let go before the round builds (two never sit in memory), and the round's own complete plain build is kept in
-its place. An extension that a net stops or that raises leaves offers built at some keys only: the kept builder is let go, and a stopped
+served, the round builds its own and the kept builder waits for a later round: the round's own plain build replaces it once complete. Before
+H101 a refused round let it go (one builder in memory), and on R20 one refused group after the growth (a veiled or a fracturing method)
+would have left every later group to build from nothing, each stopped at a third of the keys; the cost is the kept builder's memory beside
+the round's own build, under the same net. An extension that a net stops or that raises leaves offers built at some keys only: the kept builder is let go, and a stopped
 one's bound is the start alone (every key a tip at the cheapest offer), a lower bound all the same.
 
 What the size rule leaves out, said here: a key the added offers find is given every offer the builder holds, the dropped ones too, so the
@@ -108,9 +110,9 @@ class KeptModel:
         return mine, kept_start
 
     def _refuse(self, why: str, own: Abstraction, start: CompressedState) -> tuple[Abstraction, CompressedState]:
+        """The round builds its own bound; the kept model stays for a later round (its own build replaces it once complete, `adopt`)."""
         self.verdicts.append(why)
-        self.say(f"kept model: not used, {why}; the bound is built from nothing (asked in {time.perf_counter() - self.asked:.1f} s)")
-        self.drop()
+        self.say(f"kept model: not used, {why}; the bound is built from nothing, the kept model waits (asked in {time.perf_counter() - self.asked:.1f} s)")
         return own, start
 
     def _sizes(self, offers: Sequence[PatternOffer], adding: int) -> tuple[int, int]:

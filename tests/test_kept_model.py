@@ -194,3 +194,69 @@ def test_the_rounds_of_the_queue_after_the_growth_extend_the_kept_model_too_with
     growth, queue = kept.verdicts[:2], kept.verdicts[2:]
     assert growth == ["none kept", SAME] and queue
     assert any(verdict in (SAME, FINER) for verdict in queue) and kept.reused >= 2
+
+
+def _watched(monkeypatch):
+    """`KeptModel.take` wrapped: for each round that asks, (its verdict, the kept builder before, the kept builder after)."""
+    seen = []
+    real = _kept.KeptModel.take
+
+    def take(self, own, start, item, offers):
+        before = self.builder
+        found = real(self, own, start, item, offers)
+        seen.append((self.verdicts[-1], before, self.builder))
+        return found
+
+    monkeypatch.setattr(_kept.KeptModel, "take", take)
+    return seen
+
+
+def test_a_refused_round_of_the_queue_leaves_the_kept_model_for_the_rounds_after_it_and_the_rounds_let_it_go_at_their_end(data, tmp_path, monkeypatch):  # noqa: F811
+    # the belt's queue after this growth: the Chaos Orb and the Alteration served; the bench crafts (one names a family of the pool), the
+    # imprint's restore and the lock refused. A refused round builds its own and the kept builder waits: before H101 it was let go, and a
+    # round whose own build stops (R20's groups) left every later round to build from nothing
+    with monkeypatch.context() as patch:
+        seen = _watched(patch)
+        _plan, _starts, (kept,) = _run(data, tmp_path, monkeypatch, [{EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO, DAMAGE}], True)
+    refused = [(before, after) for verdict, before, after in seen if verdict.startswith("refused:")]
+    assert refused and all(before is not None and after is before for before, after in refused)
+    assert kept.builder is None  # the caller let it go once the rounds ended
+
+
+def test_a_round_on_the_offers_floors_neither_asks_nor_drops_the_kept_model(data, tmp_path, monkeypatch):  # noqa: F811
+    # with `MIN_OFFERS` at 7 the queue's round of the bench crafts (7 offers) takes the offers' floors: it builds its own, and the kept
+    # model of the rounds before is there for the round after it
+    from crafting_system.planner import _pattern_bound
+
+    floors = []
+    real = _pattern_bound.pattern_lower_bound
+
+    def bound(abstraction, start, priced, **kwargs):
+        keeper = kwargs.get("keeper")
+        holder = next((k for k in made if k is not None), None)
+        before = None if holder is None else holder.builder
+        found = real(abstraction, start, priced, **kwargs)
+        if kwargs.get("item") is not None:
+            floors.append((keeper, before, None if holder is None else holder.builder))
+        return found
+
+    made = []
+    real_kept = _kept.KeptModel
+
+    class Kept(real_kept):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            made.append(self)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(planner_plan, "MIN_OFFERS", 7)
+        patch.setattr(_pattern_bound, "MIN_OFFERS", 7)
+        patch.setattr(_envelope_plan, "pattern_lower_bound", bound)
+        patch.setattr(_kept, "KeptModel", Kept)
+        path = tmp_path / "belt.yaml"
+        path.write_text(TARGET, encoding="utf-8")
+        _scripted(patch, [{EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO, DAMAGE}])
+        prices = dataclasses.replace(_prices(), chaos_per_divine=1.0)
+        plan_target(data, load_target(path, data), prices, PlanSettings(recipe_starts=False, start_price=50.0, solver="envelope"))
+    assert floors  # a round took the offers' floors
+    assert all(keeper is None and before is not None and after is before for keeper, before, after in floors)
