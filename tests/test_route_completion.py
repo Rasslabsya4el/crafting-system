@@ -13,7 +13,7 @@ import pytest
 from abstraction_support import real_game_data
 
 from crafting_system.cli import load_route, make_plan, parse_route
-from crafting_system.cli._route_completion import added_restarts, guide_actions, losses_at_item
+from crafting_system.cli._route_completion import added_restarts, finishable_by_adding, guide_actions, losses_at_item, walked_waste, waste_at_item
 from crafting_system.items import ExplicitMod, Influence, Item, Rarity
 from crafting_system.prices import load_price_file
 from crafting_system.targets import load_target
@@ -110,3 +110,88 @@ def test_r14_keeps_the_attack_speed_where_the_exalted_orbs_left_the_chaos_damage
 
     assert {"Bench craft +2 to Level of Socketed Support Gems", "Remove Crafted Mods", "Orb of Annulment"} <= set(loss.legal)
     assert losses_at_item(plan, guide, load_route(path, plan, data), data, item) == ()
+
+
+# -- the second clause (#1928): a completed route never adds to an item adding can no longer finish ----------------------------------------------
+
+LOW_LIFE, TOP_LIFE, TOP_BOW, JUNK_PREFIX = "IncreasedLife1", "IncreasedLife9", "DamageWithBowSkills6_", "AddedFireDamageQuiver1"
+# A small route by hand: step 8 of R04's guide as its words read ("Use two Exalted Orbs" while a prefix is free), and a restart for the rest.
+TWO_EXALTS = """
+skip_refused: true
+rules:
+  - when:
+      rarity: rare
+      crafted_mods: true
+      open_prefixes: 1
+    do: Exalted Orb
+  - do: restart
+"""
+
+
+def quiver_after_exalt(data, prefix=None):
+    """The quiver of R04's step 8: the Pierce fractured, the Strength, the arrow and the metamod on, and `prefix` (one Exalted Orb's) or none."""
+    return rare(data, QUIVER, 81, (PIERCE, STRENGTH, ARROW, NO_ATTACK, *((prefix,) if prefix else ())), fractured=(PIERCE,))
+
+
+def test_a_target_mod_below_its_tier_or_a_mod_that_takes_its_slot_leaves_the_quiver_unfinishable_by_adding(data):
+    """By hand on R04's target (three prefixes: the fractured Pierce, the top-tier Life, the top-tier Bow damage; the metamod comes off at the bench).
+
+    No prefix yet: two free for the two. The top-tier Life: one free for the Bow damage. A Life of tier 1: no Life can be added beside it. A Fire
+    damage prefix: one free prefix for two target mods."""
+    plan = plan_of(data, "R04")
+    finishable = {
+        name: finishable_by_adding(plan, data, plan.abstraction.compress(quiver_after_exalt(data, prefix)))
+        for name, prefix in (("none", None), ("top life", TOP_LIFE), ("top bow", TOP_BOW), ("low life", LOW_LIFE), ("junk", JUNK_PREFIX))
+    }
+    assert finishable == {"none": True, "top life": True, "top bow": True, "low life": False, "junk": False}
+
+
+def test_the_check_names_a_second_exalted_orb_on_a_quiver_the_first_one_ruined(data):
+    plan = plan_of(data, "R04")
+    route = parse_route(TWO_EXALTS, plan, data, "two-exalts")
+
+    (waste,) = waste_at_item(plan, route, data, quiver_after_exalt(data, LOW_LIFE))
+
+    assert waste.action == "Exalted Orb" and waste.rule_line == route.rules[0].line
+    assert waste_at_item(plan, route, data, quiver_after_exalt(data, TOP_LIFE)) == ()  # the second Exalted Orb can still give the Bow damage
+    assert waste_at_item(plan, route, data, quiver_after_exalt(data)) == ()  # the first Exalted Orb
+
+
+def test_r04s_completed_route_takes_the_craft_off_where_the_first_exalted_orb_ruined_the_quiver(data):
+    """Since #1928 the completed route's step 8 gives a second Exalted Orb only after a first one that landed the target's top tier; elsewhere rule
+    (a) takes the metamod off (an action that adds nothing) for step 5's reroll."""
+    plan = plan_of(data, "R04")
+    completed = load_route(ROOT / "examples" / "routes" / "r04-penetrating-quiver-restart.yaml", plan, data)
+
+    for prefix in (LOW_LIFE, JUNK_PREFIX, "DamageWithBowSkills1"):
+        assert waste_at_item(plan, completed, data, quiver_after_exalt(data, prefix)) == ()
+
+
+def test_r14s_completed_route_gives_no_further_exalted_orb_after_one_below_the_top_tier(data):
+    """R14's step 5 ("Two Exalted Orbs") edited the same way (#1928): both metamods on, the tier-1 Attack Speed, a Chaos Damage over Time prefix below
+    the top tier from the first Exalted Orb and two prefixes free. No Chaos Damage over Time prefix can be added beside it; the file before #1928
+    gave the next Exalted Orb, the file now takes the crafts off (its rule (a)) for step 3's Annulments."""
+    plan = plan_of(data, "R14")
+    item = rare(data, plan.target.base_id, 78, (SPEED, MULTIMOD, NO_ATTACK, "PoisonDamagePrefixInfluence3"), influences=frozenset({Influence.HUNTER}))
+    path = ROOT / "examples" / "routes" / "r14-hunter-bow-restart.yaml"
+    text = path.read_text(encoding="utf-8")
+    start = text.index("      requirements:\n        - family: IncreaseSocketedGemLevel\n          status: [absent, passing]")
+    end = text.index("    do: Exalted Orb", start)
+    old = parse_route(text[:start] + text[end:], plan, data, "r14-before-1928")  # step 5 as the guide reads it
+
+    assert not finishable_by_adding(plan, data, plan.abstraction.compress(item))
+    (waste,) = waste_at_item(plan, old, data, item)
+    assert waste.action == "Exalted Orb"
+    assert waste_at_item(plan, load_route(path, plan, data), data, item) == ()
+
+
+@pytest.mark.parametrize("route_id", ["R14"])
+def test_no_state_a_completed_route_reaches_adds_to_an_item_adding_cannot_finish(data, route_id):
+    """The clause on every state R14's completed route reaches on the plan of the guide's own actions (its own walk, a few seconds; R04's, about
+    20 s, is in tests/test_r04_guide_figure_1925.py)."""
+    from crafting_system.cli._benchmark import BENCHMARKS, _route_labels
+    from crafting_system.planner import guide_plan
+
+    bench = next(b for b in BENCHMARKS if b.id == route_id)
+    plan = guide_plan(data, load_target(ROOT / bench.target, data), load_price_file(PRICES), _route_labels(ROOT, bench))
+    assert walked_waste(plan, load_route(ROOT / bench.completed, plan, data), data) == ()
