@@ -147,13 +147,13 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `data` | [paths] | `local/data` | read | prices/price_file.py: default_overrides_path (used in an operation; on the planning path); prices/price_file.py: default_price_file_path (used in an operation; on the planning path) |
 | `cache` | [paths] | `local/cache` | read | cli/_route_view.py: _trade_stats (compared; on the planning path); cli/_route_view.py: _trade_stats (used in an operation; on the planning path); and 4 more |
 | `output` | [paths] | `local/output` | read | cli/_benchmark.py: benchmark_main (used in an operation; on the planning path); cli/_main.py: main (used in an operation; on the planning path); and 1 more |
-| `memory_strands` | [planner] | `false` | read | planner/_plan.py: strand_setting (decides a branch; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 2 more; turned on, it makes `make_plan` refuse every plan (section 3) |
+| `memory_strands` | [planner] | `false` | read | planner/_plan.py: strand_setting (decides a branch; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 4 more; turned on, it makes `make_plan` refuse every plan (section 3) |
 | `recipe_starts` | [planner] | `true` | read | planner/_starts.py: _with_starts (used in an operation; on the planning path) |
 | `recombinator_junk_craft` | [planner] | `false` | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path) |
 | `max_imprints` | [planner] | `1` | read | cli/_benchmark.py: benchmark_main (passed to `imprints_held_at_most` (outside src); on the planning path); cli/_benchmark.py: render_summary (used as an index or container; on the planning path); and 2 more |
-| `price_source` | [planner] | `both` | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 3 more |
+| `price_source` | [planner] | `both` | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `price_gap_percent` | [planner] | `20.0` | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
-| `time_limit_seconds` | [planner] | `600.0` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 16 more |
+| `time_limit_seconds` | [planner] | `600.0` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 21 more |
 | `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 10 more |
 | `second_time_limit_seconds` | [planner] | `14400.0` | read | planner/_entry.py: request_budget (compared; on the planning path); planner/_entry.py: request_budget (formatted into text; on the planning path); and 4 more |
 | `--budget` | command `plan` |  | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
@@ -167,14 +167,14 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--max-over` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
 | `--max-requests` | command `trade` |  | read | prices/trade_http.py: RequestBudget.__init__ (compared; on the planning path); prices/trade_http.py: RequestBudget.remaining (used in an operation; not on the planning path); and 2 more |
 | `--memory-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 10 more |
-| `--methods` | command `plan` |  | read | planner/_hint.py: check_hint (compared; on the planning path); planner/_hint.py: check_hint (passed to `set` (outside src); on the planning path); and 7 more |
+| `--methods` | command `plan` |  | read | planner/_hint.py: check_hint (compared; on the planning path); planner/_hint.py: check_hint (passed to `set` (outside src); on the planning path); and 9 more |
 | `--min-listings` | command `trade` |  | read | prices/trade_market.py: classify (compared; on the planning path); prices/trade_pricing.py: market_of_listings (compared; on the planning path); and 1 more |
 | `--net` | command `benchmark` |  | read | cli/_benchmark.py: benchmark_main (decides a branch; on the planning path) |
 | `--no-recipe-starts` | command `plan` |  | read | cli/_main.py: main (used in an operation; on the planning path) |
 | `--out` | command `benchmark` |  | read | cli/_benchmark.py: benchmark_main (decides a branch; on the planning path); cli/_benchmark.py: benchmark_main (passed to `Path` (outside src); on the planning path); and 2 more |
 | `--out` | command `plan` |  | read | cli/_benchmark.py: benchmark_main (decides a branch; on the planning path); cli/_benchmark.py: benchmark_main (passed to `Path` (outside src); on the planning path); and 2 more |
 | `--plan-of-older-code` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
-| `--price-source` | command `plan` |  | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 3 more |
+| `--price-source` | command `plan` |  | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `--progress` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
 | `--refresh-stats` | command `trade` |  | read | prices/trade_pricing.py: _stats (decides a branch; on the planning path) |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
@@ -184,10 +184,10 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--second-time-limit` | command `plan` |  | read | cli/_main.py: second_limit (compared; on the planning path); planner/_entry.py: request_budget (compared; on the planning path); and 5 more |
 | `--seed` | command `plan` |  | read | cli/_marking.py: verification_lines (formatted into text; on the planning path); cli/_report.py: _verification_lines (formatted into text; on the planning path); and 4 more |
 | `--signs` | command `plan` |  | read | planner/_recipe.py: _check_caps (compared; on the planning path); planner/_recipe.py: _check_caps (formatted into text; on the planning path); and 1 more |
-| `--solver` | command `plan` |  | read | planner/_packed.py: packed_result (compared; on the planning path); planner/_packed.py: packed_result (formatted into text; on the planning path); and 7 more |
+| `--solver` | command `plan` |  | read | planner/_packed.py: packed_result (compared; on the planning path); planner/_packed.py: packed_result (formatted into text; on the planning path); and 9 more |
 | `--start-price` | command `plan` |  | read | planner/_plan.py: _override (compared; on the planning path); planner/_plan.py: _override (formatted into text; on the planning path); and 2 more |
-| `--strands` | command `plan` |  | read | planner/_plan.py: strand_setting (decides a branch; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 2 more; turned on, it makes `make_plan` refuse every plan (section 3) |
-| `--time-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 18 more |
+| `--strands` | command `plan` |  | read | planner/_plan.py: strand_setting (decides a branch; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 4 more; turned on, it makes `make_plan` refuse every plan (section 3) |
+| `--time-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 23 more |
 | `--verify` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
 
 ## 5. Built modules
@@ -201,7 +201,7 @@ The public names of the modules the audit says are built and not wired (of a mod
 | the market rule | `age_in_days` | `prices/trade_market.py` | prices/trade_pricing.py: trade_price_age_days | **no** | INPUTS-2 |
 | the market rule | `classify` | `prices/trade_market.py` | prices/trade_exchange.py: read_offers, prices/trade_pricing.py: is_deep, prices/trade_pricing.py: market_of_listings | yes | INPUTS-2 |
 | the market rule | `offer` | `prices/trade_market.py` | prices/price_source.py: source_price | **no** | INPUTS-2 |
-| the market rule | `planned_price` | `prices/trade_market.py` | cli/_benchmark.py: _missing_start_price, cli/_trade.py: _priced_as, cli/_trade.py: _trade, and 8 more | yes | INPUTS-2 |
+| the market rule | `planned_price` | `prices/trade_market.py` | cli/_benchmark.py: _missing_start_price, cli/_trade.py: _priced_as, cli/_trade.py: _trade, and 9 more | yes | INPUTS-2 |
 | the price-source rule | `SourcedPrice` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
 | the price-source rule | `check_gap_percent` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
 | the price-source rule | `check_price_source` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
@@ -227,12 +227,12 @@ The fields of the `Target` a YAML file fills in, and the modules outside `target
 
 | Target field | Read by | Audit |
 |---|---|---|
-| `base_id` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, cli/_start_step.py, planner/_bought_starts.py, and 4 more |  |
-| `item_level` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, planner/_finish.py, planner/_growth.py, and 1 more |  |
+| `base_id` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, cli/_start_step.py, planner/_bought_starts.py, and 5 more |  |
+| `item_level` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, planner/_finish.py, planner/_fractured_starts.py, and 2 more |  |
 | `influences` | cli/_route_card.py, cli/_route_view.py, planner/_bought_starts.py, planner/_made_start.py |  |
 | `requirements` | abstraction/_goal.py, cli/_benchmark.py, cli/_route_card.py, planner/_bought_starts.py, planner/_plan.py, and 1 more |  |
-| `start_item` | cli/_benchmark_outcomes.py, cli/_route_card.py, planner/_bought_starts.py, planner/_entry.py, planner/_finish.py, and 8 more |  |
-| `start` | cli/_benchmark.py, cli/_main.py, cli/_trade.py, planner/_made_start.py, planner/_plan.py, and 1 more |  |
+| `start_item` | cli/_benchmark_outcomes.py, cli/_route_card.py, planner/_bought_starts.py, planner/_entry.py, planner/_finish.py, and 9 more |  |
+| `start` | cli/_benchmark.py, cli/_main.py, cli/_trade.py, planner/_fractured_starts.py, planner/_made_start.py, and 2 more |  |
 | `price_file` | cli/_benchmark.py, cli/_main.py |  |
 | `implicits` | abstraction/_goal.py, cli/_route_card.py, planner/_entry.py, planner/_implicit_finish.py, planner/_plan.py |  |
 | `quality` | abstraction/_goal.py, cli/_route_card.py, planner/_entry.py, planner/_plan.py, planner/_quality_finish.py |  |
