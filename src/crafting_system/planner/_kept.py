@@ -1,4 +1,4 @@
-"""The growth keeps its pattern model across rounds (#2051, board #1434 H94).
+"""The rounds keep their pattern model from one round to the next: the growth's and the queue's after it (#2051, board #1434 H94, H101).
 
 Each growth round (`_rounds.widen`) built its bound from nothing, though most rounds offer what the round before offered and a few offers
 more or fewer: on R20 four rounds of about 1,000 s each rebuilt the same 4,000 keys, and after the growth 22 rounds of the queue (the plan's
@@ -50,11 +50,11 @@ from crafting_system.abstraction._keeping import FINER, enable, keeps
 from crafting_system.abstraction._packed_rows import Held, Rows
 from crafting_system.abstraction._pattern import CHOICE, PatternBuilder, PatternModel, PatternOffer, Ruin
 
-KEEPS = True  # the growth keeps its model across rounds (#2051); False: every round builds its bound from nothing
+KEEPS = True  # the rounds keep their model from round to round (#2051); False: every round builds its bound from nothing
 
 
 class KeptModel:
-    """The pattern builder a growth keeps from round to round (see the module text)."""
+    """The pattern builder the rounds keep from one to the next (see the module text)."""
 
     def __init__(self, say: Callable[[str], None] | None = None) -> None:
         self.say = say or (lambda _text: None)

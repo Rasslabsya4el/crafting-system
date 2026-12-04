@@ -1298,6 +1298,7 @@ def _make_plan(
             keeper = None if round_call is None else round_call.keeper
             if keeper is not None and donors:  # donors were solved on the round's own states (`_awakener`): it builds its own
                 keeper.drop()
+                keeper = None  # nor is its own build kept: it was made on the donors' states
             elif keeper is not None and (many or (net is not None and net.pieces is not None)):
                 keeper = None  # the offers' floors, or a build counted in pieces: not the plain path, which alone keeps a model; the kept one waits
             elif keeper is not None:  # a round of the rounds: it runs on the kept model's abstraction when that model serves it (`_kept`, #2051)

@@ -318,7 +318,7 @@ def pattern_lower_bound(
             if model.stopped is not None or floors is None or not (outside or holders):  # every offer built at every key: nothing can join
                 phase = "table" if floors_stopped == TABLE_CLOSED else "floors" if floors_stopped else "model" if model.stopped else "complete"
                 if keeper is not None and model.stopped is None:
-                    keeper.adopt(builder, abstraction)  # the next growth round may extend it (`_kept`, #2051)
+                    keeper.adopt(builder, abstraction)  # a later round may extend it (`_kept`, #2051)
                 return _bound(model, value, float(solved.error_bound), phases, began, order, floors, rounds, model.stopped, phase, tally, watched, holders.copy(), table=table)
             try:
                 needs, limits = _binding(graph, solved, model, floors, outside, holders, say)

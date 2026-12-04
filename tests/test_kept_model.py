@@ -260,3 +260,26 @@ def test_a_round_on_the_offers_floors_neither_asks_nor_drops_the_kept_model(data
         plan_target(data, load_target(path, data), prices, PlanSettings(recipe_starts=False, start_price=50.0, solver="envelope"))
     assert floors  # a round took the offers' floors
     assert all(keeper is None and before is not None and after is before for keeper, before, after in floors)
+
+
+def test_a_refused_round_whose_own_build_completes_replaces_the_waiting_kept_model(data, tmp_path, monkeypatch):  # noqa: F811
+    # the waiting model is replaced only by a complete plain build of a later round (`KeptModel.adopt`): the round after a refused one asks
+    # the builder that refused round built, not the one it refused
+    adopted = []
+    real = _kept.KeptModel.adopt
+
+    def adopt(self, builder, abstraction):
+        adopted.append(builder)
+        return real(self, builder, abstraction)
+
+    with monkeypatch.context() as patch:
+        seen = _watched(patch)
+        patch.setattr(_kept.KeptModel, "adopt", adopt)
+        _run(data, tmp_path, monkeypatch, [{EXALT, FILLER, FILLER_TWO}, {EXALT, FILLER, FILLER_TWO, DAMAGE}], True)
+    refused = [i for i, (verdict, _before, _after) in enumerate(seen) if verdict.startswith("refused:") and i + 1 < len(seen)]
+    assert refused
+    for i in refused:
+        waiting = seen[i][2]
+        asked_next = seen[i + 1][1]
+        assert asked_next is waiting or (asked_next in adopted and asked_next is not waiting)  # kept, or replaced by a complete own build
+    assert any(seen[i + 1][1] is not seen[i][2] for i in refused)  # at least one refused round's own build was adopted in its place
