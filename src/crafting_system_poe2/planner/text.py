@@ -9,10 +9,15 @@ A step is one player action on one item as the player sees it (OR-18): the item 
 catches, each with where it leads (a later step, or done), and "else" for what starts again. The plan's states that show the player
 the same item and take the same action are one step (OR-18, OR-20): a mod the target does not use reads "any prefix (or suffix) the
 target does not use", whatever it is, so the plan's states that differ only in such mods are one step, and its catches' chances are
-the mixture of theirs, each state weighed by how often one try of the plan reaches it (`_visits`). Where states that look the same
-take different actions, each such step lists the mods the target does not use that it is taken on (their text with the numbers left
-out: "+# to maximum Life"), so the player can tell the steps apart; at most `_LOOKS` sets are listed, then how many more (#2039:
-on a rare the search tells such mods apart by the pool weight they block, which a long list of sets is a poor sign of).
+the mixture of theirs, each state weighed by how often one try of the plan reaches it (`_visits`). A mod of a group the target
+wants, below the tiers it accepts, reads by its group's text and "below" the worst accepted tier, and a desecrated or fractured
+mod the target does not use keeps its mark: the search tells those apart. Where states that look the same still take different
+actions (on a rare the search tells such mods apart by the pool weight they block, `abstraction.Keying`), each such step is named
+by the one sign its action turns on, a weight a player reads on Craft of Exile (`_deciding`, #2039), and a catch that leads to one
+of them leads to "step N or step M".
+
+An essence's step names the mod the essence adds, by its text and the essence (OR-47, #2043: "+(80-89) to maximum Mana · Greater
+Essence of the Mind"). A free action reads only that it is free, with no figure (#2067: the reveal at the Well of Souls).
 
 A catch is named by the one sign the next action turns on, never by "may be" rows or ranges of free slots: what the action did to
 the wanted mods and the rarity ("it turns rare and gains 35% increased Movement Speed · T1"); where that does not tell two catches of
@@ -23,6 +28,7 @@ of the search, `abstraction.state`), the text of the worst accepted tier and " �
 "(crafted)", a fractured or desecrated one by its mark (OR-47).
 """
 
+import math
 import re
 from collections import Counter
 from collections.abc import Iterable
@@ -35,7 +41,7 @@ from crafting_system_poe2.data import GameData
 from crafting_system_poe2.items import ExplicitMod, Item, Pool, Rarity, Side, pool, tier_table
 
 from .entry import CERTIFIED, Plan, Step
-from .offers import DESECRATION_ISSUE, FRACTURING_ISSUE, FREE_WORDS, NOT_BY_DEFAULT_ISSUE, Unpriced
+from .offers import DESECRATION_ISSUE, FRACTURING_ISSUE, FREE_WORDS, NOT_BY_DEFAULT_ISSUE, Unpriced, action_name
 from .search import stop_words
 
 _MARKUP = re.compile(r"\[(?:[^|\]]*\|)?([^\]]*)\]")  # "[Resistances|Chaos Resistance]" -> "Chaos Resistance"
@@ -209,30 +215,36 @@ def _deciding(
     What a player cannot see in the item's words is which mods the target does not use it holds ("any prefix the target does not
     use"), and the search tells them apart by the pool weight their groups block (`abstraction.Keying`): the weight an orb then
     draws the wanted mod against. So the sign is that weight on one side, under one orb's floor (`_FLOORS`, none first): the first
-    whose ranges for the moves do not overlap, said as a threshold ("13,000 or more", "less than 13,000"). Where no one weight
-    tells them apart, each move is said with every pair of prefix and suffix weights it is taken on, none left out."""
+    whose ranges for the moves do not overlap, said as a threshold ("13,000 or more", "less than 13,000"). Where none does, an orb
+    of a floor against the plain one: the pool left to one side (the weight of the mods the item can still gain there) over every
+    tier, against what it weighs under one floor, a ratio a player reads as how much likelier the floored orb is to add a mod of a
+    tier above its floor ("1.9 times or more"). Where no one sign tells them apart, each move is said with every pair of prefix and
+    suffix weights it is taken on, none left out."""
+    first = next(iter(by_move.values()))[0].item
     for floor in _FLOORS:
         for side in Side:
             weights = {
                 move: {_blocked(step.item, side, floor, plan, data, pools) for step in steps} for move, steps in by_move.items()
             }
-            spans = sorted((min(found), max(found), move) for move, found in weights.items())
-            if all(low[1] < high[0] for low, high in zip(spans, spans[1:])):
-                first = next(iter(by_move.values()))[0].item
+            spans = _apart(weights)
+            if spans is not None:  # whole weights: each lowest value is its own bound
                 held = sum(1 for mod in first.mods if _side_of(mod.mod_id, data) is side and not _meets_any(mod.mod_id, plan))
                 subject = f"its {side} the target does not use weighs" if held == 1 else f"its {side}es the target does not use weigh, together,"
                 where = "" if floor is None else f" among the tiers of modifier level {floor} or more"
-                words = {}
-                for index, (low, _, move) in enumerate(spans):
-                    above = spans[index + 1][0] if index + 1 < len(spans) else None
-                    if index == 0:
-                        span = f"less than {above:,}"
-                    elif above is None:
-                        span = f"{low:,} or more"
-                    else:
-                        span = f"{low:,} or more and less than {above:,}"
-                    words[move] = f"{subject} {span}{where}"
-                return words
+                return {move: f"{subject} {span}{where}" for move, span in _spans(spans, lambda cut: f"{cut:,}").items()}
+    for floor in _FLOORS[1:]:
+        for side in Side:
+            ratios = {
+                move: {_left(step.item, side, None, data, pools) / max(1, _left(step.item, side, floor, data, pools)) for step in steps}
+                for move, steps in by_move.items()
+            }
+            spans = _apart(ratios)
+            if spans is not None:
+                return {
+                    move: f"the {side}es it can still gain weigh, over every tier, {span} times what they weigh among the tiers of "
+                    f"modifier level {floor} or more"
+                    for move, span in _spans(_cuts(spans), lambda cut: f"{cut:g}").items()
+                }
     words = {}
     for move, steps in by_move.items():
         pairs = sorted(
@@ -243,20 +255,69 @@ def _deciding(
     return words
 
 
+def _apart(values: dict[str, set]) -> list[tuple[object, object, str]] | None:
+    """The moves' values as spans (lowest, highest, move), lowest first, when no two spans overlap; else None."""
+    spans = sorted((min(found), max(found), move) for move, found in values.items())
+    return spans if all(low[1] < high[0] for low, high in zip(spans, spans[1:])) else None
+
+
+def _cuts(spans: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
+    """The spans with each lowest value past the first made the shortest decimal above the span before it and not above its own
+    lowest value: the figure a player reads (1.9, not 1.8734...)."""
+    found = [spans[0]]
+    for (_, before, _), (low, high, move) in zip(spans, spans[1:]):
+        digits = 0
+        while (cut := math.floor(low * 10**digits) / 10**digits) <= before:  # the largest figure of so many decimals not above it
+            digits += 1
+        found.append((cut, high, move))
+    return found
+
+
+def _spans(spans: list[tuple[object, object, str]], figure) -> dict[str, str]:
+    """Each move's span in words, the lowest value of the next span its bound: "less than 13,000", "at least 13,000 and less than
+    15,000", "at least 15,000"."""
+    words = {}
+    for index, (low, _, move) in enumerate(spans):
+        above = spans[index + 1][0] if index + 1 < len(spans) else None
+        if index == 0:
+            words[move] = f"less than {figure(above)}"
+        elif above is None:
+            words[move] = f"at least {figure(low)}"
+        else:
+            words[move] = f"at least {figure(low)} and less than {figure(above)}"
+    return words
+
+
+def _empty_pool(item: Item, floor: int | None, data: GameData, pools: dict[tuple[Item, int | None], Pool]) -> Pool:
+    """The pool of `item` made empty (its base, item level and raised limits, as a rare with no mod) under `floor`; `pools` keeps
+    each for the plan's words."""
+    empty = replace(item, rarity=Rarity.RARE, mods=(), unrevealed=(), unrevealed_floor=None)
+    if (empty, floor) not in pools:
+        pools[(empty, floor)] = floored(data, pool(data, empty), floor)
+    return pools[(empty, floor)]
+
+
 def _blocked(
     item: Item, side: Side, floor: int | None, plan: Plan, data: GameData, pools: dict[tuple[Item, int | None], Pool]
 ) -> int:
     """The pool weight on `side` the mods of `item` that meet no requirement block, under `floor`: the weight of every mod of the
-    item's pool made empty (its base, item level and raised limits, as a rare with no mod) whose groups meet theirs. `pools` keeps
-    each empty item's pool for the plan's words."""
-    empty = replace(item, rarity=Rarity.RARE, mods=(), unrevealed=(), unrevealed_floor=None)
-    if (empty, floor) not in pools:
-        pools[(empty, floor)] = floored(data, pool(data, empty), floor)
+    item's empty pool (`_empty_pool`) whose groups meet theirs."""
     groups = {group for mod in item.mods if not _meets_any(mod.mod_id, plan) for group in data.mods[mod.mod_id].groups}
     return sum(
         entry.weight
-        for entry in pools[(empty, floor)].entries
+        for entry in _empty_pool(item, floor, data, pools).entries
         if entry.side is side and not groups.isdisjoint(data.mods[entry.mod_id].groups)
+    )
+
+
+def _left(item: Item, side: Side, floor: int | None, data: GameData, pools: dict[tuple[Item, int | None], Pool]) -> int:
+    """The pool weight left on `side` under `floor`: the weight of every mod of the item's empty pool (`_empty_pool`) whose groups
+    meet none of the item's mods, the mods it can still gain there."""
+    groups = {group for mod in item.mods for group in data.mods[mod.mod_id].groups}
+    return sum(
+        entry.weight
+        for entry in _empty_pool(item, floor, data, pools).entries
+        if entry.side is side and groups.isdisjoint(data.mods[entry.mod_id].groups)
     )
 
 
@@ -478,14 +539,13 @@ def _essences(plan: Plan, data: GameData) -> dict[str, tuple[str, Action]]:
     names = {step.move.action for step in plan.steps if not step.move.restart}
     found: dict[str, tuple[str, Action]] = {}
     for essence_id, essence in data.essences.items():
-        if essence.name not in names and not any(name.startswith(f"{essence.name} with ") for name in names):
-            continue
         if essence.tier.lower() in REPLACING:
-            found[essence.name] = (essence.name, ReplaceWithEssence(essence_id))
-            for side, rule in CRYSTALLISATION.items():
-                found[f"{essence.name} with {rule.value['item']}"] = (essence.name, ReplaceWithEssence(essence_id, side))
+            actions: list[Action] = [ReplaceWithEssence(essence_id), *(ReplaceWithEssence(essence_id, side) for side in CRYSTALLISATION)]
         else:
-            found[essence.name] = (essence.name, ApplyEssence(essence_id))
+            actions = [ApplyEssence(essence_id)]
+        for action in actions:
+            if (name := action_name(data, action)) in names:
+                found[name] = (essence.name, action)
     return found
 
 
