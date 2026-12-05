@@ -1,0 +1,219 @@
+"""A price read on another day than the price file's is brought to the file's scale by the Divine Orb (#2262, OR-7, OR-8).
+
+The case: a start item's trade reading of 2026-11-10 (43.8 Chaos) stood beside currency of the 2026-07-31 snapshot unscaled, though the
+Divine Orb was 516.2 Chaos on the later day and 176.6 in the snapshot; on the snapshot's scale the start is 43.8 x 176.6 / 516.2 = 14.98
+Chaos. The rule (`prices/day_scale.py`): a price whose league and day differ from the file's, and for which the file's `divine_readings`
+give the Divine Orb's price on that league and day, enters as read x the file's `chaos_per_divine` / that reading; the page says the day,
+the measure and both figures in one line. A price of the file's own day, a day with no reading, and a bulk stand-in already scaled by its
+kind's drift (#860, `divided_by`) are unchanged. The numbers below are worked by hand.
+"""
+
+import dataclasses
+import json
+
+import pytest
+from vendor_starts_support import TOY, prices as toy_prices, toy_target
+
+from crafting_system.cli._price_marks import price_uses, use_line
+from crafting_system.planner import PlanSettings, plan_target
+from crafting_system.prices import PriceEntry, load_price_file, price_marks, write_price_file
+from crafting_system.prices.price_file import DivineReading
+from crafting_system.prices.price_marks import LATER, RESCALED
+from crafting_system.prices.provenance import HAND_SET, HISTORY, TRADE, Provenance
+from crafting_system.targets import start_price_key
+
+DAY = "2026-07-31"
+LATER_DAY = "2026-11-10"
+WORDS = (
+    "price read on 2026-11-10 at 43.8 Chaos, brought to the other prices' day (2026-07-31) by the Divine Orb"
+    " (516.2 Chaos then, 176.6 Chaos on 2026-07-31): 15 Chaos"
+)
+
+
+def _entry(chaos: float, source: str, provenance: Provenance | None = None, detail: dict | None = None) -> dict:
+    out: dict = {"chaos": chaos, "source": source}
+    if detail is not None:
+        out["detail"] = detail
+    if provenance is not None:
+        out["provenance"] = {"kind": provenance.kind, "league": provenance.league, "date": provenance.date}
+    return out
+
+
+def _document(readings: list[dict] | None) -> dict:
+    document = {
+        "unit": "chaos",
+        "league": "Allflame",
+        "fetched_at": f"{DAY}T00:00:00Z",
+        "chaos_per_divine": 176.6,
+        "prices": {
+            "Chaos Orb": {"chaos": 1, "source": "poe.ninja"},
+            "Sorcerer Boots, item level 86-100": _entry(43.8, "trade-api", Provenance(TRADE, "Allflame", LATER_DAY)),
+            "Lion Pelt": _entry(20.0, "hand-set", Provenance(HAND_SET, "Allflame", LATER_DAY)),
+            "Orb of Alteration": _entry(0.2, "poe.ninja-history", Provenance(HISTORY, "Allflame", DAY)),
+            "Murder Boots": _entry(50.0, "trade-api", Provenance(TRADE, "Allflame", "2026-11-12")),  # a day the file has no reading of
+            "Hinekora's Lock": _entry(  # a bulk stand-in the snapshot already divided by its kind's rise (#860)
+                96198.1, "poe.ninja", Provenance("ninja-exchange", "Allflame", LATER_DAY),
+                {"league": "Allflame", "date": LATER_DAY, "reading_chaos": 225589.0, "divided_by": 2.345, "sample": 23, "group": "currency"},
+            ),
+            "Undated Boots": _entry(7.0, "trade-api", None, {"league": "Allflame", "date": LATER_DAY}),  # a day read from its detail alone
+        },
+    }
+    if readings is not None:
+        document["divine_readings"] = readings
+    return document
+
+
+READING = {"league": "Allflame", "date": LATER_DAY, "chaos_per_divine": 516.2, "note": "routes-allflame-2026-11-10.json"}
+
+
+def _load(tmp_path, readings: list[dict] | None):
+    path = tmp_path / "prices.json"
+    path.write_text(json.dumps(_document(readings)), encoding="utf-8")
+    return load_price_file(path)
+
+
+def test_a_price_read_on_a_later_day_enters_on_the_file_s_scale_by_the_divine_orb(tmp_path):
+    loaded = _load(tmp_path, [READING])
+
+    boots = loaded.prices["Sorcerer Boots, item level 86-100"]
+    assert boots.chaos == pytest.approx(43.8 * 176.6 / 516.2) and boots.chaos == pytest.approx(14.9847, abs=1e-4)
+    assert loaded.prices["Lion Pelt"].chaos == pytest.approx(20.0 * 176.6 / 516.2)  # a hand-set start is a price of its day like any other
+    assert loaded.prices["Undated Boots"].chaos == pytest.approx(7.0 * 176.6 / 516.2)
+    assert boots.scaled is not None and boots.scaled.read_chaos == 43.8 and boots.scaled.measure_then == 516.2 and boots.scaled.measure_now == 176.6
+
+
+def test_a_price_of_the_file_s_own_day_a_day_with_no_reading_and_a_stand_in_already_scaled_are_unchanged(tmp_path):
+    loaded = _load(tmp_path, [READING])
+
+    assert loaded.prices["Orb of Alteration"].chaos == 0.2 and loaded.prices["Orb of Alteration"].scaled is None
+    assert loaded.prices["Murder Boots"].chaos == 50.0 and loaded.prices["Murder Boots"].scaled is None
+    assert loaded.prices["Hinekora's Lock"].chaos == 96198.1 and loaded.prices["Hinekora's Lock"].scaled is None
+    murder = price_marks(loaded.prices["Murder Boots"], loaded, 1.0)
+    assert [mark.code for mark in murder][:1] == [LATER]  # no reading: the "newer" mark of before, the price as read
+
+
+def test_a_file_with_no_readings_is_read_as_before(tmp_path):
+    """The shipped reference file has no `divine_readings` block yet (the data PR adds it): every price stays as read."""
+    loaded = _load(tmp_path, None)
+
+    assert loaded.prices["Sorcerer Boots, item level 86-100"].chaos == 43.8 and loaded.divine_readings == ()
+    (later, *_) = price_marks(loaded.prices["Sorcerer Boots, item level 86-100"], loaded, 1.0)
+    assert later.code == LATER and later.reason == "price of 2026-11-10, 102 days newer than the other prices (of 2026-07-31)"
+
+
+def test_the_mark_says_the_day_the_measure_and_both_figures_in_one_line(tmp_path):
+    loaded = _load(tmp_path, [READING])
+
+    marks = price_marks(loaded.prices["Sorcerer Boots, item level 86-100"], loaded, 1.0)
+    assert [mark.reason for mark in marks if mark.code == RESCALED] == [WORDS]
+    assert LATER not in [mark.code for mark in marks]  # the line replaces the "newer" mark: the price is no longer of another scale
+    hand = price_marks(loaded.prices["Lion Pelt"], loaded, 1.0)
+    assert [mark.code for mark in hand] == ["hand-set", RESCALED]  # a hand-set price says it too
+
+
+def test_saving_writes_the_figure_read_so_a_saved_file_is_never_scaled_twice(tmp_path):
+    loaded = _load(tmp_path, [READING])
+    again = tmp_path / "again.json"
+    write_price_file(again, loaded)
+
+    document = json.loads(again.read_text(encoding="utf-8"))
+    assert document["prices"]["Sorcerer Boots, item level 86-100"]["chaos"] == 43.8
+    assert document["divine_readings"] == [READING]
+    reloaded = load_price_file(again)
+    assert reloaded.prices["Sorcerer Boots, item level 86-100"].chaos == loaded.prices["Sorcerer Boots, item level 86-100"].chaos
+
+
+@pytest.mark.parametrize(
+    ("reading", "words"),
+    [
+        ({"league": "Allflame", "date": "2026-11-31", "chaos_per_divine": 516.2}, "date must be an ISO date"),
+        ({"league": "Allflame", "date": LATER_DAY, "chaos_per_divine": 0}, "chaos_per_divine must be a number above zero"),
+        ({"league": "", "date": LATER_DAY, "chaos_per_divine": 516.2}, "league must be a non-empty string"),
+        ({"league": "Allflame", "date": DAY, "chaos_per_divine": 200.0}, "the file's own day"),
+    ],
+)
+def test_a_bad_reading_is_refused_with_its_reason(tmp_path, reading, words):
+    with pytest.raises(ValueError, match=words):
+        _load(tmp_path, [reading])
+
+
+def test_two_readings_of_one_league_and_day_are_refused(tmp_path):
+    with pytest.raises(ValueError, match="twice"):
+        _load(tmp_path, [READING, {**READING, "chaos_per_divine": 500.0}])
+
+
+# --- through the planner's entry --------------------------------------------------------------------------------------------------
+
+
+def _goal():
+    return toy_target(
+        """\
+base: Toy Boots
+item_level: 86
+start_item:
+  rarity: rare
+  mods: []
+start: bought
+requirements:
+  - family: MovementVelocity
+    mod: MovementVelocity5
+""",
+        methods=None,
+    )
+
+
+def _toy_file(tmp_path, day: str):
+    """The toy price file (dated 2026-10-30, 300 Chaos per Divine) with the start bought at 30 Chaos read on `day`, and the Divine Orb at
+    900 Chaos on 2026-11-10: a reading three times dearer, so a start of that day is 10 Chaos on the file's scale."""
+    goal = _goal()
+    base = toy_prices()
+    start = PriceEntry(30.0, "hand-set", None, None, Provenance(HAND_SET, "Test", day))
+    file = dataclasses.replace(
+        base, prices={**base.prices, start_price_key(TOY, goal): start}, divine_readings=(DivineReading("Test", "2026-11-10", 900.0),)
+    )
+    path = tmp_path / f"toy-{day}.json"
+    write_price_file(path, file)
+    return goal, load_price_file(path)
+
+
+def test_through_the_planner_a_later_day_s_start_is_bought_on_the_file_s_scale_and_said_with_its_day_measure_and_figures(tmp_path):
+    goal, file = _toy_file(tmp_path, "2026-11-10")
+
+    plan = plan_target(TOY, goal, file, PlanSettings(methods=("chaos-orb",), recipe_starts=False))
+
+    assert plan.start_price.name == start_price_key(TOY, goal) and plan.start_price.chaos == pytest.approx(10.0)
+    (line,) = [use_line(use) for use in price_uses(plan, None, solve_uses=False) if use.name == plan.start_price.name]
+    assert (
+        "price read on 2026-11-10 at 30 Chaos, brought to the other prices' day (2026-10-30) by the Divine Orb"
+        " (900 Chaos then, 300 Chaos on 2026-10-30): 10 Chaos"
+    ) in line
+
+
+def test_through_the_planner_a_start_of_the_file_s_own_day_is_unchanged(tmp_path):
+    goal, file = _toy_file(tmp_path, "2026-10-30")
+
+    plan = plan_target(TOY, goal, file, PlanSettings(methods=("chaos-orb",), recipe_starts=False))
+
+    assert plan.start_price.chaos == 30.0
+    (line,) = [use_line(use) for use in price_uses(plan, None, solve_uses=False) if use.name == plan.start_price.name]
+    assert "brought to the other prices' day" not in line
+
+
+def test_a_rebuilt_snapshot_keeps_its_template_s_divine_readings_so_a_kept_start_is_still_brought_to_scale(tmp_path):
+    """A rebuild passes the file itself as its first template (`week_snapshot`, step 4): its hand-set start is kept as read and the readings
+    go with it, so the rebuilt file read again gives the same scaled start, never the figure of the later day."""
+    from datetime import UTC, date, datetime  # noqa: PLC0415
+
+    from crafting_system.prices import PriceFile  # noqa: PLC0415
+    from crafting_system.prices.week_snapshot import DayRow, build_snapshot  # noqa: PLC0415
+
+    start = PriceEntry(43.8, "hand-set", None, None, Provenance(HAND_SET, "Allflame", LATER_DAY))
+    template = PriceFile("Allflame", datetime(2026, 7, 31, tzinfo=UTC), 176.6, {"Chaos Orb": PriceEntry(1.0, "poe.ninja"), "Boots": start},
+                         divine_readings=(DivineReading("Allflame", LATER_DAY, 516.2),))  # fmt: skip
+    rows = {("Allflame", "divine-orb"): [DayRow(date(2026, 7, 31), 176.6, 10000.0)]}
+    snapshot, _ = build_snapshot([("t.json", template)], lambda league, slug: rows.get((league, slug), []), "Allflame", date(2026, 7, 24), date(2026, 7, 31), None)
+    path = tmp_path / "rebuilt.json"
+    write_price_file(path, snapshot)
+
+    assert json.loads(path.read_text(encoding="utf-8"))["prices"]["Boots"]["chaos"] == 43.8
+    assert load_price_file(path).prices["Boots"].chaos == pytest.approx(43.8 * 176.6 / 516.2)

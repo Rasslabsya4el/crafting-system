@@ -9,6 +9,9 @@ its depth in units is at least the units the plan expects to use. Every other pr
 * "price of a wider item; the exact item has K listings at P" (a stand-in);
 * "price of league X", "price of an earlier day", or a price of a day more than a week after the file's (a snapshot of an earlier
   day that keeps a later reading as its stand-in, #838);
+* "price read on <day> at <read> Chaos, brought to the other prices' day (<file's day>) by the Divine Orb (<then> Chaos then, <now> Chaos
+  on <file's day>): <used> Chaos" (a price of another day the file's Divine Orb readings bring to its scale, `day_scale.py`, #2262): it
+  takes the place of the "older" and "newer" marks, and is said beside a hand price and a hand-set one too;
 * "few offers: the mean of the cheapest units of the N offers there are" and "old price, read on <date>, the market has few
   offers now" (a thin trade book, OR-8 as amended by #718: its own mean, or the league's last deep price in its place);
 * "priced from the vendor recipe: one third of <the next tier up>" (a lower essence tier, `essence_recipe.py`, #885), and beside it
@@ -36,6 +39,7 @@ import math
 from dataclasses import dataclass
 from datetime import date
 
+from .day_scale import scale_words
 from .price_file import MAX_AGE_DAYS, PriceEntry, PriceFile
 from .provenance import (
     DEFAULT,
@@ -68,6 +72,7 @@ STAND_IN = "wider-item"
 OTHER_LEAGUE = "other-league"
 OLD = "old"
 LATER = "later-day"
+RESCALED = "other-day-rescaled"  # a price of another day brought to the file's scale by the Divine Orb (#2262, `day_scale.py`)
 NO_DEPTH = "no-depth"
 NOT_RECORDED = "not-recorded"
 NOT_RECORDED_WORDS = "where this price comes from is not recorded"
@@ -139,8 +144,9 @@ def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None, ex
     takes the action can be said to buy.
     """
     p = provenance_of(entry, price_file)
+    rescaled = () if entry.scaled is None else (PriceMark(RESCALED, scale_words(entry.scaled, price_file.league, entry.chaos)),)  # #2262
     if p is not None and p.kind in (OVERRIDE, DEFAULT):
-        return ()  # a hand price and a default are the user's and the model's own numbers; the page names their source
+        return rescaled  # a hand price and a default are the user's and the model's own numbers; the page names their source
     found: list[PriceMark] = []
     if p is None:
         return (PriceMark(NOT_RECORDED, NOT_RECORDED_WORDS),)
@@ -151,21 +157,22 @@ def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None, ex
     if p.kind == HAND_SET:  # OR-44: set by hand and marked; a number set from a wider item's search names that item and the exact one's listings
         if p.item == WIDER:
             hand = PriceMark(HAND_SET_MARK, "a price set by hand: the exact item's own listings are not what a player pays")
-            return (hand, PriceMark(STAND_IN, _stand_in_words(p, exact)))
+            return (hand, PriceMark(STAND_IN, _stand_in_words(p, exact)), *rescaled)
         if p.for_item:  # #1472: the number of the item planned, set from the listings of a wider search that was read (`for_item` names it)
-            return (PriceMark(HAND_SET_MARK, HAND_SET_EXACT_WORDS.format(search=p.for_item)),)
-        return (PriceMark(HAND_SET_MARK, "a price set by hand"),)
+            return (PriceMark(HAND_SET_MARK, HAND_SET_EXACT_WORDS.format(search=p.for_item)), *rescaled)
+        return (PriceMark(HAND_SET_MARK, "a price set by hand"), *rescaled)
     if p.kind == PREVIOUS_LEAGUE:
         found.append(PriceMark(EARLIER, f"previous league's price ({p.league}, {p.date})"))
     elif p.kind == STANDARD:
         found.append(PriceMark(EARLIER, f"Standard's price, a different economy ({p.date})"))
     elif p.league != price_file.league:
         found.append(PriceMark(OTHER_LEAGUE, f"price of league {p.league} ({p.date})"))
-    elif p.recorded and p.market != OLD_PRICE and _days_before(p.date, price_file) > MAX_AGE_DAYS:  # an old price says its day in its own mark
+    elif p.recorded and not rescaled and p.market != OLD_PRICE and _days_before(p.date, price_file) > MAX_AGE_DAYS:  # an old price says its day in its own mark
         # the price file's day is the day of the other prices: a player has no file (#1953: "102 days after the file")
         found.append(PriceMark(OLD, f"price of {p.date}, {_days_before(p.date, price_file)} days older than the other prices (of {price_file.fetched_at.date()})"))
-    elif p.recorded and p.market != OLD_PRICE and -_days_before(p.date, price_file) > MAX_AGE_DAYS:  # a snapshot of an earlier day keeping a later reading (#838)
+    elif p.recorded and not rescaled and p.market != OLD_PRICE and -_days_before(p.date, price_file) > MAX_AGE_DAYS:  # a snapshot of an earlier day keeping a later reading (#838)
         found.append(PriceMark(LATER, f"price of {p.date}, {-_days_before(p.date, price_file)} days newer than the other prices (of {price_file.fetched_at.date()})"))
+    found.extend(rescaled)  # brought to the file's scale: one line says the day, the measure and both figures, in place of "older"/"newer" (#2262)
     if p.recorded and p.market == THIN_MARKET:
         found.append(PriceMark(THIN, f"few offers: the mean of the cheapest units of the {p.book} {'offer' if p.book == 1 else 'offers'} there are"))
     elif p.recorded and p.market == OLD_PRICE:

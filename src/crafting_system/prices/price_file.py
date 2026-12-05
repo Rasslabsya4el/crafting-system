@@ -38,12 +38,37 @@ class PriceFileNotFound(FileNotFoundError):
 
 
 @dataclass(frozen=True)
+class DivineReading:
+    """The Divine Orb's price in Chaos on one day of one league: the measure a price read on that day is brought to the file's scale by
+    (#2262, `day_scale.py`). `note` says where the number was read."""
+
+    league: str
+    date: str  # ISO day
+    chaos_per_divine: float
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class DayScale:
+    """A price read on another day than the file's, brought to the file's scale (#2262): `read_chaos` is the figure as read on `date` in
+    `league`, `measure_then` the Divine Orb's price that day, `measure_now` the file's `chaos_per_divine` on `file_date`."""
+
+    read_chaos: float
+    league: str
+    date: str
+    measure_then: float
+    measure_now: float
+    file_date: str
+
+
+@dataclass(frozen=True)
 class PriceEntry:
-    chaos: float
+    chaos: float  # on the file's scale: a price of another day is brought to it on loading (`scaled`, #2262)
     source: str
     note: str | None = None
     detail: Mapping[str, Any] | None = None  # a JSON object: how the price was found (#39)
     provenance: Provenance | None = None  # where the price came from, as data: source, date, league, depth, the item it was taken for (#616)
+    scaled: DayScale | None = None  # how `chaos` was brought from the figure read on another day (#2262); None for a price as read
 
 
 MARKET_THIN = "thin"
@@ -98,6 +123,7 @@ class PriceFile:
     markets: dict[str, MarketRecord] = field(default_factory=dict)  # thin / none trade searches, by name
     ninja: dict[str, PriceEntry] = field(default_factory=dict)  # poe.ninja rows of names whose `prices` entry is a trade price, so both show side by side (#357)
     deep: dict[str, DeepReading] = field(default_factory=dict)  # the last deep trade reading of each name in this league (#718)
+    divine_readings: tuple[DivineReading, ...] = ()  # the Divine Orb on other days: the measure of a price of another day (#2262)
 
 
 def default_price_file_path(config: Config) -> Path:
@@ -135,6 +161,8 @@ def write_price_file(path: Path, price_file: PriceFile) -> None:
         "chaos_per_divine": price_file.chaos_per_divine,
         "prices": {name: _entry_to_json(entry) for name, entry in price_file.prices.items()},
     }
+    if price_file.divine_readings:
+        document["divine_readings"] = [_reading_to_json(reading) for reading in price_file.divine_readings]
     if price_file.markets:
         document["markets"] = {name: _market_to_json(record) for name, record in price_file.markets.items()}
     if price_file.deep:
@@ -153,9 +181,14 @@ def write_price_file(path: Path, price_file: PriceFile) -> None:
         raise
 
 
+def _reading_to_json(reading: DivineReading) -> dict[str, Any]:
+    out: dict[str, Any] = {"league": reading.league, "date": reading.date, "chaos_per_divine": reading.chaos_per_divine}
+    return out if reading.note is None else {**out, "note": reading.note}
+
+
 def _entry_to_json(entry: PriceEntry) -> dict[str, Any]:
     return {
-        "chaos": entry.chaos,
+        "chaos": entry.chaos if entry.scaled is None else entry.scaled.read_chaos,  # the figure read: loading brings it to the scale again (#2262)
         "source": entry.source,
         **({"note": entry.note} if entry.note is not None else {}),
         **({"detail": entry.detail} if entry.detail is not None else {}),
@@ -239,7 +272,41 @@ def _price_file_from_document(document: object, path: Path) -> PriceFile:
     markets = _markets_from_document(document.get("markets", {}), path)
     deep = _deep_from_document(document.get("deep", {}), path)
     ninja = _ninja_from_document(document.get("ninja", {}), path)
-    return PriceFile(league, fetched_at, float(chaos_per_divine), prices, markets, ninja, deep)
+    readings = _readings_from_document(document.get("divine_readings", []), league, fetched_at, float(chaos_per_divine), path)
+    read = PriceFile(league, fetched_at, float(chaos_per_divine), prices, markets, ninja, deep, readings)
+    from .day_scale import on_file_scale  # noqa: PLC0415  (that module reads this one)
+
+    return on_file_scale(read)
+
+
+def _readings_from_document(raw: object, league: str, fetched_at: datetime, chaos_per_divine: float, path: Path) -> tuple[DivineReading, ...]:
+    """The `divine_readings` block (#2262): the Divine Orb's price on other days, one per league and day."""
+    if not isinstance(raw, list):
+        raise ValueError(f"{path}: divine_readings must be a list of {{league, date, chaos_per_divine}}")
+    found: dict[tuple[str, str], DivineReading] = {}
+    for number, each in enumerate(raw, start=1):
+        where = f"{path}: Divine Orb reading {number}"
+        if not isinstance(each, dict):
+            raise ValueError(f"{where} must be an object")
+        unknown = sorted(set(each) - {"league", "date", "chaos_per_divine", "note"})
+        if unknown:
+            raise ValueError(f"{where} has an unknown key {unknown[0]!r}")
+        if not isinstance(each.get("league"), str) or not each["league"].strip():
+            raise ValueError(f"{where}: league must be a non-empty string")
+        try:
+            day = date.fromisoformat(each["date"]).isoformat()
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"{where}: date must be an ISO date") from None
+        if not is_price(each.get("chaos_per_divine")):
+            raise ValueError(f"{where}: chaos_per_divine must be a number above zero")
+        if each.get("note") is not None and not isinstance(each["note"], str):
+            raise ValueError(f"{where}: note must be a string")
+        if each["league"] == league and day == fetched_at.date().isoformat() and each["chaos_per_divine"] != chaos_per_divine:
+            raise ValueError(f"{where}: the file's own day is its chaos_per_divine ({chaos_per_divine:g}), not {each['chaos_per_divine']!r}")
+        if (each["league"], day) in found:
+            raise ValueError(f"{where}: {each['league']} {day} is read twice")
+        found[(each["league"], day)] = DivineReading(each["league"], day, float(each["chaos_per_divine"]), each.get("note"))
+    return tuple(found.values())
 
 
 def _entry_from_document(raw: object, name: str, label: str, path: Path) -> PriceEntry:
