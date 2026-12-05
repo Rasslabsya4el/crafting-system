@@ -32,11 +32,10 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from crafting_system.abstraction import Goal
-from crafting_system.actions import NotApplicableError, catalog_kinds
+from crafting_system.actions import NotApplicableError, catalog_kinds, gain_law
 from crafting_system.data import GameData
 from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_PRICE_SOURCE
-from crafting_system.actions.catalyst import gain_law
 from crafting_system.items import Item, ItemError
 from crafting_system.targets import QualityRequirement, StartKind, Target
 from crafting_system.targets.start_buy import item_level_window
