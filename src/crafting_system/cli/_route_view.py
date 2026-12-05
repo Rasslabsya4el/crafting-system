@@ -903,10 +903,21 @@ def _player_source(words: str) -> str:
     return words
 
 
+_LACKS = re.compile(r"(?:^|, | and )(?=no |none of )")  # where a row's lacks begin: `has_then_lacks` says them last
+
+
 def _joined_said(said: str, named: str) -> str:
     """A row's words with what parts it (`_View._split_by_mods`): "... and an unwanted prefix that is A or B"; where the row already counts
     the unwanted mods of that side, the named one is one of them: "an unwanted prefix, the unwanted prefix being A", "two unwanted
-    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three)."""
+    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three). What the
+    row's items lack stays last, after what they have and the mod named (`has_then_lacks`): "no A and an unwanted prefix that is B" read as
+    two negations (#1800, checker)."""
+    lacks = _LACKS.search(said)
+    if lacks is not None and named:
+        has, lacked = said[: lacks.start()], said[lacks.end() :]
+        head, comma, last = has.rpartition(", ")
+        has = f"{head} and {last}" if comma else has  # what the item has, said alone: "A and B", the mod named then joined to it
+        return f"{_joined_said(has, named)}, and {lacked}"
     if not said:
         return named
     pair = re.fullmatch(r"an unwanted (prefix|suffix) that is (.*) and another that is (.*)", named)

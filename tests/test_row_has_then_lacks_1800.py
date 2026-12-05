@@ -14,7 +14,7 @@ from items_support import DATA  # noqa: F401  (the fixture's data loads the rule
 from listing_support import prices, rare_toy
 
 from crafting_system.cli import _route_view, make_plan
-from crafting_system.cli._route_view import _View, has_then_lacks, route_input
+from crafting_system.cli._route_view import _joined_said, _View, has_then_lacks, route_input
 from crafting_system.prices import PriceEntry
 from crafting_system.targets import parse_target
 
@@ -74,8 +74,8 @@ def test_every_row_the_page_says_names_what_the_item_has_before_what_it_lacks(mo
     monkeypatch.setattr(_route_view, "has_then_lacks", kept)
     view = _View(route_input(plan), data, None, "", True)
     said = [words for step in view.flow.steps if step.action is not None for words in view.decision_said(step) if words]
-    # every row's words come through the one join (a row may add a clause after it: ", the unwanted prefix being ...")
-    assert said and all(any(row.startswith(words) for _, words in joined) for row in said)
+    # the row that names the mod parting it says it with what the item has, before what it lacks (`_joined_said`)
+    assert said and "two free suffixes and an unwanted suffix that is +# to ToyS2, and no ToyS1 mod of any roll" in said
     assert "two free suffixes and no ToyS1 mod of any roll" in said
     mixed = [(parts, words) for parts, words in joined if any(p.startswith("no ") for p in parts) and not all(p.startswith("no ") for p in parts)]
     assert mixed
@@ -83,3 +83,20 @@ def test_every_row_the_page_says_names_what_the_item_has_before_what_it_lacks(mo
         has = [part for part in parts if not part.startswith(("no ", "none of "))]
         lacks = [part for part in parts if part.startswith(("no ", "none of "))]
         assert words.startswith(has[0]) and words.endswith(lacks[-1]), words
+
+
+def test_a_mod_that_parts_a_row_is_named_before_what_the_row_lacks():
+    """Checker on #1800: the words that name the mod parting a row (`_joined_said`) were added after the row's lacks, "... and no MS T1 and
+    an unwanted prefix that is A", two negations again; they go with what the item has, and the lacks stay last."""
+    said = has_then_lacks(["no MS T1", "exactly one unwanted prefix", "Suppress T1"])
+    assert _joined_said(said, "an unwanted prefix that is A or B") == (
+        "exactly one unwanted prefix and Suppress T1, the unwanted prefix being A or B, and no MS T1"
+    )
+    assert _joined_said(said, "Life T1 and an unwanted prefix that is A") == (
+        "exactly one unwanted prefix and Suppress T1 and Life T1, the unwanted prefix being A, and no MS T1"
+    )
+    assert _joined_said("two free suffixes and no ToyS1 mod of any roll", "an unwanted suffix that is ToyS2") == (
+        "two free suffixes and an unwanted suffix that is ToyS2, and no ToyS1 mod of any roll"
+    )
+    assert _joined_said("no A and no B", "an unwanted prefix that is C") == "an unwanted prefix that is C, and no A and no B"
+    assert _joined_said("exactly one unwanted prefix", "an unwanted prefix that is A") == "exactly one unwanted prefix, the unwanted prefix being A"
