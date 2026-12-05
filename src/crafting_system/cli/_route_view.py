@@ -1536,7 +1536,7 @@ class _View:
         for entry in state.fractured:
             traits[("fractured", self._fractured_text(entry))] = 1
         traits[("rarity", state.flags.rarity.value)] = 1
-        if self.plan_imprints:  # an imprint of the item kept: what a Restore brings back (R17, H63's key)
+        if self.plan_imprints:  # an imprint saved: what a Restore brings back (R17, H63's key)
             traits[("imprint", "")] = int(bool(state.imprints))
             for i in range(len(state.status)):  # what the imprint would bring back: a wanted mod it holds (a player knows what he imprinted)
                 traits[("imprinted", i)] = int(any(kept.status[i] is Status.PASSING for kept in state.imprints))
