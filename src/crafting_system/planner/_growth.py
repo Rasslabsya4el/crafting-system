@@ -20,6 +20,14 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   magic one holding a suffix, where only a prefix can be added, with 200 / 4,450 = 4/89. The figure orders the roles and is the best
   one-use chance the no-plan answer names (`_no_plan.wanted_odds`); no floor of the search reads it, and a floor for this kind is #1084.
 * **Round 0, the seed** (`seed`): per wanted mod not passing at the start, the `PER_ROLE` offers of least cost over chance (any kind, any shape).
+  And per wanted mod that no offer of the table makes (no finite cost over chance at any shape the offers reach), every offer that names it in
+  what one use consumes (`Entry.brings`: the mods its inputs' wants hold, `Action.inputs`, ADR-0022), with what it needs (`closure`): the
+  table reads such an offer as no kind it ranks (it reads the input's mods), so no role ever named it, and its group, which adds the most
+  to the model, came last of the rounds after the growth. On a Redeemer sceptre that asks a Redeemer mod and a Shaper mod (#2208), no offer
+  the table reads makes the Shaper mod (the pools of every shape the offers reach are Redeemer only), and the Awakener's Orb whose donor
+  holds it is the one offer that brings it: with every method on, the 32 rounds before its own could make no plan and the run's time ended
+  before it (no plan in 600 s from a Normal start); in the seed, a first plan at 270 s and 278.21 c by 567 s. It ranks nothing and cuts nothing
+  (OR-12): it only says the offer is searched in the first round, where the plan can be made.
 * **The diagnosis of a plan in hand** (`Grower.next`). Its steps are its actions by their cost share (expected uses times price, read on the
   plan's lumped chain, `step_shares`); the dearest step `D` not diagnosed yet is read at the states where it acts: `W`, the wanted mods not
   passing there that some outcome of `D` makes pass (what `D` waits for), and `K`, the wanted mods passing there that some outcome of `D` loses
@@ -167,8 +175,9 @@ from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Item, Metamod, Rarity, Side
 from crafting_system.solver import linear_solve
 
+from ._awakener import donor_abstraction
 from ._offer_kinds import ADD, CRAFT, FINISHING, REFUSED, REROLL, RESTART_KIND, _kind_of, finishes
-from ._offers import BuyStartItem, PricedOffer, reached_by
+from ._offers import BuyStartItem, PricedOffer, reached_by, takes_inputs
 
 GROWS = True  # every run grows its rounds from the plan in hand; the tests of the widening rounds' own mechanism set it off (`_plan.rounds_grower`)
 PER_ROLE = 2  # the offers of least cost over chance a wanted mod brings for one role: an order of what is searched first, never a cut (OR-12)
@@ -207,6 +216,7 @@ class Entry:
     need: float = 0.0  # what the cheapest offer it needs to act costs (`OfferTable.priced_needs`): ranked with its price
     forces: bool = False  # every use puts on a mod it names (an essence's) or one of a tag (a Harvest reforge): no plain reroll or move (#1600)
     wipes: bool = False  # a reroll that draws no mod and adds none: it leaves the item bare but for what it keeps (an Orb of Scouring, #1600)
+    brings: frozenset[str] = frozenset()  # the mods the items one use consumes hold (its inputs' wants, `Action.inputs`): the seed's bringers (#2208)
 
     def acts_at(self, shapes) -> bool:
         """Whether it is read as acting at one of `shapes` (its kind there is not a refusal)."""
@@ -239,10 +249,13 @@ class OfferTable:
     rebuy: float | None = None  # what buying the start item again costs; None when it is not bought (no reset closure)
     _reset: dict[frozenset[int], frozenset[int]] | None = None  # `reset_closure`, read once for each set of offers held back
     _fills: dict | None = None  # `_filled`, read once per item
+    _brought: frozenset[int] | None = None  # `brought`, read once
+    ask: Callable[[], None] | None = None  # the run's net, asked while a table is read (`growth_table`: the planner's checkpoint)
 
     def __init__(self, data: GameData, abstraction: Abstraction, start: CompressedState, item: Item, priced: Sequence[PricedOffer],
                  ask: Callable[[], None] | None = None, locking: Callable[[], Abstraction] | None = None, rebuy: float | None = None) -> None:  # fmt: skip
         self.data, self.goal, self.rebuy = data, abstraction.goal, rebuy
+        self.abstraction, self.priced, self.item, self.ask = abstraction, tuple(priced), item, ask  # (the donors' tables of the bringers, `brought`)
         self.views, self.actions, self.locking, self.under = {}, [p.offer.action for p in priced], locking, {}
         self.named_ids = set()
         shape = abstraction.compress(item) if getattr(start.flags, "unopened", False) else start
@@ -335,6 +348,10 @@ class OfferTable:
         data, action = self.data, offer.offer.action
         if isinstance(action, BuyStartItem) or getattr(action, "opens_listing", False):
             return
+        try:  # the mods its inputs must hold (an Awakener's Orb's donor mod): what one use brings to the item besides its own draws (#2208)
+            entry.brings = frozenset(each.mod_id for need in action.inputs(data, item) for each in need.want.mods)
+        except (NotApplicableError, OutOfScopeError, ValueError):
+            pass
         try:
             adds, reads = action.adds(data, item), action.reads(data)
         except (NotApplicableError, OutOfScopeError, ValueError):
@@ -458,11 +475,65 @@ class OfferTable:
 
     def seed(self, per_role: int = PER_ROLE) -> set[int]:
         """Round 0: per wanted mod not passing at the start, the `per_role` offers of least cost over chance on it, any kind, any shape, and
-        the reroll back each addition among them needs on a target that fills the finished item (`rerolls_back`, module text)."""
+        the reroll back each addition among them needs on a target that fills the finished item (`rerolls_back`, module text), and the offers
+        that bring a wanted mod no offer of the table makes (`brought`)."""
         chosen: set[int] = set()
         for leaf in self.open:
             chosen.update(self._best(leaf, lambda entry: True, per_role))
+        chosen |= self.brought() - self.held_back  # (a method that fans out a donor's seed ranks waits for the later group, as everywhere)
         return chosen | self.rerolls_back(chosen, per_role)
+
+    def brought(self) -> set[int]:
+        """The offers that name in what one use consumes a wanted mod not passing at the start that no offer of the table makes (no offer has a
+        finite cost over chance on it at any shape the offers reach): every such offer, whatever its price (module text, the seed; #2208). A
+        mod some offer of the table makes brings none: the roles rank its makers. Read on the passing mods of the wanted mod (its tiers), once
+        (`growth_table` reads it where the run's net is asked, so its donors' tables are read under the net as the table is)."""
+        if self._brought is not None:
+            return set(self._brought)
+        found: set[int] = set()
+        for leaf in self.open:
+            if any(math.isfinite(entry.ratio(leaf)[0]) for entry in self.entries):
+                continue
+            each = self.goal.leaves[leaf]
+            wanted = each.mod_ids if each.tier_ok is None else each.tier_ok
+            for entry in self.entries:
+                if entry.brings & wanted and entry.position not in found:
+                    found |= {entry.position, *self.donor_seed(entry.position)}
+        self._brought = frozenset(found)
+        return found
+
+    def donor_seed(self, position: int) -> set[int]:
+        """What a bringer needs (module text, the seed): the seed of the table of each item one use consumes, read on that item's own search
+        (`_awakener.donor_abstraction`: the item's base and level, the goal 'holds the mods its want holds') from where it starts (`Need.start`),
+        over the offers a donor is offered (no restart, no listing's opening, no offer that consumes an item), with the moves from that start to
+        the shape where each of them acts (`moves`). Its second item must be
+        made by the round's offers too (`_awakener.solve_donor` offers it the round's), and the target's own seed is read at the target's shapes: on
+        a ring that asks a Crusader prefix and the Shaper suffix from a rare start, the seed held the Chaos Orb and the orb, and the Shaper donor,
+        a Normal base, had no offer of the round that acts on it. Empty when the action names no one such item (it says so where it is searched)."""
+        if not hasattr(self, "abstraction"):  # a table read with no model (a hand-made one): no donor to read
+            return set()
+        action = self.actions[position]
+        try:
+            needs = action.inputs(self.data, self.item)
+            donor = donor_abstraction(self.abstraction, action)
+        except (NotApplicableError, OutOfScopeError, ValueError):
+            return set()
+        kept = [i for i, p in enumerate(self.priced) if not isinstance(p.offer.action, BuyStartItem)
+                and not getattr(p.offer.action, "opens_listing", False) and not takes_inputs(p.offer.action)]  # fmt: skip
+        chosen: set[int] = set()
+        for need in needs:
+            try:
+                table = OfferTable(self.data, donor, donor.compress(need.start), need.start, [self.priced[i] for i in kept], self.ask)
+            except (NotApplicableError, OutOfScopeError, ValueError):
+                continue
+            seeded = table.seed()
+            for i in set(seeded):  # with the moves from where the item starts to the shape each seeded offer acts at (its start is a Normal base)
+                for leaf in table.open:
+                    at = table.entries[i].ratio(leaf)[1]
+                    if at is not None and at != table.start_rarity:
+                        seeded |= table.moves(frozenset({table.start_rarity}), at)
+            chosen |= {kept[i] for i in seeded}
+        return chosen
 
     def finished(self) -> tuple[Rarity | None, frozenset[str], Entry | None]:
         """The finished shape (the rarity whose item holds the most mods), the sides of it the wanted mods fill (as many wanted mods of that
@@ -1142,7 +1213,9 @@ def growth_table(data: GameData, goal, target, priced: Sequence[PricedOffer], li
             ))  # fmt: skip
         return made[0]
 
-    return OfferTable(data, abstraction, start, target.start_item, priced, ask, locking, rebuy)
+    table = OfferTable(data, abstraction, start, target.start_item, priced, ask, locking, rebuy)
+    table.brought()  # read here, under the run's net (`ask`) and the caller's refusals, not first at the seed (#2208)
+    return table
 
 
 __all__ = ["Grower", "OfferTable", "PER_ROLE", "growth_table", "pending_at", "read_step", "step_shares"]
