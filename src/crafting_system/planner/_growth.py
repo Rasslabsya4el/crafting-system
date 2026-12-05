@@ -722,7 +722,11 @@ class OfferTable:
         pieces += [(f"the protector {self.entries[position].label}", {position}) for position in by_cost]
         pieces += [("the further adders with the cleaner", piece) for piece in adders[1:]]
         if narrowing - named - first:
-            pieces.append(("the narrowers and the crafted roles they bring, with the first adders", first | narrowing))
+            # with the offers of the other pieces that give a wanted mod by a finishing kind: the narrowers were read with that mod not drawn
+            # (`given`), so a tag it carries may be kept out; the round that holds them holds its giver too
+            drawn = set(waits) | set(self.open if pending is None else pending)
+            givers = {position for position in named - first if any(self.given(leaf, {position}) for leaf in drawn)}
+            pieces.append(("the narrowers and the crafted roles they bring, with the first adders", first | narrowing | givers))
         return pieces
 
     def step_adders(self, waits: set[int], shapes: frozenset[Rarity], held: frozenset[int]) -> set[int]:

@@ -162,3 +162,33 @@ def test_a_piece_that_names_nothing_new_costs_no_round():
     assert grower.table.role_pieces({A}, set(), frozenset({RARE}), False, frozenset({0}), frozenset({0, 2}))[1][0] == "the further adders with the cleaner"
     assert not any(labels == {"spam", "regal", "annul"} for labels in rounds)
     assert len(rounds) == len({frozenset(labels) for labels in rounds})  # no set searched twice
+
+
+def test_a_narrower_read_with_a_mod_another_piece_gives_by_a_bench_craft_is_held_with_that_craft():
+    # "craft A" gives A by a bench craft (6 per A: the second adder of A): A is then not drawn, so the attack tag A carries may be kept out
+    # and "no attack" is named; the round of the narrowers holds the craft too, or keeping the tag out would keep A from coming there
+    table = _table(
+        _entry("spam", 1.0, kind="reroll", at=RARE, chance={A: Fraction(1, 100)}),
+        _entry("exalt", 1.0, at=RARE, chance={A: Fraction(1, 4)}),
+        _entry("craft A", 6.0, kind="craft", at=RARE, chance={A: 1}, crafted=True),
+        _entry("annul", 2.0, kind="craft", removes=True, draws=False),
+        _entry("no attack", 5.0, kind="craft", keeps_out=frozenset({"attack"}), crafted=True, draws=False),
+    )
+    table.open = (A,)
+    pieces = dict((role, _names(table, piece)) for role, piece in table.role_pieces({A}, set(), frozenset({RARE}), False, frozenset({0}), frozenset({0})))
+    assert pieces["the first adders with the cleaner"] == {"exalt", "annul"}
+    assert pieces["the further adders with the cleaner"] == {"craft A", "annul"}
+    assert pieces["the narrowers and the crafted roles they bring, with the first adders"] == {"exalt", "annul", "no attack", "craft A"}
+
+
+def test_a_later_piece_that_finishes_and_lowers_the_plan_lifts_the_end_and_the_new_plan_is_read():
+    table, _offers, plan, locked = _protectors_world()
+    grower = Grower(table, ())
+    grower.ran((0,), plan, True)
+    positions, _why = grower.next()
+    grower.ran(positions, plan, False)
+    positions, _why = grower.stop()  # the fracture's round stopped: the lock's piece comes
+    grower.ran(positions, locked, True)  # it finished and lowered the plan
+    assert not grower.stopping and not grower.ended
+    step = grower.next()  # the new plan is read from its dearest step: its lock step can lose nothing and waits for nothing: no roles
+    assert step is None or not step[1].startswith("the plan's dearest step not yet read, spam")
