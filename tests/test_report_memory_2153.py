@@ -89,3 +89,28 @@ def test_chaos_until_the_mod_parts_from_the_plan_at_198_of_its_199_states(two_le
 
     assert len(found) == 198
     assert {(d.solver_action, d.route_action) for d in found} >= {("Harvest Reforge Lightning", "Chaos Orb")}
+
+
+@pytest.mark.parametrize("skip", [False, True])
+def test_a_rule_the_game_refuses_off_the_routes_reach_is_skipped_or_ends_the_reading_as_by_hand(two_leaves, monkeypatch, skip):
+    """The game refuses the Chaos Orb on every item but the start (planted, as `test_route_reach` does): at a state of the plan the route does
+    not reach, a strict route names no action there (no divergence) and under `skip_refused` its next rule (`restart`) is its action."""
+    plan = two_leaves
+    route = read(("skip_refused: true\n" if skip else "") + "rules:\n  - do: Chaos Orb\n  - do: restart\n", plan)
+    chaos = next(priced for priced in plan.offers if priced.label == "Chaos Orb").offer.action
+    kind = type(plan.abstraction)
+    for name in ("kernel_key", "kernel"):
+        real = getattr(kind, name)
+
+        def refusing(self, state, action, real=real):
+            if action is chaos and state != plan.start:
+                raise NotApplicableError("the game refuses it here")
+            return real(self, state, action)
+
+        monkeypatch.setattr(kind, name, refusing)
+    expected = by_hand(plan, route)
+
+    found = [(d.state, d.solver_action, d.route_action) for d in evaluate_route(plan, route, DATA).divergences]
+
+    assert found == expected
+    assert ("restart" in {theirs for _, _, theirs in found}) is skip  # strict: the refused Chaos Orb ends the rules there, no divergence
