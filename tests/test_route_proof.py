@@ -82,13 +82,12 @@ def test_a_plan_whose_search_was_stopped_is_the_best_found_never_the_cheapest(r1
     assert fields["Route"].lines[0].text == "Best plan found" and section.title == "Best plan found"
     proof = fields["Proof"]
     assert proof.tone == "warn"
-    # the one proof sentence (OR-59, #1576): best found, and how many actions were searched to the end with the plan (the closed and the beaten
-    # batch), of the actions offered over every batch (`EnvelopeInfo.offered`)
+    # the one proof sentence (OR-59, #1576): best found; what was considered by the methods, never a count of crafts (#2147)
     assert proof.lines[0].text == (
-        "Best plan found, not proved to be the cheapest: the search ran out of time or memory after checking only 3 of the 12 crafts this "
-        "planner can use on this item fully checked in combination with this plan (the groups are under \"How the methods were searched\"), so "
-        "a cheaper plan that uses the other crafts may exist."
+        "Best plan found, not proved to be the cheapest: the search ran out of time or memory before it finished checking every method "
+        "offered on this item together with this plan, so a cheaper plan may exist; the methods it did not check to the end are listed below."
     )
+    assert (proof_words(plan).open, proof_words(plan).tried_together) == (12, 3)  # the counts stay the JSON's figures
     words = every_word(fields, leaves)
     assert "Cheapest" not in words and "within the stated gap" not in words and "1%" not in proof.lines[0].text
     for label, line in leaves:
@@ -118,11 +117,9 @@ def test_a_plan_proved_within_the_gap_says_the_gap_and_the_figure_in_the_terms_o
 
     proof = fields["Proof"].lines[0].text
     assert fields["Proof"].tone == ""
-    assert proof in (
-        f"Proved: no cheaper plan exists, to within 1% of the crafting cost, among all {proof_words(plan).open:,} crafts this planner can use on this "
-        "item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.",
-        "Proved: no cheaper plan exists, to within 1% of the crafting cost, among every craft this planner can use on this item, searched together "
-        "to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper.",
+    assert proof == (
+        "Proved: no cheaper plan exists, to within 1% of the crafting cost, among every method offered on this item, each checked to the end. "
+        "Methods it cannot use yet are listed below, and one of them could be cheaper."
     )
     floor = next(line for label, line in leaves if label == "How the methods were searched").text  # the figure is said with the batches
     assert money(lower + start) in floor and money(lower) in floor and money(start) in floor
@@ -143,7 +140,8 @@ def test_an_exact_plan_is_the_cheapest_of_the_methods_searched(r12):
     plan = searched(r12, (), exact=True, within=None, stopped=None)
     _, fields, _ = goal(plan)
     assert fields["Proof"].lines[0].text == (
-        f"Proved: no cheaper plan exists among all {len(plan.offers):,} crafts this planner can use on this item, every one checked to the end. Methods it cannot use yet are listed below the prices, and one of them could be cheaper."
+        "Proved: no cheaper plan exists among every method offered on this item, each checked to the end. Methods it cannot use yet are listed "
+        "below, and one of them could be cheaper."
     )
 
 
