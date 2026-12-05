@@ -1262,6 +1262,15 @@ def _make_plan(
         kept_orbs = {d.action for d in donors}
         priced = fold(tuple(p for p in priced if p not in awakened or p.offer.action in kept_orbs), donors)
         limits += left_out + donor_limits(donors, donor_base_cost(unfolded))
+        dropped = {p.offer.action for p in awakened} - kept_orbs
+        if dropped:  # an orb left out reads nothing of the target's states: they stop telling apart what only it reads (#1005)
+            # an enabled Awakener's Orb makes the states tell every influence mod apart by mod (`Reads.influenced`); kept for an orb the
+            # plan never takes, that multiplies the labels of every draw (a Warlord Sceptre's listing draw: 4 labels to 48) and the
+            # search can run out of memory inside the first kernel at the start
+            enabled = [action for action in enabled if action not in dropped]
+            awakened = tuple(p for p in awakened if p.offer.action in kept_orbs)
+            abstraction = model()
+            start = abstraction.compress(listing or target.start_item)
     refusal = pattern_refusal(abstraction) if not axes else "the plan reads a rule axis"  # searched per reading below (#589, #1111)
     # "auto" is the envelope search wherever its bound can be built (#535), a plan a given route is judged against included: the route is evaluated on
     # its own reach, as objects or packed (#829, #986). The number of offers decides nothing (#829): the fossil sets take the envelope search with or
