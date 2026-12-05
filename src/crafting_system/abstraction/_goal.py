@@ -26,7 +26,7 @@ class Wanted:
     crafted mod.
 
     `tier_ok` is what the tier limit means in the game data (ticket #457): the mods of `mod_ids` whose natural tier on
-    the base the leaf accepts (a mod with no natural tier is never in it), or None when the leaf asks no tier (a `mod:`
+    the base the leaf accepts and the Elevated version of each (#1225; any other mod with no natural tier is never in it), or None when the leaf asks no tier (a `mod:`
     leaf, a leaf that limits a roll and no tier). A target's leaf arrives with it resolved; a leaf built by hand with a
     `min_tier` is resolved by the `Abstraction` that gets it (`Goal.resolved`). `status_of` reads `tier_ok` and nothing else
     of the tier.
