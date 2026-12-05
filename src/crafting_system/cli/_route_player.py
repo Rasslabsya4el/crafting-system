@@ -265,7 +265,8 @@ def _way(outcome) -> tuple:
 class ImprintWays:
     """What the usual path needs of a plan that imprints (#1758): the rows that make an imprint (`made`) and that restore one
     (`restores`), whether the item holds one imprint at most (`one_held`), and per row and per whether the item holds an imprint, the
-    shares of its ways on (`ways[(row, held)]`: `(to, "")` for a step, `(None, "done")` for the finished item, `(row, AGAIN)` for a use
+    shares of its ways on (`ways[(row, held)]`: `(to, "")` for a step (the first finish step where the mods are made and the plan has
+    finish steps), `(None, "done")` for the finished item, `(row, AGAIN)` for a use
     that stays), weighed over the items a use leaves that hold an imprint or not. The rows that make or restore an imprint have none:
     their way on is the row's own."""
 
@@ -294,23 +295,27 @@ def imprint_ways(view) -> ImprintWays | None:
             held_counts.add(move.held)
     if not made:
         return None
+    # the finished mods go on to the finish steps where the plan has any, as the row's own list says (`_View.outcomes`)
+    finish = getattr(view, "finish_row", None)
+    done = (finish, "") if finish is not None else (None, "done")
     ways: dict[tuple[int, bool], dict[tuple, float]] = {}
     for step in view.flow.steps:
-        if step.action is None or step.number in moves:
+        if step.action is None or step.number in moves or step.action.label == RESTART:
+            continue
+        if any(len(edge.shares) != len(edge.states) for edge in step.edges):  # no per-item shares: the ways as the page lists them
             continue
         for edge in step.edges:
-            if len(edge.shares) != len(edge.states):  # no per-item shares: the step's ways are said as the page lists them
-                break
-            if edge.to == step.number:
+            if edge.kind == "goal" or edge.to is None:
+                key = done
+            elif edge.to == step.number:
                 key = (step.number + 1, AGAIN)
-            elif edge.kind == "goal" or edge.to is None:
-                key = (None, "done")
             else:
                 key = (edge.to + 1, "")
             for state, share in zip(edge.states, edge.shares):
                 held = bool(getattr(state, "imprints", ()))
                 at = ways.setdefault((step.number + 1, held), {})
                 at[key] = at.get(key, 0.0) + share
+    # a restart keeps what the item holds of imprints as the planner holds them (its landings keep them): the path's item keeps its state
     return ImprintWays(frozenset(made), frozenset(restores), held_counts == {1}, ways)
 
 

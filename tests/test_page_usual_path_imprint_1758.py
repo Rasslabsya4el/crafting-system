@@ -103,3 +103,42 @@ def test_a_plan_with_no_imprint_keeps_the_path_of_its_rows():
     rows = [_row(1, "Buy"), *[_row(n, "Roll", [_out(0.7, n + 1), _out(0.3, 2)]) for n in range(2, 7)], _row(7, "Finish", [_out(1.0, None, "done")])]
     assert usual_path(rows, None) == usual_path(rows)
     assert usual_path(rows).startswith("Usual path: steps 2 → 3 → 4 → 5 → 6 → 7 → done.")
+
+
+def _flow_view(finish_row):
+    """A hand-made flow of three steps (numbered from 0, rows from 1): step 1 rolls (a goal, a way to step 2 and a stay), step 2 imprints,
+    step 3 rolls with an edge that has no per-item shares."""
+    from types import SimpleNamespace
+
+    from crafting_system.actions.contract import ImprintMove
+    from crafting_system.cli._route_flow import Edge, Step
+
+    free, held = SimpleNamespace(imprints=()), SimpleNamespace(imprints=("an imprint",))
+    roll, imprint, other = SimpleNamespace(label="roll"), SimpleNamespace(label="imprint"), SimpleNamespace(label="other")
+    moves = {"roll": None, "imprint": ImprintMove(restore=False, index=None, held=1), "other": None}
+    steps = (
+        Step(0, (), None, "start", (), None, None),
+        Step(1, (), roll, None, (Edge("goal", None, 0.2, (free, held), shares=(0.15, 0.05)), Edge("forward", 2, 0.5, (free,), shares=(0.5,)), Edge("again", 1, 0.3, (held,), shares=(0.3,))), 1.0, 1.0),
+        Step(2, (), imprint, None, (Edge("forward", 1, 1.0, (held,), shares=(1.0,)),), 1.0, 1.0),
+        Step(3, (), other, None, (Edge("forward", 1, 0.5, (free,), shares=(0.5,)), Edge("forward", 2, 0.5, (free,))), 1.0, 1.0),
+    )
+    plan = SimpleNamespace(offer_of=lambda action: SimpleNamespace(offer=SimpleNamespace(action=SimpleNamespace(imprint_move=lambda: moves[action.label]))))
+    return SimpleNamespace(flow=SimpleNamespace(steps=steps), plan=plan, finish_row=finish_row)
+
+
+def test_the_finished_items_go_to_the_finish_steps_where_the_plan_has_them_as_the_row_s_list_says():
+    """checker: a goal edge read as "done" where the row's list says "go to step N" (the finish steps) would end the path unsaid."""
+    from crafting_system.cli._route_player import imprint_ways
+
+    ways = imprint_ways(_flow_view(finish_row=6))
+    assert ways.made == {3} and ways.restores == frozenset() and ways.one_held
+    assert ways.ways[(2, False)] == {(6, ""): 0.15, (3, ""): 0.5}
+    assert ways.ways[(2, True)] == {(6, ""): 0.05, (2, "use it again"): 0.3}
+    assert imprint_ways(_flow_view(finish_row=None)).ways[(2, False)][(None, "done")] == 0.15
+
+
+def test_a_step_with_an_edge_of_no_per_item_shares_is_read_from_the_row_s_list_whole():
+    from crafting_system.cli._route_player import imprint_ways
+
+    ways = imprint_ways(_flow_view(finish_row=None)).ways
+    assert (4, False) not in ways and (4, True) not in ways
