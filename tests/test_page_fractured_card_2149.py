@@ -35,7 +35,7 @@ start: given
 """
 PRICES = (("Fracturing Orb", 1.0), ("Exalted Orb", 1.0), ("Orb of Annulment", 2.0))
 METHODS = ("fracturing-orb", "exalted-orb", "annulment-orb")
-DIFFER = "not the same"
+DIFFER = "fractured mod"
 
 
 @pytest.fixture(scope="module")
@@ -76,10 +76,32 @@ def test_a_card_whose_items_fracture_different_mods_says_it_once_and_marks_no_ro
 
 def test_the_line_names_each_fractured_mod_and_whether_every_item_holds_one():
     life, cold = "+(130-144) to maximum Life", "+(46-48)% to Cold Resistance"
-    assert fractured_line([(life,), (cold,)]) == (f"each item holds one fractured mod, not the same one on every item: {life} or {cold}; what an item holds fractured stays on it",)
-    assert fractured_line([(life,), (cold,), ()])[0].startswith("some items hold a fractured mod, and not the same one: ")
-    # two fractured mods on one item (the model allows it; the Fracturing Orb never leaves two): never "each item holds one"
+    assert fractured_line([(life,), (cold,)]) == (f"one fractured mod on each item, which one differs: {life} or {cold}; a fractured mod stays on the item",)
+    assert fractured_line([(life,), (cold,), ()]) == (f"one fractured mod on some items, none on the others: {life} or {cold}; a fractured mod stays on the item",)
+    # two fractured mods on one item (the model allows it; the Fracturing Orb never leaves two): never "one fractured mod"
     junk = "an unwanted mod"
-    assert fractured_line([(junk, junk), (cold,)]) == (f"the items hold fractured mods, not the same ones on every item: {cold} or {junk}; what an item holds fractured stays on it",)
+    assert fractured_line([(junk, junk), (cold,)]) == (f"fractured mods on the items, which differ: {cold} or {junk}; a fractured mod stays on the item",)
     assert fractured_line([(life,), (life,), ()]) == ()  # one mod: its row says "fractured on some of these items"
     assert fractured_line([(), ()]) == ()
+
+
+def test_a_side_where_each_item_holds_one_of_several_fractured_mods_names_them_in_one_fractured_slot(cards):
+    """Every item one fractured wanted mod on one side, not the same: one slot "one of A / B" marked fractured, and no line (the slot says
+    it). The invented belt's cards always join some items with no fractured mod, so they carry the line; R13's page has such slots."""
+    for card in cards:
+        fractured = [slot for slot in (*card.prefixes, *card.suffixes) if "fractured" in slot.marks and slot.text.startswith("one of")]
+        if fractured and not any("fractured" in slot.marks for slot in (*card.prefixes, *card.suffixes) if slot not in fractured):
+            assert not _lines(card), card
+
+
+def test_the_one_of_slot_takes_the_fractured_row_of_each_item_from_its_own_rows():
+    from crafting_system.cli._route_card import Slot, _fractured_one_of
+
+    fire = Slot("+(46-48)% to Fire Resistance", "wanted", ("fractured",), "T1")
+    cold = Slot("+(46-48)% to Cold Resistance", "wanted", ("fractured",), "T1")
+    junk = Slot("any mod", "any")
+    rows, rest, said = _fractured_one_of([], [[fire, junk], [cold]])
+    assert said and rows == [Slot("one of +(46-48)% to Cold Resistance / +(46-48)% to Fire Resistance", "wanted", ("fractured",), "T1")]
+    assert rest == [[junk], []]
+    assert _fractured_one_of([], [[fire], []])[2] is False  # an item with none on this side: the card's line says it
+
