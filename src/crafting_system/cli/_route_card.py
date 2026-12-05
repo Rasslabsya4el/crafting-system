@@ -86,6 +86,7 @@ from crafting_system.abstraction._kinds import kind_tags
 from crafting_system.actions import OutOfScopeError, crafted_limit_of, forced_mod_id, tiers_of
 from crafting_system.data import GameData, Mod
 from crafting_system.items import (
+    accepted_by_tier,
     EldritchSide,
     ExplicitMod,
     ImplicitMod,
@@ -589,7 +590,8 @@ def _leaf_slot(
             return side, spanned, _tier_list(found)
     # the figures of the tiers the note accepts, not "#" (#1531: R11's "#% increased Evasion Rating · T3 or better", where the player looks
     # for the rolls); only the accepted tiers are spanned, and only a ladder with no gap (a gap would span a tier not accepted)
-    accepted = [mod_id for mod_id in candidates if mod_id in tiers and (min_tier is None or tiers[mod_id] <= min_tier)]
+    taken_ids = candidates if min_tier is None or tier_ok is not None else accepted_by_tier(data, base_id, item_level or MAX_ITEM_LEVEL, frozenset(candidates), min_tier, tiers)
+    accepted = [mod_id for mod_id in candidates if mod_id in tiers and mod_id in taken_ids]  # the tier rule is the one in `items.tiers`
     taken = sorted({tiers[mod_id] for mod_id in accepted})
     if note != "any tier" and taken and taken[-1] - taken[0] + 1 == len(taken):
         texts = list(dict.fromkeys(mod_text_of(data.mods[mod_id]) for mod_id in accepted))
