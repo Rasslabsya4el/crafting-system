@@ -21,11 +21,15 @@ from influence_support import INFLUENCE_DATA
 from test_awakener_search import DATA, PLANNER_PRICES, RESTART_PRICE, _ring_target
 from test_growth import MAGIC, _entry, _names, _table
 
+from crafting_system.budget import Budget
 from crafting_system.planner import _growth
 from crafting_system.planner._plan import make_plan
 from crafting_system.prices.price_file import PriceEntry, PriceFile, Provenance
 from crafting_system.targets import parse_target
 
+# a time net on every planner run of this module (a stop, never a cut: each run takes about 2 s on Linux, exact, gap 0), so a run that cannot
+# end fails at the net instead of holding a CI shard to its timeout
+NET = Budget(aim_seconds=None, seconds=120.0, memory_mb=None, gap=0.0)
 SEED = "the seed: the cheapest methods for each wanted mod, by cost over chance"
 
 
@@ -81,7 +85,7 @@ def test_through_the_planner_the_seed_round_holds_the_orb_and_what_its_donor_nee
     the plan, which uses the orb, and the rounds after it make it no cheaper. With the rule taken out (`brought` empty), the seed holds no orb
     and its round makes no plan: the plan came from the orb's own round, the last."""
     data, target, prices = _ring(start)
-    plan = make_plan(data, target, prices, start_price=RESTART_PRICE, with_risk=False)
+    plan = make_plan(data, target, prices, start_price=RESTART_PRICE, with_risk=False, budget=NET)
     seed = plan.search.widening[0]
     assert seed.growth == SEED and any(label.startswith("Awakener's Orb") for label in seed.kinds)  # (a growth round's record names its labels)
     assert {"Orb of Transmutation", "Regal Orb"} <= set(seed.kinds)  # the donor's moves: a Normal base, made magic, then rare
@@ -89,7 +93,7 @@ def test_through_the_planner_the_seed_round_holds_the_orb_and_what_its_donor_nee
     assert _orb_in(plan.solution.policy)
 
     monkeypatch.setattr(_growth.OfferTable, "brought", lambda self: set())
-    without = make_plan(data, target, prices, start_price=RESTART_PRICE, with_risk=False)
+    without = make_plan(data, target, prices, start_price=RESTART_PRICE, with_risk=False, budget=NET)
     first = without.search.widening[0]
     assert first.growth == SEED and not any(label.startswith("Awakener's Orb") for label in first.kinds) and first.status == "no plan"
     assert without.mean_remaining == pytest.approx(plan.mean_remaining, rel=1e-9)  # the same plan, from the orb's round at the end
