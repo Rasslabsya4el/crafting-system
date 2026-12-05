@@ -128,3 +128,19 @@ def test_through_the_entry_the_floors_keep_the_lock_line(target, floors_on, monk
     without = _plan(target).mean_remaining
     assert without == pytest.approx(20.93, abs=0.01)
     assert with_floors == pytest.approx(without, rel=1e-6)
+
+
+def test_with_no_offer_that_erases_the_junk_the_lock_stays_a_craft_and_a_locked_state_keeps_its_class(target, floors_on):
+    """The bench alone: no offer keeps of the item what a lock keeps (`_offer_kinds.erases`), so the lock changes nothing an offer does. It
+    stays a craft of pbar 0, and a state that holds it is of the belt's shape outside E as any other (the plan buys listings until one opens
+    into the goal)."""
+    _plan(dataclasses.replace(target, actions=("bench-craft",)))
+    floors = next(f for f in floors_on if any("Cannot Be Changed" in entry.priced.label for entry in f.entries))
+    assert not floors.erasing
+    lock = next(entry for entry in floors.entries if "Cannot Be Changed" in entry.priced.label)
+    assert lock.kind != TERMINAL and lock.pbar == 0
+    ab = floors.ab
+    life = ExplicitMod("IncreasedLife3", (47,))
+    state = ab.compress(Item(base_id=BELT, item_level=84, rarity=Rarity.RARE, mods=(life, ExplicitMod(LOCK, (1,), crafted=True))))
+    assert not floors.locked(state.fractured, state.slots)
+    assert floors.klass(state.flags, state.fractured, state.status, state.imprints, state.slots) == OUTSIDE

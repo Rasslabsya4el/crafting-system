@@ -632,6 +632,7 @@ def floor_kind(data, item: Item, offer: PricedOffer, erasing: bool) -> tuple[str
     """The kind of an offer to the floors: `_kind_of`'s, but TERMINAL for a craft that may add a lock when an offer erases the junk (`erasing`,
     `erases`; THE LOCKS, #1243). The growth reads `_kind_of` as it is: a lock craft is a craft to it."""
     kind, named = _kind_of(data, item, offer)
+    # a veiled choice's mods are its named ones or the unveiled pool (`_kind_of`), in which no lock is (a lock is a bench craft's, premise (8))
     if erasing and kind in NAMING and any(is_lock(data.mods[mod_id]) for mod_id in named if mod_id in data.mods):
         return TERMINAL, frozenset()
     return kind, named
