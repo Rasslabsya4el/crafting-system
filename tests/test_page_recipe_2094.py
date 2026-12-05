@@ -192,3 +192,11 @@ def test_a_search_time_that_is_no_number_of_seconds_is_refused(planned, tmp_path
 
     with pytest.raises(SystemExit):
         main(["page", str(path), "--out", str(tmp_path / "p.html"), "--recipe-seconds", seconds], data=DATA)
+
+
+def test_a_draft_file_that_is_not_there_is_one_error_line(planned, tmp_path: Path, capsys):
+    plan, target = planned
+    path = save_plan(tmp_path / "two.plan", plan, target, DATA, "two.yaml")
+
+    assert main(["page", str(path), "--out", str(tmp_path / "p.html"), "--recipe", str(tmp_path / "none.json")], data=DATA) == 1
+    assert "Error:" in capsys.readouterr().err

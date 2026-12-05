@@ -47,6 +47,9 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
         parser.error("--recipe-seconds must be a number of seconds, 0 or more")
     try:
         draft = _draft(args.recipe)
+    except OSError as error:  # a --recipe file that cannot be read
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     except (ValueError, KeyError, TypeError, IndexError) as error:  # a --recipe file that is not JSON, or JSON that is no draft
         print(f"Error: {args.recipe} is not a recipe draft (steps with id, action, catches, else, refused): {error}", file=sys.stderr)
         return 1
