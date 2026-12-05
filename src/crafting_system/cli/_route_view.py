@@ -114,7 +114,7 @@ from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
 from ._route_html import render_page
-from ._route_recipe import RecipeView
+from ._route_recipe import RecipeView, with_start_row
 from ._limit_words import display_text, fossil_name, group_words, page_limits, player_words, state_line_text
 from ._route_proof import PROOF, Proof, group_title, page_line, page_words, proof_of
 from ._route_tiers import TierLine, tier_lines
@@ -3376,7 +3376,7 @@ class _View:
                 words += "; " + "; ".join(reasons)
         else:
             words = price.source
-        words = _player_source(words)
+        words = plain_base_names(self.data, _player_source(words))  # a base by its game name, never its id (#553, #2260: R09's "[BootsAtlas1]")
         if not _DATE.search(words):
             words += "; no date recorded: check the trade site before you buy"
         return words
@@ -5818,6 +5818,8 @@ def route_page(
     wider = any_base_words(buy) if plan.start_price.searched is not None else None
     if recipe is not None and buy is not None:  # the recipe's buy line links the same trade search as the full plan's buy step
         recipe = replace(recipe, buy_url=buy.url)
+    if recipe is not None:  # and names the item that search and its price are of, with the full plan's figures a player acts on (#2260)
+        recipe = with_start_row(recipe, policy)
     return render_page(Page(page_title(data, plan.asked_target, wider), sections, recipe))
 
 

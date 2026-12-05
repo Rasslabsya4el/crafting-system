@@ -26,6 +26,7 @@ from datetime import date
 from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, SEARCH_KEPT, STRANDS, method_of, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text, uses_text
+from crafting_system.targets import plain_base_names
 
 from ._limit_words import STAGE_OPENINGS
 from ._marking import PRICE_CLAIM, approximate_inputs, approximate_page_line
@@ -567,7 +568,7 @@ def estimate_lines(view, uses: tuple[PriceUse, ...]) -> list[str]:
         if use.marks:
             name = view.start_words() if use.name == view.plan.start_price.name else view.plan_name(use.name) or use.name
             reasons = "; ".join(mark.reason for mark in use.marks)
-            lines.append(player_text(f"{name} {view.money(use.chaos)}: {reasons}. Source: {use.source}."))
+            lines.append(plain_base_names(view.data, player_text(f"{name} {view.money(use.chaos)}: {reasons}. Source: {use.source}.")))  # no base id (#2260)
     dated: dict[str, list[str]] = {}
     for use in uses:
         found = _DATE.findall(use.source)
