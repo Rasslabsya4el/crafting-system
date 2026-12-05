@@ -157,7 +157,7 @@ from .model import (
     Target,
 )
 from .parse import parse_target_text
-from .start_buy import StartBuyError, base_in_words, base_item_line_name, base_line_name, buy_spec_of, is_name_only_source, ninja_line_name, plain_base_names, shared_name_refusal, start_price_key
+from .start_buy import StartBuyError, base_in_words, base_item_line_name, base_line_name, buy_spec_of, is_name_only_source, ninja_line_name, page_buy_spec, plain_base_names, shared_name_refusal, start_price_key
 
 __all__ = [
     "Condition",
@@ -187,6 +187,7 @@ __all__ = [
     "level_groups",
     "load_target",
     "ninja_line_name",
+    "page_buy_spec",
     "parse_target",
     "plain_base_names",
     "refusal_at",
