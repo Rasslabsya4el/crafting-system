@@ -168,6 +168,7 @@ def _one_stat(mod: Mod) -> bool:
 
 
 _LINE_ROLL = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")  # one rolled range of a line, its two ends as the text shows them
+_FIXED = re.compile(r"\d+(?:\.\d+)?")  # a fixed number of a line that shows no range
 
 
 def _line_stats(mod: Mod) -> list[list[int]]:
@@ -175,7 +176,8 @@ def _line_stats(mod: Mod) -> list[list[int]]:
 
     A range is the stat whose two ends it shows (the text writes "reduced" and "-" outside the numbers, so the ends are compared without sign);
     the ranges no stat shows so (a text that scales its stat: "Regenerate (5-7) Mana per second" for 300 to 420 a minute) take the rolled stats
-    left, in order. A text whose ranges and rolled stats do not pair so is refused.
+    left, in order. A text whose ranges and rolled stats do not pair so is refused. A line with no range shows the fixed stats its numbers equal
+    ("Adds 1 to 2 Physical Damage to Attacks", a tier whose two stats do not roll), so its minimum is that tier's too.
     """
     if mod.text is None:
         raise StartBuyError(f"the start mod {mod.id} has no text to search the trade site by")
@@ -191,7 +193,14 @@ def _line_stats(mod: Mod) -> list[list[int]]:
                 taken.add(index)
             row.append(index)
         found.append(row)
-    left = [i for i, stat in enumerate(mod.stats) if i not in taken and stat.min != stat.max]
+    for line, row in zip(mod.text.split("\n"), found, strict=True):  # a line of fixed numbers, "Adds 1 to 2 Physical Damage": its fixed stats
+        if not row:
+            for number in _FIXED.findall(_plain(line)):
+                index = next((i for i, stat in enumerate(mod.stats) if i not in taken and stat.min == stat.max != 0 and abs(stat.min) == abs(float(number))), None)
+                if index is not None:
+                    taken.add(index)
+                    row.append(index)
+    left =[i for i, stat in enumerate(mod.stats) if i not in taken and stat.min != stat.max]
     if sum(row.count(None) for row in found) != len(left):
         raise StartBuyError(f"the start mod {mod.id}: the rolled numbers of its text ({mod.text!r}) do not pair with its stats, so no minimum can be written")
     rest = iter(left)
@@ -209,7 +218,8 @@ def mod_buy_lines(mod: Mod, roll: tuple[int, ...] | None = None, *, fractured: b
       AVERAGE of the two numbers. The trade site is taken to compare such a stat's min with the mean of its two rolls; the repo holds no
       search of such a stat with a minimum that shows it (no saved trade answer filters one), so this is an open point (#2255): were the site
       to compare the first number, the filter would ask too much and find nothing, never a cheaper item of a lower tier.
-    * A line that shows no rolled number has no minimum (the mod's other line names the tier: "25% of Physical Damage Converted to Fire Damage").
+    * A line of fixed numbers is read the same way at those numbers ("Adds 1 to 2 ...": 1.5); a line that shows no stat's number has no
+      minimum (the mod's other line names the tier: "Regenerate 0.4% of Energy Shield per second" beside "+(44-47) to maximum Energy Shield").
     * A line of a hybrid is one filter each, so the search asks every line of the mod.
 
     Every line must be a stat of the trade site's list (`prices.trade_stats.recorded_trade_stats`, the site's own list, recorded), in its

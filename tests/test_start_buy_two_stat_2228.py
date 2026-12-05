@@ -21,7 +21,8 @@ from cli_support import R12, TODAY, price_file
 from targets_support import DATA
 
 from crafting_system.cli import main
-from crafting_system.prices.trade_query import BuyMod, build_query
+from crafting_system.prices.query_compare import other_item
+from crafting_system.prices.trade_query import BuyMod, BuySpec, StatFilter, build_query
 from crafting_system.prices.trade_stats import recorded_trade_stats, resolve_buy_mod
 from crafting_system.targets import buy_spec_of, load_target, mod_buy_lines
 
@@ -152,3 +153,17 @@ def test_a_start_with_a_hybrid_mod_is_planned_and_its_buy_step_names_both_filter
     assert "Attacks with this Weapon Penetrate #% Chaos Resistance (at least 4)" in page
     assert f'"id":"{CHAOS_STAT}","disabled":false,"value":{{"min":8}}' in page
     assert f'"id":"{PENETRATE_STAT}","disabled":false,"value":{{"min":4}}' in page
+
+
+def test_a_line_of_fixed_numbers_is_read_at_those_numbers():
+    # "Adds 1 to 5 Lightning Damage to Attacks": a tier whose two stats do not roll, (1 + 5) / 2 = 3 (checker of #2228)
+    assert mod_buy_lines(DATA.mods["AddedLightningDamage1"]) == (("Adds 1 to 5 Lightning Damage to Attacks", 3),)
+
+
+def test_a_stored_search_is_compared_when_a_line_has_no_minimum_beside_one_that_has():
+    # a hybrid's line that shows no stat's number has no minimum; the comparison of a stored search sorted None beside a number and failed
+    spec = BuySpec(name="x", base_type="Paua Amulet", rarity="rare", mods=(BuyMod("+(44-47) to maximum Energy Shield", 44), BuyMod("Regenerate 0.4% of Energy Shield per second")))
+    filters = [StatFilter("explicit.stat_1", min=44), StatFilter("explicit.stat_2")]
+    assert other_item(spec, build_query(spec, filters).body()) is None
+    lower = [StatFilter("explicit.stat_1", min=40), StatFilter("explicit.stat_2")]
+    assert other_item(spec, build_query(spec, lower).body()) == "price taken for a wider item (a lower minimum)"
