@@ -1425,6 +1425,11 @@ def _side_implicit(at: int, grades: Sequence[int]) -> tuple[str, str]:
     return text, _grades([grade for grade in grades if grade])
 
 
+def implicit_side_name(at: int) -> str:
+    """The side of the Eldritch pair at place `at`, as the card's mark names it: "searing exarch", "eater of worlds"."""
+    return SIDE_NAMES[_ELDRITCH_ORDER[at]]
+
+
 def implicit_row_words(data: GameData, wish: ImplicitRequirement | None, at: int, held: str, grades: Sequence[int] = ()) -> str:
     """An Eldritch implicit as a row of a step's list says it, in the card's words (#1056): `held` "met", the wish with what it asks as the
     target's card says it ("#% chance to Avoid being Shocked · roll 40 or more"); "below", the wish with "a lower grade or roll than asked";
@@ -1438,13 +1443,17 @@ def implicit_row_words(data: GameData, wish: ImplicitRequirement | None, at: int
 
 
 def _grades(grades: Sequence[int]) -> str:
-    """The grades an Eldritch side holds, in words: "grade 3 (Grand)", "grade 2 or 3"."""
+    """The grades an Eldritch side holds, in words, each with the name the item's text shows: "grade 3 (Grand)", "grade 2 or 3 (Greater or
+    Grand)", "grade 4 to 6 (Exceptional to Perfect)" (crafter on #1056: "grade 4, 5 or 6" left the player to map numbers to names). No
+    comma: a card's note parts are parted by commas."""
     grades = sorted(set(grades))
     if not grades:
         return ""
     if len(grades) == 1:
         return f"grade {grades[0]} ({GRADE_NAMES[grades[0]]})"
-    return f"grade {', '.join(map(str, grades[:-1]))} or {grades[-1]}"
+    if len(grades) > 2 and grades[-1] - grades[0] == len(grades) - 1:  # a run of grades
+        return f"grade {grades[0]} to {grades[-1]} ({GRADE_NAMES[grades[0]]} to {GRADE_NAMES[grades[-1]]})"
+    return f"grade {' or '.join(map(str, grades))} ({' or '.join(GRADE_NAMES[grade] for grade in grades)})"
 
 
 def _fractured_one_of(rows: list[Slot], rest: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]], bool]:
