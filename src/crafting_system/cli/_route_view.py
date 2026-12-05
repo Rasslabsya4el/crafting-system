@@ -592,6 +592,11 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
 _TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
+# what the plan guarantees on every item a step is used on, where the action needs it (#1718: readers took R13's Fracturing Orb and R11's bench
+# craft for illegal steps, though no item the plan sends there breaks the rule)
+FRACTURE_MET = "Every item that comes here holds {held} mods (at least the {need} the orb needs) and no fractured mod, so the orb always works on it."
+BENCH_JOINED = "; every item that comes here has one, so the bench always takes the craft."
+ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix, so it always adds a mod."
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
@@ -4010,7 +4015,8 @@ class _View:
             if adds.crafted and adds.named and len(adds.named) == 1:
                 mod_id = next(iter(adds.named))
                 side = self.data.mods[mod_id].generation_type if mod_id in self.data.mods else "slot"
-                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}.")
+                room = side in ("prefix", "suffix") and self._all_free(step, 0 if side == "prefix" else 1)
+                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}" + (BENCH_JOINED if room else "."))
         move = priced.offer.action.imprint_move() if priced.offer.action is not None else None
         if move is not None and self._one_imprint_held():  # one imprint held (#2119): the joined step and the restore say what the imprint is
             lines.append(IMPRINT_RESTORE_DOES if move.restore else IMPRINT_DOES)
@@ -4021,7 +4027,36 @@ class _View:
                     lines.append("On every item that comes here the suffixes are full, so it adds a prefix.")
                 elif all(slots[0] == 0 and slots[1] > 0 for slots in free):
                     lines.append("On every item that comes here the prefixes are full, so it adds a suffix.")
+                elif label != "Regal Orb" and all(sum(slots) > 0 for slots in free):  # the orb's need, met on every item (#1718: readers doubted it was)
+                    lines.append(ROOM_FOR_ONE)
+        lines += self.guaranteed_lines(step, priced)
         return lines
+
+    def guaranteed_lines(self, step: Step, priced) -> list[str]:
+        """What the plan guarantees on every item that comes to `step`, where the step's action needs it and a player may doubt it: the mods a
+        Fracturing Orb needs (at least 4, none fractured) by the count the items hold (#1718: readers called R13's and R04's Fracturing Orb
+        steps illegal as written, though the plan only sends items that meet the rule; a bench craft's free slot is said on its own line,
+        `BENCH_JOINED`, and an added mod's room by `ROOM_FOR_ONE`). Empty where the items are not known mod by mod or the rule does not hold
+        on all of them."""
+        from crafting_system.actions.fracture import MIN_MODS, FracturingOrb
+
+        action = priced.offer.action
+        states = list(step.states)
+        if not states or not self.reader.tracked:
+            return []
+        if isinstance(action, FracturingOrb):
+            counts = [len(state.slots) + len(state.fractured) for state in states]
+            if min(counts) >= MIN_MODS and not any(state.fractured for state in states):
+                low, high = min(counts), max(counts)
+                held = f"{low}" if low == high else f"{low} to {high}"
+                return [FRACTURE_MET.format(held=held, need=MIN_MODS)]
+            return []
+        return []
+
+    def _all_free(self, step: Step, at: int) -> bool:
+        """Whether every item that comes to `step` has a free slot on side `at` (0 prefix, 1 suffix), known mod by mod (`_free_slots`)."""
+        free = [self._free_slots(state) for state in step.states]
+        return bool(free) and all(slots is not None and slots[at] > 0 for slots in free)
 
     def _leaf_mod_ids(self) -> list[frozenset[str]]:
         found = self.__dict__.get("_leaf_ids")
