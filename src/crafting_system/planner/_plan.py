@@ -1336,6 +1336,7 @@ def _make_plan(
             keeper = None if round_call is None else round_call.keeper
             if keeper is not None and donors:  # donors were solved on the round's own states (`_awakener`): it builds its own
                 keeper.drop()
+                keeper = None  # nor is its own build kept: it was made on the donors' states
             elif keeper is not None:  # a growth round: it runs on the kept model's abstraction when that model serves it (`_kept`, #2051)
                 abstraction, start = keeper.take(abstraction, start, listing or target.start_item, pattern_offers(offered))
             try:
