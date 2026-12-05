@@ -62,6 +62,13 @@ def classic_offers(patch) -> None:
     patch.setattr(corrupted, "DEFAULT_CORRUPTING_KINDS", dict(CLASSIC_CORRUPTING_KINDS))
 
 
+def mods_only(target: Target) -> Target:
+    """`target` without its catalyst quality: the mods the search plans, for a test of that search. R13 asks 16% Abrasive quality since #1301
+    made it plannable (a finish after the mods), and the 2026-10-31 and 2026-11-10 price files hold no catalyst price, so there the target
+    with its quality is refused."""
+    return dataclasses.replace(target, quality=None)
+
+
 def r12_named(data=DATA) -> Target:
     """The R12 target with `R12_KINDS` named in its `actions:`."""
     return dataclasses.replace(load_target(R12, data), actions=R12_KINDS)

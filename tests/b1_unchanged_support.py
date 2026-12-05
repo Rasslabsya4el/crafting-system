@@ -32,6 +32,10 @@ TARGETS = (
     "r13-life-resist-belt",
 )
 KERNELS_PER_ROUTE = 40
+# R13's target asks the 16% Abrasive quality of the guide's picture since #1301 made it plannable: the catalyst it brings is one more offer,
+# limit and kernel, none of B1's. Its mods are fingerprinted from its file without the quality (`tests/real_targets/mods_alone/`), which
+# gives the fingerprint of before byte for byte.
+MODS_ALONE = {"r13-life-resist-belt": ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"}
 
 
 def _digest(value) -> str:
@@ -47,7 +51,7 @@ def _kernel_of(ab: Abstraction, start, action):
 
 
 def route_fingerprint(data, stem: str) -> dict:
-    target = load_target(ROOT / "examples" / "targets" / f"{stem}.yaml", data)
+    target = load_target(MODS_ALONE.get(stem, ROOT / "examples" / "targets" / f"{stem}.yaml"), data)
     goal = Goal.from_target(target)
     chosen = offers_for(data, goal, target.base_id, target.start_item, target.actions)
     offers = [[offer.label, sorted(offer.resources.items()), offer.tag, offer.shares] for offer in chosen.offers]

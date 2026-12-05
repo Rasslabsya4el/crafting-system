@@ -32,7 +32,9 @@ CLASSIC_OFFERS = True  # tests/conftest.py: this module plans with `cli_support.
 
 ROOT = Path(__file__).resolve().parents[1]
 PRICES = ROOT / "tests" / "fixtures" / "prices" / "routes-allflame-2026-07-31.json"
-TARGET_R13 = ROOT / "examples" / "targets" / "r13-life-resist-belt.yaml"
+# R13 without its 16% Abrasive quality (`tests/real_targets/mods_alone/r13-life-resist-belt.yaml`): these are tests of the mods search, and
+# the research model they are checked against judges the mods alone
+TARGET_R13 = ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"
 TOLERANCE = 1e-9
 
 

@@ -56,7 +56,8 @@ def test_r13_needs_only_item_level_84_for_its_tier_1_resistances(data):
 
     assert target.item_level == 86
     assert (options.floor.level, options.floor.kind) == (84, "derived")
-    assert spans(options) == [(84, 84), (85, 85), (86, 100)]
+    # 86 alone, not 86-100, since R13 asks quality: a catalyst's gain falls with the level, so each level is its own group (`targets/floor.py`; #2236)
+    assert spans(options) == [(84, 84), (85, 85), (86, 86)]
     binding = options.floor.binding
     assert binding is not None and binding.level == 84 and binding.source == "pool"
     assert "FireResistance tier 1" in binding.label and "ColdResistance tier 1" in binding.label
