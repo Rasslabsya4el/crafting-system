@@ -204,8 +204,7 @@ from crafting_system.abstraction import (
     declared_bounds,
     reach_bound,
 )
-from crafting_system.actions import NotApplicableError, OutOfScopeError, holds_placeholder, placeholder_mods, unveil_pool_mods
-from crafting_system.actions.metamods import is_lock
+from crafting_system.actions import NotApplicableError, OutOfScopeError, holds_placeholder, is_lock, placeholder_mods, unveil_pool_mods
 from crafting_system.data import GameData
 from crafting_system.items import Item
 
