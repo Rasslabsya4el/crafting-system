@@ -6,6 +6,7 @@ an unknown label, and once known it would have been said as taken by "no item ma
 not prove; it is now said as a listing gap. A label no item of any influence takes stays "labels-not-reached" (#2120).
 """
 
+import pytest
 from items_support import item, roll
 from limits_support import only
 from test_cli_offers import BELT, LIFE, PRICED_DATA
@@ -37,3 +38,23 @@ def test_a_label_no_item_of_any_influence_takes_stays_out_of_reach():
 
     assert only(left.limits, "labels-not-reached").labels == ("Whispering Essence of Hatred",)
     assert only(left.limits, "kinds-model-gap").labels == (INFLUENCE_REFORGE,)
+
+
+FLASK = "Metadata/Items/Flasks/FlaskLife1"
+JEWEL = "Metadata/Items/Jewels/JewelInt"  # Cobalt Jewel
+
+
+@pytest.mark.parametrize("base_id", [FLASK, JEWEL])
+def test_a_class_that_takes_no_influence_is_never_probed_with_one(base_id):
+    """Checker on #2128: a flask or a jewel holds no influence, so a label only an influenced item takes is unknown there, as before, and a
+    misspelt label is refused as unknown, never as a model gap of an influenced probe."""
+    from abstraction_support import real_game_data
+
+    from crafting_system.items import Item, Rarity
+    from crafting_system.planner._offers import _influenced, unmodelled_labels
+
+    data = real_game_data()
+    start = Item.build(data, base_id=base_id, rarity=Rarity.MAGIC, mods=(), item_level=84)
+
+    assert not list(_influenced(data, [start]))
+    assert unmodelled_labels(data, start, [INFLUENCE_REFORGE, "no such label"]) == (INFLUENCE_REFORGE, "no such label")

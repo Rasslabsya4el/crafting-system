@@ -16,6 +16,7 @@ from itertools import combinations, product
 from crafting_system.abstraction import Goal, Status, status_of
 from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
+from crafting_system.actions.pool import item_tags
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
 from crafting_system.prices import CHAOS_ORB, DIVINE_ORB, PriceFile, planned_price, standing_defaults
@@ -778,7 +779,10 @@ def taken_with_influence(
     wanted = frozenset(labels)
     found: set[str] = set()
     for probe in _influenced(data, reached_items(data, start_item, kind_names, label_names)):
-        found |= {action.label(data) for action in _listed_at(data, probe, frozenset(), wanted)} & wanted
+        try:
+            found |= {action.label(data) for action in _listed_at(data, probe, frozenset(), wanted)} & wanted
+        except (NotApplicableError, OutOfScopeError, ItemError, ValueError):  # a probe the model cannot list: it proves nothing either way
+            continue
         if found >= wanted:
             break
     return tuple(sorted(found))
@@ -1044,20 +1048,27 @@ def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str]) -
     usable = {entry.name for entry in kinds(planner_only=True)}
     known = {action.label(data) for probe in _probe_items(data, start_item) for action in catalog(data, probe, planner_only=True, names=usable)}
     if asked - known:  # an action listed for an item's influences (a Harvest Reforge Influence) is one of the base's too (#2128 point 1)
-        known |= {action.label(data) for probe in _influenced(data, _probe_items(data, start_item)) for action in catalog(data, probe, planner_only=True, names=usable)}
+        for probe in _influenced(data, _probe_items(data, start_item)):
+            try:
+                known |= {action.label(data) for action in catalog(data, probe, planner_only=True, names=usable)}
+            except (NotApplicableError, OutOfScopeError, ItemError, ValueError):  # a probe the model cannot list: it proves nothing either way
+                continue
     return tuple(sorted(asked - known))
 
 
 def _influenced(data: GameData, items: Iterable[Item]) -> Iterator[Item]:
-    """Each of `items` with each influence it lacks added, where the item model takes it."""
+    """Each of `items` with each influence it lacks added, where the item can hold it: the item model takes it and the item's class takes an
+    influence (`actions.pool.item_tags`: a flask or a jewel holds none, so it yields nothing)."""
     for each in items:
         for influence in Influence:
             if influence in each.influences:
                 continue
             try:
-                yield each.changed(data, influences=each.influences | {influence})
-            except (ItemError, ValueError):  # an item that cannot hold this influence
+                probe = each.changed(data, influences=each.influences | {influence})
+                item_tags(data, probe)  # refuses a class that takes no influence
+            except (ItemError, ValueError, OutOfScopeError):  # an item that cannot hold this influence
                 continue
+            yield probe
 
 
 def _split_names(data: GameData, start_item: Item, names: Collection[str] | None) -> tuple[frozenset[str] | None, frozenset[str]]:
