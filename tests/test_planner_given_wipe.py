@@ -149,3 +149,29 @@ def test_the_page_says_the_wipe_as_a_start_over_on_the_same_item_at_the_scouring
     assert "Start over on the same item: Orb of Scouring, back to the start item" in text
     assert "1 × Orb of Scouring 0.05 c" in text
     assert "bought again" not in text and "give the item up" not in text and "a new one is" not in text
+
+
+def test_where_the_wipe_is_illegal_the_search_leaves_its_tips_dead_ends_and_never_uses_it(monkeypatch):
+    """The search's upper side with a restart legal at some states only: with Alchemy and Chaos the plan needs no restart, so a wipe made
+    illegal everywhere gives exactly the plan with no restart at all (an unpriced Scouring), one illegal at half the states a mean between that
+    and the plan with the wipe everywhere it is legal."""
+    from crafting_system.planner import _envelope_plan, _plan, _prune
+
+    methods = PlanSettings(recipe_starts=False, methods=("alchemy-orb", "chaos-orb"))
+    target = given_normal_start()
+    free = plan_target(DATA, target, prices(), methods).mean_remaining
+    none = plan_target(DATA, target, prices(None), methods).mean_remaining
+    assert free < none
+
+    def patched(keep):
+        def at(abstraction, action, state, start):
+            return restarts_at(abstraction, action, state, start) and (not isinstance(action, WipeToStart) or keep(state))
+
+        for module in (_envelope_plan, _plan, _prune):
+            monkeypatch.setattr(module, "restarts_at", at)
+
+    patched(lambda state: False)
+    assert plan_target(DATA, target, prices(), methods).mean_remaining == pytest.approx(none, rel=1e-9)
+    patched(lambda state: hash(state) % 2 == 0)
+    half = plan_target(DATA, target, prices(), methods).mean_remaining
+    assert free * (1 - 1e-9) <= half <= none * (1 + 1e-9)

@@ -758,7 +758,7 @@ def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
             _limits.SOLVE,
             "The search was stopped",
             f"{info.stopped}, after {info.rounds:,} rounds and {info.expanded:,} states looked at"
-            + ("; the plan restarts from the start item wherever the search had not looked" if info.restarts else "")
+            + ("; the plan restarts from the start item wherever the search had not looked and the restart can be used" if info.restarts else "")
             + ("; the cost of the last plan it had could not be worked out to a certified figure, so the plan shown is the one before it" if info.held else ""),
             f"The plan is not shown to be the best: it costs {info.upper:,.2f} Chaos on average after the start item, the average of the plan shown itself. "
             + mean_error_text(info)
