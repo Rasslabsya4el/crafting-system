@@ -1,14 +1,11 @@
-"""The rounds keep their pattern model from one round to the next: the growth's and the queue's after it (#2051, board #1434 H94, H101).
+"""The growth keeps its pattern model across rounds (#2051, board #1434 H94).
 
 Each growth round (`_rounds.widen`) built its bound from nothing, though most rounds offer what the round before offered and a few offers
-more or fewer: on R20 four rounds of about 1,000 s each rebuilt the same 4,000 keys, and after the growth 22 rounds of the queue (the plan's
-support and one group, a dozen offers) each built from nothing and stopped at a third of them (H101). A `KeptModel` lives for one run of
-the rounds (`_rounds.widen`: the growth and the queue after it) and holds the builder
+more or fewer: on R20 four rounds of about 1,000 s each rebuilt the same 4,000 keys. A `KeptModel` lives for one growth and holds the builder
 of the last round whose bound was built on the plain path (no offers' floors, no pieces: `_pattern_bound.pattern_lower_bound`), with the
 abstraction and the start it was built on.
 
-A round on the plain path asks it for its abstraction (`take`) before its search; a round on the offers' floors (many offers) or counted in
-pieces neither asks nor drops it, and the kept model waits for the next plain round. The kept builder serves the round when:
+A round asks it for its abstraction (`take`) before its search. The kept builder serves the round when:
 
 * the abstraction keeps it (`abstraction._keeping.keeps`): enabling the round's actions on the kept abstraction changes no key or kernel it made,
   whether the round's own states are the same or coarser;
@@ -24,10 +21,8 @@ the search reads are the model's by construction. It runs on a copy of it that s
 (the model gaps and prunings its search meets), so a plan says only what its own round met. The bound is the kept builder extended by the
 offers it lacks, its rows masked to the round's offers (the offer numbers renumbered to their positions in the round), and solved as the
 plain path solves its model. A key reached only through a dropped offer stays, unreachable: it changes no value the round reaches. Not
-served, the round builds its own and the kept builder waits for a later round: the round's own plain build replaces it once complete. Before
-H101 a refused round let it go (one builder in memory), and on R20 one refused group after the growth (a veiled or a fracturing method)
-would have left every later group to build from nothing, each stopped at a third of the keys; the cost is the kept builder's memory beside
-the round's own build, under the same net. An extension that a net stops or that raises leaves offers built at some keys only: the kept builder is let go, and a stopped
+served, the kept builder is let go before the round builds (two never sit in memory), and the round's own complete plain build is kept in
+its place. An extension that a net stops or that raises leaves offers built at some keys only: the kept builder is let go, and a stopped
 one's bound is the start alone (every key a tip at the cheapest offer), a lower bound all the same.
 
 What the size rule leaves out, said here: a key the added offers find is given every offer the builder holds, the dropped ones too, so the
@@ -50,11 +45,11 @@ from crafting_system.abstraction._keeping import FINER, enable, keeps
 from crafting_system.abstraction._packed_rows import Held, Rows
 from crafting_system.abstraction._pattern import CHOICE, PatternBuilder, PatternModel, PatternOffer, Ruin
 
-KEEPS = True  # the rounds keep their model from round to round (#2051); False: every round builds its bound from nothing
+KEEPS = True  # the growth keeps its model across rounds (#2051); False: every round builds its bound from nothing
 
 
 class KeptModel:
-    """The pattern builder the rounds keep from one to the next (see the module text)."""
+    """The pattern builder a growth keeps from round to round (see the module text)."""
 
     def __init__(self, say: Callable[[str], None] | None = None) -> None:
         self.say = say or (lambda _text: None)
@@ -110,9 +105,9 @@ class KeptModel:
         return mine, kept_start
 
     def _refuse(self, why: str, own: Abstraction, start: CompressedState) -> tuple[Abstraction, CompressedState]:
-        """The round builds its own bound; the kept model stays for a later round (its own build replaces it once complete, `adopt`)."""
         self.verdicts.append(why)
-        self.say(f"kept model: not used, {why}; the bound is built from nothing, the kept model waits (asked in {time.perf_counter() - self.asked:.1f} s)")
+        self.say(f"kept model: not used, {why}; the bound is built from nothing (asked in {time.perf_counter() - self.asked:.1f} s)")
+        self.drop()
         return own, start
 
     def _sizes(self, offers: Sequence[PatternOffer], adding: int) -> tuple[int, int]:

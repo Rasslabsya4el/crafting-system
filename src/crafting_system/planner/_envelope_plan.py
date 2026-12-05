@@ -552,7 +552,7 @@ def envelope_result(
     `watch` is told where the search stands after the first plan and after each round (`_envelope.Standing`: the best plan's cost so far and the
     figure no plan can cost less than). `goal`, when given, is the set of states that end the search in place of the abstraction's goal, a subset of
     it (a donor's want, `_awakener`, #832). `beaten_at` is the certified upper figure of a plan the caller holds (`_rounds`): the search raises
-    `Beaten` once no plan of `offers` can cost less (`Search`). `keeper` is the model the rounds keep from one to the next (`_kept`, #2051).
+    `Beaten` once no plan of `offers` can cost less (`Search`). `keeper` is the model a growth keeps across its rounds (`_kept`, #2051).
 
     Raises `OutOfScopeError` when the bound cannot be built for this abstraction (`pattern_refusal`: none since #833, which
     gave the imprints members; a roll limit and a Divine Orb since #830, an unveil offer since #828), `NoPolicy` when no policy reaches the goal, or the net stopped the search before one closed and the start is given, and

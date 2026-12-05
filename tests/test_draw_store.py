@@ -35,7 +35,7 @@ from crafting_system.abstraction import _prime
 from crafting_system.actions import draw
 from crafting_system.actions.draw import DrawStore, exact_distribution, exact_distributions, floating, guaranteed_candidates, shared_draws, sharing
 from crafting_system.items import Side
-from crafting_system.planner import _kept, _offers, _rounds, plan_target
+from crafting_system.planner import _offers, _rounds, plan_target
 from crafting_system.planner import _plan as planner_plan
 from crafting_system.planner._pattern_bound import pattern_lower_bound
 
@@ -137,17 +137,11 @@ def _read(plan):
 def test_through_the_entry_no_round_of_a_plan_makes_a_draw_an_earlier_round_made(tmp_path, data, monkeypatch, states):  # noqa: F811
     opened, without = _rounds_by_hand(monkeypatch)
     target = _target(tmp_path, data)
-    with monkeypatch.context() as patch:  # every round builds its own bound (#2051's kept model off): each asks its draws again
-        patch.setattr(_kept, "KEEPS", False)
-        rebuilt = plan_target(data, target, _prices(), _settings(states))
+    plan = plan_target(data, target, _prices(), _settings(states))
     (store,) = opened  # one store for the plan and all its rounds
+    assert len(plan.search.widening) >= 3 and all(record.status == _rounds.CLOSED for record in plan.search.widening)
     assert len(set(store.keys)) == len(store.keys) == store.walks  # no walk was made twice in the plan
     assert store.hits > store.walks  # the rounds after the first asked more draws from the store than the plan made in all
-    plan = plan_target(data, target, _prices(), _settings(states))
-    kept = opened[1]  # with the kept model (#2051) a later round extends the model the rounds before built and asks fewer draws again
-    assert len(plan.search.widening) >= 3 and all(record.status == _rounds.CLOSED for record in plan.search.widening)
-    assert len(set(kept.keys)) == len(kept.keys) == kept.walks <= store.walks  # still no walk twice, and none the rebuilt rounds did not make
-    assert _read(plan) == _read(rebuilt)
     assert shared_draws() is None  # the plan closed its store
     without()
     alone = plan_target(data, target, _prices(), _settings(states))

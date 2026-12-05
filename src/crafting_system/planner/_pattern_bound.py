@@ -208,7 +208,7 @@ def pattern_lower_bound(
     (`PatternBound.table`). `closes` (a round with a plan in hand) says whether a figure at the start already ends the round, by the search's own
     rule (`_envelope.Search._beaten`): when the table's value at the start does, no model is grown and the start is a tip (phase "table").
 
-    `keeper` (a round of the rounds, `_kept`, #2051): a bound on the plain path (no offers' floors, no pieces) extends the builder it keeps when `keeper.take`
+    `keeper` (a growth round, `_kept`, #2051): a bound on the plain path (no offers' floors, no pieces) extends the builder it keeps when `keeper.take`
     gave the round its abstraction, and a complete plain build from nothing is kept for the next round.
     """
     say = progress or (lambda _text: None)
@@ -216,7 +216,8 @@ def pattern_lower_bound(
     began = time.perf_counter()
     plain = not (item is not None and len(priced) >= MIN_OFFERS) and pieces is None
     if keeper is not None and not plain:
-        keeper = None  # only a plain build is kept (its builder holds every offer at every key); the kept one waits for a later round
+        keeper.drop()  # only a plain build is kept: its builder holds every offer at every key
+        keeper = None
     if keeper is not None and keeper.serves(abstraction):
         return _kept_bound(keeper, all_offers, priced, stop, refuse_above, say, began)
     clock = stop  # the net of the clock and memory: the table's (`missing_mods_table`), which counts no pieces
@@ -318,7 +319,7 @@ def pattern_lower_bound(
             if model.stopped is not None or floors is None or not (outside or holders):  # every offer built at every key: nothing can join
                 phase = "table" if floors_stopped == TABLE_CLOSED else "floors" if floors_stopped else "model" if model.stopped else "complete"
                 if keeper is not None and model.stopped is None:
-                    keeper.adopt(builder, abstraction)  # a later round may extend it (`_kept`, #2051)
+                    keeper.adopt(builder, abstraction)  # the next growth round may extend it (`_kept`, #2051)
                 return _bound(model, value, float(solved.error_bound), phases, began, order, floors, rounds, model.stopped, phase, tally, watched, holders.copy(), table=table)
             try:
                 needs, limits = _binding(graph, solved, model, floors, outside, holders, say)

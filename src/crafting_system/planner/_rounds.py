@@ -124,7 +124,7 @@ from dataclasses import dataclass, replace
 
 from crafting_system.budget import BudgetExceeded, stage
 
-from . import _limits
+from . import _kept, _limits
 from ._envelope import YIELDED, Beaten, reaches
 from ._limits import Limit, WITHIN_GAP
 
@@ -201,7 +201,7 @@ class RoundCall:
     # the seconds its share is at least, within the time left (`NEXT_KEEPS`, #1944): set for a round with a plan in hand after a round that ran
     # over its share, on the clock; None: its share is the time left over the rounds left
     floor: float | None = None
-    keeper: object | None = None  # the model the rounds keep from one to the next (`_kept.KeptModel`, #2051): the growth's and the queue's after it
+    keeper: object | None = None  # a growth round: the model the growth keeps across its rounds (`_kept.KeptModel`, #2051)
 
 
 @dataclass(frozen=True)
@@ -400,7 +400,6 @@ def widen(
     release: Callable[[object], None] | None = None,
     grow=None,
     end_gap: Callable[[], float] | None = None,
-    keeper=None,
 ) -> Widened:
     """Run the rounds of `groups` over `offers` (see the module text). `run(round_offers, call)` makes a round's plan (raising what `_make_plan`
     raises, or `Beaten`); `upper_of(plan)` is its certified upper figure, `mean_of(plan)` its mean, `ended(plan)` its status and reason;
@@ -411,8 +410,7 @@ def widen(
     by it (`by_floor`). `release(plan)`, when given, is called on each finished round's plan before the next round: it lets go of what the
     plan holds and no later round, nor the answer, needs (#1076: `_plan`'s drops the memos of the plan's abstraction). `end_gap()`, when given,
     is the gap the search's own rule allows once the rounds end (`_plan.end_gap`: the run's gap only past its aim, OR-39), with which a stopped
-    round set aside is read against the final plan (`beaten_later`, #1559); without it, to the certified 1e-6 only. `keeper` (`_kept.KeptModel`,
-    #2051) is the pattern model kept from round to round, handed to every round, the growth's and the queue's after it; the caller lets it go."""
+    round set aside is read against the final plan (`beaten_later`, #1559); without it, to the certified 1e-6 only."""
     if meter is not None:
         left, measure = meter.left, meter.now
     else:
@@ -487,6 +485,7 @@ def widen(
     if grow is not None:
         unit = "seconds" if meter is None else meter.unit
         step = grow.seed()
+        keeper = _kept.KeptModel(grow.say) if _kept.KEEPS else None  # the growth's model, kept from round to round (#2051)
         while step is not None:
             positions, why = step
             if (time_left := left()) is not None and time_left <= 0.0:
@@ -537,6 +536,8 @@ def widen(
             if (still := left()) is not None and still <= 0.0:
                 break  # the run's net is spent: the next step is not read (its reading asks the net and would only meet it, #1566)
             step = _read_step(grow, ends)  # a growth that ends still runs its later group once (`_growth`, #1440)
+        if keeper is not None:
+            keeper.drop()  # the rounds after the growth build their own (their offers are the base and a group: floors, many offers)
         grown = best is not None  # (with no plan in hand the rounds below are main's, from their first)
         if best is not None:
             base = sorted(grow.support(best) | grow.asked)
@@ -578,14 +579,14 @@ def widen(
         cut = best_upper  # the figure this round is cut against (`_price_cut`): it proves no more than that
         least = floor_of(time_left, searches) if best is not None else None
         call = RoundCall(searches, best_upper, k == 0 and not grown, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
-                         blind=blind, floor=least, keeper=keeper)  # fmt: skip
+                         blind=blind, floor=least)  # fmt: skip
         share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
-        say(f"group round {len(records) + 1}: {', '.join(group.kinds)}: {len(chosen)} offers"
+        _say(f"group round {len(records) + 1}: {', '.join(group.kinds)}: {len(chosen)} offers"
              + ("" if share is None else f", share {share:,.0f} {unit}") + f": {sorted({getattr(o, 'label', str(o)) for o in chosen})}")
         plan, status, reason, lower, upper, within, touched, failed, shown = attempt(chosen, call, give_way)
         over = overran(share, began)
         error, proof = error or failed, proof or shown
-        say(f"group round {len(records) + 1}: {status}, plan {upper}, lower {lower}, best {best_mean} ({clock_now() - began:.1f} s)")
+        _say(f"group round {len(records) + 1}: {status}, plan {upper}, lower {lower}, best {best_mean} ({clock_now() - began:.1f} s)")
         if status == STOPPED and blind is not None and reason.startswith(YIELDED):
             gave_way.append((-1, group))  # (its record's place is set below)
         if plan is not None:
@@ -809,7 +810,7 @@ READING_STAGE = "the reading of the methods the next round of the growth adds"  
 READING_KEPT = "the growth ended there, and the plan in hand is kept"
 
 
-def say(text: str) -> None:
+def _say(text: str) -> None:
     """A line for a measuring script (`_packed.PROGRESS`, never set by the library): a round of the queue after the growth, named by its group."""
     from . import _packed
 
