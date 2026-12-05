@@ -393,12 +393,13 @@ def listing_draw(
     as any orb is (OR-16, OR-43); an orb with no price there leaves the free draw, and the plan's limits say the orb is unpriced. With
     `scoured_from` too (the price buys an item of another rarity or of any, in words, #1537) an Orb of Scouring comes before that orb, paid alike.
     """
+    fractured = bool(listing.mods)  # a fractured Rare listing (#656): the draw carries OR-43's approximate claim
     if normal_base and prices is not None:
-        paid = open_listing(rarity, paid=True, scoured_from=scoured_from)
+        paid = open_listing(rarity, paid=True, scoured_from=scoured_from, fractured=fractured)
         found, _ = price_offers((offer_of(paid, paid.label(data), data, listing, shares=False),), prices, price_source)
         if found:
             return found[0]
-    action = open_listing(rarity)
+    action = open_listing(rarity, fractured=fractured)
     paid = [entry.cost for entry in priced if entry.offer.resources and entry.cost > 0]  # the actions that cost something, not the free ones
     free_cost = DRAW_COST_SHARE * min(paid) if paid else FREE_ACTION_SHARE
     return PricedOffer(offer_of(action, action.label(data), data, listing, shares=False), free_cost, ())
