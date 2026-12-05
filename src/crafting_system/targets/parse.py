@@ -38,6 +38,7 @@ from crafting_system.items import (
     Sockets,
     VeilOfferError,
     accepted_by_tier,
+    elevated_versions,
     class_maximum,
     eldritch_grade,
     eldritch_side,
@@ -198,8 +199,11 @@ class _Ladder:
         return self._table
 
     def accepted(self, mod_ids: frozenset[str], min_tier: int | str | None) -> frozenset[str]:
-        """The mods of `mod_ids` whose natural tier the leaf accepts (`items.accepted_by_tier`)."""
-        return accepted_by_tier(self.data, self.base_id, self.item_level, mod_ids, min_tier, self.tiers())
+        """The mods a tier leaf accepts (`items.accepted_by_tier`): those of `mod_ids` whose natural tier the leaf accepts, and the Elevated
+        version of each (#1225), which joins the leaf's mods also where its selector does not name it (a stat text: the Elevated mod's text
+        often has a line more)."""
+        widened = mod_ids | elevated_versions(self.data, mod_ids)
+        return accepted_by_tier(self.data, self.base_id, self.item_level, widened, min_tier, self.tiers())
 
 
 class _Reader:
@@ -478,6 +482,8 @@ class _Reader:
         if "min_roll" in entry:
             min_roll = self.read_min_roll(entry, f"{path}.min_roll", mod_ids)
         tier_ok = self.tier_ok(entry, mod_ids, stat, min_tier, any_tier, min_roll)
+        if tier_ok is not None:  # the Elevated versions a tier leaf accepts are mods of the leaf (#1225): `status_of` reads `mod_ids` first
+            mod_ids = mod_ids | tier_ok
         return Requirement(family, stat, mod_ids, min_tier, min_roll, not_crafted, tier_ok, any_tier)
 
     def tier_ok(

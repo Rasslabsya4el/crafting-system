@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from crafting_system.data import GameData, Mod
+from crafting_system.data.elevated import load_elevated
 from crafting_system.rules import get_rule
 
 from .errors import TierError, UnknownBaseError, UnknownModError
@@ -131,18 +132,31 @@ def accepted_by_tier(
     min_tier: int | str | None,
     tiers: Mapping[str, int] | None = None,
 ) -> frozenset[str]:
-    """The mods of `mod_ids` that a tier leaf accepts, by their natural tier on the base; a mod with no natural tier is never in it.
+    """The mods of `mod_ids` that a tier leaf accepts: those whose natural tier on the base the leaf accepts, and the Elevated version of each.
 
     `min_tier` is a number k (natural tier k or better), `ANY_TIER` (every natural tier) or None (the OR-1 default: the top tier
     of the mod's ladder that `item_level` allows). `tiers` is as in `natural_tiers`.
+
+    An Elevated mod has no natural tier (an Orb of Dominance makes it from a top-tier mod, no draw rolls it), and it is strictly better than
+    the mod it comes from: a tier leaf accepts it when it accepts that mod and it is one of `mod_ids` (#1225, ADR-0030; the mapping of
+    `data/elevated.json`, `elevated_versions`). Any other mod with no natural tier is never in it.
     """
     natural = natural_tiers(data, base_id, tiers)
     if min_tier is None:
         top = top_tiers(data, natural, item_level)
-        return frozenset(mod_id for mod_id in mod_ids if mod_id in top and natural[mod_id] <= top[mod_id])
-    if min_tier == ANY_TIER:
-        return frozenset(mod_id for mod_id in mod_ids if mod_id in natural)
-    return frozenset(mod_id for mod_id in mod_ids if mod_id in natural and natural[mod_id] <= min_tier)
+        found = frozenset(mod_id for mod_id in mod_ids if mod_id in top and natural[mod_id] <= top[mod_id])
+    elif min_tier == ANY_TIER:
+        found = frozenset(mod_id for mod_id in mod_ids if mod_id in natural)
+    else:
+        found = frozenset(mod_id for mod_id in mod_ids if mod_id in natural and natural[mod_id] <= min_tier)
+    return found | (elevated_versions(data, found) & mod_ids)
+
+
+def elevated_versions(data: GameData, mod_ids: frozenset[str]) -> frozenset[str]:
+    """The Elevated version of each mod of `mod_ids` that has one, by the committed mapping (`data/elevated.json`, `ElevatedMods.for_data`):
+    nothing for an export the mapping was not made for. A tier leaf's selector takes them in with the mods they come from (`targets.parse`)."""
+    mapping = load_elevated().for_data(data)
+    return frozenset(mapping[mod_id] for mod_id in mod_ids if mod_id in mapping)
 
 
 def below_on_ladder(tiers: Mapping[str, int], mod_id: str, other_id: str) -> bool:

@@ -18,8 +18,12 @@ Keys (unknown keys are errors, with a close-match hint):
                             # accepts every tier of the natural ladder and is written only where the guide accepts any tier (OR-4),
                             # with the guide quoted in a comment. Without `min_tier` (and without `mod:`, `min_roll` or a stat
                             # text that states its value) the leaf asks the top tier of its ladder at `item_level` (OR-1). The tier is
-                            # always the mod's natural tier in the game data: a bench craft, an essence-only, a veiled or an
-                            # Elevated mod has none and meets a tier leaf only through `mod:` (OR-2)
+                            # always the mod's natural tier in the game data: a bench craft, an essence-only or a veiled mod has
+                            # none and meets a tier leaf only through `mod:` (OR-2). An Elevated mod has none either, but a tier leaf
+                            # accepts the Elevated version of each mod it accepts (#1225, ADR-0030; `data/elevated.json`): it is
+                            # better than its top tier. To want the natural mod and not its Elevated version, name it with `mod:`;
+                            # to want the Elevated mod alone, name that with `mod:`. A `min_roll` is read on the mod's own values,
+                            # so an Elevated mod whose text has a line more than the leaf's mods does not meet a roll limit
         min_roll: 40        # optional: a number (single-stat mods) or a list, one number or null per stat
         not_crafted: true   # optional: true or false, default false
       - at_least: 2         # a "k of n" entry: 1 <= k <= len(of)

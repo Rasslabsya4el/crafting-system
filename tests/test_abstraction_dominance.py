@@ -7,7 +7,8 @@ item gets the Elder influence.
 * layer 1 (ADR-0019): for every concrete item that the Orb of Dominance, the influenced Exalted Orbs, the beast recipes and the Awakener's Orb reach from
   several starts, the kernel of the item's state equals the finished items of the action on it, compressed one by one and added up exactly
   (`abstraction_b2_support.check_layer_1`), for goals that name influence mods, their Elevated versions and a tier of a mixed family;
-* the Elevated tier: a top-tier mod becomes its Elevated version in the state, an Elevated mod stays one, and a requirement of the best tier is met by it;
+* the Elevated tier: a top-tier mod becomes its Elevated version in the state, an Elevated mod stays one, and a requirement of the best tier is met by it
+  (a tier leaf accepts the Elevated version of each mod it accepts, #1225);
 * what the state holds: an influence mod is the kind `$<mod id>` (also when its family holds ordinary mods), an ordinary mod of that family is not, and an
   item with no influence has the states it had;
 * a mod that becomes an influence mod when the item gets an influence is read again by the kept slot (`Abstraction._reread`).
@@ -52,8 +53,10 @@ from crafting_system.actions import (
     OrbOfDominance,
     OutOfScopeError,
 )
+from crafting_system.actions.pool import tiers_of
 from crafting_system.data import Weight
-from crafting_system.items import Influence, Rarity
+from crafting_system.data.elevated import ElevatedMods
+from crafting_system.items import Influence, Rarity, accepted_by_tier, tiers
 
 SHAPER, ELDER = Influence.SHAPER, Influence.ELDER
 LEVEL = 84
@@ -103,8 +106,10 @@ AWAKENERS = (AwakenersOrb(HELMET, LEVEL, ELDER, ELDER_S), AwakenersOrb(HELMET, L
 TOP_PREFIX = Wanted(frozenset({P3, P3_MAVEN}))  # the best Shaper prefix, or the Elevated one
 SHAPER_SUFFIX = Wanted(frozenset({S2, S2_MAVEN}))
 ELDER_SUFFIX = Wanted(frozenset({ELDER_S, ELDER_S_MAVEN}))
-# tier 1 of the mixed family: the best Shaper mod. Its Elevated version has no natural tier (OR-1), so a tier leaf does not count it.
-MIXED_BEST = Wanted(frozenset({MIX_S1, MIX_S2, MIX_S2_MAVEN}), min_tier=1, tier_ok=frozenset({MIX_S2}))
+# tier 1 of the mixed family: the best Shaper mod, or its Elevated version, which has no natural tier but is better (#1225, ADR-0030): a tier
+# leaf accepts the Elevated version of each mod it accepts. `test_a_top_tier_mod_becomes_its_elevated_version_and_that_still_meets_a_tier_leaf`
+# reads this `tier_ok` from the one tier rule (`items.tiers.accepted_by_tier`).
+MIXED_BEST = Wanted(frozenset({MIX_S1, MIX_S2, MIX_S2_MAVEN}), min_tier=1, tier_ok=frozenset({MIX_S2, MIX_S2_MAVEN}))
 GOAL = Goal((TOP_PREFIX, SHAPER_SUFFIX, ELDER_SUFFIX, MIXED_BEST))
 
 
@@ -183,7 +188,7 @@ def test_layer_1_of_every_influence_craft_together():
     assert any(len(held.influences) == 2 for held in items)  # the Awakener's Orb and the orbs reach items of two influences
 
 
-@pytest.mark.parametrize("goal", [Goal((TOP_PREFIX,)), Goal((MIXED_BEST, ELDER_SUFFIX)), Goal((Wanted(frozenset({P1, P2, P3, P3_MAVEN}), min_tier=2, tier_ok=frozenset({P2, P3})),))], ids=["one", "mixed_tier", "tier_two"])
+@pytest.mark.parametrize("goal", [Goal((TOP_PREFIX,)), Goal((MIXED_BEST, ELDER_SUFFIX)), Goal((Wanted(frozenset({P1, P2, P3, P3_MAVEN}), min_tier=2, tier_ok=frozenset({P2, P3, P3_MAVEN})),))], ids=["one", "mixed_tier", "tier_two"])
 def test_layer_1_for_other_goals(goal):
     actions = (DOMINANCE, *EXALTED, RECIPES[0])
     found = ability(actions, goal)
@@ -195,23 +200,29 @@ def test_layer_1_for_other_goals(goal):
 # --- the Elevated tier ---------------------------------------------------------------------------------------------------
 
 
-def test_a_top_tier_mod_becomes_its_elevated_version_and_that_no_longer_meets_a_tier_leaf():
+def test_a_top_tier_mod_becomes_its_elevated_version_and_that_still_meets_a_tier_leaf(monkeypatch):
+    # #1225: a tier leaf accepts the Elevated version of each mod it accepts, by the one tier rule, read here on the Shaper helmet's table
+    monkeypatch.setattr(tiers, "load_elevated", lambda: ElevatedMods(DATA.version, "fixture", dict(ELEVATED_ALL), ()))
+    table = tiers_of(DATA, item(rolled(MIX_S2, 1), influences={SHAPER}))
+    assert accepted_by_tier(DATA, HELMET, LEVEL, MIXED_BEST.mod_ids, 1, table) == MIXED_BEST.tier_ok == {MIX_S2, MIX_S2_MAVEN}
+    assert accepted_by_tier(DATA, HELMET, LEVEL, frozenset({MIX_S1, MIX_S2}), 1, table) == {MIX_S2}  # only a mod of the leaf is accepted
+    assert accepted_by_tier(DATA, HELMET, LEVEL, MIXED_BEST.mod_ids, None, table) == {MIX_S2, MIX_S2_MAVEN}  # the top tier of OR-1 too
     found = ability((DOMINANCE,), Goal((MIXED_BEST,)))
     start = found.compress(item(rolled(MIX_S2, 1), rolled(S1, 2), influences={SHAPER}))
     assert start.status == (Status.PASSING,)
-    after = found.kernel(start, DOMINANCE)  # removed S1 and upgraded the mixed top mod, or the other way round
-    assert sorted(float(chance) for chance in after.values()) == [0.5, 0.5]
-    elevated = [state for state in after if any(slot.kind == f"${MIX_S2_MAVEN}" for slot in state.slots)]
-    assert len(elevated) == 1 and elevated[0].status == (Status.BELOW,)  # an Elevated mod has no natural tier: it meets a tier leaf only by `mod:`
-    named = ability((DOMINANCE,), Goal((Wanted(frozenset({MIX_S2_MAVEN})),)))  # `mod:` names it: no tier is asked
+    after = found.kernel(start, DOMINANCE)  # removed S1 and upgraded the mixed top mod to its Elevated version, or the other way round
+    assert sorted((float(chance), state.status) for state, chance in after.items()) == [(0.5, (Status.ABSENT,)), (0.5, (Status.PASSING,))]
+    # the Elevated mod meets the leaf as tier 1 does, and Dominance upgrades each to the Elevated one: the state no longer tells them apart (#1238)
+    held = found.compress(item(rolled(MIX_S2_MAVEN, 1), rolled(S1, 2), influences={SHAPER}))
+    assert held == start and held.status == (Status.PASSING,)
+    assert found.kernel(held, DOMINANCE) == after
+    natural = ability((DOMINANCE,), Goal((Wanted(frozenset({MIX_S2})),)))  # `mod:` names the natural mod alone (OR-2): its Elevated one does not meet it
+    assert natural.compress(item(rolled(MIX_S2_MAVEN, 1), rolled(S1, 2), influences={SHAPER})).status == (Status.ABSENT,)
+    assert sorted(float(chance) for state, chance in natural.kernel(natural.compress(item(rolled(MIX_S2, 1), rolled(S1, 2), influences={SHAPER})), DOMINANCE).items()
+                  if state.status == (Status.PASSING,)) == []  # the upgrade loses it, the removal of MIX_S2 too
+    named = ability((DOMINANCE,), Goal((Wanted(frozenset({MIX_S2_MAVEN})),)))  # `mod:` names the Elevated mod: no tier is asked
     assert [state.status for state in named.kernel(named.compress(item(rolled(MIX_S2, 1), rolled(S1, 2), influences={SHAPER})), DOMINANCE)
             if any(slot.kind == f"${MIX_S2_MAVEN}" for slot in state.slots)] == [(Status.PASSING,)]
-    # an Elevated mod is upgraded to itself: the pick is still uniform and the state does not change
-    held = found.compress(item(rolled(MIX_S2_MAVEN, 1), rolled(S1, 2), influences={SHAPER}))
-    assert f"${MIX_S2_MAVEN}" in {slot.kind for slot in held.slots}
-    again = found.kernel(held, DOMINANCE)  # S1 removed and the Elevated mod stays, or the Elevated mod removed and S1 upgraded to S2
-    # the goal reads no S tier, so S1 and S2 are one group, named by S1 (#1238): the upgrade stays in it
-    assert {tuple(slot.kind for slot in state.slots) for state in again} == {(f"${MIX_S2_MAVEN}",), (f"${S1}",)}
 
 
 def test_the_elevated_mod_is_the_same_in_the_item_the_orb_makes_and_in_the_state_that_rebuilds_it():

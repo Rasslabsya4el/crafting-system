@@ -27,13 +27,13 @@ import dataclasses
 import datetime
 
 import pytest
-from influence_support import ELDER_S, ELEVATED, HELMET, INFLUENCE_DATA, P1, P2, P3, P3_MAVEN, PLAIN, S1, S2, S2_MAVEN
+from influence_support import ELDER_P, ELDER_S, ELEVATED, HELMET, INFLUENCE_DATA, P1, P2, P3, P3_MAVEN, PLAIN, S1, S2, S2_MAVEN
 from test_cli_offers import with_currency_names
 
 from crafting_system.abstraction import Goal
 from crafting_system.actions import catalog, influence
 from crafting_system.data.elevated import ElevatedMods
-from crafting_system.items import Influence
+from crafting_system.items import Influence, tiers
 from crafting_system.planner import PlanError, PlanSettings, plan_target
 from crafting_system.planner import _envelope, _limits
 from crafting_system.planner._offer_kinds import TERMINAL, _kind_of
@@ -72,6 +72,7 @@ def the_fixture_knows_its_elevated_mods(monkeypatch):
     # The committed mapping holds for the export it was made for (`ElevatedMods.for_data`); the fixture's own pairs stand in for it here.
     mapping = ElevatedMods(DATA.version, "fixture", dict(ELEVATED), ())
     monkeypatch.setattr(influence, "load_elevated", lambda: mapping)
+    monkeypatch.setattr(tiers, "load_elevated", lambda: mapping)  # the tier leaf's Elevated versions (#1225)
 
 
 def _prices(dominance: float) -> PriceFile:
@@ -120,6 +121,44 @@ def test_dominance_raises_the_top_tier_p3_to_its_elevated_version_at_8d_over_3_p
     plan = _plan(target, _prices(30.0), seen)
     assert plan.mean_remaining == pytest.approx(8 * 30.0 / 3 + S, rel=1e-9)
     assert seen[-1].lower == pytest.approx(8 * 30.0 / 3 + S, rel=1e-9)
+
+
+TIER_ONE = """\
+base: Contract Helmet
+item_level: 84
+influence: [shaper, elder]
+requirements:
+  - family: ContractHelmetShaperP
+    min_tier: 1
+  - family: ContractHelmetShaperS
+    min_tier: 1
+start_item:
+  rarity: rare
+  mods:
+{mods}
+start: bought
+"""
+
+
+def test_a_tier_one_leaf_is_met_by_the_elevated_version_dominance_makes_at_6d_plus_7s_over_2(tmp_path):
+    """#1225 (ADR-0030): a tier leaf accepts the Elevated version of each mod it accepts. The goal is tier 1 of the Shaper prefix (P3, or the
+    Elevated P3) and tier 1 of the Shaper suffix (S2, or the Elevated S2); the start holds P3, S1 and the Elder suffix and prefix (each top
+    tier: the orb makes them Elevated, and they stay of no use). A state is (S1 held, k Elder mods), n = 2 + k influenced mods, n(n-1) pairs:
+    removing P3 or S1 loses the goal (2/n: bought again, R = S + V); removing an Elder mod (k(n-1) pairs) and upgrading S1 meets it, and
+    upgrading P3 (to its Elevated version, which the leaf still accepts) or the other Elder mod leaves (S1, k - 1).
+      k = 2, n = 4: 1/6 met, 1/3 to k = 1, 1/2 lost.    k = 1, n = 3: 1/6 met, 1/6 to k = 0, 2/3 lost.    k = 0: no pair keeps both: R.
+    So W1 = d + (5/6)R (below R at these prices) and V = d + (1/3)W1 + (1/2)R = (4/3)d + (7/9)(S + V): V = 6d + (7/2)S, 235 at d = 10, S = 50.
+    With the Elevated P3 refused (before #1225) an upgrade of P3 loses the goal: V = d + (1/6)W1 + (2/3)R, V = 6d + (29/7)S, about 267.14."""
+    mods = ((P3, _low(P3)), (ELDER_P, _low(ELDER_P)), (S1, _low(S1)), (ELDER_S, _low(ELDER_S)))
+    path = tmp_path / "tier-one.yaml"
+    path.write_text(TIER_ONE.format(mods="\n".join(f"    - mod: {mod_id}\n      values: {list(values)}" for mod_id, values in mods)), encoding="utf-8")
+    target = dataclasses.replace(load_target(path, DATA), actions=METHODS)
+    prefix, suffix = target.requirements
+    assert prefix.tier_ok == {P3, P3_MAVEN} and suffix.tier_ok == {S2, S2_MAVEN}  # the one tier rule, with the Elevated versions
+    seen: list = []
+    plan = _plan(target, _prices(10.0), seen)
+    assert plan.mean_remaining == pytest.approx(6 * 10.0 + 3.5 * S, rel=1e-9)
+    assert seen[-1].lower == pytest.approx(6 * 10.0 + 3.5 * S, rel=1e-9)
 
 
 def test_an_item_with_one_influenced_mod_takes_no_orb(tmp_path):

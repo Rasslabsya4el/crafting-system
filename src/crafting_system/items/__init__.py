@@ -72,7 +72,7 @@ from .sockets import (
 )
 from .spawn import effective_weight, generation_factor, is_battle_royale, spawn_weight
 from .strands import MAX_MEMORY_STRANDS, has_memory_strands_line, memory_strands_line, read_memory_strands
-from .tiers import ANY_TIER, accepted_by_tier, mod_tier, natural_tiers, tier_table, top_tiers
+from .tiers import ANY_TIER, accepted_by_tier, elevated_versions, mod_tier, natural_tiers, tier_table, top_tiers
 from .veiled import GENERIC_PLACEHOLDERS, is_craftable_version, is_veiled_mod, placeholder_families, veiled_families
 
 __all__ = [
@@ -145,6 +145,7 @@ __all__ = [
     "memory_strands_line",
     "placeholder_families",
     "accepted_by_tier",
+    "elevated_versions",
     "mod_tier",
     "natural_tiers",
     "read_memory_strands",
