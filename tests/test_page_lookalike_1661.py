@@ -79,7 +79,7 @@ def test_a_named_mod_is_one_of_the_unwanted_mods_the_row_already_counts():
     assert _joined_said("two unwanted prefixes", "Attack Speed and an unwanted prefix that is A") == (
         "two unwanted prefixes and Attack Speed, one of the unwanted prefixes being A"
     )
-    assert _joined_said("no free suffix", "an unwanted prefix that is A") == "no free suffix and an unwanted prefix that is A"
+    assert _joined_said("no free suffix", "an unwanted prefix that is A") == "an unwanted prefix that is A, and no free suffix"  # what it lacks last (#1800)
     assert _joined_said("", "an unwanted prefix that is A") == "an unwanted prefix that is A"
 
 
