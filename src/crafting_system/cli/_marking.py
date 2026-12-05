@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 
-from crafting_system.abstraction import CompressedState
+from crafting_system.abstraction import CompressedState, Status
 from crafting_system.actions import grants_extra_crafted_slot
 from crafting_system.data import GameData
 from crafting_system.items import Metamod
@@ -225,13 +225,63 @@ def approximate_inputs(
     craft), so it is named here when the start item holds the enchantment and an action of the policy checks the limit; it leans
     to naming too many (the unsourced case is only the enchantment together with the multimod, ADR-0053).
     """
-    actions = []
+    actions, taken = [], []
     for state in policy_states(plan.start, policy, plan.is_goal):
         action = policy.get(state)
         if plan.is_goal(state) or action is None:
             continue
         actions.append(action)
-    return (*approximate_inputs_of(plan, actions, data), *price_inputs(uses if uses is not None else price_uses(plan, policy)))
+        taken.append((state, action))
+    unread = unread_claims(plan, taken, data)
+    found = tuple(item for item in approximate_inputs_of(plan, actions, data) if item.claim not in unread)
+    return (*found, *price_inputs(uses if uses is not None else price_uses(plan, policy)))
+
+
+CRAFTED_REROLL_CLAIM = get_rule("divine_orb.rerolls_crafted_mods").id
+HYBRID_REROLL_CLAIM = get_rule("divine_orb.hybrid_stats_roll_independently").id
+ODDS_CLAIMS = frozenset({get_rule("beastcraft.metamod_odds_uniform").id})  # how often each of several results comes: read only where there are several
+
+
+def unread_claims(plan: Plan, taken, data: GameData) -> set[str]:
+    """The claims an action cites that none of the items it is taken on reads (#1952, #1717): a Divine Orb's rule of crafted mods where no
+    such item holds a crafted mod, its rule of hybrid mods where none holds a hybrid one, and a rule of the odds among several results where
+    every such item has one result only (R24's Wild Bristle Matron, whose one metamod with room is Suffixes Cannot Be Changed: its page said
+    "cannot miss here" beside "adds each of them equally often ... a guess"). `taken` are the policy's (state, action) pairs."""
+    by_claim: dict[str, list] = {}
+    for state, action in taken:
+        craft = plan.offer_of(action).offer.action  # type: ignore[attr-defined]
+        for claim in craft.claims(data) & ({CRAFTED_REROLL_CLAIM, HYBRID_REROLL_CLAIM} | ODDS_CLAIMS):
+            by_claim.setdefault(claim, []).append((state, craft))
+    unread: set[str] = set()
+    for claim, pairs in by_claim.items():
+        if claim == CRAFTED_REROLL_CLAIM and not any(slot.crafted for state, _ in pairs for slot in state.slots):
+            unread.add(claim)
+        elif claim == HYBRID_REROLL_CLAIM and not any(_holds_hybrid(plan, state, data) for state, _ in pairs):
+            unread.add(claim)
+        elif claim in ODDS_CLAIMS and all(_one_result(plan, state, craft) for state, craft in pairs):
+            unread.add(claim)
+    return unread
+
+
+def _holds_hybrid(plan: Plan, state: CompressedState, data: GameData) -> bool:
+    """Whether an item of `state` may hold a mod of two or more stats (a hybrid): a mod it names, a fractured one, or a wanted mod it holds
+    whose mods include one. A mod held only as a count (one the target does not ask) is not read: its values decide nothing."""
+    def hybrid(mod_id: str) -> bool:
+        mod = data.mods.get(mod_id)
+        return mod is not None and len(mod.stats) > 1
+
+    if any(hybrid(slot.kind) for slot in state.slots) or any(hybrid(entry.mod_id) for entry in state.fractured):
+        return True
+    leaves = plan.abstraction.goal.leaves
+    return any(status is Status.PASSING and any(hybrid(mod_id) for mod_id in (getattr(leaves[i], "mod_ids", None) or ())) for i, status in enumerate(state.status))
+
+
+def _one_result(plan: Plan, state: CompressedState, craft) -> bool:
+    """Whether `craft` has one result on an item of `state` (an action the abstraction cannot run there counts as one of several)."""
+    try:
+        return len(plan.abstraction.kernel(state, craft)) == 1
+    except Exception:  # noqa: BLE001 - leans to naming the claim
+        return False
 
 
 PRICE_CLAIM = "price:"  # the id of an approximate input that is a price: "price:" and the price's name (#616, OR-23)

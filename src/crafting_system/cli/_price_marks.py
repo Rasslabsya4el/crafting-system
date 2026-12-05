@@ -217,7 +217,7 @@ def price_uses(
         found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance, listed), found=searched))
     for (goods, each, why, paid), counts_of in stand_ins.items():  # goods no price list holds, at a fixed price: approximate, no supply known (#1597)
         uses = math.fsum(per_label[label] * count for label, count in counts_of.items()) if per_label else None
-        mark = PriceMark(STAND_IN_FEE, "a stand-in price with no market behind it")
+        mark = PriceMark(STAND_IN_FEE, "a stand-in price, read from no listing")
         found.append(PriceUse(goods, each, why, None, uses, (mark,), paid_as=paid))
     return tuple(found)
 

@@ -211,7 +211,8 @@ def test_the_r12_goal_has_a_wanted_slot_per_requirement_on_its_side_and_the_rest
 def test_a_minimum_tier_is_the_note_as_that_tier_or_better():
     card = card_of_target(POOL, target_of(resist_leaf(min_tier=2)))
 
-    assert card.suffixes[0] == Slot(RESIST_TEXT, "wanted", note="T2 or better")
+    # the figures of the tiers it accepts, T1 (18-23) and T2 (12-17), not "#" nor T3's (6-11) (#1531: R11's "#% ... · T3 or better")
+    assert card.suffixes[0] == Slot("+(12-23)% to Lightning Resistance", "wanted", note="T2 or better")
 
 
 def test_a_leaf_with_one_possible_mod_keeps_the_exact_text_with_its_ranges_and_the_tier_of_the_mod():
@@ -363,7 +364,7 @@ def test_a_fractured_mod_the_state_names_by_an_essence_only_tier_reads_as_the_ti
 def test_a_slot_of_a_family_told_apart_reads_its_tiers_as_one_text_of_any_tier():
     row = stub_reader(*FAST).family(SimpleNamespace(side=Side.PREFIX, kind="Speed"))
 
-    assert row == Slot("#% increased Speed", "mod", (), "any tier")
+    assert row == Slot("(30-35)% increased Speed", "mod", (), "any tier")  # its figures from the lowest tier to the highest, not "#" (#1531)
 
 
 def test_a_fractured_mod_of_a_class_of_one_tier_keeps_its_text_and_the_state_named_mod_when_it_is_not_in_the_class():
@@ -793,8 +794,8 @@ def test_a_fixed_lowest_tier_beside_ranged_tiers_reads_as_their_one_text_and_onl
     reader.data.mods["FastJun"] = SimpleNamespace(**{**vars(reader.data.mods["Fast1"]), "id": "FastJun", "text": "40% increased Speed / 5% more Fun", "domain": "unveiled"})
     reader.data.mods["FastBench"] = SimpleNamespace(**{**vars(reader.data.mods["Fast1"]), "id": "FastBench", "text": "20% increased Speed / crafted", "domain": "crafted"})
     reader.tiers.update(FastJun=1, FastBench=1)
-    # a line of any tier: no figure tells the tiers apart for it, so the fixed tiers are said once (R24's Movement Speed, #1442)
-    assert reader.family(SimpleNamespace(side=Side.PREFIX, kind="Speed")) == Slot("#% increased Speed", "mod", (), "any tier")
+    # a line of any tier: the fixed tiers are said once (R24's Movement Speed, #1442), as the span of their figures (#1531)
+    assert reader.family(SimpleNamespace(side=Side.PREFIX, kind="Speed")) == Slot("(30-35)% increased Speed", "mod", (), "any tier")
 
 
 def test_fixed_tiers_of_a_line_of_any_tier_are_said_once_and_hybrid_mods_are_kept_whole():
@@ -860,12 +861,12 @@ def test_the_line_of_the_mod_says_its_tier_its_essence_or_both_as_the_step_has_i
     text = "+(46-48)% to Cold Resistance"
     assert note({}) == (text, "T1")  # a step no essence step can come before: the bought item's check, after a restart (OR-47's last sentence)
     assert note(forced) == (text, "from the Deafening essence")  # every way to the step passes the essence
-    assert note(forced, frozenset({COLD_T1})) == (text, "T1 or from the Deafening essence")  # both ways: the player sees one mod
+    assert note(forced, frozenset({COLD_T1})) == (text, "T1, which the Deafening essence also makes")  # both ways: the player sees one mod
 
     target = load_target(EXAMPLES / "r13-life-resist-belt.yaml", data)
     members = lambda card: {slot.text: slot.note for group in card.groups for slot in group.members}  # noqa: E731
     assert members(card_of_target(data, target, forced=forced))[text] == "from the Deafening essence"  # no route's steps: the essence
-    assert members(card_of_target(data, target, forced=forced, either={COLD_T1}))[text] == "T1 or from the Deafening essence"
+    assert members(card_of_target(data, target, forced=forced, either={COLD_T1}))[text] == "T1, which the Deafening essence also makes"
 
 
 def test_a_reader_draws_the_leaf_as_the_step_it_is_drawn_within_has_it_and_says_the_essence_outside_any_step():
@@ -883,7 +884,7 @@ def test_a_reader_draws_the_leaf_as_the_step_it_is_drawn_within_has_it_and_says_
     note = lambda: reader.leaf(0)[2]  # noqa: E731
     assert reader.within({}, note) == "T1"  # before any essence step
     assert reader.within({"Fast1": False}, note) == "from the Deafening essence"  # only after one
-    assert reader.within({"Fast1": True}, note) == "T1 or from the Deafening essence"  # after one or not
+    assert reader.within({"Fast1": True}, note) == "T1, which the Deafening essence also makes"  # after one or not
     assert note() == "from the Deafening essence"  # outside a step: as before
     assert reader._scope is None  # `within` leaves the reader as it found it
 

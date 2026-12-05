@@ -397,6 +397,26 @@ def _then(recipe: ShortRecipe, line, shown: Sequence[Sign] = (), given: str = ""
     return out
 
 
+_TAG_LOCKS = {"Attack": "Attack Speed", "Caster": "Cast Speed"}  # a metamod's tag and a mod of that tag a player knows
+
+
+def _tag_lock_lines(recipe: ShortRecipe, s) -> list[str]:
+    """Why an Orb of Annulment on an item that holds "Cannot roll Attack Modifiers" (or Caster) never takes its attack (caster) mods: the
+    route page says it, the recipe did not (#2136: R14's steps 10 to 12 show no outcome that loses the Attack Speed). The rule is the game's
+    up to 3.29 (claim `metamods.annulment_respects_locks_and_tags`; Craft of Exile's emulator, 0 of 1,000 Annulments took it)."""
+    if "Annulment" not in s.action:
+        return []
+    held = [recipe.flag_name(g.value) for g in s.entering if g.kind == "flag" and g.present]
+    out = []
+    for tag, example in _TAG_LOCKS.items():
+        if any(words.startswith(f"Cannot roll {tag} Modifiers") for words in held):
+            out.append(
+                f"Cannot roll {tag} Modifiers is on the item here: while it is on, the {s.action} removes none of the item's {tag.lower()} mods "
+                f"(its {example} stays), only its other mods."
+            )
+    return out
+
+
 def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     L = [f"Step {s.number}: {s.action}, {s.price:,.3f} c a use" + (f" (one use takes {s.needs})" if s.needs else "")]
     L.append(f"The item here: {_entering(recipe, s.entering)}.")
@@ -404,6 +424,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     if g is not None:
         side = f" (a {g.side})" if g.side else ""
         L.append(f"{s.action} always gives {g.mod}{side}" + ("; every other mod is rolled anew, except a fractured mod, which stays." if g.rerolls_rest else "."))
+    L += _tag_lock_lines(recipe, s)
     L.append(f"Used {s.uses:.2f} times a craft ({s.cost:,.2f} c a craft).")
     lines: list[tuple[float, str]] = []
     if s.done_chance > 0:  # always the first line and never folded: the player checks for the finished item before anything else

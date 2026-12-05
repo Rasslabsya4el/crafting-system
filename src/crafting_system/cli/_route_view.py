@@ -97,7 +97,7 @@ from crafting_system.planner import KINDS_NOT_NAMED, kind_title
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
 from ._interval import IntervalAnswer
-from ._marking import approximate_inputs, approximate_page_lines, price_inputs
+from ._marking import PRICE_CLAIM, approximate_inputs, approximate_page_lines, price_inputs
 from ._route_wider import wider_changes
 from crafting_system.prices.price_marks import provenance_of, significant_text, units_text, uses_text as count_words
 from crafting_system.prices.price_file import DIVINE_ORB
@@ -107,7 +107,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, Slot, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import _below_text, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
+from ._route_card import _below_text, _spanned, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -558,6 +558,7 @@ def _require_limits(plan: Plan) -> None:
 # out the branch to the influence reforge, which `rerolls` did not count)
 HARVEST_REFORGES = frozenset({"harvest-reforge", "harvest-reforge-influence", "harvest-reforge-likelihood"})
 # the kinds whose use rerolls every mod the item has (`_View.rerolls`; an essence of level 5 or more is told by its level)
+TAKES_OFF_KINDS = frozenset({"beast-side-swap", "annulment-orb", "eldritch-annulment-orb"})  # each use takes a random mod off (#1562)
 REROLLING_KINDS = frozenset({"fossil-set", "chaos-orb", "alteration-orb", *HARVEST_REFORGES})
 
 
@@ -1000,13 +1001,16 @@ class _View:
         return title.removeprefix("Buy ") if title.startswith("Buy ") else (self.plan_name(self.plan.start_price.name) or "the start item")
 
     def plan_kinds(self) -> set[str]:
-        """The catalog kinds of the actions the plan's steps use (a "not covered" line says a kind the plan uses is its own, rule 4)."""
-        return {
+        """The catalog kinds of the actions the plan's steps use (a "not covered" line says a kind the plan uses is its own, rule 4); a pick
+        from the unveil offer joined into its unveil's step (`joined_picks`) is one of them (#1521: R24's list named "Pick from the unveil
+        offer" as left out beside its steps that pick)."""
+        kinds = {
             kind
             for step in self.flow.steps
             if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL)
             and (kind := getattr(self.plan.offer_of(step.action).offer, "kind", ""))
         }
+        return kinds | ({"pick"} if self.picks else set())
 
     def page_limit_list(self) -> tuple:
         """The limits as the goal card groups them (`goal_card`), in the same order."""
@@ -1863,11 +1867,22 @@ class _View:
             families = self._type_families(side, kind) if kind.startswith("~") else sorted(kind_families(kind))
             if not families:  # a type no pool of the plan holds: no name a player could check
                 return []
+            spawning = getattr(self.reader, "tiers", {})
+            named = 0
             for family in families:
-                mod = next((mod for mod in self.data.mods.values() if family in mod.families and mod.generation_type == side.value and mod.domain == domain), None)
+                members = [mod for mod in self.data.mods.values() if family in mod.families and mod.generation_type == side.value and mod.domain == domain]
+                # a member this base can roll, as the item shows it (#2125: R11's helmet read "+# to Level of Socketed Trap Gems", which a
+                # Lion Pelt cannot roll, and the Armour / Evasion / Life hybrid of another base, for the Evasion / Life one it holds)
+                mod = next((mod for mod in members if mod.id in spawning), None)
                 if mod is None:
-                    return []
-                found.append(re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod)))  # the game's text, rolls as "#"
+                    continue  # no mod of the family spawns on this base: the item cannot hold one, so the list does not name it
+                named += 1
+                hashed = re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod))  # the game's text, rolls as "#"
+                # the rolls the base's members of that one text span, as the game shows a roll (#1531); "#" where they are no one ladder
+                alike = [mod_text(other) for other in members if other.id in spawning and re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(other)) == hashed]
+                found.append((_spanned(alike) if len(alike) > 1 else alike[0]) or hashed)
+            if not named:
+                return []
         return list(dict.fromkeys(found))
 
     def _type_families(self, side: Side, kind: str) -> list[str]:
@@ -1929,6 +1944,15 @@ class _View:
         for key, share, rare, mask, split in found:
             words = self._stage_words([(units[u], v) for u, v in zip(varying, key)])
             said = [self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split]
+            # a stage none of whose items holds X fractured, where other stages of the step part on it, says so: R04 step 4's Group F
+            # read "with Projectiles Pierce ..." and sent the item to the Fracturing Orb, while Groups B and E parted on the Pierce
+            # fractured, so a player holding a fractured Pierce read "go to step 3" and was refused (#1955)
+            for c, opposite in pairs:
+                if table.columns[c].key[0] != "fractured" or any(c == chosen for chosen, _ in split) or tests[c][mask].any() or not tests[c].any():
+                    continue
+                noun = self._player_noun(table.columns[opposite], [states[i] for i in np.flatnonzero(mask)])
+                if not noun.startswith("no "):  # the items hold the mod, not fractured (a stage that lacks it says so already)
+                    said.append(noun)
             stages.append(Stage(words + ("; " + _and(said) if said else ""), share, rare, mask))
         return rows, stages
 
@@ -2170,12 +2194,26 @@ class _View:
             text = column.noun.removesuffix(" · crafted")
             return f"the crafted {text}" if column.sign == "with" else f"no crafted {text}"
         if kind == "fractured" and column.sign == "without":  # "no X · fractured" was read as "X gone" (readers on R04)
-            return f"{column.noun.removesuffix(' · fractured')} not fractured (or not there)"
+            text = column.noun.removesuffix(" · fractured")
+            # "X not fractured (or not there)" was read as "has not X" (#1758, R13): said by what the row's items hold, when they agree
+            leaf = self._fractured_leaf(text)
+            if leaf is not None and states:
+                held = {state.status[leaf] is Status.PASSING for state in states}
+                if held == {True}:
+                    return f"{text}, not fractured"
+                if held == {False}:
+                    return f"no {text}"
+            return f"{text} not fractured, if the item has it"
         if column.sign == "without":
             if column.noun.startswith(("any of ", "any of: ")):
                 return f"none of {column.noun.removeprefix('any of: ').removeprefix('any of ')}"
             return "no " + re.sub(r"^another ", "other ", column.noun.removeprefix("an ").removeprefix("a "))
         return column.noun
+
+    def _fractured_leaf(self, text: str) -> int | None:
+        """The wanted mod a fractured mod's words (`_fractured_text` without its mark) name, by the mod's text; None for no wanted mod."""
+        mod = text.split(" · ")[0]
+        return next((i for i in range(len(self.ab.goal.leaves)) if self.leaf_text(i).split(" · ")[0] == mod), None)
 
     def card(self, states: list) -> ItemCard:
         """The card of the item `states` stand for (`card_of_states`), with each k-of-n group of the target that every one of them meets and
@@ -4084,8 +4122,10 @@ class _View:
         failure = old.get("On failure")
         if failure is not None and self.rerolls(step):  # a reforge: a wanted mod of an earlier try is expected to go (#1709 rule 8)
             lost = self.losing_share(step)  # every use that rerolls away a wanted mod the item held, its own last roll's too (#2104)
-            notes.insert(0, f"Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈{chance_text(lost).lstrip('≈')} of uses lose one). That is expected; the list above says where the item goes.")
+            notes.insert(0, self.reroll_note(step, lost))
             failure = None
+        if failure is None and not restart and (kept := self.nothing_taken_note(step)):
+            notes.insert(0, kept)
         notes.extend(self.thrown_lines(step))  # what a step the item is sent to rerolls or takes off of the wanted mods it holds (#1954)
         tiers = old.get("Tier chances")
         if tiers is not None:
@@ -4109,6 +4149,28 @@ class _View:
             failure,
             _plain("Note", *notes),
         ))
+
+    def nothing_taken_note(self, step: Step) -> str | None:
+        """For a step whose uses take a random mod off (`TAKES_OFF_KINDS`) and on which no use loses a wanted mod: why it has no "On
+        failure" (#1562 point 3: R06 step 4's beast removes a random prefix, and its items hold no wanted prefix, which the page did not
+        say). None for any other step."""
+        if step.action is None or self._kind(step.action) not in TAKES_OFF_KINDS or self.losing_share(step) != 0.0:
+            return None
+        return "No item that comes here holds a wanted mod this step can take off, so no use loses one."
+
+    def reroll_note(self, step: Step, lost: float) -> str:
+        """The note of a step whose every use rerolls the item: a wanted mod an earlier use gave is expected to go, with the share of this
+        step's uses that lose one (`losing_share`). Under a side lock only the other side is rerolled, so only a wanted mod of that side can
+        go (#2142: R20 step 11, Harvest Reforge Influence under Suffixes Cannot Be Changed, said "that mod usually goes" of any wanted mod),
+        and the share names its count, as the sending step's note does (#2142, #2143)."""
+        share = f"≈{chance_text(lost).lstrip('≈')} of this step's uses lose one"
+        side = self._thrown_what(step, True)[1]
+        if side:
+            kept = "suffixes" if side == "prefixes" else "prefixes"
+            head = f"Each use rerolls the {side} (the locked {kept} stay): on an item that already had a wanted {side.removesuffix('es')}"
+        else:
+            head = "Each use rerolls the mods: on an item that already had a wanted mod"
+        return f"{head}, that mod usually goes ({share}). That is expected; the list above says where the item goes."
 
     def thrown(self, step: Step, edge: Edge) -> tuple[list[str], bool, list[tuple[float, frozenset[str]]] | None]:
         """The wanted mods the items of `edge` hold that the step it leads to throws away there, in words, whether that step rerolls (#1954),
@@ -4247,16 +4309,18 @@ class _View:
             mods = _and(lost, "or") + (f" among its {side}" if side else "")
             # several named, or a k-of-n group's members: the one or ones it holds (crafter on R14 step 9, checker on #2116)
             loses = "that mod" if len(lost) == 1 and not lost[0].startswith("the target's ") else "what it holds of them"
-            sent = f"{chance_text(share)} of the items go on to" if items else f"{chance_text(share)} of uses send the item to"
+            # each share says the count it is taken on, all the items (or uses) of this step: R20 step 6's "≈0.62% of the items go there"
+            # right after "≈21% of the items go on" was read as a share of the 21% (#2143)
+            sent = f"{chance_text(share)} of the items that come to this step go on to" if items else f"{chance_text(share)} of this step's uses send the item to"
             if holding is None:
                 held = f"an item sent there that holds {mods} loses {loses} there"
             elif holding >= share - THROWN_NAMED_MIN:  # every item sent holds one, but for a sliver too small to name (checkers on #2116)
                 held = f"every item sent there holds {mods} and loses {loses} there"
             elif items:
                 loses = loses.replace("what it holds", "what they hold")
-                held = f"{chance_text(holding)} of the items go there holding {mods}, and lose {loses} there"
+                held = f"{chance_text(holding)} of the items that come to this step go there holding {mods}, and lose {loses} there"
             else:
-                held = f"{chance_text(holding)} of uses send it there holding {mods}, and it loses {loses} there"
+                held = f"{chance_text(holding)} of this step's uses send it there holding {mods}, and it loses {loses} there"
             fractured = rerolls and any(getattr(state, "fractured", ()) for edge in step.edges if edge.to == to for state in edge.states)
             lines.append(
                 f"{sent} step {to + 1} ({self.title(there.action, there)}), which {what}; {held}"
@@ -4279,8 +4343,12 @@ class _View:
         keep = kept.pop()
         other = "prefixes" if keep == "suffixes" else "suffixes"
         lock = locks[0]
-        # the lock is itself one of the rerolled side's mods: it goes, and is crafted again (crafter on R20 step 6: "among them" read as kept)
-        return f"keeps the {keep} (the item's {lock} craft holds them) and rerolls the {other}, so the {lock} craft goes too", other
+        # the lock is itself one of the rerolled side's mods: it goes, and is crafted again (crafter on R20 step 6: "among them" read as kept;
+        # #2143: "the craft holds them ... so the craft goes too" said neither plainly)
+        return (
+            f"keeps the {keep}, which the item's {lock} craft locks, and rerolls the {other}; that craft is itself one of the {other}, so the "
+            f"reroll removes it and it is crafted again before the next such use"
+        ), other
 
     def rerolls(self, step: Step) -> bool:
         """Whether a use rerolls every mod the item has (an essence on a rare, a Chaos Orb, a fossil set, a Harvest reforge, an Orb of
@@ -4789,8 +4857,8 @@ class _View:
         success = risk.success_probability.value
         interval = self.inp.interval
         uses = self.named_uses(self.price_uses())  # each price the policy buys with, its source and marks (#616, OR-7, OR-23)
-        if interval is None:
-            approximate = approximate_page_lines(approximate_inputs(plan, self.inp.policy, self.data, uses))
+        if interval is None:  # the rules are said once, under the steps that read them ("Rules taken on trust", `trust_lines`): here the prices (#1952)
+            approximate = approximate_page_lines(tuple(item for item in approximate_inputs(plan, self.inp.policy, self.data, uses) if item.claim.startswith(PRICE_CLAIM)))
             rule = ()
         else:  # the claims of every route the interval shows, each with its spread; the plan and its interval come first
             approximate = approximate_page_lines((*interval.approximate_inputs, *price_inputs(uses)))

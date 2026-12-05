@@ -42,7 +42,7 @@ def test_a_step_that_sends_the_item_to_a_reroll_names_the_wanted_mods_it_throws_
     thrown = [note for note in _notes(remove) if "(Essence of Hysteria), which rerolls the item;" in note]
     assert len(thrown) == 1, _notes(remove)
     note = thrown[0]
-    assert note.startswith(f"100% of the items go on to step {essence.number} (Essence of Hysteria), which rerolls the item; every item sent there holds "), note  # #2116
+    assert note.startswith(f"100% of the items that come to this step go on to step {essence.number} (Essence of Hysteria), which rerolls the item; every item sent there holds "), note  # #2116
     assert "+# to maximum Life · any tier" in note and "Cold Resistance" not in note and note.endswith("; a fractured mod stays")  # it holds one
     assert not [note for note in _notes(essence) if "(Essence of Hysteria), which rerolls the item;" in note]  # a step that rerolls says so itself
 
@@ -88,7 +88,7 @@ def test_an_essence_used_again_says_the_share_of_uses_that_lose_a_wanted_mod_it_
     section = build_section(hand_input(start, (COLD_REQ, LIFE, HYSTERIA_REQ), remove_then_essence), DATA)
     essence = next(row for row in section.rows if row.title.startswith("Essence of Hysteria"))
     note = next(note for note in _notes(essence) if note.startswith("Each use rerolls the mods"))
-    share = float(re.search(r"\(≈?([\d.]+)% of uses lose one\)", note).group(1))
+    share = float(re.search(r"\(≈?([\d.]+)% of this step's uses lose one\)", note).group(1))
     tiers = next(" ".join(line.text for line in field.lines) for field in essence.player if field.label.startswith("Tier odds"))
     none = float(re.search(r"none ≈?([\d.]+)%", tiers).group(1))
     assert share > 0

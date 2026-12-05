@@ -68,9 +68,9 @@ def test_the_note_gives_the_share_sent_on_and_the_share_that_holds_a_named_mod()
     assert len(notes) == 1, _field(bench, "Note")
     note = notes[0]
     # a sure craft's list counts the items that come here: so does its note (crafter on R20 step 6)
-    head = f"100% of the items go on to step {essence.number} (Essence of Hysteria), which rerolls the item; "
+    head = f"100% of the items that come to this step go on to step {essence.number} (Essence of Hysteria), which rerolls the item; "
     assert note.startswith(head), note
-    held = re.search(r"; ≈?([\d.]+)% of the items go there holding \+# to maximum Life · any tier, and lose that mod there; a fractured mod stays$", note)
+    held = re.search(r"; ≈?([\d.]+)% of the items that come to this step go there holding \+# to maximum Life · any tier, and lose that mod there; a fractured mod stays$", note)
     assert held is not None, note
     expected = _hand_share(section)
     assert 0.6 < expected < 0.85  # the case is one where the two figures differ
@@ -83,8 +83,8 @@ def test_a_step_counted_in_uses_says_both_figures_in_uses(monkeypatch):
     section = _section()
     bench = next(row for row in section.rows if row.title.startswith("Benchcraft"))
     note = _thrown(bench)[0]
-    assert note.startswith("100% of uses send the item to step "), note
-    held = re.search(r"; ≈?([\d.]+)% of uses send it there holding \+# to maximum Life · any tier, and it loses that mod there", note)
+    assert note.startswith("100% of this step's uses send the item to step "), note
+    held = re.search(r"; ≈?([\d.]+)% of this step's uses send it there holding \+# to maximum Life · any tier, and it loses that mod there", note)
     assert held is not None and abs(float(held.group(1)) / 100 - _hand_share(section)) < 0.01, note
 
 
@@ -101,7 +101,7 @@ def test_one_figure_when_every_item_sent_holds_a_named_mod():
     remove = next(row for row in section.rows if row.title.endswith("Remove Crafted Mods"))
     essence = next(row for row in section.rows if row.title.startswith("Essence of Hysteria"))
     assert _thrown(remove) == [
-        f"100% of the items go on to step {essence.number} (Essence of Hysteria), which rerolls the item; every item sent there holds "
+        f"100% of the items that come to this step go on to step {essence.number} (Essence of Hysteria), which rerolls the item; every item sent there holds "
         "+# to maximum Life · any tier and loses that mod there; a fractured mod stays"
     ]
 
@@ -124,16 +124,27 @@ def test_a_reroll_under_a_side_lock_is_said_by_the_side_it_keeps_and_the_side_it
     rerolls the prefixes, the lock among them (the wiki's metamod table, #1743), so a named mod is lost when it is a prefix."""
     view, locked, bare = _lock_view(monkeypatch, "Suffixes Cannot Be Changed")
     assert _View._thrown_what(view, locked, True) == (
-        "keeps the suffixes (the item's Suffixes Cannot Be Changed craft holds them) and rerolls the prefixes, so the Suffixes Cannot Be Changed "
-        "craft goes too",
+        "keeps the suffixes, which the item's Suffixes Cannot Be Changed craft locks, and rerolls the prefixes; that craft is itself one of the "
+        "prefixes, so the reroll removes it and it is crafted again before the next such use",  # #2143: the lock's removal said plainly
         "prefixes",
     )
     assert _View._thrown_what(view, bare, True) == ("rerolls the item", "")
     assert _View._thrown_what(view, locked, False) == ("takes mods off the item", "")
     view, locked, _ = _lock_view(monkeypatch, "Prefixes Cannot Be Changed")
     what, side = _View._thrown_what(view, locked, True)
-    assert what.startswith("keeps the prefixes (the item's Prefixes Cannot Be Changed craft holds them) and rerolls the suffixes") and side == "suffixes"
+    assert what.startswith("keeps the prefixes, which the item's Prefixes Cannot Be Changed craft locks, and rerolls the suffixes; that craft is itself one of the suffixes") and side == "suffixes"
     assert "its lock does not hold" not in what
+
+
+def test_a_reroll_under_a_side_lock_says_only_the_other_side_s_wanted_mods_go(monkeypatch):
+    """#2142: R20 step 11 (Harvest Reforge Influence under Suffixes Cannot Be Changed) said "on an item that already had a wanted mod, that
+    mod usually goes", where the locked suffixes stay and only a wanted prefix (Area Damage T1) can go; the share says its count."""
+    view, locked, bare = _lock_view(monkeypatch, "Suffixes Cannot Be Changed")
+    view._thrown_what = lambda step, rerolls: _View._thrown_what(view, step, rerolls)
+    note = _View.reroll_note(view, locked, 0.037)
+    assert note.startswith("Each use rerolls the prefixes (the locked suffixes stay): on an item that already had a wanted prefix, that mod usually goes (≈3.7% of this step's uses lose one)"), note
+    assert "wanted mod," not in note
+    assert _View.reroll_note(view, bare, 0.029).startswith("Each use rerolls the mods: on an item that already had a wanted mod, that mod usually goes (≈2.9% of this step's uses lose one)")
 
 
 # --- #2115 ---------------------------------------------------------------------------------------------------------------------------
@@ -173,18 +184,18 @@ def test_a_mod_held_on_a_sliver_of_the_items_sent_is_not_named_and_several_named
     monkeypatch.setattr(_View, "title", lambda self, action, step: "Essence of Hysteria")
     monkeypatch.setattr(_View, "_thrown_what", lambda self, there, rerolls: ("rerolls the item", ""))
     assert _View.thrown_lines(view, step) == [
-        "40% of uses send the item to step 4 (Essence of Hysteria), which rerolls the item; 15% of uses send it there holding A or B, and it "
+        "40% of this step's uses send the item to step 4 (Essence of Hysteria), which rerolls the item; 15% of this step's uses send it there holding A or B, and it "
         "loses what it holds of them there"
     ]
     monkeypatch.setattr(_View, "sure", staticmethod(lambda action: True))  # a list that counts items says it of the items
     assert _View.thrown_lines(view, step) == [
-        "40% of the items go on to step 4 (Essence of Hysteria), which rerolls the item; 15% of the items go there holding A or B, and lose "
+        "40% of the items that come to this step go on to step 4 (Essence of Hysteria), which rerolls the item; 15% of the items that come to this step go there holding A or B, and lose "
         "what they hold of them there"
     ]
     # every item sent holds a named mod but a sliver too small to name: one figure, not two that read alike (checker on #2116)
     parts[:] = [(0.4 - THROWN_NAMED_MIN / 10, frozenset({"A"})), (THROWN_NAMED_MIN / 10, frozenset({"C"}))]
     assert _View.thrown_lines(view, step) == [
-        "40% of the items go on to step 4 (Essence of Hysteria), which rerolls the item; every item sent there holds A and loses that mod there"
+        "40% of the items that come to this step go on to step 4 (Essence of Hysteria), which rerolls the item; every item sent there holds A and loses that mod there"
     ]
     parts[:] = [(THROWN_NAMED_MIN / 10, frozenset({"C"}))]  # only a sliver holds anything: no note
     monkeypatch.setattr(_View, "thrown", lambda self, step, edge: (["C"], True, parts))

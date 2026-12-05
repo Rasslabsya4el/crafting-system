@@ -213,12 +213,12 @@ def test_a_group_of_both_sides_keeps_its_heading_and_its_slot_less_members():
 def test_a_group_slot_says_the_ways_of_its_members_once():
     from crafting_system.cli._route_card import group_slot
 
-    members = (Slot("+(46-48)% to Fire Resistance", "wanted", ("suffix",), "T1"), Slot("+(46-48)% to Cold Resistance", "wanted", ("suffix",), "T1 or from the Deafening essence"))
+    members = (Slot("+(46-48)% to Fire Resistance", "wanted", ("suffix",), "T1"), Slot("+(46-48)% to Cold Resistance", "wanted", ("suffix",), "T1, which the Deafening essence also makes"))
     # each note said of the members it is true of: no essence of the route gives the Fire Resistance (an A/B reader of R13, read13)
-    note = "Fire Resistance: T1; Cold Resistance: T1 or from the Deafening essence"
+    note = "Fire Resistance: T1; Cold Resistance: T1, which the Deafening essence also makes"
     assert group_slot(members) == Slot("one of +(46-48)% to Fire Resistance / +(46-48)% to Cold Resistance", "wanted", (), note, "group")
     same = (members[1], Slot("+(46-48)% to Lightning Resistance", "wanted", ("suffix",), members[1].note))
-    assert group_slot(same).note == "T1 or from the Deafening essence"  # one note for all: said once
+    assert group_slot(same).note == "T1, which the Deafening essence also makes"  # one note for all: said once
     tiers = (Slot("(7-8)% increased Mana Reservation", "wanted", (), "from the Shrieking essence"), Slot("(9-10)% increased Mana Reservation", "wanted", (), "from the Deafening essence"))
     assert group_slot(tiers).note == "(7-8)%: from the Shrieking essence; (9-10)%: from the Deafening essence"  # the figures tell two tiers apart
     fire = Slot("+(29-35)% to Fire Resistance", "wanted", (), "crafted")
