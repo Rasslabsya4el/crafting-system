@@ -42,6 +42,8 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
     parser.add_argument("--recipe", metavar="DRAFT.json", help="route the short recipe at the top of the page as this draft says (a recipe file, as the recipe command reads it); without it the recipe is searched for")
     parser.add_argument("--recipe-seconds", type=float, default=None, metavar="S", help="the short recipe search's time budget in seconds (default: the planner's, a setting of the machine)")
     args = parser.parse_args(list(argv))
+    if args.recipe_seconds is not None and args.recipe_seconds < 0:
+        parser.error("--recipe-seconds must be 0 or more")
     try:
         config = load_config(env)
         game = data if data is not None else load_game_data(cache_dir=config.cache_dir)
@@ -63,6 +65,8 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
             draft = RecipeDraft.from_dict(json.loads(Path(args.recipe).read_text(encoding="utf-8"))) if args.recipe else None
         except RecipeRefused as refused:  # a draft that says a thing no sign says: the page says there is no short recipe, and why
             draft = refused
+        except (KeyError, TypeError, IndexError) as error:  # a JSON file that is no draft at all: one error line, as for a plan file
+            raise ValueError(f"{args.recipe} is not a recipe draft (steps with id, action, catches, else, refused): {error!r}") from error
         recipe = page_recipe(saved, game, draft, seconds=args.recipe_seconds, memory_mb=_memory_mb(config))
         page = write_route_page(
             out, report, game, route=route, given=given, given_on=judged, buy_spec=spec, cache_dir=config.cache_dir,

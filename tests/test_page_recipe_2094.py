@@ -115,3 +115,14 @@ def test_a_page_given_no_recipe_is_the_page_as_before(planned):
     page = _old_page(plan, target)
 
     assert 'id="recipe"' not in page and 'id="full-plan"' not in page
+
+
+@pytest.mark.parametrize("text", ["[]", "{}", '{"steps": []}'])
+def test_a_file_that_is_no_draft_is_one_error_line(planned, tmp_path: Path, capsys, text):
+    plan, target = planned
+    path = save_plan(tmp_path / "two.plan", plan, target, DATA, "two.yaml")
+    draft = tmp_path / "bad.json"
+    draft.write_text(text, encoding="utf-8")
+
+    assert main(["page", str(path), "--out", str(tmp_path / "p.html"), "--recipe", str(draft)], data=DATA) == 1
+    assert "is not a recipe draft" in capsys.readouterr().err
