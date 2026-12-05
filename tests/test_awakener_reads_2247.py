@@ -81,7 +81,23 @@ def test_receivers_that_differ_in_an_influence_mod_give_other_finished_items_and
     assert finished(DATA, two) != finished(DATA, ring(CRUS_P1, PLAIN_S1, influences={CRUSADER}))
 
 
-def _plan(monkeypatch, families, start):
+# the same ring with its two plain prefixes of one weight: one family type, which an orb that declares every family splits in two
+TWINS = dataclasses.replace(DATA, mods={**DATA.mods, PLAIN_P2: dataclasses.replace(DATA.mods[PLAIN_P2], spawn_weights=DATA.mods[PLAIN_P1].spawn_weights)})
+
+
+def test_beside_an_adder_two_plain_families_of_one_type_share_a_state_and_the_orbs_kernel():
+    from crafting_system.actions import RegalOrb
+
+    actions = (*ORBS, RegalOrb())
+    found = Abstraction(TWINS, GOAL, RING, LEVEL, actions, allow_inputs=True)
+    one, other = ring(CRUS_P1, PLAIN_P1, influences={CRUSADER}), ring(CRUS_P1, PLAIN_P2, influences={CRUSADER})
+    assert found.compress(one) == found.compress(other)  # one family type: the Regal Orb reads the weight, the orb no family
+    assert finished(TWINS, one) == finished(TWINS, other)
+    for item in (one, other):
+        assert check_layer_1(found, TWINS, item, SHAPER_S1_ORB)
+
+
+def _plan(monkeypatch, families, start, base=DATA):
     from crafting_system.cli import make_plan
     from crafting_system.prices.price_file import PriceEntry, PriceFile, Provenance
     from crafting_system.targets import parse_target
@@ -89,7 +105,7 @@ def _plan(monkeypatch, families, start):
     reads = AwakenersOrb.reads
     if families is None:  # the declaration before #2247: every family of the junk
         monkeypatch.setattr(AwakenersOrb, "reads", lambda self, data: dataclasses.replace(reads(self, data), families=None))
-    data = dataclasses.replace(DATA, mods={**DATA.mods, **{k: m for k, m in INFLUENCE_DATA.mods.items() if m.domain == "crafted"}})
+    data = dataclasses.replace(base, mods={**base.mods, **{k: m for k, m in INFLUENCE_DATA.mods.items() if m.domain == "crafted"}})
     text = _ring_target(data)
     if start == "listing":  # a bought Rare that holds no mod: the market's item, whose mods are drawn first (ADR-0064)
         text = text[: text.index("start_item:")] + "start_item:\n  rarity: rare\nstart: bought\n"
@@ -114,3 +130,11 @@ def test_the_planners_entry_gives_the_same_plan_and_mean_with_either_declaration
     # no more states (here the Regal Orb's family types tell the four plain families apart either way; on a real base they merge)
     assert len(narrow.solution.values) <= len(every.solution.values)
     assert every.abstraction._kinds._everything and not narrow.abstraction._kinds._everything  # the old declaration told every family apart
+
+
+def test_with_two_plain_families_of_one_type_the_planners_entry_gives_the_same_mean_from_fewer_states(monkeypatch):
+    every, narrow = _plan(monkeypatch, None, "listing", TWINS), _plan(monkeypatch, frozenset(), "listing", TWINS)
+    assert every.packed.info["envelope"].exact and narrow.packed.info["envelope"].exact
+    assert any(action.label.startswith("Awakener's Orb with a shaper donor") for action in narrow.solution.policy.values())
+    assert narrow.mean_remaining == every.mean_remaining
+    assert len(narrow.solution.values) < len(every.solution.values)  # the two prefixes are one kind now
