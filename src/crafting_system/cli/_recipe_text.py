@@ -276,6 +276,12 @@ def _phase_line(recipe: ShortRecipe, phase) -> str:
         acts = ", ".join(dict.fromkeys(r.action for r in table.rows if r.action))
         return f"Phase {phase.number} (one table; {acts}): {head}; after every action look at the item again and take the row that fits"
     shown = [n for n in phase.steps if _table_of(recipe, n) is None]
+    # Every step of this phase taken into another phase's table: a road step (a phase of its own) that a later loop sends items back
+    # to, whose every line leads into that loop (test_a_road_step_a_later_loop_sends_items_back_to_joins_its_table_and_its_phase_is_said_by_it).
+    if not shown:
+        held = sorted({_table_of(recipe, n).phase for n in phase.steps})
+        acts = ", ".join(dict.fromkeys(s.action for s in recipe.steps if s.number in phase.steps))
+        return f"Phase {phase.number} ({acts}): {head}; its steps are rows of the table of phase {', '.join(map(str, held))}"
     if len(shown) < len(phase.steps):  # a step of this phase that a table stands for is said with the table
         acts = ", ".join(dict.fromkeys(s.action for s in recipe.steps if s.number in shown))
     loop = "; its steps send the item back among themselves until it is there" if phase.loops else ""
@@ -457,9 +463,7 @@ def _table_lines(recipe: ShortRecipe, t) -> list[str]:
     """A phase written as one table (#1816, board line D): the rows in order, each with what it is taken for a craft."""
     letter = chr(ord("A") + [x.phase for x in recipe.tables].index(t.phase))
     L = ["Look at the item and take the FIRST row that fits (the order matters); after the row's action, look at the item again."]
-    members = [s for s in recipe.steps if s.number in t.steps]
-    if any(s.done_chance > 0 for s in members):
-        L.append(f"- if the item is the target -> {members[0].done_to}")
+    members = [s for s in recipe.steps if s.number in t.steps]  # none of them finishes the item: a phase that does stays as steps
     for n, r in enumerate(t.rows, 1):
         cond = _signs(recipe, r.signs) if r.signs else "otherwise"
         if r.action:
@@ -474,6 +478,14 @@ def _table_lines(recipe: ShortRecipe, t) -> list[str]:
         for line in _tag_lock_lines(recipe, s):
             if line not in L:
                 L.append(line)
+    # where the table is left for steps: from there the steps lead, even where the item would also fit a row of the table (#2170)
+    exits = [(n, r.to) for n, r in enumerate(t.rows, 1) if not r.action and isinstance(r.to, int) and _table_of(recipe, r.to) is None]
+    if exits:  # said once a table
+        rows = " and ".join(f"{letter}{n}" for n, _ in exits)
+        to = " and ".join(dict.fromkeys(f"step {k}" for _, k in exits))
+        verb = "leaves" if len(exits) == 1 else "leave"
+        L.append(f"Row{'s' if len(exits) > 1 else ''} {rows} {verb} the table for {to}; from there follow the steps' own lines, even where "
+                 "the item would also fit a row of this table.")
     return L
 
 
