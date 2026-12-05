@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from crafting_system.budget import NO_PLAN, Budget, Clock, active, apart, running
+from crafting_system.budget import MEMORY, NO_PLAN, Binding, Budget, Clock, active, apart, running
 from crafting_system.actions import sharing
 from crafting_system.data import GameData
 from crafting_system.items import effective_weight, tier_table
@@ -312,7 +312,11 @@ def _share(run: Clock | None, starts_left: int) -> Budget | None:
         left = run.states_left() or 0
         return dataclasses.replace(budget, states=max(left // starts_left, 1) if left > 0 else 0)
     left = run.left()
-    return budget if left is None else dataclasses.replace(budget, seconds=left / starts_left)
+    if left is None:
+        return budget
+    # the aim is the run's, what is left of it (long passed after a heavy answer): a share does not prove exactly for a new minute (OR-39)
+    aim = None if budget.aim_seconds is None else max(budget.aim_seconds - run.elapsed(), 0.0)
+    return dataclasses.replace(budget, seconds=left / starts_left, aim_seconds=aim)
 
 
 def hope_order(data: GameData, target: Target, unpriced: list[StartCandidate]) -> list[StartCandidate]:
@@ -349,7 +353,7 @@ def hope_order(data: GameData, target: Target, unpriced: list[StartCandidate]) -
     return sorted(unpriced, key=lambda candidate: (weight(candidate), candidate.key))
 
 
-def unworked_words(error: PlanError) -> str:
+def unworked_words(error: PlanError, stopped: tuple[Binding, ...] = ()) -> str:
     """Why the plan of a break-even was not made, in a player's words (#354): never the planner's terms, never an empty list. A stop names
     the share of the time this start option had (#2152), so a row says what it was given."""
     if isinstance(error, NoPricedAction):
@@ -357,6 +361,9 @@ def unworked_words(error: PlanError) -> str:
             return "none of the methods this run may use works on that item, so no plan from it exists here"
         return f"the price list has no price for what could be used on that item ({', '.join(error.missing)})"
     if NO_PLAN in str(error):
+        memory = next((binding for binding in stopped if binding.limit == MEMORY), None)
+        if memory is not None:  # the memory net stopped it, not its share of the time (OR-13: the cut says what stopped it)
+            return f"the memory limit of {memory.given:,.0f} MB ({memory.reached:,.0f} MB held) was reached before a plan from it was found"
         return f"{share_words()} ended before a plan from it was found"
     return f"no plan from it reaches the target with this run's methods and prices ({error})"
 
@@ -366,7 +373,8 @@ def share_words() -> str:
     clock = active()
     given = None if clock is None else clock.budget
     if given is not None and given.seconds is not None:
-        return f"its share of the run's time left ({given.seconds:,.0f} s)"
+        seconds = f"{given.seconds:,.0f}" if given.seconds >= 10 else f"{given.seconds:.1f}"
+        return f"its share of the run's time left ({seconds} s)"
     if given is not None and given.states is not None:
         return f"its share of the run's states left ({given.states:,})"
     return "the run's limit"
@@ -402,7 +410,7 @@ def break_even(data: GameData, target: Target, prices: PriceFile, candidate: Sta
         except Beaten:
             return None
         except PlanError as error:
-            return f"its break-even was not worked out: {unworked_words(error)}"
+            return f"its break-even was not worked out: {unworked_words(error, tuple(clock.bindings[held:]) if clock is not None else ())}"
         finally:
             stopped = [] if clock is None else clock.bindings[held:]
             if clock is not None:

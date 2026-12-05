@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from vendor_starts_support import TOY, prices, toy_target
 
 from crafting_system import budget as budget_module
-from crafting_system.budget import NO_PLAN, Budget, active
+from crafting_system.budget import MEMORY, NO_PLAN, Binding, Budget, active, running
 from crafting_system.planner import PlanSettings, plan_target
 from crafting_system.planner import _entry, _starts
 from crafting_system.planner._envelope import Beaten
@@ -106,7 +106,7 @@ def rows_of(plan):
 
 
 def test_three_unpriced_starts_and_a_limit_of_about_two_searches_each_get_a_figure(monkeypatch):
-    """By hand, a limit of 60 s: the Life start's search shows at once that no plan from it bought at the answer's total costs less (1 s), and
+    """By hand, a limit of 60 s (two and a half searches of 20 s, three if each took the whole of it): the Life start's search shows at once that no plan from it bought at the answer's total costs less (1 s), and
     its plan at the lowest price takes 10 s; the Speed and the Chaos starts take 20 s each at the total. Shares: the first of three has
     60 / 3 = 20 s; each uses what it needs and leaves the rest. On the old single clock, a start searching on (the Life start without the stop
     at the total) took the whole limit and the others got none. Each row gets a figure."""
@@ -165,7 +165,9 @@ def test_a_start_whose_first_bound_reaches_the_answer_is_not_searched_on(monkeyp
 
     monkeypatch.setattr(_starts, "make_plan", spy)
     (candidate,) = [each for each in fractured_mod_starts(StartContext(TOY, target(), price_file())).candidates if each.key == f"fractured:{SPEED}"]
-    row = _starts.break_even(TOY, target(), price_file(), candidate, 1.0, methods=("chaos-orb",))
+    with running(Budget(aim_seconds=None, seconds=600.0, memory_mb=None).start()) as run:  # the real clock, the start's share of it
+        (row,) = _starts.break_evens_in_shares(TOY, target(), price_file(), [candidate], 1.0, methods=("chaos-orb",))
+    assert run.bindings == []  # nothing of the break-even is said on the run's own limits
 
     (first, second) = calls
     assert first[:2] == ("beaten", 1.0) and first[2] <= 1  # the start's own bound reached the total: no state past the start was known
@@ -179,3 +181,26 @@ def test_the_start_holding_the_rarest_wanted_mod_goes_first():
     candidates = list(fractured_mod_starts(StartContext(TOY, target(), price_file())).candidates)
     order = _starts.hope_order(TOY, target(), list(reversed(candidates)))
     assert [held(each.item) for each in order] == [SPEED, CHAOS, LIFE]
+
+
+def test_a_run_counted_in_states_shares_its_states_left_and_is_charged_what_each_start_knew():
+    """`_share` and `budget.apart` in a run counted in states (the goldens' setting, #886): 90 states left over three starts give 30; what the
+    part knew is charged to the run; nothing left gives a share of 0, which `break_even` says as the limit ended."""
+    from crafting_system.budget import apart
+
+    with running(Budget.in_states(100).start()) as run:
+        run.spend(10)
+        share = _starts._share(run, 3)
+        assert share.states == 30 and share.counted
+        with apart(share.start()) as part:
+            part.spend(25)
+        assert run.states_left() == 65
+        run.spend(65)
+        assert _starts._share(run, 1).states == 0
+
+
+def test_a_start_stopped_by_the_memory_net_says_the_memory_limit_not_its_share():
+    """OR-13: the row says what stopped it."""
+    stop = Binding("the search", MEMORY, 12288.0, 12300.0)
+    words = _starts.unworked_words(PlanError(f"stopped: {NO_PLAN}"), (stop,))
+    assert words == "the memory limit of 12,288 MB (12,300 MB held) was reached before a plan from it was found"

@@ -56,7 +56,7 @@ from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
 from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
 from . import _packed
-from ._envelope import ACCEPT_BOUND, Net, NoPolicy, Standing
+from ._envelope import ACCEPT_BOUND, Beaten, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
 from ._packed import SOLVERS, PackedResult, packed_result
 from ._pattern_bound import MIN_OFFERS, offers_floor
@@ -1352,6 +1352,10 @@ def _make_plan(
                 if round_call is None and clock is not None:  # a round's states are counted by the rounds (`_rounds.StatesMeter`)
                     clock.spend(getattr(error, "states", 0))
                 raise PlanError(envelope_refusal(solver, error)) from error
+            except Beaten as beaten:  # the caller's `beaten_at` (a round's `Beaten` is the rounds', counted there): the states it knew are spent
+                if round_call is None and clock is not None:
+                    clock.spend(getattr(beaten, "states", 0))
+                raise
             packed.info["envelope"] = whole_info(packed.info["envelope"], unfolded, donors)  # the target and its donors together (`_awakener`)
             limits += envelope_limits(packed.info["envelope"])
             if round_call is None:  # a round's stop is said by the rounds (`widened_plan`), and its states counted there
