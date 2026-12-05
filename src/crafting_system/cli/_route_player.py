@@ -321,7 +321,10 @@ def imprint_ways(view) -> ImprintWays | None:
 
 def usual_path(rows, imprints: ImprintWays | None = None) -> str:
     """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
-    "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps.
+    "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps. Where the commonest way
+    on gives the item up (a restart row), the path follows the commonest way that goes on, and the restart loop is said as such after the
+    arrows (#2204: R04 read "steps 2 → 3 → 5 → back to 2", the Fracturing Orb's miss and the item bought again, and never showed the way
+    an item that goes on takes).
 
     A plan that imprints (`imprints`, #1758): the item holds no imprint until the path passes a step that makes one, and none after a
     restore where the item holds one at most; at each step the commonest way on is the one of the items that hold an imprint or not as
@@ -330,6 +333,8 @@ def usual_path(rows, imprints: ImprintWays | None = None) -> str:
     if len(rows) <= USUAL_PATH_STEPS:
         return ""
     by_number = {row.number: row for row in rows}
+    restarts = {row.number for row in rows if row.title.startswith(RESTART_TITLE)}
+    restarted: list[tuple[int, int, float]] = []  # (step, its restart, the share of the step's ways on that go there)
     parts, seen, number = [], {}, 2
     knowns: list[dict | None] = []  # per step named, the ways of its items as the path's item holds an imprint or not (None: the row's list)
     held: bool | None = False if imprints is not None else None
@@ -369,6 +374,12 @@ def usual_path(rows, imprints: ImprintWays | None = None) -> str:
         if not ways:
             break
         to, place = max(ways, key=lambda key: ways[key])
+        going = {way: share for way, share in ways.items() if way[0] not in restarts}
+        if to in restarts and going:  # the commonest result gives the item up: said as the restart loop, the path follows the item that goes on (#2204)
+            share = math.fsum(value for way, value in ways.items() if way[0] in restarts) / math.fsum(ways.values())  # every restart way (checker)
+            if all(said[0] != number for said in restarted):  # a step met again with another imprint held is said once (checker)
+                restarted.append((number, to, share))
+            to, place = max(going, key=lambda key: going[key])
         if to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
             if place == "done":
                 parts.append("done")
@@ -378,14 +389,28 @@ def usual_path(rows, imprints: ImprintWays | None = None) -> str:
         if (number, held) in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
             parts.append(f"back to {number}")
     said = "Usual path: steps " + " → ".join(parts) + "."
+    # the restart loops the path left, after the arrows' own sentence and its note, which the page lint reads together (checker)
+    gave_up = "".join(_restart_words(step, to, share, by_number) for step, to, share in restarted)
+    arrows = "the commonest result of each step that does not give the item up" if restarted else "the commonest result of each step"
     if parts and parts[-1].startswith("back to "):  # a loop of commonest results never ends by itself: say what leaves it (crafter on R17)
         first = seen[(number, held)]
         loop = [by_number[int(part.split()[0])] for part in parts[first:-1]]
         ends = [row.number for row in rows if row.final]
         last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
         # the arrow chain keeps its own sentence before "(The arrows", which the page lint reads (checker): the loop's words come after
-        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop, knowns[first:])}.{last}"
-    return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
+        return said + f" (The arrows follow {arrows}, so this is not the whole play.){gave_up} The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop, knowns[first:])}.{last}"
+    return said + f" (The arrows follow {arrows}; the plan loops, so this is not the whole play.)" + gave_up
+
+
+RESTART_TITLE = "Restart"  # the title a restart row begins with (`_View`'s restart rows: "Restart: buy ... again")
+
+
+def _restart_words(step: int, restart: int, share: float, by_number) -> str:
+    """The restart loop a usual path leaves (#2204): most of a step's results give the item up, and the path follows the one that goes on.
+    R04 read "steps 2 → 3 → 5 → back to 2", the Fracturing Orb's miss, and never showed the way an item that finishes takes."""
+    back = onward_link(by_number[restart]) if restart in by_number else None
+    again = f" (it starts again at step {back})" if back is not None else ""
+    return f" At step {step}, ≈{share:.0%} of the ways on give the item up for the restart at step {restart}{again}; the arrows follow the item that goes on."
 
 
 LOOP_EXITS_NAMED = 4  # the most ways out of a usual path's loop its line names one by one; the rest are "another step"
