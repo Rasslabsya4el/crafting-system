@@ -22,11 +22,11 @@ from pathlib import Path
 from crafting_system.budget import BudgetExceeded
 from crafting_system.config import find_project_root
 from crafting_system.data import DataError, GameData
-from crafting_system.planner import FinishChainMissing, Plan, PlanError
+from crafting_system.planner import COMPLETED_READING, FinishChainMissing, Plan, PlanError
 from crafting_system.targets import Target, TargetError, load_target
 
 from ._route import RESTART, Route, RouteError, Rule, When, evaluate_route, load_route, recorded_cost_of, route_actions
-from ._route_view import COMPLETED_READING, RESTART_READING, GuideBeside, given_cost, judged_on
+from ._route_view import RESTART_READING, GuideBeside, given_cost, judged_on
 
 
 def _item(target: Target) -> Target:
@@ -76,7 +76,7 @@ def reference_beside(data: GameData, plan: Plan, target: Target, root: Path | No
         if bench.completed is not None:
             judged_c, completed, again = _priced(plan, root / bench.completed, data, target)
             if given_cost(judged_c, again) is not None:
-                return GuideBeside(judged_c, completed, again, COMPLETED_READING)
+                return GuideBeside(judged_c, completed, again, COMPLETED_READING, completed=True)
         recorded = route.recorded_cost
         if recorded is None:
             return None

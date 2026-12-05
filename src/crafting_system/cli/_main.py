@@ -296,17 +296,19 @@ def main(
 
                 guide, recorded = guide_figure(plan, given, route)  # the guide's cost with the start item, or its file's recorded figure (OR-59, #1596)
                 beside = None
+                completed = False
                 if route is None:  # no guide's route given: a reference craft's guide priced on the plan's model (#1584), else its recorded figure (#1596)
                     beside = reference_beside(game, plan, target)
                     if beside is not None:
                         guide, recorded = beside.cost()
+                        completed = beside.completed  # the guide's steps priced with steps added where its words stop (#1677)
                     else:
                         guide = reference_guide(game, target)
                         recorded = guide is not None
-                print(render_text(report, check, target_name=name, guide=guide, guide_recorded=recorded), end="")
+                print(render_text(report, check, target_name=name, guide=guide, guide_recorded=recorded, guide_completed=completed), end="")
                 printed = True
                 stage("text written")
-                document = policy_document(report, check, target_name=name, guide=guide, guide_recorded=recorded)
+                document = policy_document(report, check, target_name=name, guide=guide, guide_recorded=recorded, guide_completed=completed)
                 if route_path is not None and route is not None and given is not None:
                     print()
                     print(render_route_text(report, route, given, game, file_name=route_path.name), end="")

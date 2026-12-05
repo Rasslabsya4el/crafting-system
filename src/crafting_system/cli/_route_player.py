@@ -117,7 +117,7 @@ def player_top(view, rows) -> PlayerTop:
     if view.inp.label == view.planner_label:
         short.append(how_sure(plan))
         if view.inp.guide is not None:  # the plan's cost against the guide's, as the proof sentence says it (OR-59); the steps in the facts card
-            against = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded).against.strip()
+            against = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded, completed=view.inp.guide_completed).against.strip()
             if against:
                 short.append("Against the guide: " + against)
     path = usual_path(rows)
