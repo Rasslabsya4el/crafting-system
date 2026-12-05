@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from html import escape
 
-from ..planner import NoShortRecipe, RecipeDraft, RecipeRefused, ShortRecipe, proof_words, recipe_beside
+from ..planner import NoShortRecipe, RecipeDraft, RecipeRefused, ShortRecipe, held_recipe, proof_words, recipe_beside
 from ._recipe_text import STOCK_HEAD, no_recipe_text, other_mods_words, recipe_guide, recipe_text
 
 RECIPE_TITLE = "Short recipe"
@@ -165,19 +165,24 @@ def with_start_row(view: RecipeView, section) -> RecipeView:
     return replace(view, lines=tuple(lines))
 
 
-def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *, seconds: float | None = None,
+def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *, search: bool = False, seconds: float | None = None,
                 memory_mb: float | None = None, draft_name: str = "") -> RecipeView:
-    """Ask the planner for the short recipe beside the saved plan (`recipe_beside`) and word it for the page, with the guide's route of a
-    reference craft and the plan's proof sentence as the `recipe` command says them. `saved` is a loaded plan file (its plan and target);
-    `draft` the recipe's routing, None to search, or the refusal of a draft file that could not be read as one; `draft_name` the name of
-    the file a person gave it in (the page then says the routing is that file's)."""
+    """The short recipe of the saved plan, worded for the page with the guide's route of a reference craft and the plan's proof sentence as
+    the `recipe` command says them. By default it is the recipe the plan holds, searched in the run that made the plan (`held_recipe`,
+    #2261): nothing is searched here, and a plan that holds none gets the planner's sentence. `search` asks the planner to search again
+    (`recipe_beside`, within `seconds` and `memory_mb`); `draft` routes the recipe as a draft says (or is the refusal of a draft file that
+    could not be read as one). `saved` is a loaded plan file (its plan and target); `draft_name` the name of the file a person gave the
+    draft in (the page then says the routing is that file's)."""
     drafted_by = (draft_name or "a draft") if draft is not None else ""
     plan = saved.plan
     plan_mean = float(plan.craft_mean + plan.start_price.chaos)
     try:
         if isinstance(draft, RecipeRefused):
             raise draft
-        recipe = recipe_beside(plan, draft, seconds=seconds, memory_mb=memory_mb)
+        if draft is None and not search:
+            recipe = held_recipe(plan)
+        else:
+            recipe = recipe_beside(plan, draft, seconds=seconds, memory_mb=memory_mb)
     except RecipeRefused as refused:  # a draft that breaks a rule of the short recipe (the planner answers most refusals itself)
         recipe = NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", plan_mean, refused.rule)
     if isinstance(recipe, NoShortRecipe):

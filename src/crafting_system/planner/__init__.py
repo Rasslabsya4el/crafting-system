@@ -26,7 +26,7 @@ from ._approx import Approximation
 from ._axes import axis_name, axis_what, reading_pair, value_text
 from ._bought_starts import bought_base_starts
 from ._decide import BUDGET_SECONDS
-from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, guide_plan, plan_cost, plan_hint, plan_stage, plan_target, progress, request_budget, say_progress_to
+from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, check_recipe_share, recipe_seconds, guide_plan, plan_cost, plan_hint, plan_stage, plan_target, progress, request_budget, say_progress_to
 from ._envelope import Standing
 from ._finish_steps import QUALITY as FINISH_QUALITY
 from ._finish_steps import FinishChainMissing, FinishStep
@@ -134,6 +134,8 @@ from ._recipe import (
     TableRow as RecipeTableRow,
     WantedMod,
     recipe_beside,
+    held_recipe,
+    NOT_KEPT as RECIPE_NOT_KEPT,
     record_world,
     short_recipe,
 )
@@ -169,7 +171,7 @@ from ._plan import NotPlannedYet
 __all__ = [
     "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "RecipePhaseTable", "RecipeTableRow", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
-    "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
+    "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "held_recipe", "check_recipe_share", "recipe_seconds", "RECIPE_NOT_KEPT", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
     "COMPLETED_READING", "PROOF_BEST_FOUND", "PROOF_NAMED_OUT", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "method_name", "method_of", "named_only", "no_plan_words", "proof_words", "searched_methods",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",

@@ -45,7 +45,7 @@ def page(tmp_path, prices_path, capsys):  # noqa: F811
     assert answer.start_price.searched is not None  # the price is a wider item's
     path = save_plan(tmp_path / "r12.plan", answer, load_target(R12, DATA), DATA, "r12.yaml")
     out = tmp_path / "r12.html"
-    assert main(["page", str(path), "--out", str(out)], data=DATA) == 0
+    assert main(["page", str(path), "--out", str(out), "--search-recipe"], data=DATA) == 0  # a plan made with no recipe kept (#2261): searched here
     return out.read_text(encoding="utf-8"), answer
 
 

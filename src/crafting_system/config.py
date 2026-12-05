@@ -41,6 +41,12 @@ up to this limit, counted from the start of the craft, and the cheaper of the tw
 the plan of the first limit is shown meanwhile. A second limit not past the first sets no second stage. The command line has
 `--second-time-limit` for one run.
 
+The setting `recipe_time_share` (same table, a number above 0 and at most 1, default 0.25; `"none"` turns it off) is the share of a run's
+first time limit (`time_limit_seconds`) that the plain command's run gives the search of the plan's short recipe (#2261, OR-62, OR-40): the
+recipe is searched once, after the plan, in the run that made it, under the run's memory net, and kept with the plan (`--save-plan` saves it;
+the `page` command prints it and searches nothing). At the default 600 s it is 150 s, after the plan; a run with no time limit gives the search
+the recipe finder's own budget (`planner._recipe_search.SECONDS`). `planner.PlanSettings.recipe_share` is where the planner takes it.
+
 The setting `review_ratio` (table `[benchmark]`, a number above 0 and at most 1, default 0.5, ticket #554) is the review line of `benchmark`:
 a route whose planner mean is below this share of the guide's mean prints a "needs a human" row. It is a prompt for a person to look,
 never a cut of the search or a verdict (OR-12).
@@ -69,9 +75,11 @@ _PATH_SETTINGS = {
 
 _PLANNER_SETTINGS = (
     "memory_strands", "recipe_starts", "recombinator_junk_craft", "max_imprints", "price_source", "price_gap_percent", "time_limit_seconds", "memory_limit_mb", "second_time_limit_seconds",
+    "recipe_time_share",
 )  # fmt: skip
 TIME_LIMIT_SECONDS = 600.0  # `budget.NET_SECONDS` (OR-33)
 SECOND_TIME_LIMIT_SECONDS = 14_400.0  # the second time limit of a craft not proved at the first: 4 hours (#1712, OR-40)
+RECIPE_TIME_SHARE = 0.25  # the short recipe search's share of a run's first time limit (#2261; a setting of the machine, OR-40)
 NO_LIMIT = "none"  # the value of a limit setting that sets no limit
 MEMORY_SHARE_SETTING = "share"  # the default memory limit: `budget.MEMORY_SHARE` of the machine's memory
 
@@ -95,6 +103,7 @@ class Config:
     time_limit_seconds: float | None = TIME_LIMIT_SECONDS  # None: no time limit
     memory_limit_mb: float | str | None = MEMORY_SHARE_SETTING  # a number of MB, `MEMORY_SHARE_SETTING`, or None: no memory limit
     second_time_limit_seconds: float | None = SECOND_TIME_LIMIT_SECONDS  # None: no second stage
+    recipe_time_share: float | None = RECIPE_TIME_SHARE  # None: no short recipe searched with the plan
 
 
 def find_project_root(start: Path | None = None, *, search_up_to: Path | None = None) -> Path:
@@ -146,6 +155,7 @@ def load_config(env: Mapping[str, str] | None = None, project_root: Path | None 
         time_limit_seconds=_limit(planner.get("time_limit_seconds", TIME_LIMIT_SECONDS)),
         memory_limit_mb=_limit(planner.get("memory_limit_mb", MEMORY_SHARE_SETTING)),
         second_time_limit_seconds=_limit(planner.get("second_time_limit_seconds", SECOND_TIME_LIMIT_SECONDS)),  # type: ignore[arg-type]
+        recipe_time_share=_limit(planner.get("recipe_time_share", RECIPE_TIME_SHARE)),  # type: ignore[arg-type]
     )
 
 
@@ -247,6 +257,9 @@ def _read_planner(path: Path, planner: object) -> dict[str, object]:
             if value not in allowed and not _is_percent(value):
                 words = " or ".join(f'"{each}"' for each in allowed)
                 raise ValueError(f"{path}: [planner] {key!r}: must be a number above zero or {words}")
+        elif key == "recipe_time_share":
+            if value != NO_LIMIT and not (_is_percent(value) and value <= 1):
+                raise ValueError(f'{path}: [planner] {key!r}: must be a number above 0 and at most 1 (0.25 means a quarter of the time limit) or "none"')
         elif key == "price_gap_percent":
             if not _is_percent(value):
                 raise ValueError(

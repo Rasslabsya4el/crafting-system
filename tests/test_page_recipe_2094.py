@@ -3,7 +3,7 @@
 Where the planner gives a short recipe beside the plan, the page the `page` command writes opens with it, says its price beside the full
 plan's, and keeps the full plan, complete, in a closed element below it; where the planner gives none, the page opens with one sentence that
 says so and the full plan stays open. The plan comes from the planner's one entry (`plan_target`) on an invented two-mod amulet; the recipe
-from the planner's `recipe_beside`, which the page asks.
+is the one the plan holds, searched in that run (#2261), or the planner's `recipe_beside`, which the page asks with `--recipe-seconds` or a draft.
 """
 
 import re
@@ -22,7 +22,7 @@ from crafting_system.cli._report import build_report
 from crafting_system.cli._route_recipe import FULL_PLAN_TITLE, NO_RECIPE_TITLE, TRADE_WORDS, WHERE_FULL, drafted_words, recipe_view
 from crafting_system.cli._route_view import route_page
 from crafting_system.config import load_config
-from crafting_system.planner import NoShortRecipe, RecipeDraft, ShortRecipe, plan_target, recipe_beside
+from crafting_system.planner import NoShortRecipe, PlanSettings, RecipeDraft, ShortRecipe, plan_target, recipe_beside
 from crafting_system.prices import PriceEntry
 from crafting_system.targets import buy_spec_of, parse_target, start_price_key
 
@@ -32,7 +32,7 @@ def planned():
     target = parse_target(TWO_LEAVES, DATA, source="two.yaml")
     prices = price_file(start=None)
     prices.prices[start_price_key(DATA, target)] = PriceEntry(4.0, "trade-api")
-    return plan_target(DATA, target, prices), target
+    return plan_target(DATA, target, prices, PlanSettings(recipe_share=0.25)), target  # the recipe searched with the plan and kept (#2261)
 
 
 def _policy_section(page: str) -> str:
