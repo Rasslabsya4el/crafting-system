@@ -1361,7 +1361,63 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     properties = _join_properties(states, abstraction.item_level) + (() if said_by_slots else fractured_line(fractured))
     if reader.tracked:
         properties += _count_property([sum(len(entry.rows[side]) + entry.junk[side] for side in SIDES) for entry in read], sides)
-    return ItemCard(data.base_items[base_id].name, properties, _implicits(data, base_id), (), sides[Side.PREFIX], sides[Side.SUFFIX])
+    return ItemCard(data.base_items[base_id].name, properties, _state_implicits(data, abstraction, states), (), sides[Side.PREFIX], sides[Side.SUFFIX])
+
+
+_ELDRITCH_ORDER = (EldritchSide.EXARCH, EldritchSide.EATER)  # the order of the Eldritch pair in `CompressedState.implicits`
+LOWER_GRADE_OR_ROLL = "a lower grade or roll than asked"
+SIDE_WORDS = {EldritchSide.EXARCH: "a Searing Exarch", EldritchSide.EATER: "an Eater of Worlds"}
+
+
+def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedState]) -> tuple[Slot, ...]:
+    """The implicits of the items a card stands for (#1056): the base's own as ranges, then, where the states keep the Eldritch pair (an
+    action reads it, or the target asks one), each side's implicit as the items hold it. A side every item holds a wanted implicit on is
+    that implicit, with the grade and roll asked; a side every item holds it on below what is asked says so; any other implicit there is
+    "a <side> implicit" with its grade (or "or none" where some items hold none). An Eldritch implicit takes the place of the base's: those
+    show only where no item holds one, and with the note "unless an Eldritch implicit takes its place" where some do. Before, every card
+    but the target's drew the base's implicit alone, and a player could not see the implicit an Ember step plays for (R03's 40% Avoid
+    being Shocked)."""
+    base = _implicits(data, abstraction.base_id)
+    if not states or any(len(state.implicits) < 2 for state in states):
+        return base
+    wishes = tuple(abstraction.goal.implicits)
+    held = [any(state.implicits[at].grade > 0 for at in range(2)) for state in states]
+    if not any(held):
+        return base
+    shown: list[Slot] = [] if all(held) else [replace(slot, note=_note(slot.note, "unless an Eldritch implicit takes its place")) for slot in base]
+    for at, side in enumerate(_ELDRITCH_ORDER):
+        grades = sorted({state.implicits[at].grade for state in states})
+        if grades == [0]:
+            continue
+        mark = (SIDE_NAMES[side],)
+        slot = None
+        for index, wish in enumerate(wishes):
+            if not any(mod_id in data.mods and eldritch_side(data.mods[mod_id]) is side for mod_id in wish.mod_ids):
+                continue
+            statuses = {state.implicits[at].contribution[index] for state in states}
+            if statuses == {Status.PASSING}:  # the grade the items hold, then the roll asked (OR-31: which grade an Ember gave)
+                wanted = _wanted_implicit(data, wish)
+                asked = ", ".join(part for part in wanted.note.split(", ") if not part.startswith("grade "))
+                slot = Slot(wanted.text, "wanted", mark, _note(_grades(grades), asked))
+            elif statuses == {Status.BELOW}:
+                slot = Slot(_wanted_implicit(data, wish).text, "wanted", mark, _note(_grades(grades), LOWER_GRADE_OR_ROLL))
+            if slot is not None:
+                break
+        if slot is None:
+            text = f"{SIDE_WORDS[side]} implicit" + (" or none" if 0 in grades else "")
+            slot = Slot(text, "any", mark, _grades([grade for grade in grades if grade]))
+        shown.append(slot)
+    return tuple(shown)
+
+
+def _grades(grades: Sequence[int]) -> str:
+    """The grades an Eldritch side holds, in words: "grade 3 (Grand)", "grade 2 or 3"."""
+    grades = sorted(set(grades))
+    if not grades:
+        return ""
+    if len(grades) == 1:
+        return f"grade {grades[0]} ({GRADE_NAMES[grades[0]]})"
+    return f"grade {', '.join(map(str, grades[:-1]))} or {grades[-1]}"
 
 
 def _fractured_one_of(rows: list[Slot], rest: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]], bool]:
