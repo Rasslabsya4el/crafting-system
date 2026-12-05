@@ -911,7 +911,7 @@ def _joined_said(said: str, named: str) -> str:
     side, names = found.group(1), found.group(2)
     wanted = named[: found.start()].removesuffix(" and ")
     head = f"{said} and {wanted}" if wanted else said
-    if re.search(rf"\b(?:an|exactly one) unwanted {side}\b", said):
+    if re.search(rf"\b(?:an|exactly one|at most one) unwanted {side}\b", said):  # "at most one" holding the named one holds it alone (#1768)
         return f"{head}, the unwanted {side} being {names}"
     if re.search(rf"\b(?:two|three|\d+) unwanted {side}es\b", said):
         return f"{head}, one of the unwanted {side}es being {names}"
@@ -1706,7 +1706,8 @@ class _View:
         return {
             (slot.side.value, slot.kind.split("%")[0].split("@")[0])
             for slot in state.slots
-            if not slot.crafted and slot.kind and not slot.kind.startswith(("$", "^", "=")) and not self._veiled(slot.kind)
+            if not slot.crafted and slot.kind and not slot.kind.startswith(("^", "=")) and not self._veiled(slot.kind)
+            and (not slot.kind.startswith("$") or slot.kind.split("%")[0].split("@")[0][1:] in self.data.mods)
             and all(status is Status.ABSENT for status in slot.contribution)
         }
 
@@ -1866,6 +1867,12 @@ class _View:
         domain = self.data.base_items[self.ab.base_id].domain
         found: list[str] = []
         for kind in sorted(kinds):
+            if kind.startswith("$"):  # a mod the plan tells apart by itself (a Harvest swap's or a reroll's, `abstraction._kinds`): its own text
+                mod = self.data.mods.get(kind[1:])
+                if mod is None:
+                    return []
+                found.append(mod_text(mod))
+                continue
             kinds_of = getattr(self.ab, "_kinds", None)  # a family type ("~n") by its families; a family the plan tells apart by name by its own
             if kind.startswith("~") and kinds_of is None:
                 return []
@@ -3611,7 +3618,10 @@ class _View:
             twins = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other != at and theirs and each == card and place != where]
             if not twins:
                 continue
-            others = set().union(*(self._junk_types(state) for theirs in twins for state in theirs))
+            # the list is read from the top: an item a row above took is no twin of this row's sign (#1768: an amulet with both Fire and
+            # Cold Resistance goes by the Fire row, so the Cold row's card names Cold Resistance all the same)
+            below = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other > at and theirs and each == card and place != where]
+            others = set().union(*(self._junk_types(state) for theirs in below for state in theirs))
             held = [self._junk_types(state) for state in states]
             for side, field in (("prefix", "prefixes"), ("suffix", "suffixes")):
                 kinds = {kind for each in held for own, kind in each if own == side} - {kind for own, kind in others if own == side}
