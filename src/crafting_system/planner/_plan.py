@@ -1650,7 +1650,9 @@ def widened_plan(
 
 def held_figure(upper: float | None, beaten_at: float | None) -> float | None:
     """The figure a search stops at (`Search(beaten_at=)`): the lower of a round's plan in hand (`RoundCall.upper`) and the caller's own
-    (`make_plan(beaten_at=)`, #2155); None when neither is held."""
+    (`make_plan(beaten_at=)`, #2155); None when neither is held. A round stopped at the caller's figure is recorded as beaten by the plan in
+    hand, so its proof words hold only for a plan that costs less than that figure: the one caller (`_starts.break_even`) reads no proof word
+    of a plan at or above it (it plans that start again at the lowest price)."""
     held = [figure for figure in (upper, beaten_at) if figure is not None]
     return min(held) if held else None
 

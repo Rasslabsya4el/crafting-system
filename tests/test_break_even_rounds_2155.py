@@ -72,3 +72,13 @@ def test_only_rounds_that_each_showed_no_cheaper_plan_end_as_beaten():
     assert not beaten_by_caller([record(_rounds.BEATEN), record(_rounds.STOPPED)])  # a stopped round proved nothing
     assert not beaten_by_caller([])
     assert plan_module.beaten_by_caller is beaten_by_caller
+
+
+def test_a_total_above_the_start_s_plan_still_gives_its_plan_in_rounds():
+    """At a total of 1,000 Chaos the rounds' plan (about 81 c of crafting) is below it: a plan comes back, never `Beaten`."""
+    (candidate,) = [each for each in fractured_mod_starts(StartContext(TOY, target(), price_file())).candidates if each.key == f"fractured:{SPEED}"]
+    with running(Budget.in_states(2_000_000).start()):
+        (row,) = _starts.break_evens_in_shares(TOY, target(), price_file(), [candidate], 1_000.0, methods=None)
+
+    assert row.mean_remaining is not None and 0.0 < row.mean_remaining < 1_000.0
+    assert row.break_even == 1_000.0 - row.mean_remaining
