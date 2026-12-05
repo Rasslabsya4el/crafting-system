@@ -19,10 +19,20 @@ with the same shape (the claim and its proof are in `_offer_kinds`: Wald's ident
      in OUTSIDE and, as an erasing one, INSIDE, Q*(s, a) >= c(a) + (1 - pbar(a)) R, R the least floor of the shapes it lands in, not rho),
     class SHAPED + S (outside E, of another shape S the floors know, holding no dead leaf of S PASSING: the claim C_S of THE SHAPES):
                                                     Q*(s, a) >= max(c(a), rho_S),  V*(s) >= rho_S  (C_S gives V*(s) >= rho_S, and Q* >= V*),
-    class UNOPENED (an unopened listing, ADR-0064): Q*(s, a) >= c(a) for the draw that opens it and the restart, and infinity for any other offer
+    class UNOPENED (an unopened listing L, ADR-0064): Q*(L, d) >= c(d) + sum_o P_d(o) F(o) for a draw d that opens it, F(o) the floor of the
+                                                    class of its outcome o (0 at a goal), and V*(L) >= the least of these (THE LISTING below);
+                                                    Q*(L, restart) >= c(restart) + that; infinity for any other offer
                                                     (the kernel refuses every other action on an unopened item: `Abstraction._prepare`),
 
 and `V*(s) >= 0` everywhere (costs are not negative).
+
+THE LISTING (#2207). Only a draw works at an unopened listing L, and its outcomes are opened items, each of a class above (the draw of a bought
+fractured Rare keeps its fractured mods, so they are of the start's shape: OUTSIDE or INSIDE). So Q*(L, d) = c(d) + E V*(o) >= c(d) + E F(o), and
+V*(L) is the least Q*(L, a) over the offers that work there: the draws, and the restart, whose Q* = c + V*(L) is never the least where c > 0
+(and with c = 0 only restarting never reaches the goal). Each draw's law is its kernel at L, read once (`through_listing`). Before #2207 the
+class had the floor 0 and the draw its price alone (a free draw: 0.001 c), so where the missing mods' table was off a bound's model valued a
+bought fractured Rare at its draw's price (R10: 17.00 c, its start price, against a plan of 39.95 c) and the rounds could not be ordered by
+their floors (`_pattern_bound.offers_floor`: 0 for every group).
 
 Why SHAPED is a class of its own (#973). With moves offered, the cheapest way from the start in a bound's model is often a move and then a state of
 the shape it lands in; a state of another shape in class OTHER had the price of one offer as its floor, so a model whose growth had not reached
@@ -153,7 +163,7 @@ class OfferFloors:
                 pbar = ONE if any(finishes(leaf, named, made) for leaf in chosen_leaves) else ZERO  # a craft or a veiled choice lands in E only by passing a leaf of U
             self.entries.append(_Entry(index, offer, kind, 0, pbar))
         with self.inside():
-            through_listing(abstraction, start, shape, self.chosen, self.entries)  # a restart into an unopened listing is counted with its draw
+            laws = through_listing(abstraction, start, shape, self.chosen, self.entries)  # a restart into an unopened listing is counted with its draw
         self.bare = replace(shape, slots=())
         self._locks: dict[tuple, bool] = {}  # `locked`, by fractured mods and crafted slots
         self.shape = (shape.flags, shape.fractured)
@@ -171,6 +181,10 @@ class OfferFloors:
         self.rho = self.settled[0] if self.chosen else 0.0
         self.rhos = [self.rho_of(index) for index in range(len(self.views))] if self.chosen else [0.0]
         self.classes = CLASSES + tuple(SHAPED + index for index in range(1, len(self.views)))  # every class a state can be in here
+        self.draws: dict[int, float] = {}  # the floor of Q*(L, d) of each draw d at the unopened listing L, by its position (THE LISTING, #2207)
+        for draw, law in laws:
+            self.draws[draw.index] = draw.cost + (0.0 if law is None else sum(float(chance) * self._after_draw(state) for state, chance in law))
+        self.listing = min(self.draws.values(), default=0.0)  # the floor of V*(L): only a draw works there, and the restart costs it again
 
     # ---- the shapes (THE SHAPES in `_offer_kinds`) --------------------------------------------------------------------------
 
@@ -373,11 +387,19 @@ class OfferFloors:
             found = self._locks[key] = self.ab._holds_lock(replace(self.bare, fractured=fractured, slots=held))
         return found
 
+    def _after_draw(self, state: CompressedState) -> float:
+        """The floor of `V*` at one outcome of a draw at the listing (THE LISTING): 0 at a goal, else the floor of its class."""
+        if self.ab.is_goal(state):
+            return 0.0
+        return self.at(self.klass(state.flags, state.fractured, state.status, state.imprints, state.slots))
+
     def at(self, klass: int) -> float:
-        """The floor of `V*` at every state of the class `klass`: rho for `OUTSIDE`, rho_S for a class of another known shape S (THE SHAPES), 0
-        for any other (costs are not negative)."""
+        """The floor of `V*` at every state of the class `klass`: rho for `OUTSIDE`, rho_S for a class of another known shape S (THE SHAPES), the
+        listing's own floor for `UNOPENED` (THE LISTING, #2207), 0 for any other (costs are not negative)."""
         if klass == OUTSIDE:
             return self.rho
+        if klass == UNOPENED:
+            return self.listing
         shape = shape_of(klass)
         return 0.0 if shape is None else self.rho_of(shape)
 
@@ -391,9 +413,11 @@ class OfferFloors:
             # state a move lands in had the price of one offer as its floor, and the model of R11's Exalted round valued the start at a Scouring and an
             # Alteration (0.52 Chaos, where its rho is 9.64), its build grew 21 times to lift it and its search had no bound to go by (#973)
             return max(entry.cost, self.rho_of(klass - SHAPED))
-        if klass == UNOPENED:  # only the draw works on a listing; the restart buys it again
+        if klass == UNOPENED:  # only the draw works on a listing (its floor over its law, THE LISTING); the restart buys it again, then draws
             action = entry.priced.offer.action
-            return entry.cost if getattr(action, "opens_listing", False) or isinstance(action, BuyStartItem) else math.inf
+            if getattr(action, "opens_listing", False):
+                return self.draws.get(position, math.inf if self.draws else entry.cost)
+            return max(entry.cost, entry.priced.cost + self.listing) if isinstance(action, BuyStartItem) else math.inf  # its `extra` is the draw, in the listing's floor
         if klass == OUTSIDE:
             # Q*(s, a) >= V*(s) >= rho for every offer at a state of this class, whatever the offer is: one the bare item refuses (the assumption `rho`
             # rests on) or one that leaves the shape has a floor of `rho` too, not its bare cost. Without that the state's bound (`rho`) stood above the
