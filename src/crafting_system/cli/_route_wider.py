@@ -9,8 +9,7 @@ plan's level cannot have, mods that join the pool above it) and the base (bases 
 
 from __future__ import annotations
 
-from crafting_system.actions import drawable_mod_ids
-from crafting_system.actions.pool import item_tags
+from crafting_system.actions import drawable_mod_ids, item_tags
 from crafting_system.data import GameData
 from crafting_system.items import spawn_weight
 from crafting_system.items.model import MAX_ITEM_LEVEL, MIN_ITEM_LEVEL, Item
