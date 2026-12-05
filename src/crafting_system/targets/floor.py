@@ -20,7 +20,8 @@ down the planner may go and which levels are one plan; it builds no start option
   corrupted implicit is not lowered either: its mod ids are the corrupted pool of the file's level.
 * **Levels are grouped by pool.** Two levels are one plan when no random draw sees a difference: the mods that can spawn are those whose
   `required_level` is at most the level, so the pool changes only at the required levels of the candidate mods. Quality makes every level
-  its own group, because a catalyst's gain depends on the item level (`catalyst.gain_depends_on_item_level`). The top group runs up to
+  its own group, because a catalyst's gain depends on the item level (`catalyst.gain_depends_on_item_level`); the levels a bought base can
+  have are still the pool's (`start_buy.item_level_window` leaves the quality out, #1301). The top group runs up to
   the highest item level, past the file's level; a bought base of any level in it is that plan.
 * **Below the floor is refused**, with the requirement that needs more (`target_at_level`).
 """

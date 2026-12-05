@@ -8,6 +8,12 @@ catalysts alone. The plan of a target with quality is then exactly the plan of t
 taking the start item's quality `q0` of the type asked to the percent asked (the chain of `mean_uses`, at most 20 states): the same split as
 the socket finish (`_finish.py`, ADR-0045), and the search of the mods holds no quality at all.
 
+**A bought base is any level of its window (#1301).** The bought start is the base without the quality (it holds none; the catalysts are this
+finish), so its search and its price key run over the levels of one mod pool (`targets.start_buy.item_level_window`: a belt of 86 is bought as
+"item level 86-100"), and a catalyst adds less quality the higher the level (`catalyst.gain_depends_on_item_level`). The uses are therefore
+counted at the dearest level of that window (`bought_levels`, `QualityFinish.counted_at`), so the finish holds for any base the search finds at
+its price; a given start item (OR-6) is counted at its own level.
+
 The finish is exact only under those conditions, so `applies` and `holds` check them: the target asks for a catalyst quality, the run does
 not name Hinekora's Lock (a burn keeps no quality yet: the Lock is not offered on a quality target, `LockStatus.WITH_QUALITY`), and no offered
 action other than one that only sets the quality changes or reads it, nor corrupts the item (a corrupted item takes no catalyst, so the quality
@@ -30,7 +36,10 @@ from crafting_system.actions import NotApplicableError, catalog_kinds
 from crafting_system.data import GameData
 from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_PRICE_SOURCE
-from crafting_system.targets import QualityRequirement, Target
+from crafting_system.actions.catalyst import gain_law
+from crafting_system.items import Item, ItemError
+from crafting_system.targets import QualityRequirement, StartBuyError, StartKind, Target
+from crafting_system.targets.start_buy import item_level_window
 
 from . import _limits
 from ._finish_steps import QUALITY, FinishStep
@@ -58,6 +67,7 @@ class QualityFinish:
     other_types: tuple[str, ...]
     dropped: tuple[DroppedOffer, ...]
     law: tuple = ()  # the chain of the catalyst's uses from the start item's quality (`quality_law`); empty when nothing is to do
+    counted_at: int | None = None  # the item level the uses are counted at when above the start item's own: the dearest of a bought base's window (#1301)
 
     @property
     def value(self) -> float:
@@ -197,9 +207,49 @@ def plan_quality_finish(
         missing = sorted({name for drop in dropped for name in drop.missing})
         unpriced = f" (without a price: {', '.join(missing)})" if missing else ""
         raise QualityFinishRefused(f"the target asks for {what}, and no catalyst of that type is among the methods offered{unpriced}")
-    worked = [(mean_uses(data, entry.offer.action, start, wanted), entry) for entry in priced]
-    uses, best = min(worked, key=lambda pair: float(pair[0]) * pair[1].cost)
-    return QualityFinish(wanted, percent, best, uses, tuple(other), dropped, quality_law(data, best.offer.action, start, wanted))
+    levels = bought_levels(data, target)
+    worked = [(*_dearest(data, entry.offer.action, levels, wanted), entry) for entry in priced]
+    uses, item, best = min(worked, key=lambda found: float(found[0]) * found[2].cost)
+    counted_at = item.item_level if item.item_level != start.item_level else None
+    return QualityFinish(wanted, percent, best, uses, tuple(other), dropped, quality_law(data, best.offer.action, item, wanted), counted_at)
+
+
+def bought_levels(data: GameData, target: Target) -> tuple[Item, ...]:
+    """The start item at each item level a bought base of the target can have (#1301): the window the buy step searches
+    (`targets.start_buy.item_level_window`), one item for each gain law of a catalyst in it, the start item's own level first. A given
+    start item (OR-6) is the item it is: its own level alone.
+
+    A catalyst's gain falls with the item level (`catalyst.gain_depends_on_item_level`), and the search of the start finds a base of any level
+    of its window at the window's price, so the catalysts a plan counts must be enough for any of them: the dearest level (`_dearest`)."""
+    start = target.start_item
+    if target.start is not StartKind.BOUGHT:
+        return (start,)
+    try:
+        low, high = item_level_window(data, target)
+    except StartBuyError:
+        return (start,)
+    found, laws = [start], {gain_law(start.item_level)}
+    for level in range(max(low, start.item_level), high + 1):
+        law = gain_law(level)
+        if law in laws:
+            continue
+        try:
+            found.append(start.changed(data, item_level=level))
+        except ItemError:
+            continue
+        laws.add(law)
+    return tuple(found)
+
+
+def _dearest(data: GameData, action, items: tuple[Item, ...], wanted: QualityRequirement) -> tuple[Fraction, Item]:
+    """The most uses of `action` any of `items` needs to reach the quality `wanted`, and that item (the first of them on a tie)."""
+    best: tuple[Fraction, Item] | None = None
+    for item in items:
+        uses = mean_uses(data, action, item, wanted)
+        if best is None or uses > best[0]:
+            best = (uses, item)
+    assert best is not None
+    return best
 
 
 def quality_finish_limits(finish: QualityFinish, mods_mean: float, *, mods_at_most: bool = False) -> tuple[Limit, ...]:
@@ -214,9 +264,15 @@ def quality_finish_limits(finish: QualityFinish, mods_mean: float, *, mods_at_mo
         total = mods_mean + finish.value
         costs = "has a mean cost of at most" if mods_at_most else "costs on average"
         held = f" from the start item's {finish.start_percent}%" if finish.start_percent else ""
+        level = (
+            f" (counted at item level {finish.counted_at}: the buy step finds a base of any level of its window, and a catalyst adds the least "
+            "quality at that one)"
+            if finish.counted_at is not None
+            else ""
+        )
         why = (
             f"a last step, once the mods are made: {finish.catalyst.label} until the item has {what}{held}, {float(finish.uses):,.2f} on "
-            f"average at {finish.catalyst.cost:,.2f} Chaos each, {finish.value:,.2f} Chaos on average; so the whole craft {costs} "
+            f"average{level} at {finish.catalyst.cost:,.2f} Chaos each, {finish.value:,.2f} Chaos on average; so the whole craft {costs} "
             f"{total:,.2f} Chaos after the start item, the mean the result gives"
         )
         labels = (finish.catalyst.label,)
