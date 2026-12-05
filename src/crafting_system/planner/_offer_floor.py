@@ -181,10 +181,17 @@ class OfferFloors:
         self.rho = self.settled[0] if self.chosen else 0.0
         self.rhos = [self.rho_of(index) for index in range(len(self.views))] if self.chosen else [0.0]
         self.classes = CLASSES + tuple(SHAPED + index for index in range(1, len(self.views)))  # every class a state can be in here
-        self.draws: dict[int, float] = {}  # the floor of Q*(L, d) of each draw d at the unopened listing L, by its position (THE LISTING, #2207)
+        self.listing = 0.0  # the floor of V*(L) (THE LISTING, #2207): 0 until the draws' laws are read below
+        self.draws: dict[int, float] = {}  # the floor of Q*(L, d) of each draw d at the unopened listing L, by its position
         for draw, law in laws:
-            self.draws[draw.index] = draw.cost + (0.0 if law is None else sum(float(chance) * self._after_draw(state) for state, chance in law))
-        self.listing = min(self.draws.values(), default=0.0)  # the floor of V*(L): only a draw works there, and the restart costs it again
+            after = 0.0
+            for number, (state, chance) in enumerate(law or ()):
+                if number % 256 == 0:
+                    self.ask()
+                if chance:  # an outcome of no chance adds nothing, also where its floor is infinite (0 * inf is not a number)
+                    after += float(chance) * self._after_draw(state)
+            self.draws[draw.index] = draw.cost + after
+        self.listing = min(self.draws.values(), default=0.0)  # only a draw works at L, and the restart costs it again
 
     # ---- the shapes (THE SHAPES in `_offer_kinds`) --------------------------------------------------------------------------
 

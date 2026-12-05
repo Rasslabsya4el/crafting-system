@@ -65,3 +65,46 @@ def test_the_rounds_order_a_listing_start_by_its_own_floor_not_by_zero():
     figure = offers_floor(plan.abstraction, plan.start, plan.offers, target().start_item)
 
     assert figure == pytest.approx(floors.at(UNOPENED), rel=1e-12) and figure > DRAW
+
+
+def plain_listings():
+    """The plain listings of ADR-0064 (`listing_support`): a Magic and a Rare toy base bought unopened, each with its free draw and with the
+    draw paid as the orb that makes a Normal base that rarity (#1522, `test_start_listing_paid.searched_at`)."""
+    from listing_support import magic_toy, prices, rare_toy
+    from listing_support import target as listing_target
+    from test_start_listing_paid import searched_at
+
+    from crafting_system.targets import start_price_key
+
+    magic = magic_toy()
+    aim = listing_target(magic, actions="alteration-orb, augmentation-orb")
+    key = start_price_key(magic, aim)
+    yield "magic free", magic, aim, prices(key)
+    yield "magic paid", magic, aim, searched_at(prices(key), key, "normal")
+    rare = rare_toy()
+    aim = listing_target(rare, rarity="rare", actions="alchemy-orb, chaos-orb", wanted=("ToyP1", "ToyS1"))
+    key = start_price_key(rare, aim)
+    yield "rare free", rare, aim, prices(key)
+    yield "rare paid", rare, aim, searched_at(prices(key), key, "normal")
+
+
+@pytest.mark.parametrize("world", list(range(4)), ids=["magic free", "magic paid", "rare free", "rare paid"])
+def test_the_plain_listings_floor_is_above_its_draw_and_never_above_the_exact_value(world):
+    """Checker round 1: the rule holds for the plain listings of ADR-0064 too, free or paid draw; on the Rare toy (an erasing Chaos Orb) it is
+    tight. Every offer that is no draw nor the restart is refused at the listing (infinite floor)."""
+    from crafting_system.cli import make_plan
+
+    _name, data, aim, file = list(plain_listings())[world]
+    plan = make_plan(data, aim, file)
+    floors = OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item)
+    exact = plan.solution.values[plan.start]
+    draw = position(floors, lambda action: getattr(action, "opens_listing", False))
+
+    assert plan.start.flags.unopened
+    assert floors.lower(draw, UNOPENED) < floors.at(UNOPENED) * (1 + 1e-12) <= exact * (1 + 1e-9)
+    assert floors.at(UNOPENED) > floors.entries[draw].priced.cost  # before #2207 the listing's floor was the draw's price at most
+    assert all(
+        floors.lower(entry.index, UNOPENED) == float("inf")
+        for entry in floors.entries
+        if not getattr(entry.priced.offer.action, "opens_listing", False) and not isinstance(entry.priced.offer.action, BuyStartItem)
+    )
