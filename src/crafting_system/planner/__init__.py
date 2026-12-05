@@ -146,6 +146,7 @@ from ._proof_words import OUT_OF_TIME as PROOF_OUT_OF_TIME
 from ._proof_words import PROVED as PROOF_PROVED
 from ._proof_words import ProofWords, method_name, method_of, named_only, no_plan_words, proof_words, searched_methods
 from ._made_start import AWAKENERS_ORB, made_start
+from ._made_inputs import kept_mods_last
 from ._start_options import ORB_OF_AUGMENTATION, StartContext, StartList, StartSource, base_kind, good_name, vendor_recipe_starts
 from ._start_types import (
     NO_TARGET_MOD,
@@ -218,6 +219,7 @@ __all__ = [
     "AWAKENERS_ORB",
     "MadeStart",
     "made_start",
+    "kept_mods_last",
     "StartCandidate",
     "StartChoice",
     "StartContext",

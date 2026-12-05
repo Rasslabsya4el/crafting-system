@@ -28,7 +28,7 @@ from crafting_system.abstraction import _pattern
 from crafting_system.budget import NO_PLAN, PIECES, STATES, Binding, Budget, BudgetExceeded, Clock, checkpoint, running, stage
 from crafting_system.budget import active as budget_active
 from crafting_system.abstraction import Abstraction, CompressedState, Gap, Goal, adds_metamod, integer_weights, pattern_refusal, refusal_causes
-from crafting_system.actions import BLOCKING, Axis, NotApplicableError, OutOfScopeError, Reading, kinds, open_listing, sharing, unopened_listing
+from crafting_system.actions import BLOCKING, AwakenedListing, Axis, NotApplicableError, OutOfScopeError, Reading, kinds, open_listing, sharing, unopened_listing
 from crafting_system.data import GameData
 from crafting_system.items import Item, Rarity, eldritch_side
 from crafting_system.prices import PriceFile, lock_price, planned_price
@@ -51,7 +51,8 @@ from ._implicit_finish import ImplicitFinish, ImplicitFinishRefused, implicit_fi
 from ._quality_finish import QualityFinish, QualityFinishRefused, plan_quality_finish, quality_finish_limits
 from ._foresight import CoarseLockError, Foresight, PlanSites, Status as LockStatus, cheapest_cost, coarse_check, foresee, lock_wanted, plan_burn
 from . import _limits
-from ._made_start import made_start
+from ._made_start import AWAKENER_RECIPE, made_start
+from ._made_inputs import fold_inputs, kept_rolls_read, made_input_limits, priced_openings, solve_inputs
 from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
 from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, restarts_at, wipe_offer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
@@ -1100,7 +1101,10 @@ def _make_plan(
             raise NoPricedAction(f"no action has a price; missing: {', '.join(names)}", names)
         raise NoPricedAction("no action has a price: no method this run may use works on the start item")
     listing = unopened_listing(data, target.start_item) if price_of_start.bought else None
-    if listing is not None:  # ADR-0064: the bought item is the one the market sells, so the plan opens with the draw of its mods
+    made_by_orb = price_of_start.made is not None and price_of_start.made.recipe == AWAKENER_RECIPE and kept_rolls_read(data, target, price_of_start.made)
+    if listing is not None and made_by_orb:  # made by an Awakener's Orb: it opens with the orb's own outcome, its inputs bought or made (#1549)
+        priced = (*priced, *priced_openings(data, target, price_of_start.made, listing, priced))
+    elif listing is not None:  # ADR-0064: the bought item is the one the market sells, so the plan opens with the draw of its mods
         # the price is a Normal base's: the orb that makes it the rarity is used and paid (#1522); of another rarity or of any: an Orb of Scouring first (#1537)
         normal_base, scoured_from = opening_orbs(price_of_start, target.start_item.rarity)
         draw = listing_draw(data, listing, target.start_item.rarity, priced, prices, price_source, normal_base=normal_base, scoured_from=scoured_from)
@@ -1248,20 +1252,36 @@ def _make_plan(
         raise PlanError(f"an offered action takes donors, so the plan is made by the search that holds every item it reaches; `--solver {solver}` does not do that")
     donors: tuple[Donor, ...] = ()
     unfolded = priced
+    made_inputs = tuple(p for p in priced if isinstance(p.offer.action, AwakenedListing) and (p.offer.action.receiver_mod or p.offer.action.donor_mod))
+    if made_inputs:  # the inputs of a made start made to hold wanted mods: each searched first, by the same search, and priced into its opening (#1549)
+        share = None if round_call is None or round_call.states is None else round_call.states
+        spent_before = 0 if clock is None else clock.spent
+        inputs, left_out = solve_inputs(
+            abstraction, made_inputs, price_of_start.made, priced,
+            net=lambda searches: search_net(clock, searches + len(awakened), states=None if share is None else max(share // (searches + len(awakened)), 1)),
+            stop=lambda: search_gap(clock), spend=None if clock is None else clock.spend,
+        )  # fmt: skip
+        if share is not None and clock is not None:
+            round_call = replace(round_call, states=max(share - (clock.spent - spent_before), 1))
+        folded, donors = fold_inputs(made_inputs, inputs, price_of_start.made)
+        dropped_ids = {id(p) for p in made_inputs}
+        priced = (*(p for p in priced if id(p) not in dropped_ids), *folded)
+        limits += left_out + made_input_limits(donors)
     if awakened:  # each donor first, by the same search (#832): the orb is then an ordinary offer whatever solver takes the target
         # a donor stops as the target does (past the aim, at a proved gap) on its share of the net; its [lower, upper] goes into `whole_lower`
         # in a round of a run counted in states the donors share the round's own share of the states with its search (#1101)
         share = None if round_call is None or round_call.states is None else round_call.states
         spent_before = 0 if clock is None else clock.spent
-        donors, left_out = solve_donors(
+        orb_donors, left_out = solve_donors(
             abstraction, awakened, priced, net=lambda searches: search_net(clock, searches, states=None if share is None else max(share // searches, 1)),
             stop=lambda: search_gap(clock), spend=None if clock is None else clock.spend,
         )  # fmt: skip
         if share is not None and clock is not None:
             round_call = replace(round_call, states=max(share - (clock.spent - spent_before), 1))  # the round's search has what its donors left
-        kept_orbs = {d.action for d in donors}
-        priced = fold(tuple(p for p in priced if p not in awakened or p.offer.action in kept_orbs), donors)
-        limits += left_out + donor_limits(donors, donor_base_cost(unfolded))
+        kept_orbs = {d.action for d in orb_donors}
+        priced = fold(tuple(p for p in priced if p not in awakened or p.offer.action in kept_orbs), orb_donors)
+        limits += left_out + donor_limits(orb_donors, donor_base_cost(unfolded))
+        donors = (*donors, *orb_donors)
     refusal = pattern_refusal(abstraction) if not axes else "the plan reads a rule axis"  # searched per reading below (#589, #1111)
     # "auto" is the envelope search wherever its bound can be built (#535), a plan a given route is judged against included: the route is evaluated on
     # its own reach, as objects or packed (#829, #986). The number of offers decides nothing (#829): the fossil sets take the envelope search with or

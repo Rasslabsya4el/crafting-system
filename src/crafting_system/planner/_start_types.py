@@ -55,6 +55,7 @@ class MadeStart:
     receiver: str
     donor: str
     claims: tuple[str, ...] = ()
+    influences: tuple = ()  # the receiver's influence and the donor's (`items.Influence`), in that order (#1549: the opening reads them)
 
     @property
     def chaos(self) -> float:
