@@ -149,7 +149,7 @@ def test_through_the_entry_a_state_the_scouring_leaves_is_floored_by_its_shapes_
     assert wiped.mean_remaining == pytest.approx(SCOURING + magic, rel=1e-9)
     for floors in _holding(floors_on, {"Orb of Scouring", "Orb of Alteration", "Chaos Orb"}):
         state = floors.ab.compress(scoured)
-        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints)
+        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints, state.slots)
         assert klass == SHAPED + 1 and klass in floors.classes
         assert floors.at(klass) == pytest.approx(magic, rel=1e-9) and floors.at(klass) <= magic
         for position, entry in enumerate(floors.entries):
@@ -245,6 +245,6 @@ def test_r05s_magic_ring_holds_the_essence_only_strength_dead_so_the_regal_orb_b
     # a Magic ring of the claim is floored at the Magic shape's own floor; one holding the dead leaf PASSING (no use reaches it) is not claimed
     bare = floors.views[magic].bare
     held = tuple(Status.PASSING if index == strength else status for index, status in enumerate(bare.status))
-    assert floors.klass(bare.flags, bare.fractured, bare.status, bare.imprints) == SHAPED + magic
-    assert floors.klass(bare.flags, bare.fractured, held, bare.imprints) == OTHER
+    assert floors.klass(bare.flags, bare.fractured, bare.status, bare.imprints, bare.slots) == SHAPED + magic
+    assert floors.klass(bare.flags, bare.fractured, held, bare.imprints, bare.slots) == OTHER
     assert floors.at(SHAPED + magic) == floors.rho_of(magic) > 100
