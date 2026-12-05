@@ -26,7 +26,8 @@ with the same shape (the claim and its proof are in `_offer_kinds`: Wald's ident
 
 and `V*(s) >= 0` everywhere (costs are not negative).
 
-THE LISTING (#2207). Only a draw works at an unopened listing L, and its outcomes are opened items, each of a class above (the draw of a bought
+THE LISTING (#2207), for a listing whose draw keeps fractured mods (`keeps_fractured`; a plain listing keeps the floor 0 and its draw's
+price, as before). Only a draw works at an unopened listing L, and its outcomes are opened items, each of a class above (the draw of a bought
 fractured Rare keeps its fractured mods, so they are of the start's shape: OUTSIDE or INSIDE). So Q*(L, d) = c(d) + E V*(o) >= c(d) + E F(o), and
 V*(L) is the least Q*(L, a) over the offers that work there: the draws, and the restart, whose Q* = c + V*(L) is never the least where c > 0
 (and with c = 0 only restarting never reaches the goal). Each draw's law is its kernel at L, read once (`through_listing`). Before #2207 the
@@ -109,6 +110,14 @@ def shape_of(klass: int) -> int | None:
     return klass - SHAPED if klass >= SHAPED else None
 
 
+def keeps_fractured(start) -> bool:
+    """Whether `start` is an unopened listing whose draw keeps fractured mods (a bought fractured Rare, #656): the one listing whose floor is
+    read over its draw (THE LISTING, #2207). A plain listing (no fractured mod) keeps the floor 0 and the draw its price, and its rounds are
+    not ordered by floors: ordering a plain listing's groups by their floors was measured worse (R08: no plan under 234.43 c at minute 44,
+    against 174.82 c at 27.8 min with the order unchanged; #2207, filed as its own issue)."""
+    return bool(getattr(start.flags, "unopened", False)) and bool(start.fractured)
+
+
 class FloorsStopped(Exception):
     """Raised inside the offers' floors when the net of the run is reached (OR-12): the floors are not finished."""
 
@@ -183,7 +192,7 @@ class OfferFloors:
         self.classes = CLASSES + tuple(SHAPED + index for index in range(1, len(self.views)))  # every class a state can be in here
         self.listing = 0.0  # the floor of V*(L) (THE LISTING, #2207): 0 until the draws' laws are read below
         self.draws: dict[int, float] = {}  # the floor of Q*(L, d) of each draw d at the unopened listing L, by its position
-        for draw, law in laws:
+        for draw, law in laws if keeps_fractured(start) else ():  # a plain listing keeps the floor 0 and the draw its price, as before #2207
             after = 0.0
             for number, (state, chance) in enumerate(law or ()):
                 if number % 256 == 0:

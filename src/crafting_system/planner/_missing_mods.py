@@ -22,14 +22,14 @@ when the abstraction keeps no junk slots (the room is then not in the state), wh
 leaves (the states are 2^|U'| per room). An unopened listing start (ADR-0064) is no state of the model: it has a value of its own, THE
 LISTING below.
 
-WARM START (#2207), for a round whose start is an unopened bought listing (THE LISTING) and no other: the iteration of a table starts
-from the h of the last table over the same states (the same leaves of U', shapes and rooms), from another round's offers, instead of
-h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
+WARM START (#2207), for a round whose start is an unopened listing whose draw keeps fractured mods (`_offer_floor.keeps_fractured`) and
+no other: the iteration of a table starts from the h of the last table over the same states (the same leaves of U', shapes and rooms),
+from another round's offers, instead of h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
 round's offers, with no tolerance, is what makes it a lower bound, and a fixed point of T passes it. So a warm start changes the time, never
 what is proved: a round that adds a group which moves h little needs a few passes, not hundreds (R10 with a bought fractured listing: 602
 passes, about 11 s, each round, past the table's share of 5 to 9 s). A warm h from a round of fewer offers lies above this round's fixed
 point and is iterated down; where that stops short and the check fails, the table starts again from 0 before it is off. A carried value
-that is not finite starts at 0. Any other start builds every table from 0, as before #2207, so its figures do not depend on the rounds
+that is not finite starts at 0. Any other start (a plain listing too) builds every table from 0, as before #2207, so its figures do not depend on the rounds
 before it. At a listing start the figures of a table depend, in their last digits, on the rounds the process built before (a table
 started from 0 stops at the cap below the least fixed point, a warm one may stop nearer it): they stay lower bounds either way.
 
@@ -175,7 +175,7 @@ from crafting_system.rules import get_rule
 from . import _offer_kinds as kinds
 from crafting_system import budget
 
-from ._offer_floor import FloorsStopped, OfferFloors
+from ._offer_floor import FloorsStopped, OfferFloors, keeps_fractured
 from ._offers import BuyStartItem
 
 ZERO, ONE = Fraction(0), Fraction(1)
@@ -523,7 +523,7 @@ _WARM: dict[tuple, dict] = {}  # WARM START: the converged h of the last table c
 def _remember(build: "_Build", h: dict) -> None:
     """Keep `h` (converged, or as far as a net let it go) as the start of the next table over the same state space (WARM START), for a
     round whose start is an unopened listing only."""
-    if build.listing is None:
+    if not keeps_fractured(build.floors.start):
         return
     space = build.space
     _WARM.clear()
@@ -592,8 +592,8 @@ class _Build:
             id(data), tuple(self.U), tuple(tuple(sorted(self.info[leaf]["ok"])) for leaf in self.U), tuple(self.states),
             tuple((view.item.base_id, view.item.rarity, tuple(sorted(m.mod_id for m in view.item.mods if m.fractured))) for view in self.views),
         )  # fmt: skip
-        # WARM START (#2207), only where the start is an unopened bought listing: every other target builds its tables from 0, as before
-        warm = _WARM.get(self.space) if self.listing is not None else None
+        # WARM START (#2207), only at a listing whose draw keeps fractured mods: every other start builds its tables from 0, as before
+        warm = _WARM.get(self.space) if keeps_fractured(start) else None
         self.warm = warm is not None
         self.h = {x: (v if math.isfinite(v) else 0.0) for x, v in warm.items()} if warm is not None else {x: 0.0 for x in self.states}  # a carried inf could trap T at inf
         self.raised = 0

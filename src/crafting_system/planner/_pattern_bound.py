@@ -46,7 +46,7 @@ from crafting_system.abstraction._packed_rows import Held
 from crafting_system.abstraction._pattern import CHOICE, IMPRINTS, ChoiceNode, Growth, PatternBuilder, PatternKey, PatternModel, PatternOffer, PatternStats, Room, Ruin, Tally
 from crafting_system.solver import ConvergenceError, PackedBuilder, policy_reach, solve_packed
 
-from ._offer_floor import CLASSES, INSIDE, OTHER, OUTSIDE, UNOPENED, FloorsStopped, OfferFloors, shape_of
+from ._offer_floor import CLASSES, INSIDE, OTHER, OUTSIDE, UNOPENED, FloorsStopped, OfferFloors, keeps_fractured, shape_of
 from ._missing_mods import TABLE_SHARE, MissingModsTable, missing_mods_table
 from ._offer_kinds import SLACK
 from ._offers import BuyStartItem, PricedOffer
@@ -349,7 +349,7 @@ def offers_floor(
     pieces: int | None = None,
 ) -> float | None:
     """The figure no plan of `priced` from `start` costs less than (after the start item), from the offers' floors alone (`OfferFloors`: the Wald
-    floor `rho` when the start is outside the goal's set E, the listing's own floor over its draw at an unopened listing, #2207, else 0), with
+    floor `rho` when the start is outside the goal's set E, the listing's own floor over its draw at a listing whose draw keeps fractured mods, #2207, else 0), with
     no model built: what the rounds order the groups by once a plan is in hand (`_rounds.widen`, #1135). Its net is `stop` (the clock), and `pieces` (a run counted in states) its cap in pieces of work; None when a
     net ended it before the floors were worked out."""
     tally = None if pieces is None else Tally(pieces, _pieces_words, stop)
@@ -358,7 +358,9 @@ def offers_floor(
     except FloorsStopped:
         return None
     klass = floors.klass(start.flags, start.fractured, start.status, start.imprints, start.slots)
-    return floors.at(klass) if klass in (OUTSIDE, UNOPENED) else 0.0  # at an unopened listing, its own floor over its draw (#2207)
+    if klass == UNOPENED:  # a listing whose draw keeps fractured mods: its own floor over its draw (#2207); a plain listing: 0, as before
+        return floors.at(klass) if keeps_fractured(start) else 0.0
+    return floors.rho if klass == OUTSIDE else 0.0
 
 
 def _pieces_words(done: int, cap: int) -> str:

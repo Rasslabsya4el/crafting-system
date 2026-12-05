@@ -88,41 +88,86 @@ def plain_listings():
     yield "rare paid", rare, aim, searched_at(prices(key), key, "normal")
 
 
-@pytest.mark.parametrize("world", list(range(4)), ids=["magic free", "magic paid", "rare free", "rare paid"])
-def test_the_plain_listings_floor_is_above_its_draw_and_never_above_the_exact_value(world):
-    """Checker round 1: the rule holds for the plain listings of ADR-0064 too, free or paid draw; on the Rare toy (an erasing Chaos Orb) it is
-    tight. Every offer that is no draw nor the restart is refused at the listing (infinite floor)."""
+def fractured_listing():
+    """(target, plan) of a bought fractured Rare whose abstraction keeps the junk slots the missing mods' table needs: the Rare toy boots of
+    `listing_support` holding ToyP1 fractured, ToyS3 wanted, Chaos (1 c) and Exalted Orbs (3 c)."""
+    from listing_support import prices, rare_toy
+    from listing_support import target as listing_target
+
     from crafting_system.cli import make_plan
+    from crafting_system.targets import start_price_key
+
+    data = rare_toy()
+    mods = "  mods:\n    - mod: ToyP1\n      values: [3]\n      fractured: true\n"
+    aim = listing_target(data, rarity="rare", mods=mods, actions="chaos-orb, exalted-orb", wanted=("ToyP1", "ToyS3"))
+    entries = prices(start_price_key(data, aim))
+    entries.prices["Chaos Orb"] = type(entries.prices["Orb of Alteration"])(1.0, "fixture")
+    entries.prices["Exalted Orb"] = type(entries.prices["Orb of Alteration"])(3.0, "fixture")
+    return aim, make_plan(data, aim, entries, solver="object")
+
+
+@pytest.mark.parametrize("world", list(range(4)), ids=["magic free", "magic paid", "rare free", "rare paid"])
+def test_a_plain_listing_keeps_the_floors_and_the_round_order_of_main(world):
+    """Dispatcher, 5 Dec: a plain listing (no fractured mod, ADR-0064) keeps main's path to the byte: the class of the listing has the floor 0,
+    its draw its price and its restart its own, and the rounds are not ordered by floors (`offers_floor` 0): ordering a plain listing's groups by
+    floor was measured worse (R08). Each assertion fails if one piece of #2207 reaches it."""
+    from crafting_system.cli import make_plan
+    from crafting_system.planner._offer_floor import keeps_fractured
 
     _name, data, aim, file = list(plain_listings())[world]
     plan = make_plan(data, aim, file)
     floors = OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item)
-    exact = plan.solution.values[plan.start]
     draw = position(floors, lambda action: getattr(action, "opens_listing", False))
+    restart = position(floors, lambda action: isinstance(action, BuyStartItem))
 
-    assert plan.start.flags.unopened
-    assert floors.lower(draw, UNOPENED) < floors.at(UNOPENED) * (1 + 1e-12) <= exact * (1 + 1e-9)
-    assert floors.at(UNOPENED) > floors.entries[draw].priced.cost  # before #2207 the listing's floor was the draw's price at most
-    assert all(
-        floors.lower(entry.index, UNOPENED) == float("inf")
-        for entry in floors.entries
-        if not getattr(entry.priced.offer.action, "opens_listing", False) and not isinstance(entry.priced.offer.action, BuyStartItem)
-    )
+    assert plan.start.flags.unopened and not keeps_fractured(plan.start)
+    assert floors.at(UNOPENED) == 0.0 and floors.draws == {} and floors.listing == 0.0
+    assert floors.lower(draw, UNOPENED) == floors.entries[draw].cost
+    assert floors.lower(restart, UNOPENED) == floors.entries[restart].cost
+    assert offers_floor(plan.abstraction, plan.start, plan.offers, aim.start_item) == 0.0
 
 
-def test_a_table_over_the_same_states_starts_from_the_last_one_and_gives_the_same_checked_figure():
-    """WARM START of the missing mods' table (#2207): a second table over the same states starts from the first's converged h and is checked
-    as any table is (h <= T h, no tolerance): the same figure at the listing, never above the exact value (the Rare listing toy of
-    `test_missing_mods`, whose abstraction keeps the junk slots the table needs)."""
+def test_a_plain_listing_builds_its_tables_from_zero_whatever_was_built_before():
+    """The warm start is not a plain listing's: its table figure is the same to the last digit after a fractured listing's table was kept, and
+    it keeps nothing (the Rare listing toy of `test_missing_mods`)."""
     from test_missing_mods import listing_plan
 
     from crafting_system.planner import _missing_mods
 
     _data, aim, _entries, plan = listing_plan("rare")
     _missing_mods._WARM.clear()
+    alone = _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item))
+    assert not _missing_mods._WARM
+    space = _missing_mods._Build(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), None).space
+    _missing_mods._WARM[space] = {x: 1e6 for x in space[3]}  # a kept table of its very states: read, it would show
+    again = _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item))
+    _missing_mods._WARM.clear()
+
+    assert alone.off is None and again.off is None and again.start == alone.start
+
+
+def test_a_fractured_rare_listing_reads_its_draw_and_never_above_the_exact_value():
+    aim, plan = fractured_listing()
+    floors = OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item)
+    exact = plan.solution.values[plan.start]
+    draw = position(floors, lambda action: getattr(action, "opens_listing", False))
+
+    assert plan.start.flags.unopened and plan.start.fractured
+    assert floors.entries[draw].cost < floors.at(UNOPENED) <= exact
+    assert floors.at(UNOPENED) == pytest.approx(exact, rel=1e-9)  # tight on this toy
+
+
+def test_a_table_over_the_same_states_starts_from_the_last_one_and_gives_the_same_checked_figure():
+    """WARM START of the missing mods' table (#2207) at a fractured listing: a second table over the same states starts from the first's
+    converged h and is checked as any table is (h <= T h, no tolerance): the same figure at the listing, never above the exact value."""
+    from crafting_system.planner import _missing_mods
+
+    aim, plan = fractured_listing()
+    _missing_mods._WARM.clear()
     cold_said, warm_said = [], []
     cold = _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), say=cold_said.append)
     warm = _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), say=warm_said.append)
+    _missing_mods._WARM.clear()
 
     assert cold.off is None and warm.off is None
     assert "from the last table" not in cold_said[-1] and "from the last table" in warm_said[-1]
@@ -161,12 +206,10 @@ def test_a_start_that_is_no_listing_builds_every_table_from_zero_whatever_was_bu
 
 def test_a_warm_table_at_a_listing_whose_check_fails_starts_again_from_zero():
     """Checker round 2: a warm h above this round's fixed point (as from a round of fewer offers) can stop short of it and fail the check;
-    the table then starts again from 0 and is on, at the cold table's figure (the Rare listing toy of `test_missing_mods`)."""
-    from test_missing_mods import listing_plan
-
+    the table then starts again from 0 and is on (the fractured Rare listing toy)."""
     from crafting_system.planner import _missing_mods
 
-    _data, aim, _entries, plan = listing_plan("rare")
+    aim, plan = fractured_listing()
 
     def table(said=None):
         return _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), say=said)
