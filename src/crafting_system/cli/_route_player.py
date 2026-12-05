@@ -23,15 +23,17 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_NAMED_OUT, PROOF_OUT_OF_TIME, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
+from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, SEARCH_KEPT, STRANDS, method_of, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text, uses_text
 
 from ._limit_words import STAGE_OPENINGS
 from ._marking import PRICE_CLAIM, approximate_inputs, approximate_page_line
 from ._price_marks import PriceUse
-from ._route_proof import EXACT, PROVED_WITHIN, method_name, untried_names
-from ._route_proof import FINISHED as BATCH_FINISHED
+from crafting_system.actions import DRAW_LABEL
+
+from ._route import RESTART
+from ._route_proof import method_name, untried_names
 
 
 def _field_of(fields, label: str):
@@ -82,52 +84,10 @@ def _days(newer: str, older: str) -> int:
     return (date.fromisoformat(newer) - date.fromisoformat(older)).days
 
 
-_COUNTED = (  # the planner's counts of its crafts in the proof sentence, as the page says them (#2069): by the methods, which it lists
-    (re.compile(r"all [\d,]+ crafts this planner can use on this item"), "every method offered on this item"),
-    (re.compile(r"all [\d,]+ crafts of the methods this run was asked to use"), "every method this run was asked to use"),
-    (re.compile(r"\b[\d,]+ of the [\d,]+ crafts\b"), "some of the crafts"),
-    (re.compile(r"\b(the|among the) [\d,]+ crafts\b"), r"\1 crafts"),
-)
-
-
-def _uncounted(text: str) -> str:
-    """A proof sentence with no count of the planner's crafts (`_COUNTED`): a player has no meaning for "all 10,873 crafts" (#2069)."""
-    for pattern, said in _COUNTED:
-        text = pattern.sub(said, text)
-    return text
-
-
 def how_sure(plan) -> str:
-    """How sure the plan is, in one sentence a player reads (rules 1 and 2), from the planner's own proof (`proof_words`, OR-59)."""
-    words = proof_words(plan)
-    # what was considered (OR-59) is said by the methods the page lists at the bottom, not by the planner's count of its crafts (#2069: "all
-    # 10,873 crafts it can use here", "It checked 14 of the 10,872 crafts ...": a player has no meaning for these counts)
-    if words.case == PROOF_PROVED:
-        return (
-            "How sure: proved the cheapest plan, to within 1% of the crafting cost, among the methods offered on this item, each checked to the "
-            "end. Methods not offered are listed at the bottom."
-        )
-    named = PROOF_NAMED_OUT.strip() if PROOF_NAMED_OUT in words.sentence else ""  # a run whose methods setting left methods out says so (#2090, OR-59)
-    if "proved this plan only to within" in words.sentence:
-        gap = re.search(r"only to within ([0-9.]+%)", words.sentence)
-        return (
-            f"How sure: the best plan found, not proved the cheapest: every method offered was checked, but this plan is proved only to within "
-            f"{gap.group(1) if gap else 'more than 1%'} of the cheapest." + (f" {named}" if named else "")
-        )
-    if words.case.startswith("best") and named and "no cheaper plan exists" in words.sentence:  # proved over the methods named only (#2090)
-        return (
-            "How sure: the best plan found, not proved the cheapest over every method: it is the cheapest, to within 1% of the crafting cost, "
-            f"of the methods this run was asked to use, each checked to the end. {named} What was not offered is listed at the bottom."
-        )
-    if words.case.startswith("best") and PROOF_OUT_OF_TIME not in words.sentence:  # the proof's own reason: a hint's group, imprints left out (#2014)
-        reason = _uncounted(words.sentence.split(": ", 1)[1] if ": " in words.sentence else words.sentence)
-        return f"How sure: the best plan found, not proved the cheapest: {reason} What was not checked is listed at the bottom."
-    if words.case.startswith("best"):
-        return (
-            "How sure: the best plan found, not proved the cheapest. The search stopped (time or memory) before it finished checking every "
-            "method, so a cheaper plan may exist; what was not checked to the end is listed at the bottom." + (f" {named}" if named else "")
-        )
-    return f"How sure: {words.sentence}"
+    """How sure the plan is: the planner's one proof sentence (`proof_words`, OR-59), word for word as the text report and the JSON say it
+    (#2147); the plan's cost against the guide's, its last part, is the page's next line ("Against the guide")."""
+    return f"How sure: {proof_words(plan).sentence}"
 
 
 def player_top(view, rows) -> PlayerTop:
@@ -157,10 +117,9 @@ def player_top(view, rows) -> PlayerTop:
     if view.inp.label == view.planner_label:
         short.append(how_sure(plan))
         if view.inp.guide is not None:  # the plan's cost against the guide's, as the proof sentence says it (OR-59); the steps in the facts card
-            said = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded).sentence
-            at = said.find(" It costs ")
-            if at >= 0:
-                short.append("Against the guide: " + said[at + 1 :])
+            against = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded).against.strip()
+            if against:
+                short.append("Against the guide: " + against)
     path = usual_path(rows)
     if path:
         short.append(path)
@@ -584,21 +543,23 @@ def _seconds(figure: str) -> str:
     return f"{seconds:,.0f} seconds"
 
 
-def searched_kinds(view) -> set[str]:
-    """The methods offered, other than the plan's own, that the search checked to the end, by their game names: the catalog kinds of the
-    batches that finished (`BATCH_FINISHED`; a batch grown from the plan in hand names single crafts, not methods, and is not read), or
-    every method offered of a single search that ended on its own (a stopped one proves none); empty for a given route (#1521)."""
-    proof = view.proof
-    if proof is None:
+def searched_methods(view) -> set[str]:
+    """The methods offered, other than the plan's own, that the search checked to the end, by their game names: the planner's list
+    (`planner.searched_methods`, the one the text report and the JSON name, #2147) less the methods of the plan's steps (an action offered by
+    hand with no kind by its label, #2148 F2); empty for a given route (#1521)."""
+    if view.proof is None:
         return set()
-    if proof.rounds:
-        kinds = [kind for record in proof.rounds if record.status in BATCH_FINISHED and getattr(record, "growth", None) is None for kind in record.kinds]
-    elif proof.how in (EXACT, PROVED_WITHIN):
-        kinds = [getattr(offer.offer, "kind", "") for offer in view.plan.offers]
-    else:
-        return set()
-    own = view.plan_kinds()
-    return {method_name(kind) for kind in kinds if kind and kind not in own}
+    return set(proof_words(view.plan).searched) - own_methods(view)
+
+
+def own_methods(view) -> set[str]:
+    """The methods of the plan's steps, by their game names (`method_of`): the catalog kinds of `plan_kinds`, and the label of an action
+    offered by hand with no kind (#2148 F2)."""
+    own = {method_name(kind) for kind in view.plan_kinds()}
+    for step in view.flow.steps:
+        if step.action is not None and step.action.label not in (RESTART, DRAW_LABEL):
+            own.add(method_of(view.plan.offer_of(step.action)))
+    return own
 
 
 def not_covered(view) -> list[str]:
@@ -637,7 +598,7 @@ def not_covered(view) -> list[str]:
     # by method, as the other lists name them: a method also among those not fully checked is not said searched (checker: R13's beast
     # crafts and R24's picks were in both lists)
     said = {name.removesuffix(" (other uses than this plan's own)") for name in tried} | set(untried) | used
-    searched = sorted(searched_kinds(view) - said)
+    searched = sorted(searched_methods(view) - said)
     if searched:
         lines.append(f"Other ways, searched to the end: {_names(searched)}. The plan shown is the best the search found with them too.")
     if tried:

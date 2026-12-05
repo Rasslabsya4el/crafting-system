@@ -43,8 +43,8 @@ def test_every_group_finished_is_proved(tmp_path, data, rounds):
     words = proof_words(plan)
     assert words.case == PROOF_PROVED and words.open == words.tried_together == 5
     assert words.sentence == (
-        "Proved: no cheaper plan exists among all 5 crafts this planner can use on this item, every one checked to the end."
-        " Methods it cannot use yet are listed below the prices, and one of them could be cheaper."
+        "Proved: no cheaper plan exists among every method offered on this item, each checked to the end."
+        " Methods it cannot use yet are listed below, and one of them could be cheaper."
     )
 
 
@@ -55,13 +55,15 @@ def test_a_group_stopped_is_best_found_not_proved_with_what_was_tried_and_the_gu
     assert words.case == PROOF_BEST_FOUND and (words.open, words.tried_together) == (5, 1)
     cost = plan.start_price.chaos + plan.risk.mean.value
     assert words.sentence == (
-        "Best plan found, not proved to be the cheapest: the search ran out of time or memory after checking only 1 of the 5 crafts this planner "
-        "can use on this item fully checked in combination with this plan (the groups are under \"How the methods were searched\"), so a "
-        "cheaper plan that uses the other crafts may exist. "
+        "Best plan found, not proved to be the cheapest: the search ran out of time or memory before it finished checking every method "
+        "offered on this item together with this plan, so a cheaper plan may exist; the methods it did not check to the end are listed below. "
         f"It costs {cost:,.2f} Chaos in all, less than the guide's route at 500.00 Chaos: this plan is cheaper than the guide's."
     )
     assert "Proved" not in words.sentence and not SEARCH_WORDS.search(words.sentence)
-    assert words.document() == {"case": PROOF_BEST_FOUND, "sentence": words.sentence, "actions_open": 5, "actions_tried_together": 1, "guide_cost": 500.0}
+    assert words.searched == ("Exalted Orb",)  # the group that closed with the plan; the stopped one proves none (#2147)
+    assert words.document() == {
+        "case": PROOF_BEST_FOUND, "sentence": words.sentence, "methods_searched": ["Exalted Orb"], "actions_open": 5, "actions_tried_together": 1, "guide_cost": 500.0,
+    }
 
 
 def test_no_plan_is_said_as_no_plan(tmp_path, data, rounds):
@@ -80,8 +82,8 @@ def test_the_text_the_json_and_the_page_say_the_one_sentence(tmp_path):
     sentence = document["proof"]["sentence"]
     assert document["proof"]["case"] == PROOF_PROVED and sentence.startswith("Proved: no cheaper plan exists")
     page = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
-    # the page says the proof as "How sure", with the proof's own count (OR-59); the sentence itself is the text's and the JSON's (tunseen)
-    assert "How sure: proved the cheapest plan" in page and re.search(r"among all ([\d,]+) crafts", sentence).group(1) in page
+    # the page says the proof's own sentence as "How sure" (OR-59, #2147): `test_one_proof_sentence_2147.py` reads the three word for word
+    assert f"How sure: {sentence.split(' It costs ')[0]}" in page.replace("&#x27;", "'")
 
 
 def test_the_command_prints_the_proof_line_and_the_no_plan_line(tmp_path, capsys):

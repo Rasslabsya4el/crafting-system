@@ -33,8 +33,7 @@ from crafting_system.cli._limit_words import player_words
 from crafting_system.cli._marking import CRAFTED_REROLL_CLAIM, HYBRID_REROLL_CLAIM, ODDS_CLAIMS, unread_claims
 from crafting_system.cli._recipe_text import _tag_lock_lines
 from crafting_system.cli._route_card import SOME_FRACTURED, Slot, _shared_whatever_marks, either_note
-from crafting_system.cli._route_player import _uncounted, budget_words, searched_kinds
-from crafting_system.cli._route_proof import EXACT, STOPPED_SEARCH
+from crafting_system.cli._route_player import budget_words
 from crafting_system.cli._route_purpose import _effect_words
 from crafting_system.cli._route_view import _View
 from crafting_system.items import CatalystType
@@ -133,13 +132,6 @@ def test_an_unwanted_family_is_named_by_a_member_the_base_rolls_with_its_rolls()
 # --- #2069, #1953 ---------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_proof_sentence_says_no_count_of_the_planners_crafts():
-    said = _uncounted("the search checked all 5 crafts this planner can use on this item together to the end, but it would imprint")
-    assert said == "the search checked every method offered on this item together to the end, but it would imprint"
-    assert _uncounted("it comes from the 52 crafts of the group") == "it comes from the crafts of the group"
-    assert not re.search(r"\d", _uncounted("only 14 of the 10,872 crafts it can use on this item"))
-
-
 def test_the_runs_time_limit_has_no_figure_beside_the_runs_whole_time():
     limit = SimpleNamespace(names=("the search (stopped at the time limit of 2,984 s (2,990 s spent)): the plan shown is kept",))
     assert "(2,984 seconds)" in budget_words(limit)
@@ -231,24 +223,21 @@ def test_a_catalysts_side_rule_is_cited_only_by_a_side_catalyst():
 
 
 def test_the_methods_a_finished_batch_searched_are_named():
-    """R24: the Veiled Exalted Orb, offered and searched to the end, was named in neither list; the plan's own methods, and a batch grown
-    from the plan in hand (it names single crafts: "Pick 2"), are not listed as other ways."""
+    """R24: the Veiled Exalted Orb, offered and searched to the end, was named in neither list; a batch grown from the plan in hand (it names
+    single crafts: "Pick 2") is not read. The planner names them (`planner.searched_methods`, #2147), the plan's own among them; the page
+    leaves the plan's own out (`test_one_proof_sentence_2147.py`)."""
     from crafting_system.cli._route_proof import FINISHED, STOPPED
+    from crafting_system.planner import searched_methods
 
     record = lambda status, kinds, growth=None: SimpleNamespace(status=status, kinds=kinds, growth=growth)  # noqa: E731
-    offer = lambda kind: SimpleNamespace(offer=SimpleNamespace(kind=kind))  # noqa: E731
-    view = SimpleNamespace(plan=SimpleNamespace(offers=(offer("veiled-exalted-orb"), offer("chaos-orb"), offer("pick"), offer("exalted-orb"))))
-    view.plan_kinds = lambda: {"exalted-orb", "pick"}
-    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(
-        record(FINISHED[0], ("veiled-exalted-orb", "exalted-orb")), record(STOPPED, ("chaos-orb",)), record(FINISHED[0], ("Pick 2",), growth="grown"),
-    ))
-    assert searched_kinds(view) == {"Veiled Exalted Orb"}
-    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=())
-    assert searched_kinds(view) == set()  # a single search that stopped proves none searched to the end
-    view.proof = SimpleNamespace(how=EXACT, rounds=())
-    assert searched_kinds(view) == {"Veiled Exalted Orb", "Chaos Orb"}
-    view.proof = None
-    assert searched_kinds(view) == set()
+    offer = lambda kind: SimpleNamespace(offer=SimpleNamespace(kind=kind), label=kind)  # noqa: E731
+    offers = (offer("veiled-exalted-orb"), offer("chaos-orb"), offer("exalted-orb"))
+    search = lambda widening, exact=False: SimpleNamespace(widening=widening, exact=exact, within=None)  # noqa: E731
+    plan = lambda info: SimpleNamespace(offers=offers, search=info, limits=(), approximation=None)  # noqa: E731
+    rounds = (record(FINISHED[0], ("veiled-exalted-orb", "exalted-orb")), record(STOPPED, ("chaos-orb",)), record(FINISHED[0], ("Pick 2",), growth="grown"))
+    assert searched_methods(plan(search(rounds))) == ("Exalted Orb", "Veiled Exalted Orb")
+    assert searched_methods(plan(search(()))) == ()  # a single search that stopped proves none searched to the end
+    assert searched_methods(plan(search((), exact=True))) == ("Chaos Orb", "Exalted Orb", "Veiled Exalted Orb")
 
 
 # --- #1562 point 3 --------------------------------------------------------------------------------------------------------------------

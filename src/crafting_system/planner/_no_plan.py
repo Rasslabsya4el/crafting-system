@@ -34,6 +34,7 @@ from crafting_system.data import GameData
 from crafting_system.items.tiers import tier_table
 
 from ._plan import NotPlannedYet, PlanError
+from ._proof_words import ASKED, CAN_USE
 from ._usable import UnusablePlan
 
 UNUSABLE, NO_PLAN_YET, NOT_PLANNED_YET, REFUSED = "unusable plan", "no plan found yet", "not planned yet", "refused"
@@ -217,7 +218,7 @@ def _mod_changes(wanted: tuple[WantedOdds, ...], target) -> list[str]:
 def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit: float | None) -> NoPlanAnswer:
     step, cost, proved, longer = error.step, error.cost, error.proved, error.longer
     named = getattr(error, "named", False)  # the run's methods setting left methods out (#2090): proved over the methods it named only
-    crafts = "the crafts of the methods this run was asked to use" if named else "the crafts this planner can use on this item"
+    crafts = f"every method {ASKED if named else CAN_USE}"  # what was considered, as the proof sentence names it (`_proof_words`, #2147)
     if proved:
         said = (
             f"No usable plan: the cheapest plan among {crafts} would need about {step.uses:,.0f} uses of "
@@ -235,13 +236,13 @@ def _unusable(error: UnusablePlan, target, wanted: tuple[WantedOdds, ...], limit
     if proved:
         why.append(
             (
-                "The search finished over the crafts of the methods this run was asked to use (the run's setting left the others out, and a "
+                f"The search finished over every method {ASKED} (the run's setting left the others out, and a "
                 "plan that uses them may be cheaper or need fewer uses): more time would not give a cheaper plan of those methods, and a plan "
                 "of them with fewer uses of that step, if there is one, costs more."
             )
             if named
             else (
-                "The search finished over the crafts this planner can use (the methods it cannot use yet are not among them): more time would not "
+                f"The search finished over every method {CAN_USE} (the methods it cannot use yet are not among them): more time would not "
                 "give a cheaper plan, and a plan with fewer uses of that step, if there is one, costs more."
             )
         )

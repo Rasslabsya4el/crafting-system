@@ -116,7 +116,7 @@ def test_a_hint_cheaper_than_the_usual_search_is_the_answer_and_never_proved(tmp
     # proved over its own group, yet never said proved (OR-59): the sentence says where it comes from
     words = proof_words(plan)
     assert words.case == PROOF_BEST_FOUND and "Proved" not in words.sentence
-    assert words.sentence.startswith("Best plan found, not proved to be the cheapest: it comes from the 5 crafts of the group of methods this run was asked to search first")
+    assert words.sentence.startswith("Best plan found, not proved to be the cheapest: it comes from the group of methods this run was asked to search first")
     # the plans told are the hint's, as its own groups held them (203.33, then 183.00); the usual search's dearer 615.00 is not told after them
     assert [round(plan_cost(told), 2) for told in shown] == [203.33, 183.0]
 

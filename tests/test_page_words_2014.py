@@ -68,10 +68,11 @@ def test_how_sure_says_the_proofs_own_reason_and_time_or_memory_only_when_they_r
     assert proof_words(imprints).case == PROOF_BEST_FOUND
     said = how_sure(imprints)
     # what was checked by the methods, not by the planner's count of its crafts (#2069)
-    assert said.startswith("How sure: the best plan found, not proved the cheapest: the search checked every method offered on this item together"), said
+    assert said == f"How sure: {proof_words(imprints).sentence}"  # the planner's one sentence, word for word (#2147)
+    assert said.startswith("How sure: Best plan found, not proved to be the cheapest: the search checked every method offered on this item together"), said
     assert not re.search(r"\d crafts", said)
     assert "it would imprint only an item worth coming back to" in said
     assert "time or memory" not in said and "stopped" not in said
     ran_out = plan_target(data, _target(tmp_path, data), _prices(), _settings(15))  # a group stopped by the net of 15 states
     said = how_sure(ran_out)
-    assert "The search stopped (time or memory) before it finished checking every method" in said and "It checked" not in said  # no count (#2069)
+    assert "ran out of time or memory before it finished checking every method" in said and not re.search(r"\d", said)  # no count (#2069)

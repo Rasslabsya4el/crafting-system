@@ -3,7 +3,12 @@
   "unit": "chaos",
   "proof": {
     "case": "best found, not proved",
-    "sentence": "Best plan found, not proved to be the cheapest: no cheaper plan exists among all 4 crafts of the methods this run was asked to use, every one checked to the end. The other methods were left out by the run's own setting (listed below as not offered or offered only as named), so a plan that uses them may be cheaper.",
+    "sentence": "Best plan found, not proved to be the cheapest over every method: no cheaper plan exists among every method this run was asked to use, each checked to the end. The other methods were left out by the run's own setting (listed below as not offered or offered only as named), so a plan that uses them may be cheaper.",
+    "methods_searched": [
+      "Orb of Alteration",
+      "Orb of Augmentation",
+      "Regal Orb"
+    ],
     "actions_open": 4,
     "actions_tried_together": 4,
     "guide_cost": null
