@@ -376,7 +376,9 @@ def usual_path(rows, imprints: ImprintWays | None = None) -> str:
         to, place = max(ways, key=lambda key: ways[key])
         going = {way: share for way, share in ways.items() if way[0] not in restarts}
         if to in restarts and going:  # the commonest result gives the item up: said as the restart loop, the path follows the item that goes on (#2204)
-            restarted.append((number, to, ways[(to, place)] / math.fsum(ways.values())))
+            share = math.fsum(value for way, value in ways.items() if way[0] in restarts) / math.fsum(ways.values())  # every restart way (checker)
+            if all(said[0] != number for said in restarted):  # a step met again with another imprint held is said once (checker)
+                restarted.append((number, to, share))
             to, place = max(going, key=lambda key: going[key])
         if to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
             if place == "done":

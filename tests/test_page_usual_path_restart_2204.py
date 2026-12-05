@@ -50,3 +50,9 @@ def test_a_loop_with_no_restart_is_said_as_before():
     rows = [*ROWS[:2], _row(3, "Fracturing Orb", _out(0.25, 6), _out(0.75, 2)), *ROWS[3:]]
     line = usual_path(rows)
     assert line.startswith("Usual path: steps 2 → 3 → back to 2. (The arrows follow the commonest result of each step, so"), line
+
+
+def test_the_share_given_up_counts_every_restart_way_of_the_step():
+    rows = [*ROWS[:2], _row(3, "Fracturing Orb", _out(0.25, 6), _out(0.45, 5), _out(0.30, 4)), _row(4, "Restart: buy the base again", then=("then go to step 2", 2)), ROWS[4], *ROWS[5:]]
+    line = usual_path(rows)
+    assert "At step 3, ≈75% of the ways on give the item up for the restart at step 5 (it starts again at step 2)" in line, line
