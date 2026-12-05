@@ -6,8 +6,9 @@ yet, the item is the start item plus the mod the requirement takes, fractured. N
 
 * **Which mod.** Of the mods the requirement accepts (its tier window, `Requirement.tier_ok`, else its mods), those that can spawn on the base
   at its item level (`tier_table`, the required level) as a prefix or a suffix, not essence-only: the one of the lowest tier (the cheapest to
-  buy) whose range reaches the requirement's roll limit, made at the lowest roll that meets it (the tier's lowest roll when the requirement
-  limits no roll; #2059 point 2, OR-3, OR-4). A k-of-n member counts like a requirement.
+  buy) whose lowest roll meets the requirement, made at that roll; and where the requirement limits a roll that a lower tier's range reaches
+  above its lowest roll, that tier too, made at the lowest roll that meets it (#2059 point 2, OR-3, OR-4; its key ends with the roll). A
+  k-of-n member counts like a requirement; one mod at one roll is offered once.
 * **Which item can hold it fractured.** The listing is a Rare (OR-43: a bought fractured item is a Rare with other mods; the plan holds the
   fractured mod alone, as R10's start does). No option where the start item is given (OR-6), influenced, corrupted, or already holds a
   fractured mod (a Fracturing Orb refuses all of these, and the market has no such item), nor for a mod no Rare of the base can roll (a bench
@@ -88,9 +89,13 @@ def _asking_roll(data: GameData, spec: BuySpec, mod_id: str, roll: tuple[int, ..
     return dataclasses.replace(spec, name=f"{spec.name} (rolled {asked} or more)", mods=tuple(mods))
 
 
-def _mod_for(data: GameData, target: Target, leaf: Requirement) -> tuple[str | None, tuple[int, ...], str]:
-    """The mod a bought item holds fractured for `leaf` and its roll (the lowest tier whose range meets it, at the lowest roll that does), or
-    None and why there is none."""
+def _mods_for(data: GameData, target: Target, leaf: Requirement) -> tuple[list[tuple[str, tuple[int, ...]]], str]:
+    """The mods a bought item holds fractured for `leaf`, each with its roll, the cheapest first, or none and why there is none.
+
+    The first tier (lowest first) whose lowest roll meets the leaf, made at that roll; before it, where a lower tier's range reaches the leaf's
+    roll limit above its lowest roll, that tier made at the lowest roll that meets it (#2059 point 2). Both are offered: the rolled one asks a
+    roll the trade site filters on, which a price file may not hold, and the plain one keeps the key every price reading writes.
+    """
     table = tier_table(data, target.base_id)
     accepted = leaf.tier_ok if leaf.tier_ok is not None else leaf.mod_ids
     rolled = [
@@ -102,17 +107,27 @@ def _mod_for(data: GameData, target: Target, leaf: Requirement) -> tuple[str | N
         and data.mods[mod_id].required_level <= target.item_level
     ]
     if not rolled:
-        return None, (), "no mod it accepts rolls on this base at this item level (a bench or essence mod is never bought fractured)"
+        return [], "no mod it accepts rolls on this base at this item level (a bench or essence mod is never bought fractured)"
+    found: list[tuple[str, tuple[int, ...]]] = []
     for mod_id in sorted(rolled, key=lambda each: (-table[each], each)):  # the lowest tier first: the cheapest item to buy
         roll = _roll_for(data, mod_id, leaf)
         if roll is None:
             continue
         try:
-            if leaf.is_met_by(_with_fractured(data, target, mod_id, roll)):
-                return mod_id, roll, ""
+            if not leaf.is_met_by(_with_fractured(data, target, mod_id, roll)):
+                continue
         except ItemError:
             continue
-    return None, (), "no mod it accepts reaches its roll limit"
+        if roll == _lowest_roll(data, mod_id):
+            found.append((mod_id, roll))
+            break
+        if not found:  # the cheapest rolled one only
+            found.append((mod_id, roll))
+    if found:
+        return found, ""
+    if leaf.min_roll is not None and any(limit is not None for limit in leaf.min_roll):
+        return [], "no mod it accepts reaches its roll limit on this base at this item level"
+    return [], "no mod it accepts meets it on a bought item"
 
 
 def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | None, str]:
@@ -145,33 +160,35 @@ def fractured_mod_starts(context: StartContext) -> StartList:
         return StartList()
     candidates: list[StartCandidate] = []
     refused: list[RefusedStart] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, tuple[int, ...]]] = set()
     base_name = data.base_items[target.base_id].name
     for leaf in leaf_requirements(target):
         if leaf.is_met_by(target.start_item):
             continue
-        mod_id, roll, why = _mod_for(data, target, leaf)
-        if mod_id is None:
+        choices, why = _mods_for(data, target, leaf)
+        if not choices:
             shown = mod_words_of(data, min(leaf.tier_ok or leaf.mod_ids))
             refused.append(RefusedStart(f"fractured:{leaf.family or leaf.stat}", f"{base_name} bought with {shown} fractured", CANNOT_BE_FRACTURED, why))
             continue
-        if mod_id in seen:
-            continue
-        seen.add(mod_id)
-        item = _with_fractured(data, target, mod_id, roll)
-        moved = dataclasses.replace(target, start_item=item)
-        try:
-            spec = _asking_roll(data, buy_spec_of(data, moved), mod_id, roll)
-        except StartBuyError as error:
-            words = f"{base_name} bought with {mod_words_of(data, mod_id)} fractured"
-            refused.append(RefusedStart(f"fractured:{mod_id}", words, CANNOT_BE_FRACTURED, str(error)))
-            continue
-        label = _label(data, spec.name, tier_table(data, target.base_id)[mod_id])
-        chaos, mark, source = _stated_mark(context, spec.name)
-        candidates.append(
-            StartCandidate(
-                key=f"fractured:{mod_id}", source=SOURCE_FRACTURED_MOD, label=label, item=item, price=chaos, price_name=spec.name,
-                price_source=source or "no price", price_mark=mark, claims=(OTHER_MODS_CLAIM,),
-            )  # fmt: skip
-        )
+        for mod_id, roll in choices:
+            if (mod_id, roll) in seen:
+                continue
+            seen.add((mod_id, roll))
+            key = f"fractured:{mod_id}" if roll == _lowest_roll(data, mod_id) else f"fractured:{mod_id}:{','.join(map(str, roll))}"
+            item = _with_fractured(data, target, mod_id, roll)
+            moved = dataclasses.replace(target, start_item=item)
+            try:
+                spec = _asking_roll(data, buy_spec_of(data, moved), mod_id, roll)
+            except StartBuyError as error:
+                words = f"{base_name} bought with {mod_words_of(data, mod_id)} fractured"
+                refused.append(RefusedStart(key, words, CANNOT_BE_FRACTURED, str(error)))
+                continue
+            label = _label(data, spec.name, tier_table(data, target.base_id)[mod_id])
+            chaos, mark, source = _stated_mark(context, spec.name)
+            candidates.append(
+                StartCandidate(
+                    key=key, source=SOURCE_FRACTURED_MOD, label=label, item=item, price=chaos, price_name=spec.name,
+                    price_source=source or "no price", price_mark=mark, claims=(OTHER_MODS_CLAIM,),
+                )  # fmt: skip
+            )
     return StartList(tuple(candidates), tuple(refused))
