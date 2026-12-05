@@ -211,6 +211,7 @@ CLAUSES: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("cli/_route_reforge.py", "reforged_start", ("NotApplicableError", "OutOfScopeError"), EITHER, "the plan's first step refuses the Normal start or the Rare item it makes: it is no reforge of both, and the buy step stays as it was (#1673)"),
     ("targets/corrupted.py", "CorruptedResolver._pools", ("NotApplicableError", "OutOfScopeError"), EITHER, "the target cannot ask for `corrupted: true` here, and the error says why"),
     ("targets/parse.py", "_Ladder.tiers", ("OutOfScopeError",), GAP, "an item class with no influence key: the tiers of the base"),
+    ("targets/start_mods.py", "start_mod_words", ("OutOfScopeError",), GAP, "an influenced item of a class with no influence key: its start mods are not checked, none is refused (#2256, #2271)"),
     ("planner/_awakener.py", "solve_donors", ("NoPolicy", "BoundError", "ConvergenceError", "OutOfScopeError", "NotApplicableError"), EITHER, "an Awakener's Orb whose donor no plan makes (#832): no policy reaches the want, the bound or the solve failed, the model has no rule or the game refuses; the orb is left out and the plan says so with the error's text (`no_donor_limit`)"),
     ("planner/_bought_starts.py", "needed_influence_sets", ("OutOfScopeError",), GAP, "an item class with no influence key lists no influenced base, and the refusal says so"),
     ("targets/floor.py", "_change_points", ("NotApplicableError", "OutOfScopeError"), EITHER, "no pool to read, so every level counts and nothing is left out"),
