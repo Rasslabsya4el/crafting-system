@@ -301,6 +301,21 @@ def running(clock: Clock | None) -> Iterator[Clock | None]:
         _active.reset(token)
 
 
+@contextlib.contextmanager
+def apart(clock: Clock) -> Iterator[Clock]:
+    """Make `clock` the active clock for the block, even inside a run that has one: a part of the run with a limit of its own (each start
+    option's share of the break-evens, `planner._starts.with_break_evens`, #2152). The run's clock goes on counting its own time, and a run
+    counted in states is charged the states the part spent; what stopped the part is on `clock`, never on the run's."""
+    outer = _active.get()
+    token = _active.set(clock)
+    try:
+        yield clock
+    finally:
+        _active.reset(token)
+        if outer is not None:
+            outer.spend(clock.spent)
+
+
 def checkpoint() -> None:
     """Stop the running stage (`BudgetExceeded`) when the run's net is reached; nothing outside a run. Cheap enough for every state of a walk:
     it reads the clock every time and the memory at most every `MEMORY_POLL_SECONDS`."""
