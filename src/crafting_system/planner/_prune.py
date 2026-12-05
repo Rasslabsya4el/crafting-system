@@ -22,7 +22,7 @@ from crafting_system.abstraction import PRUNED_CORRUPTING, PRUNED_QUALITY, Abstr
 from crafting_system.actions import NotApplicableError, OutOfScopeError
 from crafting_system.solver import Action
 
-from ._offers import RESTART, BuyStartItem, PricedOffer
+from ._offers import RESTART, BuyStartItem, PricedOffer, restarts_at
 
 
 def chosen_offers(
@@ -74,6 +74,8 @@ def keyed_offers(
     for position, priced in enumerate(offers):
         if priced.label == RESTART and state == start:
             continue
+        if isinstance(priced.offer.action, BuyStartItem) and not restarts_at(abstraction, priced.offer.action, state, start):
+            continue  # a wipe one Orb of Scouring cannot make here (`WipeToStart`, #1691)
         if prune_corrupting and corrupting_offer_pruned(abstraction, priced, state):
             abstraction.prunings.note(priced.label, PRUNED_CORRUPTING)
             continue

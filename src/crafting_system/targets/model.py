@@ -6,7 +6,8 @@ explicit mod of the item on its own: a minimum tier and a minimum roll must hold
 The judgement is `abstraction.status_of`, the same function the planner's states use (ticket #457). The tier
 is the mod's natural tier in the game data (OR-1; tier 1 is the best), resolved by the parser into `tier_ok`: the tier
 stored on an `ExplicitMod` is never read, and a mod with no natural tier (a bench craft, an essence-only mod, a veiled
-one) meets a tier leaf only when `mod:` names it. How a mod got onto the item matters only when `not_crafted` is set.
+one) meets a tier leaf only when `mod:` names it; an Elevated mod, which has none either, meets a tier leaf that accepts the mod it comes
+from (#1225, ADR-0030). How a mod got onto the item matters only when `not_crafted` is set.
 
 Implicits and quality are checked on their own (ADR-0027): an `ImplicitRequirement` is met by one
 implicit of the item whose mod, Eldritch grade and rolled values all pass; a `QualityRequirement` by
@@ -38,10 +39,11 @@ class Requirement:
     """One mod wanted on the item.
 
     Exactly one of `family` (a family id) and `stat` (English stat text) is the selector as the owner
-    wrote it; `mod_ids` is every mod that selector counts, or the one mod a `mod:` key names. `min_tier` is the worst natural tier the owner
+    wrote it; `mod_ids` is every mod that selector counts (with, for a tier leaf, the Elevated versions it accepts, #1225), or the one mod
+    a `mod:` key names. `min_tier` is the worst natural tier the owner
     wrote, so 2 accepts tiers 1 and 2; `any_tier` is `min_tier: any`; with neither, a leaf that names no `mod:` and no roll asks the
     top tier of OR-1. `tier_ok` is what that means in the game data: the mods of `mod_ids` whose natural tier on the target's base the
-    leaf accepts (a mod with no natural tier is never in it), or None when the leaf asks no tier (a `mod:` leaf, a leaf that limits a
+    leaf accepts and the Elevated version of each (any other mod with no natural tier is never in it), or None when the leaf asks no tier (a `mod:` leaf, a leaf that limits a
     roll and states no tier, a stat text that states its value). The parser fills it; a `min_tier` with no `tier_ok` cannot be judged.
     `min_roll` has one entry per stat of the mod, None where any value will do. Rolls are the raw numbers of the game data.
     """

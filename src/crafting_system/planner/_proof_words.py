@@ -95,16 +95,22 @@ def _chaos(value: float) -> str:
 
 
 RECORDED = " (the figure recorded for it: its steps as written do not finish on this item)"
+# what was added to the guide's words to price them when they do not finish and the reference has a completed route (#1584): the page's block
+# against the guide says it in these words, and the proof sentence marks the guide's figure with them (#1677)
+COMPLETED_READING = "its steps as written do not finish on this item: priced with steps added where its words stop, which the guide does not name"
+COMPLETED = f" ({COMPLETED_READING})"
 
 
-def _guide_words(cost: float, guide: float | None, recorded: bool = False) -> str:
+def _guide_words(cost: float, guide: float | None, recorded: bool = False, completed: bool = False) -> str:
     """The plan's cost against the guide's, said in plain words: dearer or cheaper, and how many times when dearer (#1596, OR-59).
-    `recorded`: the guide's figure is the one its route file records, since its rules do not finish here."""
+    `recorded`: the guide's figure is the one its route file records, since its rules do not finish here. `completed`: the figure is the guide's
+    steps priced with steps added where its words stop (the reference's completed route, #1677), which the guide never states as its cost."""
     if guide is None or not math.isfinite(guide) or not math.isfinite(cost):
         return ""
-    where = f"the guide's route at {_chaos(guide)}{RECORDED if recorded else ''}"
+    mark = RECORDED if recorded else COMPLETED if completed else ""
+    where = f"the guide's route at {_chaos(guide)}{mark}"
     if _chaos(cost) == _chaos(guide):
-        return f" It costs {_chaos(cost)} in all, the same as the guide's route{RECORDED if recorded else ''}."
+        return f" It costs {_chaos(cost)} in all, the same as the guide's route{mark}."
     if cost > guide:
         if guide <= 0 or f"{cost / guide:,.2f}" == "1.00":  # no ratio of a free guide; a hair dearer reads by its difference (#1597)
             more = f"{_chaos(cost - guide)} more than {where}" + (f" ({(cost - guide) / guide:.2%} more)" if guide > 0 else "")
@@ -239,13 +245,14 @@ def _words(case: str, said: str, against: str, total: int, tried: int, guide: fl
     return ProofWords(case, said + against, total, tried, guide, searched_methods(plan), against)
 
 
-def proof_words(plan, guide: float | None = None, *, recorded: bool = False) -> ProofWords:
+def proof_words(plan, guide: float | None = None, *, recorded: bool = False, completed: bool = False) -> ProofWords:
     """The proof sentence of `plan` (a `Plan`); `guide` is the cost of the guide's route with the start item, when one was given, and
-    `recorded` says it is the figure its route file records, since the route's rules do not finish (#1596). The sentence names no count of
-    the planner's crafts (#2147): what was considered is said by the methods (`searched_methods`, the outputs' lists)."""
+    `recorded` says it is the figure its route file records, since the route's rules do not finish (#1596), `completed` that it is the guide's
+    steps priced with steps added where its words stop (#1677). The sentence names no count of the planner's crafts (#2147): what was
+    considered is said by the methods (`searched_methods`, the outputs' lists)."""
     total = _open(plan)
     cost = plan.start_price.chaos + (plan.risk.mean.value if plan.risk is not None else plan.craft_mean)  # the mods and the finish steps (#1234)
-    against = _guide_words(cost, guide, recorded)
+    against = _guide_words(cost, guide, recorded, completed)
     if plan.search is not None and plan.search.stopped == HELD:  # a plan told while the search goes on (`_entry`, #1759): not its answer yet
         said = (
             "Best plan found so far, not proved to be the cheapest: the search is still running, and this is the cheapest plan it holds now; "
@@ -329,6 +336,6 @@ def no_plan_words() -> ProofWords:
 
 
 __all__ = [
-    "BEST_FOUND", "NO_PLAN", "NO_PLAN_SENTENCE", "NO_USABLE", "PROVED", "ProofWords", "finished_over_offered", "method_name", "method_of", "named_only",
+    "BEST_FOUND", "COMPLETED_READING", "NO_PLAN", "NO_PLAN_SENTENCE", "NO_USABLE", "PROVED", "ProofWords", "finished_over_offered", "method_name", "method_of", "named_only",
     "no_plan_words", "proof_words", "searched_methods", "unusable_words",
 ]

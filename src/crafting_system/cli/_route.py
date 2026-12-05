@@ -744,15 +744,16 @@ def evaluate_route(plan: Plan, route: Route, data: GameData, divergences: bool =
     risk = evaluate_risk(lumped.policy, lumped.start, lumped.is_goal, plan.craft_mean, free_cost=free_action_cost(plan.offers), steps=plan.finish_steps)
 
     parted: list[Divergence] = []
-    for state in policy_states(plan.start, plan.policy, plan.is_goal) if divergences else ():
-        ask()  # the divergences are read on the plan's own policy: on R13's site plan its reach held 16 GB in 4 minutes (#1600)
-        if plan.is_goal(state) or state not in plan.policy:
-            continue
-        choice = choices[state] if state in choices else _decide(plan, route, data, state)
-        if isinstance(choice, str):
-            continue  # a gap, not a divergence
-        if choice.label != plan.policy[state].label:
-            parted.append(Divergence(state, str(plan.policy[state].label), str(choice.label)))
+    if divergences:  # read on the plan's own policy, a packed one on its arrays: no action of the plan is built and held (#1600, #2153)
+        from ._route_packed import policy_divergences, route_label
+
+        def theirs(state: CompressedState) -> str | None:
+            choice = choices.get(state)
+            if choice is None:  # a state the route does not reach: the first matching rule the game allows there, no kernel built
+                return route_label(plan, route, data, state)
+            return None if isinstance(choice, str) else str(choice.label)  # a gap is not a divergence
+
+        parted = policy_divergences(plan, theirs)
     first = parted[0] if parted else None
     return RouteResult(policy, risk, tuple(gaps), first, time.perf_counter() - began, divergences=tuple(parted))
 

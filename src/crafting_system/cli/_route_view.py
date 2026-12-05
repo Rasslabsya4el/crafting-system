@@ -94,6 +94,7 @@ from crafting_system.targets import KOfN, Target, plain_base_names
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
+from crafting_system.planner import WipeToStart
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
 from ._interval import IntervalAnswer
@@ -170,6 +171,7 @@ REACHED_FROM = "Reached from"  # the rows that lead to a row the row above does 
 DOES, COST = "What it does", "Cost"  # the player's fields a start over in two orbs adds its second orb to (#1885)
 SECOND_ORB = ", the second orb of the start over of step "  # the title of the row of a start over's second orb, before its senders (#1885)
 START_OVER = "Start over on the same item"  # a wipe that takes the item back to the start (OR-42; the words of #1595, #1600)
+WIPE_WORDS = "Orb of Scouring, back to the start item"  # the restart of a given start, which wipes the same item (OR-42, #1691)
 
 # --- the model of the page -------------------------------------------------------------------------------
 
@@ -367,15 +369,20 @@ class RouteInput:
     chain: Chain | None = None  # the policy on item states as arrays, when `policy` is a lumped view (then the rows are made from this, not from the shown members of blocks)
     guide: float | None = None  # the guide's route's cost with the start item, when one was given: the proof sentence says the plan's against it (OR-59)
     guide_recorded: bool = False  # `guide` is the figure the route file records, since its rules do not finish (#1596)
+    guide_completed: bool = False  # `guide` is the guide's steps priced with steps added where its words stop (#1677)
 
 
-def route_input(plan: Plan, interval: IntervalAnswer | None = None, guide: float | None = None, guide_recorded: bool = False) -> RouteInput:
+def route_input(
+    plan: Plan, interval: IntervalAnswer | None = None, guide: float | None = None, guide_recorded: bool = False, guide_completed: bool = False
+) -> RouteInput:
     """The planner's own policy, with the interval of the plan when the answer read a rule axis.
 
     A packed plan shown by its lumped chain (`Plan.lumped`) gets the chain of its item states too: the page is made from that.
     """
     chain = chain_of_packed_policy(plan.policy) if plan.lumped else None
-    return RouteInput(PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded)
+    return RouteInput(
+        PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded, guide_completed=guide_completed
+    )
 
 
 PLAN_SHOWN = "Best plan found"  # the planner's plan as the page heads it: no planner word (#1885, #1793)
@@ -1355,6 +1362,8 @@ class _View:
                 return f"every mod asked, then {finish_title(self.finishing[0])}", False
             return "the target", False
         if edge.kind == "failure" and step.action is not None and step.action.label == RESTART:
+            if self.wiped():
+                return "the same item, back to the start item", False
             again = "made again at the vendor" if self.first is not None else "made again" if self.plan.start_price.made is not None else "bought again"
             return f"the start item {again}", False
         if edge.kind == "again":  # the item a use leaves in the step, told from those it sends on to another step (R14 step 9's Exalted Orb)
@@ -2354,8 +2363,17 @@ class _View:
                 lines.append(Line(text) if edge.kind in ("goal", "again") else self.link(text, edge.to + 1))
         return lines
 
+    def wiped(self) -> bool:
+        """Whether the plan's restart wipes the same item (one Orb of Scouring, the restart of a given start: OR-42, #1691), not a new one."""
+        found = self.__dict__.get("_wiped")
+        if found is None:
+            found = self.__dict__["_wiped"] = any(priced.label == RESTART and isinstance(priced.offer.action, WipeToStart) for priced in self.plan.offers)
+        return found
+
     def lost_item(self) -> str:
         """What a use that sends the item to the restart does to it, in a player's words: the item is given up and a new one bought (#1602)."""
+        if self.wiped():
+            return f"the item is started over: {WIPE_WORDS}"
         again = "made at the vendor" if self.first is not None else "made" if self.plan.start_price.made is not None else "bought"
         return f"the item is given up: a new one is {again}"
 
@@ -2671,6 +2689,8 @@ class _View:
         return tuple(found)
 
     def cost_lines(self, action: Action, uses: float | None = None) -> list[str]:
+        if action.label == RESTART and self.wiped():  # the wipe's Orb of Scouring (#1691)
+            return priced_lines(self.data, self.plan.offer_of(action), self.supply() if uses is not None else None, uses)
         if action.label == RESTART:
             mark = self.plan.start_price.mark
             return [money(self.plan.start_price.chaos), *([mark] if mark else [])]  # OR-8: a thin market's price carries its mark
@@ -2782,6 +2802,8 @@ class _View:
         if over is not None:
             return over[0]
         if action.label == RESTART:
+            if self.wiped():
+                return f"{START_OVER}: {WIPE_WORDS}"
             if self.first is not None:
                 return "Restart: make the start item at the vendor again"
             if self.plan.start_price.made is not None:
@@ -3504,6 +3526,8 @@ class _View:
         if to == step.number:
             return "use it again", None
         if self._restarts_to(to):
+            if self.wiped():  # the restart wipes the same item (#1691)
+                return f"start over on the same item: step {to + 1}", to + 1
             return f"give the item up and start again: step {to + 1}", to + 1
         return f"go to step {to + 1}", to + 1
 
@@ -4795,7 +4819,7 @@ class _View:
         JSON's; None for a given route."""
         if self.inp.label != PLANNER_LABEL:
             return None
-        words = proof_words(self.plan, self.inp.guide, recorded=self.inp.guide_recorded)
+        words = proof_words(self.plan, self.inp.guide, recorded=self.inp.guide_recorded, completed=self.inp.guide_completed)
         return _plain(PROOF, words.sentence, tone="" if words.case == PROOF_PROVED else "warn")
 
     @property
@@ -5233,7 +5257,6 @@ START_SPEND = "the start item (row 1 and every restart)"
 SHOWN_DIFFERENCES = 3  # the kinds of step named one by one; the rest is one line
 SAME_COST = 0.01  # under this share of the guide's cost apart, the two routes cost the same and no step is named
 # what was added to the guide's words to price them, said in the block (#1584 point 4; crafter on R04 and R17: no "route file", no "restart")
-COMPLETED_READING = "its steps as written do not finish on this item: priced with steps added where its words stop, which the guide does not name"
 RESTART_READING = "its steps as written do not finish on this item: priced with a new item bought wherever its words stop"
 
 
@@ -5252,6 +5275,8 @@ class GuideBeside:
     recorded: bool = False  # the guide's cost is the route file's recorded figure (its rules do not finish), `given` priced them with a restart
     refused: str = ""
     figure: float | None = None  # with `refused`: the figure the route file records, or None
+    completed: bool = False  # `route` is the reference's completed route (the guide's steps with steps added where its words stop, `reading`
+    # COMPLETED_READING): the proof sentence marks its cost so, as it marks a recorded figure (#1677)
 
     def cost(self) -> tuple[float | None, bool]:
         """The guide's cost with the start item and whether it is the route file's recorded figure (`guide_figure`): the proof sentence says
@@ -5531,12 +5556,14 @@ def route_page(
     judged = plan if given_on is None else given_on
     recorded = guide_recorded
     reading = ""
+    completed = False
     if given is not None:
         guide, recorded = guide_figure(judged, given, route)
     elif beside is not None:
         guide, recorded = beside.cost()
         reading = beside.reading
-    policy = build_section(route_input(plan, report.interval, guide, recorded), data, buy, anchor="policy", route_field=not stacked)
+        completed = beside.completed
+    policy = build_section(route_input(plan, report.interval, guide, recorded, completed), data, buy, anchor="policy", route_field=not stacked)
     drawn = None
     if route is not None and given is not None:
         drawn = build_section(given_route_input(judged, route, given), data, buy, prefix="g-", anchor="given", route_field=False)
