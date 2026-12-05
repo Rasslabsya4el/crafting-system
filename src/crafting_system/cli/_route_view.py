@@ -594,9 +594,9 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
 _TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
 # what the plan guarantees on every item a step is used on, where the action needs it (#1718: readers took R13's Fracturing Orb and R11's bench
 # craft for illegal steps, though no item the plan sends there breaks the rule)
-FRACTURE_MET = "Every item that comes here holds {held} mods (at least the {need} the orb needs) and no fractured mod, so the orb always works on it."
-BENCH_JOINED = "; every item that comes here has one, so the bench always takes the craft."
-ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix, so it always adds a mod."
+FRACTURE_MET = "Every item that comes here holds {held} mods (the orb needs at least {need}) and no fractured mod."
+BENCH_JOINED = "; every item that comes here has a free one."
+ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix for the mod it adds."
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 

@@ -51,6 +51,6 @@ def _fracture(*counts, fractured=False):
 
 def test_a_fracturing_orb_step_says_the_mods_its_items_hold_where_every_one_meets_the_rule():
     assert _fracture(4, 5, 6) == [FRACTURE_MET.format(held="4 to 6", need=4)]
-    assert _fracture(4, 4) == ["Every item that comes here holds 4 mods (at least the 4 the orb needs) and no fractured mod, so the orb always works on it."]
+    assert _fracture(4, 4) == ["Every item that comes here holds 4 mods (the orb needs at least 4) and no fractured mod."]
     assert _fracture(3, 5) == []  # an item the orb refuses: no guarantee is said
     assert _fracture(5, fractured=True) == []
