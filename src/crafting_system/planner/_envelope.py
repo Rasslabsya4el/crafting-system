@@ -194,12 +194,13 @@ AFTER_ACTION_BYTES = 140
 # the walk keeps this share more free than the pricing asks for at the stop (`Search._roomless`): what the process grows between two questions of
 # the net, so that a walk the memory net stopped is not then refused its own pricing
 AFTER_SLACK = 0.1
-# the least share by which the figure above was over what the stages took (1.2, on the largest graph measured): the stop's pricing gives way
-# (`Search._roomless`) only when what they would take at that share passes the net, not at the figure itself, so a walk the memory net
-# stopped on the figure, then read a little later and a little higher (the net's reading is paced, `parallel.held_mb`, and a round's workers
-# grow until they are stopped), is still priced. Measured: a walk stopped on 2,866,759 states read 10,626 MB, 285 MB past where the figure
-# stopped it; refused its pricing at the figure itself, its answer was the plan priced before, 471.99 c, where its own was 278.21 c, and
-# the pricing it was refused takes about 1,080 MB (the figure says 1,770)
+# the share by which the figure above was over what the stages took on the largest graph measured (1.2; more on smaller ones, `AFTER_*`): the
+# stop's pricing gives way (`Search._roomless`) only when what they would take at that share passes the net, not at the figure itself, so a walk
+# the memory net stopped late on the figure (its readings are paced, `parallel.held_mb`, and a round's workers grow between them) is still
+# priced. Measured: a walk on 2,866,759 states stopped at 10,626 MB, 285 MB past where the figure (1,947 MB with its slack) stops it; refused
+# its pricing at the figure itself, its answer was the plan priced before, 471.99 c, where its own was 278.21 c; priced, its pricing and
+# merge took 936 MB (the figure says 1,770). On a graph where the figure is only 1.2 times the need, the pricing allowed at the share can end
+# at the net plus the merge's tens of MB
 AFTER_SPARE = 1.2
 # Whether every kernel the search shares by its key is built again and compared (`Search._kernel`). Off in a run: equal keys give equal kernels at
 # any two states by construction (`Abstraction.kernel_key`, its three steps, #886), so no check is owed; the tests turn it on over small
