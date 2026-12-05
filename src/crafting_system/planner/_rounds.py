@@ -653,7 +653,7 @@ def widen(
             closing = len(queue) - 1
         elif k == len(queue) - 1 and closing is None and best is not None and (
             missing := sorted(({i for _, g in set_aside for i in g.positions} | {i for g in lowered for i in g.positions}) - set(base))
-        ) and not any({*base, *missing} <= held for held in searched) and not ((still := left()) is not None and still <= 0.0):
+        ) and not any({*base, *missing} <= known for known in searched) and not ((still := left()) is not None and still <= 0.0):
             # the queue ended with a plan in hand, groups the base does not hold (set aside, or stopped after lowering the plan), a round that
             # did not close (so the round above is not due), and time or states left (#2141): one last round holds those groups with the base,
             # with the time left after the queue (no round before it had a share kept for it). Without it the plan hung on the minute a plan
