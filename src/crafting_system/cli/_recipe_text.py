@@ -286,7 +286,8 @@ def stock_line(recipe: ShortRecipe) -> str:
     # a price's own caveat (a stand-in, a vendor recipe's share, no market count) beside the count; its age is the stale-price line's
     marks = {p.name: tuple(m for m in p.marks if not re.match(r"price of \d{4}-\d\d-\d\d", m)) for p in recipe.prices}
     said = [f"{units_words(u)} {g}" + (f" (its price is approximate: {'; '.join(marks[g])})" if marks.get(g) else "") for g, u in recipe.stock]
-    return f"{STOCK_HEAD} about " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]) + "."
+    return (f"{STOCK_HEAD} about " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1])
+            + ". These are means: many crafts take more, so keep more at hand.")
 
 
 def _numbers(ns: Sequence[int]) -> str:

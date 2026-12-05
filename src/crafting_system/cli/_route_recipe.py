@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from html import escape
 
 from ..planner import NoShortRecipe, RecipeDraft, RecipeRefused, ShortRecipe, proof_words, recipe_beside
-from ._recipe_text import no_recipe_text, other_mods_words, recipe_guide, recipe_text
+from ._recipe_text import STOCK_HEAD, no_recipe_text, other_mods_words, recipe_guide, recipe_text
 
 RECIPE_TITLE = "Short recipe"
 NO_RECIPE_TITLE = "No short recipe for this item"
@@ -88,6 +88,24 @@ def _first_rerolls(recipe: ShortRecipe, rows) -> bool:
     return len(rows) > 1 and REROLLED_CAPTION in rows[0].caption and rows[1].title == first.action
 
 
+MARKET_HEAD = "The average cost above"  # the full plan's "In short" line on a purchase past the market's reading (`_route_player.market_line`)
+
+
+def _only_goods(stale: str, goods: set[str]) -> str:
+    """The page's stale-price line ("Prices of DATE (A, B and C): ...") naming only the goods the recipe buys; "" where it buys none of
+    them. A line that folds its names ("... and 3 more") stays as the page says it."""
+    head, _, rest = stale.partition(" (")
+    names, _, tail = rest.partition("): ")
+    if not tail or " more" in names:
+        return stale
+    listed = [x for part in names.split(", ") for x in part.split(" and ")]
+    kept = [x for x in listed if x in goods]
+    if not kept:
+        return ""
+    said = kept[0] if len(kept) == 1 else ", ".join(kept[:-1]) + " and " + kept[-1]
+    return f"{head} ({said}): {tail}"
+
+
 def with_start_row(view: RecipeView, section) -> RecipeView:
     """The recipe's start item and its one-line figures as the full plan's section says them (#2260): the price and the trade link are
     those of the start row (row 1 of the full plan: the item the price was taken for, a wider one where the exact item has no market), so the
@@ -114,16 +132,28 @@ def with_start_row(view: RecipeView, section) -> RecipeView:
             name = row.title.removeprefix("Buy ")
             k = next((k for k, text in enumerate(lines) if text.startswith(START_PRICE_HEAD)), None)
             if k is not None and "): " in lines[k]:  # the price list's start line names the same item, its price's lines said once, under Buy
-                chaos = lines[k][len(START_PRICE_HEAD):].split("): ", 1)[1].split(" (approximate")[0]
-                lines[k] = f"{START_PRICE_HEAD}{name}): {chaos} (the price's source and what it is of: under the Buy line)"
+                said = lines[k][len(START_PRICE_HEAD):].split("): ", 1)[1]
+                chaos, approximate = said.split(" (approximate")[0], " (approximate" in said
+                lines[k] = (f"{START_PRICE_HEAD}{name}): {chaos} ({'approximate; ' if approximate else ''}the price's source and what it is of: "
+                            "under the Buy line)")
     top = section.top
     if top is not None:
         nine = next((text for text in top.short if text.startswith(NINE_IN_TEN)), "")
         p = next((k for k, text in enumerate(lines) if text.startswith("Price: ")), None)
-        if nine and p is not None:  # the same plan's figure where the recipe costs what the full plan does; else said as the full plan's
-            same = recipe.over_plan <= 0.0005
-            lines.insert(p + 1, nine if same else f"The full plan's {nine.removesuffix('.')}; this recipe's own figure is not worked out.")
-        stale = [text for label, texts in top.facts if label == ESTIMATES for text in texts if text.startswith(STALE_HEAD)]
+        if not nine:  # the full plan has no such figure: the page's own sentence of why (its run stopped before it was worked out)
+            nine = next((text.removeprefix("- ") for text in top.not_covered if NINE_IN_TEN in text and "Not computed" in text), "")
+            nine = f"The full plan: {nine}" if nine else ""
+        elif recipe.over_plan > 0.0005:  # the same plan's figure where the recipe costs what the full plan does; else said as the full plan's
+            nine = f"The full plan's {nine.removesuffix('.')}; this recipe's own figure is not worked out."
+        if nine and p is not None:
+            lines.insert(p + 1, nine)
+        market = next((text for text in top.short if text.startswith(MARKET_HEAD)), "")
+        k = next((k for k, text in enumerate(lines) if text.startswith(STOCK_HEAD)), None)
+        if market and k is not None:  # the full plan's warning that it buys past what the market showed, or goods no market count backs
+            lines.insert(k + 1, f"Of the full plan's purchases: {market}")
+        goods = {note.name for note in recipe.prices} | {g for g, _ in recipe.stock}
+        stale = [said for label, texts in top.facts if label == ESTIMATES for text in texts if text.startswith(STALE_HEAD)
+                 if (said := _only_goods(text, goods))]
         if stale:
             q = next((k for k, text in enumerate(lines) if text.startswith("Prices (") or text.startswith("Prices of ")), None)
             if q is not None:

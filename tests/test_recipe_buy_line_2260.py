@@ -113,7 +113,8 @@ def test_the_three_figures_are_in_the_recipe_and_equal_the_full_plans(page):
     assert nine in lines
     stock = next(x for x in lines if x.startswith(STOCK_HEAD))
     used = re.search(r"Primal Crystallised Lifeforce: [^<]* you use about ([\d,.]+)", policy).group(1)
-    assert stock == f"{STOCK_HEAD} about {used} Primal Crystallised Lifeforce."  # the full plan's shopping count
+    assert stock.startswith(f"{STOCK_HEAD} about {used} Primal Crystallised Lifeforce.")  # the full plan's shopping count
+    assert "These are means" in stock  # a player who stocks the mean runs short in many crafts
     stale = re.findall(r"Prices of [^<]*check today's prices\.", unescape(policy))
     assert stale and all(x in lines for x in stale)  # the page's warning that a price is older than the newest one
 
@@ -153,7 +154,9 @@ def _view(**start) -> RecipeView:
 
     item = StartItem(**{"base": "Amethyst Ring", "rarity": "rare", "item_level": 75, "influences": (), "fractured": (), "other_mods": "none",
                         "price": 2.2, **start})
-    recipe = ShortRecipe(item, (), (), (), 2.2, 2.2, "2026-07-31", ())
+    from crafting_system.planner._recipe import PriceNote
+
+    recipe = ShortRecipe(item, (), (), (), 2.2, 2.2, "2026-07-31", (PriceNote("Orb", 1.0),))  # the recipe buys Orbs
     lines = ("Short recipe: 0 steps.", "Price: 2.20 c a craft.", "", "Prices of 2026-07-31:", "- the start item (Amethyst Ring): 2.200 c (approximate: price taken for another item)", "",
              "Buy: Amethyst Ring, Rare, item level 75 or more, no other mods. Price 2.20 c.")
     return RecipeView(True, lines, recipe=recipe)
@@ -167,7 +170,7 @@ def test_the_bases_to_avoid_and_the_exact_price_come_with_the_wider_price():
 
     assert "Buy: Rare, any ring base, item level 75 or more, no other mods. Price 2.2 c." in view.lines
     assert [x for x in view.lines if x.startswith("- ") and "start item" not in x] == [f"- {x}" for x in price[1:]]
-    start = "- the start item (any ring, item level 75 or more): 2.200 c (the price's source and what it is of: under the Buy line)"
+    start = "- the start item (any ring, item level 75 or more): 2.200 c (approximate; the price's source and what it is of: under the Buy line)"
     assert start in view.lines  # the same item as the Buy line, its price's lines said once
     assert view.lines[view.lines.index("Price: 2.20 c a craft.") + 1] == "9 runs in 10 cost 5 c or less."
     assert view.lines.index("Prices of 2026-07-31 (Orb): 9 days older; check today's prices.") == view.lines.index(start) + 1
@@ -207,3 +210,26 @@ def test_the_buy_lines_say_how_to_buy_from_the_link():
 
     buy = next(i for i, x in enumerate(view.lines) if x.startswith("Buy: "))
     assert view.lines[buy + 1 : buy + 3] == ("- The link asks for all of the above; buy the cheapest listing.", f"- {price[1]}")
+
+
+def test_the_stale_price_line_names_only_goods_the_recipe_buys_and_a_missing_figure_says_why():
+    from crafting_system.cli._route_recipe import _only_goods
+
+    line = "Prices of 2026-07-31 (Shrieking Essence of Spite and Farric Wolf Alpha): 102 days older; check today's prices."
+    assert _only_goods(line, {"Shrieking Essence of Spite"}) == "Prices of 2026-07-31 (Shrieking Essence of Spite): 102 days older; check today's prices."
+    assert _only_goods(line, {"Chaos Orb"}) == ""
+    top = PlayerTop((), (), ("Not computed: the cost 9 runs in 10 stay under (the run's time ran out before they were worked out).",))
+    view = with_start_row(_view(), _Section((_row(("2.2 c",)),), top))
+    assert view.lines[view.lines.index("Price: 2.20 c a craft.") + 1] == (
+        "The full plan: Not computed: the cost 9 runs in 10 stay under (the run's time ran out before they were worked out).")
+
+
+def test_the_stock_line_says_a_stand_ins_caveat_and_that_its_counts_are_means():
+    from dataclasses import replace as _replace
+
+    from crafting_system.planner._recipe import PriceNote
+
+    recipe = _replace(_view().recipe, stock=(("Screaming Essence", 381.2), ("Exalted Orb", 39.0)),
+                      prices=(PriceNote("Screaming Essence", 0.2, ("priced from the vendor recipe", "price of 2026-07-31, 9 days older")),))
+    assert stock_line(recipe) == (f"{STOCK_HEAD} about 381 Screaming Essence (its price is approximate: priced from the vendor recipe) and "
+                                  "39 Exalted Orb. These are means: many crafts take more, so keep more at hand.")
