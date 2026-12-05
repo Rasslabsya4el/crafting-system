@@ -5,8 +5,10 @@ with the Chaos Orb alone, so every cost is worked by hand from the Chaos Orb's o
 
 * the plain start is a bought Rare (2 Chaos) that comes with its mods drawn (a free check, counted at 0.1 Chaos), then Chaos Orbs at 1 Chaos
   until both mods are there: T = 2 + 0.1 + (1 - p) / p, p the chance a roll holds both;
-* bought with the 30% Movement Speed fractured, only Chaos Orbs until the Life is there too: C = 1 / q, q the chance a roll keeps the fracture
-  and adds the Life. A restart is never worth its price here (each roll starts over by itself), so the break-even T - C is exact.
+* bought with the 30% Movement Speed fractured, a Rare with other random mods (OR-43, #656): its other mods are drawn first (0.1 Chaos, the
+  Chaos Orb's law on that item), and with chance q they already hold the Life; else Chaos Orbs until the Life is there too:
+  C = 0.1 + (1 - q) / q, q the chance a roll keeps the fracture and adds the Life (1 / q before #656, the listing held the fractured mod
+  alone). A restart is never worth its price here (each roll starts over by itself), so the break-even T - C is exact.
 
 1. A stated price under the break-even makes the bought start the plan, at its hand-worked cost:
    `test_a_stated_price_under_the_break_even_makes_the_bought_start_the_plan`.
@@ -83,7 +85,7 @@ def hand():
     p = float(ChaosOrb().outcomes(TOY, target().start_item).chance_all({SPEED, LIFE}))
     q = float(ChaosOrb().outcomes(TOY, fractured_item()).chance_all({SPEED, LIFE}))
     total = PLAIN_PRICE + CHECK + (1 - p) / p
-    crafting = 1 / q
+    crafting = CHECK + (1 - q) / q  # the draw of the listing's other mods (#656), then Chaos Orbs where it missed the Life
     return total, crafting, total - crafting
 
 
@@ -93,7 +95,7 @@ def row(plan, key):
 
 def test_the_hand_count_is_what_the_plain_plan_costs_and_the_bought_start_is_far_cheaper_to_craft():
     total, crafting, even = hand()
-    assert 1000 < total < 2000 and 5 < crafting < 7 and even == pytest.approx(total - crafting)  # the toy's numbers: about 1,636, 5.78, 1,630
+    assert 1000 < total < 2000 and 4 < crafting < 6 and even == pytest.approx(total - crafting)  # the toy's numbers: about 1,636, 4.88, 1,631
 
 
 def test_a_stated_price_under_the_break_even_makes_the_bought_start_the_plan():
@@ -113,7 +115,7 @@ def test_a_stated_price_under_the_break_even_makes_the_bought_start_the_plan():
     # OR-43: a bought fractured item is a Rare with random other mods, marked approximate: in its row's words and in the plan's approximate inputs
     assert "with other random mods; approximate" in chosen.label and OTHER_MODS_CLAIM in plan.starts.claims
     text = render_text(build_report(plan, TOY))
-    assert "the plan counts it as holding the fractured mod alone, so its crafting cost is approximate" in render_page(Page("x", (build_section(route_input(plan), TOY),)))
+    assert "the plan draws them as a Chaos Orb would roll them on that item" in render_page(Page("x", (build_section(route_input(plan), TOY),)))
     assert "approximate" in text.split("chosen: ", 1)[1].split("\n", 1)[0]
 
 

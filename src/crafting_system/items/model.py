@@ -212,14 +212,25 @@ class Item(_Validated):
     sockets: Sockets | None = None
     imprints: tuple["Item", ...] = ()
     # A listing that is bought but whose mods are not rolled yet (ticket #640): a normal item with no mod that stands for the item the market
-    # sells. Only the draw that opens it (`actions.listing`) works on it; the draw gives a new item that is not unopened.
+    # sells, or a rare item holding only its fractured mods (#656, OR-43: the market's fractured item, its other mods not drawn yet). Only the
+    # draw that opens it (`actions.listing`) works on it; the draw gives a new item that is not unopened.
     unopened: bool = False
+
+    def _is_listing(self) -> bool:
+        """Whether the item can stand for an unopened listing: a Normal item with no mod, or a Rare one whose every mod is fractured (#656)."""
+        if self.corrupted or self.imprints or self.veil_offer:
+            return False
+        if self.rarity is Rarity.NORMAL:
+            return not self.mods
+        return self.rarity is Rarity.RARE and bool(self.mods) and all(mod.fractured for mod in self.mods)
 
     def __post_init__(self) -> None:
         if type(self.unopened) is not bool:
             raise self._error(f"unopened {self.unopened!r} is not True or False")
-        if self.unopened and (self.rarity is not Rarity.NORMAL or self.mods or self.corrupted or self.imprints or self.veil_offer):
-            raise self._error("an unopened listing is a normal item with no mod, not corrupted, with no imprint and no offer")
+        if self.unopened and not self._is_listing():
+            raise self._error(
+                "an unopened listing is a normal item with no mod, or a rare one holding fractured mods only, not corrupted, with no imprint and no offer"
+            )
         if type(self.item_level) is not int:
             raise self._error(f"item level {self.item_level!r} is not an integer")
         if not MIN_ITEM_LEVEL <= self.item_level <= MAX_ITEM_LEVEL:
