@@ -36,7 +36,7 @@ TOUCHING = {
 @pytest.fixture(scope="module")
 def ring():
     data = real_game_data()
-    low = [min(stat.min, stat.max) for stat in data.mods["AllAttributes7"].stats]
+    low = [min(stat.min, stat.max) for stat in data.mods["AllAttributes4"].stats]
     target = parse_target(
         f"""base: Iron Ring
 item_level: 86
@@ -47,7 +47,7 @@ requirements:
 start_item:
   rarity: rare
   mods:
-    - mod: AllAttributes7
+    - mod: AllAttributes4
       values: {low}
       fractured: true
 start: bought

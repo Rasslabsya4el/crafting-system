@@ -76,6 +76,18 @@ def test_a_mod_that_rolls_only_on_a_tag_no_base_carries_is_refused_on_its_line_w
     assert "no essence, Orb of Dominance or Harvest swap gives it to a Sceptre" in words
 
 
+def test_the_target_text_of_2222_s_eleventh_fire_tier_is_now_refused_at_its_mod_s_line(data):
+    """The target text `tests/test_damage_swap_top_tier_2222.py` planned before #2256: the planner refused it there for want of a swap
+    row; now the target itself is refused, naming the mod and its tag (that test builds the item directly to keep its refusal tested)."""
+    from test_damage_swap_top_tier_2222 import TARGET as SWAP_TARGET
+
+    with pytest.raises(TargetError) as refused:
+        parse_target(SWAP_TARGET.format(mod="LocalAddedFireDamage11", values="[120, 225]"), data, source="sceptre.yaml")
+    words = str(refused.value)
+    assert words.startswith("sceptre.yaml:10: start_item.mods[0]: LocalAddedFireDamage11 cannot be on this item")
+    assert "only on items tagged deepwater_sword" in words
+
+
 def test_an_influence_mod_without_its_influence_is_refused_and_with_it_is_read_with_no_word(data):
     with pytest.raises(TargetError) as refused:
         _read(data, "PhysicalDamageAddedAsRandomElementUber1", "[8]")
