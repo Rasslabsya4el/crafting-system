@@ -27,8 +27,9 @@ Exile agrees with both and is silent on damage swaps. None contradicts another.
 
 ## The same check over every element pair
 
-Of the mod types the table's enabled rows use (134 types), the item prefixes and suffixes with no row (165, of which those with any
-spawn weight are listed by `tests/test_damage_swap_top_tier_2222.py::test_every_mod_of_a_kind_the_table_swaps_that_a_plain_base_rolls_has_a_row`):
+Of the mod types the table's enabled rows use (134 types), 165 item prefixes and suffixes have no row; 42 of them have a spawn weight,
+listed here by kind. `tests/test_damage_swap_top_tier_2222.py::test_every_mod_of_a_kind_the_table_swaps_that_a_plain_base_rolls_has_a_row`
+pins that none of them rolls on a plain base, and that the 42 are 41 influence mods and the eleventh local Fire tier:
 
 - `LocalAddedFireDamage11`: the only tier of a plain added-damage or resistance ladder with no row; Deepwater sword only (above).
 - Conqueror mods of one element, which have no counterpart of another element in the game at all: the staff penetration mods
@@ -51,4 +52,4 @@ game itself pairs with nothing.
   to its answer (`planner/_plan.py`, `start_refusals`, OR-13).
 
 Not changed: the table, its rows, any figure. A start item holding a mod its base cannot roll (as the sweep's invented Sceptre does) is
-not refused by the target reader; that is filed as an issue of its own.
+not refused by the target reader; that is filed as #2256.

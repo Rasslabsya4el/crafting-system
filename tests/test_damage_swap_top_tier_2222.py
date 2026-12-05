@@ -108,4 +108,7 @@ def test_every_mod_of_a_kind_the_table_swaps_that_a_plain_base_rolls_has_a_row(d
     }
     plain = {mod_id: tags for mod_id, tags in rowless.items() if any(tag in base_tags and not tag.endswith(INFLUENCES) for tag in tags)}
     assert plain == {}
+    rolling = {mod_id: tags for mod_id, tags in rowless.items() if tags}
+    influenced = {mod_id for mod_id, tags in rolling.items() if all(tag.endswith(INFLUENCES) for tag in tags)}
+    assert (len(rolling), len(influenced), set(rolling) - influenced) == (42, 41, {"LocalAddedFireDamage11"})  # (docs/research note, 2026-12-05)
     assert rowless["LocalAddedFireDamage11"] == ["deepwater_sword"] and "deepwater_sword" not in base_tags

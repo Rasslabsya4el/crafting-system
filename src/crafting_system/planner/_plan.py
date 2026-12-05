@@ -1854,7 +1854,8 @@ def reading_search(
         except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
             if clock is not None:
                 clock.spend(getattr(error, "states", 0))
-            raise PlanError(envelope_refusal(solver, error)) from error
+            said = start_refusals(model, state, priced, error) if first else ""  # (a reading searched from another state says the search's words)
+            raise PlanError(envelope_refusal(solver, error) + said) from error
         info = found.info["envelope"]
         bind_search(clock, info, None if net is None else net.states)
         if clock is not None:
