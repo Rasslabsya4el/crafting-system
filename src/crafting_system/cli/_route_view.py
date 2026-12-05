@@ -617,8 +617,9 @@ IMPRINT_SAVED = "an imprint saved"
 IMPRINT_HOLDS = "an imprint that holds "
 IMPRINT_LEGEND = (
     "In the lists, \"an imprint saved\" means the item has an imprint: a copy of the item as it was at {made}. \"An imprint that "
-    "holds X\" names a wanted mod that copy holds, and \"no imprint saved\" an item that has none. {restore} brings the item back to that "
-    "copy, whatever happened to it since, and uses the imprint up."
+    "holds X\" names a wanted mod that copy holds; \"no imprint that holds X\" fits an item with no imprint and one whose imprint lacks X; "
+    "\"no imprint saved\" an item that has none. {restore} brings the item back to that copy, whatever happened to it since, and uses the "
+    "imprint up."
 )
 
 
@@ -3782,7 +3783,7 @@ class _View:
         """The legend's line on the item's imprint where the plan's lists read it (`plan_imprints`) and the item keeps one imprint: what "an
         imprint saved" is, at which steps it is made, and what the restore does (#2073 point 3: R17's "an imprint of the item kept" stood on
         86 lines, defined nowhere). Empty otherwise."""
-        if not self.plan_imprints or not self._one_imprint_held():
+        if not self.plan_imprints:
             return []
         made, restore = [], []
         for step in self.flow.steps:
@@ -3791,10 +3792,11 @@ class _View:
             move = self.plan.offer_of(step.action).offer.action.imprint_move()
             if move is not None:
                 (restore if move.restore else made).append(step.number + 1)
-        if not made or not restore:
-            return []
-        steps = lambda numbers: f"step {numbers[0]}" if len(numbers) == 1 else f"steps {_and([str(n) for n in numbers], 'or')}"  # noqa: E731
-        return [IMPRINT_LEGEND.format(made=f"the imprint ({steps(sorted(set(made)))})", restore=f"The restore ({steps(sorted(set(restore)))})")]
+        steps = lambda numbers: f" (step {numbers[0]})" if len(numbers) == 1 else f" (one of steps {_and([str(n) for n in numbers], 'or')})" if numbers else ""  # noqa: E731
+        line = IMPRINT_LEGEND.format(made=f"the imprint{steps(sorted(set(made)))}", restore=f"The restore{steps(sorted(set(restore)))}")
+        if not self._one_imprint_held():  # several imprints held: the steps' titles number them, and a restore brings back the one it names
+            line = line.replace("an imprint: a copy", "an imprint (or several, numbered by the steps that make them): a copy")
+        return [line]
 
     def tagged_mods(self) -> list[str]:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll

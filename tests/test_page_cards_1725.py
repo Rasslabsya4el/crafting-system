@@ -141,7 +141,7 @@ def test_the_legend_lists_every_tag_any_step_tells_apart_with_its_mods_by_side(m
     def step(*kinds):
         return SimpleNamespace(states=(SimpleNamespace(slots=tuple(SimpleNamespace(kind=kind) for kind in kinds)),))
 
-    view = SimpleNamespace(data=SimpleNamespace(mods=mods), start_item=None, flow=SimpleNamespace(steps=(step("~1"), step("~3@attack"), step("~4@caster"))))
+    view = SimpleNamespace(data=SimpleNamespace(mods=mods), start_item=None, flow=SimpleNamespace(steps=(step("~1"), step("~3@attack"), step("~4@caster"))), imprint_lines=lambda: [])  # no imprint on this plan (#2073: the legend's imprint line comes first)
     lines = _View.tagged_mods(view)
     assert lines == [
         "attack mods on this base (the ones a 'Cannot roll Attack Modifiers' craft blocks): prefixes: Adds # to # Fire Damage to Attacks; suffixes: #% increased Attack Speed",
