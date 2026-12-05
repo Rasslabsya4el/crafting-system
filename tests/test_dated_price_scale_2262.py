@@ -217,3 +217,73 @@ def test_a_rebuilt_snapshot_keeps_its_template_s_divine_readings_so_a_kept_start
 
     assert json.loads(path.read_text(encoding="utf-8"))["prices"]["Boots"]["chaos"] == 43.8
     assert load_price_file(path).prices["Boots"].chaos == pytest.approx(43.8 * 176.6 / 516.2)
+
+
+# --- the checker's cases: every path a scaled price can take ----------------------------------------------------------------------
+
+
+def test_a_hand_price_of_the_divine_orb_is_the_file_s_measure_for_its_prices_of_other_days_too(tmp_path):
+    """`load_prices`: an override of the Divine Orb changes `chaos_per_divine`; a price of another day follows it (43.8 x 200 / 516.2)."""
+    from crafting_system.prices import load_prices  # noqa: PLC0415
+
+    path = tmp_path / "prices.json"
+    path.write_text(json.dumps(_document([READING])), encoding="utf-8")
+    overrides = tmp_path / "price_overrides.toml"
+    overrides.write_text('[prices]\n"Divine Orb" = 200\n', encoding="utf-8")
+
+    boots = load_prices(path, overrides).prices["Sorcerer Boots, item level 86-100"]
+    assert boots.chaos == pytest.approx(43.8 * 200 / 516.2) and boots.scaled is not None and boots.scaled.measure_now == 200
+
+
+def test_an_estimate_is_never_scaled_and_a_previous_league_s_price_with_a_reading_is_and_says_so(tmp_path):
+    document = _document([READING, {"league": "Mirage", "date": "2026-03-13", "chaos_per_divine": 150.0}])
+    document["prices"]["Guess"] = _entry(30.0, "estimate", Provenance("estimate", "Allflame", LATER_DAY))
+    document["prices"]["Old Fossil"] = _entry(6.0, "poe.ninja-previous-league", Provenance("ninja-previous-league", "Mirage", "2026-03-13"))
+    path = tmp_path / "prices.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    loaded = load_price_file(path)
+
+    assert loaded.prices["Guess"].chaos == 30.0 and loaded.prices["Guess"].scaled is None
+    fossil = loaded.prices["Old Fossil"]
+    assert fossil.chaos == pytest.approx(6.0 * 176.6 / 150.0)  # 7.064
+    reasons = [mark.reason for mark in price_marks(fossil, loaded, None)]
+    assert reasons[0] == "previous league's price (Mirage, 2026-03-13)"
+    assert "price read in Mirage on 2026-03-13 at 6 Chaos, brought to the other prices' day (2026-07-31) by the Divine Orb (150 Chaos then, 176.6 Chaos on 2026-07-31): 7.06 Chaos" in reasons
+
+
+def test_a_recipe_row_follows_its_anchor_and_a_stand_in_s_recipe_row_is_not_scaled(tmp_path):
+    """A vendor-recipe row is a third of its anchor, dated with the anchor's day: it is scaled as its anchor is (1.5 = a third of 4.5 read on
+    the later day), and left as written where its anchor is a stand-in its kind's rise already scaled (#860)."""
+    document = _document([READING])
+    document["prices"]["Deafening Essence of Ire"] = _entry(4.5, "trade-api", Provenance(TRADE, "Allflame", LATER_DAY))
+    document["prices"]["Shrieking Essence of Ire"] = _entry(
+        1.5, "upgrade-recipe", Provenance("upgrade-recipe", "Allflame", LATER_DAY), {"anchor": "Deafening Essence of Ire", "of": "Deafening Essence of Ire", "per": 3, "steps": 1}
+    )
+    document["prices"]["Shrieking Essence of Lock"] = _entry(
+        32066.0, "upgrade-recipe", Provenance("upgrade-recipe", "Allflame", LATER_DAY), {"anchor": "Hinekora's Lock", "of": "Hinekora's Lock", "per": 3, "steps": 1}
+    )
+    path = tmp_path / "prices.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    loaded = load_price_file(path)
+
+    anchor, row = loaded.prices["Deafening Essence of Ire"], loaded.prices["Shrieking Essence of Ire"]
+    assert row.chaos == pytest.approx(anchor.chaos / 3) and row.chaos == pytest.approx(1.5 * 176.6 / 516.2)
+    assert loaded.prices["Shrieking Essence of Lock"].chaos == 32066.0
+
+
+def test_a_refresh_keeps_the_readings_so_a_kept_trade_price_of_another_day_stays_on_the_file_s_scale(tmp_path):
+    """`merge_trade_prices`: a re-fetch of poe.ninja keeps the old file's trade prices; it keeps the readings they are measured by too, and
+    brings each kept price to the new file's measure from the figure read (43.8 x 200 / 516.2 on a new file of 200 Chaos per Divine)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from crafting_system.prices import PriceFile  # noqa: PLC0415
+    from crafting_system.prices.trade_pricing import merge_trade_prices  # noqa: PLC0415
+
+    old = _load(tmp_path, [READING])
+    new = PriceFile("Allflame", datetime(2026, 8, 2, tzinfo=UTC), 200.0, {"Chaos Orb": PriceEntry(1.0, "poe.ninja")})
+
+    merged, _ = merge_trade_prices(new, old)
+
+    boots = merged.prices["Sorcerer Boots, item level 86-100"]
+    assert merged.divine_readings == old.divine_readings
+    assert boots.chaos == pytest.approx(43.8 * 200 / 516.2) and boots.scaled is not None and boots.scaled.read_chaos == 43.8

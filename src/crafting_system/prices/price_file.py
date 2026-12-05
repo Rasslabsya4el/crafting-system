@@ -477,6 +477,9 @@ def load_prices(price_file_path: Path, overrides_path: Path) -> PriceFile:
         prices[name] = PriceEntry(chaos, OVERRIDE_SOURCE, None, None, Provenance(provenance_data.OVERRIDE, fetched.league, day))
     chaos_per_divine = overrides.get(DIVINE_ORB, fetched.chaos_per_divine)
     merged = replace(fetched, prices=prices, chaos_per_divine=chaos_per_divine)
+    from .day_scale import on_file_scale  # noqa: PLC0415  (that module reads this one)
+
+    merged = on_file_scale(merged)  # a hand price of the Divine Orb is the file's measure too: its prices of other days follow it (#2262)
     from .essence_recipe import apply_upgrade_recipe, has_recipe_rows, tiers_below  # noqa: PLC0415  (that module reads this one)
 
     if not has_recipe_rows(merged):

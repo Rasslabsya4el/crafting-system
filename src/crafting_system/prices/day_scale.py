@@ -11,7 +11,8 @@ Every price of a file is in Chaos, but the Chaos of two days is not the same mon
 nothing chosen by hand. It is the rule R17's hand-set start already used (1,557 Chaos x 176.6 / 516.2). A bulk stand-in the snapshot built
 from a later reading is already scaled by how far its own kind of item rose (`week_snapshot._drift`, #860: currencies, essences and fossils
 moved very unevenly over the league, so their stand-ins are measured against their kind); such an entry records its divisor (`divided_by`)
-and is not scaled again. A row the vendor upgrade recipe wrote rests on its anchor's row and is left as written.
+and is not scaled again. A row the vendor upgrade recipe wrote is a third of its anchor and carries its anchor's day, so it is scaled as
+its anchor is (never where the anchor is such a stand-in); an estimate (OR-23) is a number set by hand for the economy and day it names.
 
 The Divine Orb's price on another day is data of the file (`PriceFile.divine_readings`). A price of a league and day with no reading there
 is kept as read, and `price_marks` still says it is of another day. The entry keeps the figure read (`PriceEntry.scaled`), the page says the
@@ -23,9 +24,9 @@ from dataclasses import replace
 
 from .price_file import DIVINE_ORB, DayScale, PriceEntry, PriceFile
 from .price_names import canonical_price_name
-from .provenance import RECIPE
+from .provenance import ESTIMATE, RECIPE
 
-__all__ = ["on_file_scale", "reading_day", "scale_words"]
+__all__ = ["as_read", "on_file_scale", "reading_day", "scale_words"]
 
 ALREADY_SCALED = "divided_by"  # a snapshot's bulk stand-in, divided by its kind's rise (#860): already on the file's scale
 
@@ -43,11 +44,23 @@ def reading_day(entry: PriceEntry, league: str) -> tuple[str, str] | None:
     return (where if isinstance(where, str) else league), day
 
 
+def as_read(entry: PriceEntry) -> PriceEntry:
+    """`entry` at the figure it was read at: a scaled entry loses its scaling, any other is itself."""
+    return entry if entry.scaled is None else replace(entry, chaos=entry.scaled.read_chaos, scaled=None)
+
+
 def _scaled(entry: PriceEntry, price_file: PriceFile, readings: dict[tuple[str, str], float]) -> PriceEntry:
-    if entry.scaled is not None or entry.source == RECIPE or ALREADY_SCALED in (entry.detail or {}):
+    entry = as_read(entry)
+    if ALREADY_SCALED in (entry.detail or {}):
         return entry
-    if entry.provenance is not None and entry.provenance.kind == RECIPE:
-        return entry
+    if entry.provenance is not None and entry.provenance.kind == ESTIMATE:
+        return entry  # an estimate is set by hand for the economy and day it names (OR-23), and says so
+    if entry.source == RECIPE or (entry.provenance is not None and entry.provenance.kind == RECIPE):
+        # a third of its anchor (`essence_recipe`), dated with the anchor's day: it follows its anchor, so it is scaled as the anchor is,
+        # and not where the anchor is a stand-in its kind's rise already scaled (#860)
+        anchor = price_file.prices.get(str((entry.detail or {}).get("anchor")))
+        if anchor is None or ALREADY_SCALED in (anchor.detail or {}):
+            return entry
     read_on = reading_day(entry, price_file.league)
     file_day = price_file.fetched_at.date().isoformat()
     if read_on is None or read_on == (price_file.league, file_day) or read_on not in readings:
@@ -59,8 +72,10 @@ def _scaled(entry: PriceEntry, price_file: PriceFile, readings: dict[tuple[str, 
 
 def on_file_scale(price_file: PriceFile) -> PriceFile:
     """`price_file` with every price of another league and day that its `divine_readings` cover brought to the file's scale (the module
-    docstring); the Divine Orb's own row and the Chaos Orb are the measure and the unit, never scaled. The file itself when it has no reading."""
-    if not price_file.divine_readings:
+    docstring); the Divine Orb's own row and the Chaos Orb are the measure and the unit, never scaled. Each price is taken from the figure
+    it was read at, so the rule may be applied again after anything that changes the file's measure, its readings or its day (a hand price
+    of the Divine Orb, a refresh that keeps older entries): it never scales twice. The file itself when it has no reading and no scaled price."""
+    if not price_file.divine_readings and not any(entry.scaled for entry in (*price_file.prices.values(), *price_file.ninja.values())):
         return price_file
     readings = {(each.league, each.date): each.chaos_per_divine for each in price_file.divine_readings}
     fixed = {canonical_price_name(DIVINE_ORB), "Chaos Orb"}
