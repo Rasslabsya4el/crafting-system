@@ -375,10 +375,7 @@ def _policy_divergences(plan: Plan, route, data: GameData, reach: RouteReach) ->
     """Every state of the plan's policy (breadth first from the start, as `_reach.policy_states`) where the route takes another action.
 
     The route's action at a state it reaches is read from `reach`; at another it is the first matching rule the game allows (`route_label`).
-    A packed policy is read on its arrays: no `Action` of the plan is built.
     """
-    from ._reach import policy_states
-    from ._route import Divergence
 
     def theirs(state: CompressedState) -> str | None:
         j = reach.walked.index.get(state)
@@ -386,19 +383,38 @@ def _policy_divergences(plan: Plan, route, data: GameData, reach: RouteReach) ->
             return reach.labels.get(j)
         return route_label(plan, route, data, state)
 
+    return policy_divergences(plan, theirs)
+
+
+def policy_divergences(plan: Plan, theirs) -> list:
+    """Every state of the plan's policy (breadth first from the start, as `_reach.policy_states`) where the route takes another action than
+    the plan: `theirs(state)` is the label of the route's action there, None where it takes none (a gap is not a divergence).
+
+    A packed policy is read on its arrays (the plan's offer and successors at each state): no `Action` of the plan is built. Building them
+    held each of the plan's actions with its kernel's outcomes for the rest of the run: on R17's site plan, whose policy reaches 1,033,464
+    states, the reading grew by 1.5 to 1.7 GB a minute to 12.5 GB, and the night run's report stopped at its 12 GB memory net (#2153); R13's
+    held 16 GB in 4 minutes (#1600). On arrays the same 599,978 divergences of R17 are read in about three minutes with under 1 GB more. The pairs the
+    route's reading prepares at a state are let go after it (`release_prepared`), as the planner's own walk does after each state.
+    """
+    from ._reach import policy_states
+    from ._route import Divergence
+
     parted = []
     policy = plan.policy
     if isinstance(policy, PackedPolicy):
         walked, mine = policy.walked, policy.action_array
         graph = walked.graph
+        abstraction = plan.abstraction
         order, seen, k = [0], {0}, 0
         while k < len(order):
+            ask()  # the report's memory net (#1381)
             i = order[k]
             k += 1
             if graph.goal[i] or mine[i] < 0:
                 continue
             ours = walked.offers[int(graph.act_tag[mine[i]])].label
             label = theirs(walked.states[i])
+            abstraction.release_prepared(keep_erased=True)  # the pairs of this one state (the shared ones of erased views stay, #827)
             if label is not None and label != ours:
                 parted.append(Divergence(walked.states[i], ours, label))
             kernel = int(graph.act_kernel[mine[i]])
