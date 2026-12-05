@@ -41,6 +41,7 @@ NAME_BUILDERS = {
     "cli/_route_trade.py::_accepts": "the lines of the page that say what a buy spec accepts, not a price name",
     "prices/query_compare.py::_level_words": "the words that say how two stored searches differ, not a price name",
     "web/_work.py::plan_request": "the target's name on the website's route page and policy (`target_name`), not a price name (#961)",
+    "planner/_fractured_starts.py::_asking_roll": "a fractured start option's key asking its roll above the tier's lowest (#2059); moves into buy_spec_of with #2158",
 }
 BUILDERS = {
     "targets/start_buy.py::_key": "the one place: the price key of a start item is made here, from the target's buy spec",
