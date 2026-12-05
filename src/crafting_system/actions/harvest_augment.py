@@ -255,6 +255,25 @@ def swap_families(data: GameData, swap: Rule, source: str, target: str) -> froze
     return found
 
 
+def _of_kind(data: GameData, mod_id: str, swap: Rule, element: str) -> bool:
+    """Whether `mod_id` is a mod of `element` of the kind `swap` takes (its tags, as `_row_swap` reads a row's): a mod a player would
+    expect the swap to take, so a refusal for want of its row names it."""
+    mod = data.mods.get(mod_id)
+    if mod is None or element not in mod.implicit_tags:
+        return False
+    tags = set(mod.implicit_tags)
+    if swap is DAMAGE_SOURCE_STATS:
+        return DAMAGE_SOURCE_STATS.value in tags
+    return RESISTANCE_SOURCE_STATS.value in tags and DAMAGE_SOURCE_STATS.value not in tags
+
+
+def _words(data: GameData, mod_id: str) -> str:
+    """A mod as a player reads it, with its id: "Adds (1-2) to (3-4) Fire Damage (LocalAddedFireDamage1)"."""
+    text = getattr(data.mods.get(mod_id), "text", None) or ""
+    words = " / ".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
+    return f"{words} ({mod_id})" if words else mod_id
+
+
 def _swap_outcomes(data: GameData, item: Item, source: str, target: str, swap: Rule, what: str) -> RolledFinite:
     """The shared swap: one result per source mod that can be swapped, each with chance 1/n. See `HarvestResistanceSwap.outcomes`."""
     if item.rarity is Rarity.NORMAL:
@@ -267,18 +286,30 @@ def _swap_outcomes(data: GameData, item: Item, source: str, target: str, swap: R
     locked = locked_sides(data, item)
     with_target = 0
     swaps: list[tuple[ExplicitMod, ExplicitMod]] = []
+    why_not: list[str] = []  # per mod of the swap's kind and element that is no source here, why (#2222): the refusal names it
     for entry in item.mods:
         if entry.fractured or entry.crafted or on_locked_side(data, entry, locked):
             continue
         new_id = pairs.get(entry.mod_id)
-        if new_id is None or entry.mod_id not in tiers or new_id not in tiers:
-            continue  # no row of the table, or a row whose mod cannot spawn on this item (harvest_swap.target_spawns_on_the_item)
+        if new_id is None:  # no enabled row of the table pairs it with a mod of the target element: the game swaps it into nothing
+            if _of_kind(data, entry.mod_id, swap, source):
+                why_not.append(f"{_words(data, entry.mod_id)} has no {target} equivalent in the game's table (Mod Equivalencies)")
+            continue
+        if entry.mod_id not in tiers or new_id not in tiers:  # a row whose mod cannot spawn on this item (harvest_swap.target_spawns_on_the_item)
+            off = entry.mod_id if entry.mod_id not in tiers else new_id
+            why_not.append(
+                f"{_words(data, entry.mod_id)} has the {target} equivalent {_words(data, new_id)} in the game's table, but "
+                f"{'that equivalent' if off == new_id else 'the mod itself'} is not a mod that can spawn on this item"
+            )
+            continue
         with_target += 1
         new = data.mods[new_id]
         if new.required_level > item.item_level or item.remove_mod(data, entry.mod_id).blocks(data, new):
             continue
         swaps.append((entry, ExplicitMod(new.id, _lowest(new))))
     if not swaps:
+        if why_not and with_target == 0:  # each mod of the swap's kind and element on the item, and why the game swaps it into nothing here
+            raise NotApplicableError(f"a {what} cannot be used here: {'; '.join(why_not)}")
         if with_target == 0:
             raise NotApplicableError(
                 f"a {what} cannot be used here: no mod of the item that is not fractured, not crafted and not on a locked side "
