@@ -1366,6 +1366,7 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
 
 _ELDRITCH_ORDER = (EldritchSide.EXARCH, EldritchSide.EATER)  # the order of the Eldritch pair in `CompressedState.implicits`
 LOWER_GRADE_OR_ROLL = "a lower grade or roll than asked"
+SIDE_WORDS = {EldritchSide.EXARCH: "a Searing Exarch", EldritchSide.EATER: "an Eater of Worlds"}
 
 
 def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedState]) -> tuple[Slot, ...]:
@@ -1394,15 +1395,16 @@ def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedSta
             if not any(mod_id in data.mods and eldritch_side(data.mods[mod_id]) is side for mod_id in wish.mod_ids):
                 continue
             statuses = {state.implicits[at].contribution[index] for state in states}
-            if statuses == {Status.PASSING}:
+            if statuses == {Status.PASSING}:  # the grade the items hold, then the roll asked (OR-31: which grade an Ember gave)
                 wanted = _wanted_implicit(data, wish)
-                slot = Slot(wanted.text, "wanted", mark, wanted.note)
+                asked = ", ".join(part for part in wanted.note.split(", ") if not part.startswith("grade "))
+                slot = Slot(wanted.text, "wanted", mark, _note(_grades(grades), asked))
             elif statuses == {Status.BELOW}:
-                slot = Slot(_wanted_implicit(data, wish).text, "wanted", mark, _note(LOWER_GRADE_OR_ROLL, _grades(grades)))
+                slot = Slot(_wanted_implicit(data, wish).text, "wanted", mark, _note(_grades(grades), LOWER_GRADE_OR_ROLL))
             if slot is not None:
                 break
         if slot is None:
-            text = f"a {SIDE_NAMES[side].title()} implicit" + (" or none" if 0 in grades else "")
+            text = f"{SIDE_WORDS[side]} implicit" + (" or none" if 0 in grades else "")
             slot = Slot(text, "any", mark, _grades([grade for grade in grades if grade]))
         shown.append(slot)
     return tuple(shown)

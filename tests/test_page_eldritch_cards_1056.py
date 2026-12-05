@@ -13,6 +13,7 @@ snapshot of the heavy routes (about a second). Rules: OR-13, OR-31, OR-46. The m
 apart") are `cli/_route_view.py`'s, another lane's.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,7 @@ def test_an_ember_step_s_cards_say_the_implicit_its_items_hold(section):
     assert embers
     implicits = [slot for row in embers for card in _cards(row) for slot in card.implicits]
     wanted = [slot for slot in implicits if slot.text == WANTED]
-    assert wanted and all(slot.marks == (EXARCH,) and "roll 40 or more" in slot.note and slot.tone == "wanted" for slot in wanted)
+    assert wanted and all(slot.marks == (EXARCH,) and slot.tone == "wanted" and re.fullmatch(r"grade \d \(\w+\), roll 40 or more", slot.note) for slot in wanted)
     others = [slot for slot in implicits if slot.text != WANTED]
     assert others and all(slot.text.startswith("a Searing Exarch implicit") and slot.note.startswith("grade ") for slot in others)
 
@@ -83,8 +84,34 @@ def test_the_implicit_of_each_side_is_said_by_what_every_item_holds(data):
     held = _state_implicits(data, ab, [_state((3, 0), Status.PASSING)] * 2)
     assert [(slot.text, slot.marks) for slot in held] == [(WANTED, (EXARCH,))]
     below = _state_implicits(data, ab, [_state((3, 0), Status.BELOW)])
-    assert below[0].note == "a lower grade or roll than asked, grade 3 (Grand)"
+    assert below[0].note == "grade 3 (Grand), a lower grade or roll than asked"
     mixed = _state_implicits(data, ab, [_state((3, 0), Status.PASSING), _state((0, 0), Status.ABSENT), _state((2, 0), Status.ABSENT)])
     assert [(slot.text, slot.note) for slot in mixed] == [("a Searing Exarch implicit or none", "grade 2 or 3")]
     assert _state_implicits(data, ab, [_state((0, 0), Status.ABSENT)]) == ()  # Velour Boots have no implicit of their own
     assert _grades([4]) == "grade 4 (Exceptional)"
+    eater = _state_implicits(data, ab, [_state((0, 2), Status.ABSENT), _state((0, 0), Status.ABSENT)])
+    assert [(slot.text, slot.marks, slot.note) for slot in eater] == [("an Eater of Worlds implicit or none", ("eater of worlds",), "grade 2 (Greater)")]
+
+
+def test_a_base_implicit_shows_only_where_no_item_holds_an_eldritch_one_with_a_note_where_some_do(data):
+    from types import SimpleNamespace
+
+    from crafting_system.abstraction import ImplicitWanted
+
+    base_id = next(base for base, item in data.base_items.items() if item.name == "Two-Toned Boots")  # an implicit of its own
+    ids = frozenset(mod_id for mod_id in data.mods if mod_id.startswith("AvoidShockEldritchImplicit") and "Presence" not in mod_id)
+    ab = SimpleNamespace(base_id=base_id, goal=SimpleNamespace(implicits=(ImplicitWanted(ids, None, (40,)),)))
+    none = _state_implicits(data, ab, [_state((0, 0), Status.ABSENT)])
+    assert none and all(slot.tone == "implicit" and not slot.marks for slot in none)
+    some = _state_implicits(data, ab, [_state((0, 0), Status.ABSENT), _state((3, 0), Status.PASSING)])
+    assert [slot.note for slot in some[:-1]] == ["unless an Eldritch implicit takes its place"] * len(none)
+    assert some[-1].text == "a Searing Exarch implicit or none"
+    every = _state_implicits(data, ab, [_state((3, 0), Status.PASSING)])
+    assert [(slot.text, slot.marks) for slot in every] == [(WANTED, (EXARCH,))]
+
+
+def test_the_page_lint_reads_the_new_notes_as_notes():
+    from oracle.page_lint import _NOTE_OK
+
+    for note in ("grade 3 (Grand), roll 40 or more", "grade 3 (Grand), a lower grade or roll than asked", "unless an Eldritch implicit takes its place", "T1, roll 6 or more"):
+        assert _NOTE_OK.match(note), note
