@@ -1261,10 +1261,11 @@ def _shared_rows(per_state: list[list[Slot]]) -> tuple[list[Slot], list[list[Slo
 SOME_FRACTURED = "fractured on some of these items"
 
 
-def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]]]:
+def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]], some_note: bool = True) -> tuple[list[Slot], list[list[Slot]]]:
     """`rows` and, per state, the `rest` it holds beside them, with a wanted mod every state holds, some fractured and some not, moved to
     `rows`: named with the marks all of them have and the note that some hold it fractured (#1955: R13 step 10's Result 1 drew the Life T1
-    every item there holds as "any mod", six holding it plain and three fractured, and a player may annul it as junk)."""
+    every item there holds as "any mod", six holding it plain and three fractured, and a player may annul it as junk). With `some_note`
+    False the note is left off: the card says which mods are fractured in one line of its own (`fractured_line`, #2149)."""
     def key(row: Slot) -> tuple:
         return (row.text, row.tone, row.note, tuple(mark for mark in row.marks if mark != "fractured"))
 
@@ -1283,7 +1284,7 @@ def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]]) -> tuple[li
                 fractured += "fractured" in row.marks
                 each.remove(row)
             some = 0 < fractured < len(rest)
-            rows.append(Slot(text, tone, ((*marks, "fractured") if fractured == len(rest) else marks), _note(note, SOME_FRACTURED) if some else note))
+            rows.append(Slot(text, tone, ((*marks, "fractured") if fractured == len(rest) else marks), _note(note, SOME_FRACTURED) if some and some_note else note))
     return sorted(rows, key=_rank), rest
 
 
@@ -1312,12 +1313,14 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     reader = reader or _StateReader(abstraction)
     data, base_id = reader.data, abstraction.base_id
     read = [reader.read(state) for state in states]
+    fractured = [tuple(sorted(dict.fromkeys(row.text for side in SIDES for row in entry.rows[side] if "fractured" in row.marks))) for entry in read]
+    differ = len(set(fractured) - {()}) > 1  # the items' fractured mods are not one mod: said once by the card (#2149)
     only_normal = all(state.flags.rarity is Rarity.NORMAL for state in states)
     only_magic = all(state.flags.rarity is Rarity.MAGIC for state in states)  # a Magic item draws its own one prefix and one suffix (#962)
     sides: dict[Side, tuple[Slot, ...]] = {}
     for side in SIDES:
         rows, rest = _shared_rows([entry.rows[side] for entry in read])
-        rows, rest = _shared_whatever_marks(rows, rest)
+        rows, rest = _shared_whatever_marks(rows, rest, some_note=not differ)
         limit = _capacity(data, base_id, side, Rarity.MAGIC if only_magic else Rarity.RARE)
         # a row only some states hold, wanted, crafted, fractured or not, is one of the "any mod" slots: the stage board's rule, a card is one
         # item and a player reads the mods that do not decide its way as a count; the Where field names the one that decides (#1675). Where
@@ -1346,10 +1349,25 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             held = min(len(each) for each in lower)
             rows += _lower_slots([each[:held] for each in lower], [held] * len(lower), max(0, limit - len(rows)))
             sides[side] = _fill(rows, limit, EMPTY if only_normal else ANY_OR_EMPTY)
-    properties = _join_properties(states, abstraction.item_level)
+    properties = _join_properties(states, abstraction.item_level) + fractured_line(fractured)
     if reader.tracked:
         properties += _count_property([sum(len(entry.rows[side]) + entry.junk[side] for side in SIDES) for entry in read], sides)
     return ItemCard(data.base_items[base_id].name, properties, _implicits(data, base_id), (), sides[Side.PREFIX], sides[Side.SUFFIX])
+
+
+def fractured_line(fractured: Sequence[tuple[str, ...]]) -> tuple[str, ...]:
+    """The line of a joined card whose items hold fractured mods that are not one mod (#2149), from each item's fractured mods: which mods
+    those are, and that the one an item holds is the one it keeps. A row of such a card is never marked "fractured on some of these items":
+    on R13's finished card the Life row read so while the fractured mod of other items was a resistance, and no single item looked like the
+    card. Empty where every item that holds a fractured mod holds the same one (its row says it)."""
+    kinds = set(fractured) - {()}
+    if len(kinds) < 2:
+        return ()
+    names = list(dict.fromkeys(text for kind in sorted(kinds) for text in kind))
+    said = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+    one = all(len(kind) == 1 for kind in kinds)
+    head = "each item holds one fractured mod" if all(fractured) and one else "some items hold a fractured mod" if one else "the items hold fractured mods"
+    return (f"{head}, not the same on every item: {said}; it stays on the item, whichever it is",)
 
 
 def _count_property(totals: Sequence[int], sides: dict) -> tuple[str, ...]:
