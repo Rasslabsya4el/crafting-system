@@ -723,3 +723,67 @@ def test_a_loop_that_finishes_items_stays_as_steps():
     w.acts[("A", "Exalt")] = (1.0, [("G", 1), ("B", 1), ("C", 2)])
     r = short_recipe(w, draft)
     assert r.tables == ()
+
+
+UNOPENED = Sign("flag", value="unopened")
+
+
+def test_the_item_as_bought_is_the_first_row_of_its_table():
+    """Start N (Normal, as bought) 'Roll' (1 c): P (Magic, a prefix, 1 open suffix) 1/2, Q (Magic, a suffix) 1/4, W (Life at its tier)
+    1/4; 'Aug' (1 c) P -> Q; 'Alt' (1 c) on Q as 'Roll' on N but P 1/2, Q 1/4, W 1/4; then a chain of ten 'Craft' steps (1 c) to the target."""
+    items = {"N": (look([0], op=0, os_=0, rarity="normal", flags=("unopened",)), False), "P": (look([0], op=0, os_=1, rarity="magic"), False),
+             "Q": (look([0], op=1, os_=0, rarity="magic"), False), "W": (look([2], op=1, os_=0, rarity="magic"), False)}
+    items.update({i: (look([2], op=0, os_=i % 2), i == 10) for i in range(1, 11)})
+    law = [("P", 2), ("Q", 1), ("W", 1)]
+    acts = {("N", "Roll"): (1.0, law), ("Q", "Alt"): (1.0, law), ("P", "Aug"): (1.0, [("Q", 1)]), ("W", "Craft 0"): (1.0, [(1, 1)])}
+    acts.update({(i, f"Craft {i}"): (1.0, [(i + 1, 1)]) for i in range(1, 10)})
+    one_open = Sign("open suffixes", op="=", n=1)
+    draft = RecipeDraft((
+        DraftStep(0, "Roll", (DraftLine((LIFE_PASS,), 10), DraftLine((one_open,), 1)), 2),
+        DraftStep(1, "Aug", (), 2),
+        DraftStep(2, "Alt", (DraftLine((LIFE_PASS,), 10), DraftLine((one_open,), 1)), AGAIN),
+    ) + tuple(DraftStep(10 + i, f"Craft {i}", (), 11 + i if i < 9 else None) for i in range(10)), 0)
+    r = short_recipe(Toy(items, acts, "N"), draft)
+    # V_Q = 1 + 1/2 (1 + V_Q) + 1/4 V_Q + 1/4 * 10 -> V_Q = 16; V_N = 1 + 1/2 * 17 + 1/4 * 16 + 1/4 * 10 = 16; + the start 5
+    assert math.isclose(r.mean, 21.0)
+    (t,) = r.tables
+    assert t.rows[0].signs == (UNOPENED,) and t.rows[0].action == "Roll" and math.isclose(t.rows[0].times, 1.0)
+    assert all(UNOPENED not in x.signs for x in t.rows[1:])
+    assert "Short recipe: 10 steps and 1 table, in 2 phases." in recipe_text(r)
+
+
+def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it_lands_on():
+    # 'Craft 8' makes 9a or 9b (1/2 each); 'Polish' (1 c) takes 9a to A and is refused on 9b, whose refused line leads to 'Exalt';
+    # 9b is exalted as A is: its look is labelled by the step its refused line lands on, and the row that takes it is that step's.
+    w = loop_world()
+    w.items.update({"9a": (look([0], op=0, os_=0), False), "9b": (look([1], op=2, os_=0), False)})
+    w.acts[(8, "Craft 8")] = (1.0, [("9a", 1), ("9b", 1)])
+    w.acts[("9a", "Polish")] = (1.0, [("A", 1)])
+    w.acts[("9b", "Exalt")] = w.acts[("A", "Exalt")]
+    d = loop_draft()
+    d = RecipeDraft(tuple(DraftStep(9, "Polish", (), 10, 10) if s.id == 9 else s for s in d.steps), 0)
+    r = short_recipe(w, d)
+    # the chain 9 c, then 1/2 (Polish 1 c + V_A 9) + 1/2 (refused, 0 c, + V_9b 9); the start 5
+    assert math.isclose(r.mean, 5 + 9 + 0.5 * 10 + 0.5 * 9)
+    (t,) = r.tables
+    nine_b = w.look("9b")
+    row = next(x for x in t.rows if all(g.holds(nine_b) for g in x.signs))
+    assert row.action == "Exalt"
+
+
+def test_a_long_recipe_of_one_phase_has_no_table():
+    """'Roll' (1 c) on the start: item i (1 to 11, each of its own look) 1/11 each; 'Craft i' (1 c) on item i: the target 1/2, the start
+    1/2. Every step is in the one phase that starts at 'Roll': no phases are printed, so no table either; the steps are printed."""
+    n = 11
+    items = {0: (look([0], op=3, os_=3), False), 99: (look([2], op=3, os_=3), True)}
+    items.update({i: (look([1], op=i % 4, os_=i // 4), False) for i in range(1, n + 1)})
+    acts = {(0, "Roll"): (1.0, [(i, 1) for i in range(1, n + 1)])}
+    acts.update({(i, f"Craft {i}"): (1.0, [(99, 1), (0, 1)]) for i in range(1, n + 1)})
+    sign_of = {i: (Sign("open prefixes", op="=", n=i % 4), Sign("open suffixes", op="=", n=i // 4)) for i in range(1, n + 1)}
+    roll = DraftStep(0, "Roll", tuple(DraftLine(sign_of[i], i) for i in range(1, n)), n)
+    draft = RecipeDraft((roll,) + tuple(DraftStep(i, f"Craft {i}", (), 0) for i in range(1, n + 1)), 0)
+    r = short_recipe(Toy(items, acts, 0), draft, catches=n, signs=2)
+    assert len(r.steps) > 10 and len(r.phases) == 1
+    # each round: 1 (Roll) + 1 (a craft), the target 1/2 -> 4 c; + the start 5
+    assert math.isclose(r.mean, 9.0)
+    assert r.tables == () and "FIRST row" not in recipe_text(r)
