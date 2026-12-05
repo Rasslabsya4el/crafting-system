@@ -155,6 +155,8 @@ class OpenListing(Action):
         """The draw of the orb that makes this rarity, on the listing opened: raises `NotApplicableError` for an item that is not an unopened listing."""
         if not item.unopened:
             raise NotApplicableError("the draw of a bought item's mods works only on a listing that is not opened yet")
+        if bool(item.mods) != self.fractured:
+            raise NotApplicableError("a fractured listing's draw works on a fractured Rare listing only, and the plain draw on a listing with no mod")
         if item.mods:  # a fractured Rare listing (#656): its fractured mods stay, the others are drawn as a Chaos Orb draws them
             return ChaosOrb().outcomes(data, item.changed(data, unopened=False))
         opened = item.changed(data, unopened=False, rarity=self.rarity if self.rarity is Rarity.MAGIC else Rarity.NORMAL)

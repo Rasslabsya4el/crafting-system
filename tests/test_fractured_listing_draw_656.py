@@ -100,3 +100,18 @@ def test_the_plan_opens_the_fractured_listing_with_its_draw_and_costs_what_the_h
     assert before - after == pytest.approx(0.9, rel=1e-9)  # the listing that already holds the Life is now counted
     assert plan.start_price.chaos == PRICE
     assert FRACTURED_LISTING_CLAIM in {each.claim for each in approximate_inputs(plan, plan.policy, TOY)}  # OR-43: marked approximate
+
+
+@pytest.mark.parametrize("rarity", ["normal", "nonunique", "magic"])
+def test_a_price_stating_another_rarity_still_opens_the_fractured_listing_with_the_free_draw(rarity):
+    """Checker F1: no orb makes a fractured item, so a start price whose stated rarity is not Rare charges no Alchemy or Scouring: the listing is
+    the market's fractured Rare whatever the row says (OR-43), and the plan is the hand count's."""
+    chance = q()
+    base = price_file()
+    key = start_price_key(TOY, target())
+    stated = dataclasses.replace(base.prices[key], detail={"rarity": rarity})
+    orbs = {name: PriceEntry(1.0, "fixture", None, None, None) for name in ("Orb of Alchemy", "Orb of Scouring")}
+    plan = plan_target(TOY, target(), dataclasses.replace(base, prices={**base.prices, **orbs, key: stated}), CHAOS_ONLY)
+
+    assert DRAW_LABEL in {offer.label for offer in plan.offers}
+    assert plan.mean_remaining + plan.finish_value == pytest.approx(0.1 + (1 - chance) / chance, rel=1e-9)
