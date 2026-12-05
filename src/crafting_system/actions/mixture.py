@@ -12,6 +12,7 @@ from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
+from crafting_system import budget
 from crafting_system.data import GameData, Mod
 from crafting_system.items import Item
 
@@ -88,7 +89,11 @@ def add_fractured(
     `forced` is the label of the part's forced mod, None without one: it takes part in the choice of the fractured mod. The outcomes are added
     in the order of `distribution`, each one's fractured labels in the order of its pairs.
     """
+    allowance = budget.allowed()  # one question of the run's net per `budget.ASK_EVERY` outcomes at most, as `mixed` grows (#2220); nothing under a count
+    tick = None if allowance is None else allowance.tick
     for outcome, chance in distribution.items():
+        if tick is not None:
+            tick()
         if not fractures:
             mixed[outcome] += p * chance
             continue

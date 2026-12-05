@@ -60,6 +60,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property
 
+from crafting_system import budget
 from crafting_system.data import GameData, Mod
 from crafting_system.items import Item, Rarity, Side, is_corrupted_implicit
 from crafting_system.items.implicits import corrupted_pool_domain
@@ -192,10 +193,14 @@ class BrickOutcomes:
     def distribution(self, label: Callable[[Mod], Hashable]) -> Mapping[Outcome, Fraction]:
         """The new explicit mods seen through `label`: those of each fixed item against `given`, and those the brick draws."""
         whole = 1 - self.brick_chance
+        allowance = budget.allowed()  # one question of the run's net per `budget.ASK_EVERY` outcomes at most, as `shown` grows (#2220); nothing under a count
+        tick = (lambda: None) if allowance is None else allowance.tick
         shown: dict[Outcome, Fraction] = {}
         for outcome, chance in self._fixed.distribution(label).items():
+            tick()
             shown[outcome] = shown.get(outcome, Fraction(0)) + whole * chance
         for outcome, chance in self.brick.distribution(label).items():
+            tick()
             shown[outcome] = shown.get(outcome, Fraction(0)) + self.brick_chance * chance
         return shown
 
