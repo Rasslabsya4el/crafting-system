@@ -10,12 +10,12 @@ missing price is dropped and reported (ADR-0007), never guessed.
 import random
 import weakref
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
-from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
+from crafting_system.actions import Action, Axis, ListingGap, item_tags, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
@@ -866,12 +866,54 @@ def offers_for(
     if unusable:
         limits += unusable_limits(data, ((told_apart(action), action) for action in unusable))
     if unreached:
-        limits += (unreached_limit(unreached, start_item),)
+        # the listing is by rarity, one item of each (`reached_items`): a label only an item of a reached rarity with another influence takes
+        # (an influence's Harvest reforge, an Awakener's Orb) is not proved out of reach; it is said as a listing gap, not as "no item takes it"
+        # (#2128 point 1; #1219 lists by influence too)
+        doubtful = taken_with_influence(data, start_item, kind_names, label_names, unreached)
+        if doubtful:
+            limits += (by_rarity_limit(doubtful),)
+        exact = tuple(label for label in unreached if label not in doubtful)
+        if exact:
+            limits += (unreached_limit(exact, start_item),)
     return OfferSet(tuple(offers), limits)
 
 
 UNREACHED_WHY = "the run's methods setting names it, but no item this start item can be turned into with the methods named takes it"
 FRACTURED_WHY = " (an item that holds a fractured mod is never Normal again, and an Orb of Scouring leaves it Magic at most)"
+
+
+BY_RARITY_WHY = (
+    "the run's methods setting names it, and no item this start item can be turned into takes it as the listing reads them (one item of each"
+    " rarity), but an item of one of those rarities with another influence does: the listing does not follow how an influence is added"
+)
+
+
+def taken_with_influence(
+    data: GameData, start_item: Item, kind_names: frozenset[str] | None, label_names: frozenset[str], labels: Iterable[str]
+) -> tuple[str, ...]:
+    """Of `labels` (named, and taken by no item `reached_items` lists), those an item of a reached rarity with one more influence takes
+    (#2128 point 1): the listing by rarity cannot say they are out of reach. Each reached item is asked with each influence it lacks added."""
+    wanted = frozenset(labels)
+    found: set[str] = set()
+    for probe in _influenced(data, reached_items(data, start_item, kind_names, label_names)):
+        try:
+            found |= {action.label(data) for action in _listed_at(data, probe, frozenset(), wanted)} & wanted
+        except (NotApplicableError, OutOfScopeError, ItemError, ValueError):  # a probe the model cannot list: it proves nothing either way
+            continue
+        if found >= wanted:
+            break
+    return tuple(sorted(found))
+
+
+def by_rarity_limit(labels: tuple[str, ...]) -> Limit:
+    """The limit of the named actions the listing by rarity leaves out though an influenced item of a reached rarity takes them (#2128)."""
+    return Limit(
+        _limits.LISTING_GAP,
+        "Not offered",
+        BY_RARITY_WHY,
+        "A plan that gives the item that influence and then uses one of them could be cheaper.",
+        labels,
+    )
 
 
 def unreached_limit(labels: tuple[str, ...], start_item: Item) -> Limit:
@@ -1113,16 +1155,39 @@ def _strand_kinds_absent(start_item: Item) -> frozenset[str]:
     return frozenset(entry.name for entry in kinds() if entry.needs_strands)
 
 
-def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str]) -> tuple[str, ...]:
+def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str], *, influenced: bool = True) -> tuple[str, ...]:
     """The labels of `labels` that no planner action of the catalog bears on the start item or on an empty item of its base at any rarity
     (`_probe_items`), sorted: the actions the model does not hold for this item, such as a deferred method (OR-37) or a misspelt label.
-    The kind name of Hinekora's Lock is left out: the plan offers it as a Peek (`_foresight`), not as an action of the catalog."""
+    The kind name of Hinekora's Lock is left out: the plan offers it as a Peek (`_foresight`), not as an action of the catalog. With
+    `influenced` (the run's methods, #2128) a label an item of the base with one more influence bears is known too; a guide's route is read
+    without it (`_entry.guide_plan`): its steps are evaluated on this item, which never bears that label, so it is 'not modelled' there."""
     asked = {label for label in labels if label != LOCK_KIND}
     if not asked:
         return ()
     usable = {entry.name for entry in kinds(planner_only=True)}
     known = {action.label(data) for probe in _probe_items(data, start_item) for action in catalog(data, probe, planner_only=True, names=usable)}
+    if influenced and asked - known:  # an action listed for an item's influences (a Harvest Reforge Influence) is one of the base's too (#2128 point 1)
+        for probe in _influenced(data, _probe_items(data, start_item)):
+            try:
+                known |= {action.label(data) for action in catalog(data, probe, planner_only=True, names=usable)}
+            except (NotApplicableError, OutOfScopeError, ItemError, ValueError):  # a probe the model cannot list: it proves nothing either way
+                continue
     return tuple(sorted(asked - known))
+
+
+def _influenced(data: GameData, items: Iterable[Item]) -> Iterator[Item]:
+    """Each of `items` with each influence it lacks added, where the item can hold it: the item model takes it and the item's class takes an
+    influence (`actions.pool.item_tags`: a flask or a jewel holds none, so it yields nothing)."""
+    for each in items:
+        for influence in Influence:
+            if influence in each.influences:
+                continue
+            try:
+                probe = each.changed(data, influences=each.influences | {influence})
+                item_tags(data, probe)  # refuses a class that takes no influence
+            except (ItemError, ValueError, OutOfScopeError):  # an item that cannot hold this influence
+                continue
+            yield probe
 
 
 def _split_names(data: GameData, start_item: Item, names: Collection[str] | None) -> tuple[frozenset[str] | None, frozenset[str]]:

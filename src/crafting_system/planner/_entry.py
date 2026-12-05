@@ -432,7 +432,7 @@ def guide_plan(data: GameData, target: Target, prices: PriceFile, labels: tuple[
     the catalog bears but the item never takes, no price for the start item)."""
     if not labels:
         raise PlanError("the guide's route names no action (only `restart`, or a file that cannot be read): there is nothing to price")
-    missing = unmodelled_labels(data, target.start_item, labels)
+    missing = unmodelled_labels(data, target.start_item, labels, influenced=False)  # a route's step is read on this item's own labels (#2128)
     if missing:
         raise NotModelled(missing)
 
