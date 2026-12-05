@@ -119,7 +119,7 @@ def test_more_slots_than_groups_leave_a_slot_empty_without_failing_the_shard(pro
 
 SLOT_CONFTEST = "from shard_support import pytest_addoption, pytest_collection_modifyitems, pytest_runtest_logreport, pytest_sessionfinish  # noqa: F401\n"
 # a child that appends a byte to a file five times a second until it is killed: alive while the file grows
-BEATER = "import sys, time\nwhile True:\n    with open(sys.argv[1], 'a') as f:\n        f.write('.')\n    time.sleep(0.2)\n"
+BEATER = "import sys, time\nwhile True:\n    with open(sys.argv[1], 'a') as beat:\n        beat.write('.')\n    time.sleep(0.2)\n"
 HANGING_MODULE = f'''
 import os, subprocess, sys, time
 
