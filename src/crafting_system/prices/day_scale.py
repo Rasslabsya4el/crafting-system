@@ -22,11 +22,11 @@ twice. Pure: no I/O, no clock.
 
 from dataclasses import replace
 
-from .price_file import DIVINE_ORB, DayScale, PriceEntry, PriceFile
+from .price_file import DIVINE_ORB, DayScale, DivineReading, PriceEntry, PriceFile
 from .price_names import canonical_price_name
 from .provenance import ESTIMATE, RECIPE
 
-__all__ = ["as_read", "on_file_scale", "reading_day", "scale_words"]
+__all__ = ["as_read", "carried_readings", "on_file_scale", "reading_day", "scale_words"]
 
 ALREADY_SCALED = "divided_by"  # a snapshot's bulk stand-in, divided by its kind's rise (#860): already on the file's scale
 
@@ -84,6 +84,20 @@ def on_file_scale(price_file: PriceFile) -> PriceFile:
         return {name: entry if name in fixed else _scaled(entry, price_file, readings) for name, entry in entries.items()}
 
     return replace(price_file, prices=scaled(price_file.prices), ninja=scaled(price_file.ninja))
+
+
+def carried_readings(old: PriceFile | None, new: PriceFile) -> tuple[DivineReading, ...]:
+    """The Divine Orb readings a refresh `new` keeps from the file it replaces, `old`, so a price `old` held and `new` keeps is still measured:
+    `old`'s readings of other days and its own day's `chaos_per_divine` (the ordinary week-to-week refresh), then `new`'s own (they win),
+    never one of `new`'s own league and day, which is its `chaos_per_divine`. `new`'s readings alone when `old` is None or of another league."""
+    found: dict[tuple[str, str], DivineReading] = {}
+    if old is not None and old.league == new.league:
+        found.update({(each.league, each.date): each for each in old.divine_readings})
+        own = old.fetched_at.date().isoformat()
+        found[(old.league, own)] = DivineReading(old.league, own, old.chaos_per_divine, "the Divine Orb of the price file this one refreshed")
+    found.update({(each.league, each.date): each for each in new.divine_readings})
+    found.pop((new.league, new.fetched_at.date().isoformat()), None)
+    return tuple(found.values())
 
 
 def scale_words(scale: DayScale, file_league: str, chaos: float) -> str:

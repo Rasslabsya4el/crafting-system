@@ -285,5 +285,73 @@ def test_a_refresh_keeps_the_readings_so_a_kept_trade_price_of_another_day_stays
     merged, _ = merge_trade_prices(new, old)
 
     boots = merged.prices["Sorcerer Boots, item level 86-100"]
-    assert merged.divine_readings == old.divine_readings
+    assert set(old.divine_readings) <= set(merged.divine_readings)  # and the old file's own day beside them
     assert boots.chaos == pytest.approx(43.8 * 200 / 516.2) and boots.scaled is not None and boots.scaled.read_chaos == 43.8
+
+
+# --- the checker's second round: a refresh, then the recipe, then a save ------------------------------------------------------------
+
+
+def _essence_file(tmp_path):
+    """A file of 2026-07-31 holding a Deafening essence read at 90 Chaos on 2026-11-10 (the Divine Orb at 516.2 that day)."""
+    document = _document([READING])
+    document["prices"]["Deafening Essence of Greed"] = _entry(90.0, "trade-api", Provenance(TRADE, "Allflame", LATER_DAY))
+    path = tmp_path / "essence.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return load_price_file(path)
+
+
+def test_a_recipe_row_made_from_a_scaled_anchor_is_saved_as_read_and_read_again_on_the_same_scale(tmp_path):
+    """`apply_upgrade_recipe` over a scaled anchor, then a save and a load (the `fetch` command's order): the row is a third of its anchor on
+    both sides of the save, 90 / 3 x 176.6 / 516.2 = 10.26, never scaled a second time (the checker's 3.33 against 10)."""
+    from crafting_system.prices.essence_recipe import apply_upgrade_recipe  # noqa: PLC0415
+
+    made, _ = apply_upgrade_recipe(_essence_file(tmp_path), ["Shrieking Essence of Greed"])
+    path = tmp_path / "saved.json"
+    write_price_file(path, made)
+    again = load_price_file(path)
+
+    anchor = 90.0 * 176.6 / 516.2
+    assert made.prices["Shrieking Essence of Greed"].chaos == pytest.approx(anchor / 3)
+    assert again.prices["Deafening Essence of Greed"].chaos == pytest.approx(anchor)
+    assert again.prices["Shrieking Essence of Greed"].chaos == pytest.approx(anchor / 3)
+    assert json.loads(path.read_text(encoding="utf-8"))["prices"]["Shrieking Essence of Greed"]["chaos"] == pytest.approx(30.0)  # as read
+
+
+def test_a_refresh_measures_a_kept_price_of_the_old_file_s_own_day_by_that_day_s_divine_orb(tmp_path):
+    """A trade price the old file read on its own day (2026-07-31, 176.6 Chaos per Divine), kept by a refresh of 2026-08-07 at 200: the old
+    file's own Divine Orb becomes a reading, so 10 Chaos read enters as 10 x 200 / 176.6 = 11.33 and says so."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from crafting_system.prices import PriceFile  # noqa: PLC0415
+    from crafting_system.prices.trade_pricing import merge_trade_prices  # noqa: PLC0415
+
+    document = _document(None)
+    document["prices"]["Fresh Ring"] = _entry(10.0, "trade-api", Provenance(TRADE, "Allflame", DAY))
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    new = PriceFile("Allflame", datetime(2026, 8, 7, tzinfo=UTC), 200.0, {"Chaos Orb": PriceEntry(1.0, "poe.ninja")})
+
+    merged, _ = merge_trade_prices(new, load_price_file(path))
+
+    assert merged.prices["Fresh Ring"].chaos == pytest.approx(10.0 * 200 / 176.6)
+    assert DivineReading("Allflame", DAY, 176.6, "the Divine Orb of the price file this one refreshed") in merged.divine_readings
+
+
+def test_a_same_day_refresh_drops_a_reading_of_its_own_day_so_the_saved_file_loads(tmp_path):
+    """The new file's own league and day is its `chaos_per_divine`: a carried reading of that day (another figure) is left out, never
+    written into a file that would then be refused on loading."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from crafting_system.prices import PriceFile  # noqa: PLC0415
+    from crafting_system.prices.trade_pricing import merge_trade_prices  # noqa: PLC0415
+
+    old = _load(tmp_path, [READING])
+    new = PriceFile("Allflame", datetime(2026, 11, 10, tzinfo=UTC), 520.0, {"Chaos Orb": PriceEntry(1.0, "poe.ninja")})
+
+    merged, _ = merge_trade_prices(new, old)
+    path = tmp_path / "same-day.json"
+    write_price_file(path, merged)
+
+    assert ("Allflame", LATER_DAY) not in {(each.league, each.date) for each in merged.divine_readings}
+    assert load_price_file(path).prices["Sorcerer Boots, item level 86-100"].chaos == 43.8  # of the new file's own day: as read

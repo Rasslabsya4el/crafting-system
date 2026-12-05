@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from .day_scale import on_file_scale
+from .day_scale import carried_readings, on_file_scale
 from .default_prices import default_prices
 from .fallbacks import MIN_COUNT, Context, Gap, Stage, run_stages
 from .http_json import GetJson, SourceError
@@ -141,8 +141,8 @@ def fetch_price_file(
                 "and no fallback gave a price; dropped"
             )
 
-    readings = () if old_price_file is None or old_price_file.league != league else old_price_file.divine_readings  # the measure of a kept price of another day (#2262)
-    price_file = on_file_scale(PriceFile(league, fetched_at, chaos_per_divine, prices, divine_readings=readings))
+    fresh = PriceFile(league, fetched_at, chaos_per_divine, prices)
+    price_file = on_file_scale(replace(fresh, divine_readings=carried_readings(old_price_file, fresh)))  # a kept price of another day is measured (#2262)
     return FetchResult(price_file, warnings, missing_prices(wanted_names, prices), thin)
 
 

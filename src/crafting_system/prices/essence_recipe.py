@@ -104,7 +104,10 @@ def _derived(upper_name: str, upper: PriceEntry, anchor_name: str, anchor: Price
     if replaced is not None:
         note += f"; it replaces the row of {replaced['chaos']:.4g} Chaos ({replaced['source']})"
         detail["replaced"] = replaced
-    return PriceEntry(upper.chaos / PER_UPGRADE, RECIPE_SOURCE, note, detail, Provenance(RECIPE, league, day))
+    # a third of a price brought to the file's scale keeps a third of the figure read, so the row is written as read and read again on the
+    # same scale, never scaled twice (#2262, `day_scale`)
+    scaled = None if upper.scaled is None else replace(upper.scaled, read_chaos=upper.scaled.read_chaos / PER_UPGRADE)
+    return PriceEntry(upper.chaos / PER_UPGRADE, RECIPE_SOURCE, note, detail, Provenance(RECIPE, league, day), scaled)
 
 
 def apply_upgrade_recipe(price_file: PriceFile, wanted: Iterable[str] = ()) -> tuple[PriceFile, list[str]]:
