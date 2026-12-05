@@ -186,3 +186,21 @@ def test_a_warm_table_at_a_listing_whose_check_fails_starts_again_from_zero():
 
     assert cold.off is None and again.off is None
     assert again.start <= plan.solution.values[plan.start] * (1 + 1e-9)
+
+
+def test_a_start_that_is_no_listing_reads_no_kept_table_even_of_its_own_states():
+    """Checker round 3: the read is gated too. A table kept for the very states of a round with no listing (as a listing round could leave)
+    is not read there: the figure is the cold one to the last digit (the magic amulet of `test_missing_mods`)."""
+    from test_missing_mods import imprinted, no_imprints
+
+    from crafting_system.planner import _missing_mods
+
+    ab, first, offers = no_imprints()
+    _missing_mods._WARM.clear()
+    cold = _missing_mods.missing_mods_table(OfferFloors(ab, first, offers, imprinted.START))
+    space = _missing_mods._Build(OfferFloors(ab, first, offers, imprinted.START), None).space
+    _missing_mods._WARM[space] = {x: 1e6 for x in space[3]}  # far above any figure: read, it would show
+    again = _missing_mods.missing_mods_table(OfferFloors(ab, first, offers, imprinted.START))
+    _missing_mods._WARM.clear()
+
+    assert cold.off is None and again.off is None and again.start == cold.start
