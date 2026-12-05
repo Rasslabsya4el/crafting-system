@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from crafting_system.planner import LIMIT_SOLVE as SOLVE
 from crafting_system.planner import SOLVE_WITHIN_HEAD
-from crafting_system.planner import KINDS_NOT_TRIED, PROVED_UNNEEDED, REACHED, ROUNDS, SHOWN_LABELS, WITHIN_GAP, Limit, Plan, kind_title, limit_text, more_labels
+from crafting_system.planner import KINDS_NOT_TRIED, PROVED_UNNEEDED, REACHED, ROUNDS, SHOWN_LABELS, WITHIN_GAP, Limit, Plan, limit_text, method_name, more_labels
 from crafting_system.planner import ROUND_BEATEN as BEATEN
 from crafting_system.planner import ROUND_CLOSED as CLOSED
 from crafting_system.planner import ROUND_GAVE_WAY as GAVE_WAY
@@ -40,7 +40,6 @@ EXACT, PROVED_WITHIN, STOPPED_SEARCH, APPROXIMATE = "exact", "within", "stopped"
 FINISHED = (CLOSED, WITHIN, BEATEN, NONE)  # a round that ended on its own: what it proves holds
 PROOF = "Proof"  # the goal card's field
 ROUNDS_TITLE = "How the methods were searched"  # the page's title of the group of the rounds' limit (`ROUNDS`)
-_CATALOG_ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)+$|^[a-z]+$")  # `fossil-set`, `essence`: a kind of the catalog, not a game name
 
 
 def _money(chaos: float) -> str:
@@ -153,19 +152,6 @@ def guarantee_words(text: str, proof: Proof) -> str:
         text = text.replace(WITHIN_GAP, "the best found before the search stopped, not proved the cheapest")
         return text.replace("within the stated gap", "only as close to the cheapest as the search got before it stopped")
     return text
-
-
-_ORB_OF = frozenset({"alchemy", "alteration", "augmentation", "transmutation", "scouring", "annulment", "dominance", "chance", "regret", "binding", "horizons"})
-
-
-def method_name(label: str) -> str:
-    """A method as the game names it: a round's catalog kind (`harvest-reforge-likelihood`) by its title ("Orb of Alchemy" for
-    `alchemy-orb`, as the game writes it), a label as it is."""
-    if not _CATALOG_ID.match(label):
-        return label.removeprefix("Fossils ")  # a fossil set by its fossils' game names (#1514, `_limit_words.fossil_name`)
-    if label.endswith("-orb") and label.removesuffix("-orb") in _ORB_OF:
-        return f"Orb of {label.removesuffix('-orb').capitalize()}"
-    return kind_title(label)
 
 
 _ORDINALS = ("first", "second", "third", "fourth", "fifth")

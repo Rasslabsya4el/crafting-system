@@ -582,7 +582,10 @@ def render_text(
     if target_name:
         lines.append(f"Target: {target_name}")
     lines.extend(marking_lines(plan.approximation, shift, divine))
-    lines.append(f"Proof: {proof_words(plan, guide, recorded=guide_recorded).sentence}")  # the one proof sentence, as the page and the JSON say it (OR-59, #1576)
+    words = proof_words(plan, guide, recorded=guide_recorded)
+    lines.append(f"Proof: {words.sentence}")  # the one proof sentence, as the page and the JSON say it (OR-59, #1576)
+    if words.searched:  # the methods searched to the end, named as the page and the JSON name them (#2147)
+        lines.append(f"Methods searched to the end: {', '.join(words.searched)}")
     if report.interval is not None:
         lines.extend(report.interval.text_lines(divine))
     lines.extend(approximate_lines(report.approximate_inputs))

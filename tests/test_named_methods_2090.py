@@ -3,13 +3,14 @@
 A run's methods setting (`PlanSettings.methods`, `--methods`, the site's `methods.allowed`) may leave methods out; a reference craft may name
 its guide's own methods in its data (`BenchmarkRoute.methods = GUIDE_METHODS`), as the owner allowed for the guide's hints on 2026-12-04.
 Either way the answer lists what was left out ("Not offered", "Offered only as named") and is never said proved: it is proved, at most, over
-the methods the run was asked to use, and its proof sentence counts their crafts, never "all the crafts this planner can use on this item"
+the methods the run was asked to use, and its proof sentence says "every method this run was asked to use", never "every method offered on this item" (#2147: no count of crafts)
 (OR-59). The small world is the fixture belt of `test_planner_blocking_crafts`: an Exalted Orb reaches the top Life prefix, two bench
 filler crafts do not. R12's fixture stands for a reference whose guide names one action.
 """
 
 import dataclasses
 import re
+from html import escape
 
 import pytest
 from cli_support import price_file, read_json
@@ -32,7 +33,7 @@ from crafting_system.planner import (
 )
 from crafting_system.planner._limits import NAMED_IN_PART, NOT_NAMED
 
-ASKED = "crafts of the methods this run was asked to use"
+ASKED = "every method this run was asked to use"  # the methods, never a count of crafts (#2147)
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +47,7 @@ def test_a_run_whose_setting_leaves_kinds_out_is_proved_only_over_the_methods_it
     words = proof_words(plan, guide=500.0)
     assert words.case == PROOF_BEST_FOUND and words.open == words.tried_together
     assert words.sentence.startswith(
-        f"Best plan found, not proved to be the cheapest: no cheaper plan exists among all {words.open:,} {ASKED}, every one checked to the end."
+        f"Best plan found, not proved to be the cheapest over every method: no cheaper plan exists among {ASKED}, each checked to the end."
         + PROOF_NAMED_OUT
     )
     assert "this planner can use on this item" not in words.sentence and "Proved" not in words.sentence
@@ -61,10 +62,10 @@ def test_a_run_that_names_single_actions_of_a_kind_says_they_were_offered_only_a
     assert words.case == PROOF_BEST_FOUND and ASKED in words.sentence and words.sentence.endswith(PROOF_NAMED_OUT)
 
 
-def test_a_run_that_stops_with_named_methods_counts_their_crafts(tmp_path, data):
+def test_a_run_that_stops_with_named_methods_names_them(tmp_path, data):
     plan = plan_target(data, _target(tmp_path, data), _prices(), _settings(5, methods=("exalted-orb", "bench-craft")))
     words = proof_words(plan)
-    assert words.case == PROOF_BEST_FOUND and "ran out of time or memory" in words.sentence and f"of the {words.open:,} {ASKED}" in words.sentence and "this planner can use on this item" not in words.sentence
+    assert words.case == PROOF_BEST_FOUND and "ran out of time or memory" in words.sentence and f"checking {ASKED} together" in words.sentence and "this planner can use on this item" not in words.sentence
 
 
 def test_the_same_plan_with_nothing_left_out_is_proved(tmp_path, data):
@@ -82,7 +83,7 @@ def test_the_command_s_text_json_and_page_say_a_named_run_is_not_proved(tmp_path
     (line,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Proof: ")]
     assert line == f"Proof: {proof['sentence']}"
     page = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
-    assert "How sure: the best plan found, not proved the cheapest" in page and "How sure: proved" not in page
+    assert f"How sure: {escape(proof['sentence'].split(' It costs ')[0])}" in page and "How sure: Proved" not in page
     assert re.search(r"left out by the run(&#x27;|')s own setting", page)
 
 
@@ -127,11 +128,11 @@ def test_a_named_run_whose_search_finished_with_an_unusable_plan_says_it_finishe
         plan_target(data, _target(tmp_path, data), _prices(), settings)
     error = raised.value
     assert error.proved and error.named and not error.longer
-    assert f"No cheaper plan exists among all {error.words.open:,} {ASKED}" in error.words.sentence
+    assert f"No cheaper plan exists among {ASKED}" in error.words.sentence
     assert "ran out of time" not in error.words.sentence and "this planner can use on this item" not in error.words.sentence
     answer = no_plan_answer(error, _target(tmp_path, data))
-    assert "the crafts of the methods this run was asked to use" in answer.said
-    assert any("The search finished over the crafts of the methods this run was asked to use" in line for line in answer.why)
+    assert "every method this run was asked to use" in answer.said  # named as the proof sentence names it (#2147)
+    assert any("The search finished over every method this run was asked to use" in line for line in answer.why)
 
 
 def test_r17_names_its_guide_s_fourteen_methods():

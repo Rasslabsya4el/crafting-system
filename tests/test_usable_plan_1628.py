@@ -116,7 +116,7 @@ def test_the_answer_s_sentence_gives_the_cost_the_step_its_uses_and_what_was_con
     proved = essence_spam(Fraction(1, 1_368_925), 25.61, label="Essence of Horror")
     with pytest.raises(UnusablePlan) as raised:
         check_usable(proved, USABLE_STEP_USES)
-    assert "No cheaper plan exists among every craft this planner can use on this item; a plan that uses one step fewer times" in raised.value.words.sentence
+    assert "No cheaper plan exists among every method offered on this item; a plan that uses one step fewer times" in raised.value.words.sentence
 
 
 def test_the_entry_answers_no_usable_plan_under_its_setting(monkeypatch):
