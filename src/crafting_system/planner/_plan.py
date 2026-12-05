@@ -934,6 +934,8 @@ def bind_search(clock: Clock | None, info: EnvelopeInfo, given_states: int | Non
         given = clock.budget
         if given.states is not None and info.touched >= given.states:
             found = Binding(SEARCH_STAGE, STATES, given.states, info.touched, what)
+        elif given.memory_mb is not None and info.memory_kept is not None:  # the net kept room for the stop's pricing (#2243)
+            found = Binding(SEARCH_STAGE, "memory", given.memory_mb, info.memory_kept[0], what, kept=info.memory_kept[1])
         elif given.memory_mb is not None and info.peak_mb is not None and info.peak_mb >= given.memory_mb:
             found = Binding(SEARCH_STAGE, "memory", given.memory_mb, info.peak_mb, what)
         elif given.seconds is None and given.states is not None:  # a run counted in states names no seconds (`Budget.in_states`)

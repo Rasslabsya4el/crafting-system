@@ -15,9 +15,11 @@ import pytest
 from coarse_support import abstraction
 from test_packed_walk_light import START_ITEM, make_offers
 
+from crafting_system.budget import MEMORY, Budget
 from crafting_system.planner import _envelope
 from crafting_system.planner._envelope import Net, Search
-from crafting_system.planner._envelope_plan import envelope_result
+from crafting_system.planner._envelope_plan import envelope_limits, envelope_result
+from crafting_system.planner._plan import bind_search
 
 
 @pytest.fixture
@@ -41,6 +43,13 @@ def test_the_walk_keeps_room_for_the_pricing_after_its_stop_and_says_so(polled, 
     assert info.stopped == "the process held 1,000 MB and the pricing of the plan after the stop takes about 1 MB more, the limit is 1,001 MB"
     assert info.touched * (1.0 + _envelope.AFTER_SLACK) / 95 >= 1.0  # stopped once the room was due, and not before it
     assert found.solution.values[start] >= free.solution.values[start] - 1e-9  # a plan in hand, never cheaper than the exact one
+    # the plan's page names the memory limit, with the room kept, not the time limit the run did not reach (OR-13)
+    assert info.memory_kept is not None and info.memory_kept[0] == 1_000.0
+    clock = Budget(seconds=600.0, memory_mb=1_001.0).start()
+    bind_search(clock, info)
+    (binding,) = clock.bindings
+    assert binding.limit == MEMORY and binding.given == 1_001.0 and binding.reached == 1_000.0
+    assert "the memory limit of 1,001 MB (1,000 MB held, and 1 MB kept free to work out the cost of the plan after the stop)" in binding.words()
 
 
 def test_the_room_check_before_the_arrays_grow_keeps_the_pricing_s_room_too(monkeypatch):
@@ -95,3 +104,6 @@ def test_a_stop_s_pricing_that_would_pass_the_net_gives_way_to_the_plan_priced_b
     kept = [line for line in said if "could not be priced within the memory limit" in line]
     assert len(kept) == 1 and "past the limit of 5,000 MB" in kept[0] and "the last plan that could is kept" in kept[0]
     assert found.solution.values[start] == pytest.approx(info.upper, rel=1e-6)
+    assert info.held_why == "memory" and info.memory_kept is None  # the process itself was past the net: its peak names it
+    (stopped,) = [limit for limit in envelope_limits(info) if limit.what == "The search was stopped"]
+    assert "working out the cost of the last plan it had would have passed the memory limit, so the plan shown is the one before it" in stopped.why

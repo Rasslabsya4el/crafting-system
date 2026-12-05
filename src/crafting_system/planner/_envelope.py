@@ -185,8 +185,10 @@ SAY_SECONDS = 60.0
 # peak), then the merge of the answer over the same graph (`solver.packed_of_core`, a tenth of it). Asked with the memory net
 # (`Search._after_mb`), so a walk stops while the stages after it still fit under the net, and not before them only. Measured on a walk stopped
 # at its net (the probe of #2243, `.claude/scratch/t2243/logs`): the pricing took 247 MB on 669,816 states and 1,176,858 actions, 515 MB on
-# 1,293,790 and 1,804,138; a stop on 4,868,873 states took 2,832 MB (15,135 MB against a net of 12,288). These figures hold them with about
-# a third to spare; a stop the figure misjudges is still asked again before its pricing (`Search._roomless`).
+# 1,293,790 and 1,804,138 (the merge 17 and 45 MB more); a stop on 4,868,873 states and about 8.9 million actions (the actions realized at its
+# last round and one a tip walked since, not logged) took 2,832 MB (15,135 MB against a net of 12,288). These figures give 390 MB, 700 MB and
+# 3,420 MB: some 1.6 times the measure on the probes' graphs of about a million states, 1.2 times on the largest, so the room is loose on a
+# small graph and close on a large one. A stop the figure misjudges is still asked again before its pricing (`Search._roomless`).
 AFTER_STATE_BYTES = 480
 AFTER_ACTION_BYTES = 140
 # the walk keeps this share more free than the pricing asks for at the stop (`Search._roomless`): what the process grows between two questions of
@@ -338,6 +340,12 @@ class SearchStats:
     verified: int = 0  # shared kernels built again and compared (`CHECK_SHARED`): 0 in a run
     cut: int = 0  # a search counted in states: the outcomes the kernel it was making when its net stopped it had made, or its new states (#1105); 0 when none was cut
     peak_mb: float | None = None
+    # (MB held, MB kept free) when the memory net stopped the search because what it held left too little of the net for the pricing of the plan
+    # and its merge after the stop (`Search._after_mb`, #2243): the process itself held less than the net, so the report names the room kept
+    memory_kept: tuple[float, float] | None = None
+    # why the plan returned is an earlier one (`SearchResult.held`): "time" (its pricing met the time net), "memory" (it would have passed the
+    # memory net, #2243) or "certified" (the solver could not certify it); None when the plan is the one in hand at the stop
+    held_why: str | None = None
     solve_info: dict = field(default_factory=dict)  # the solver's counts and seconds, summed over the rounds
 
 
@@ -1409,6 +1417,8 @@ class Search[S]:
             after = self._after_mb() * (1.0 + AFTER_SLACK)
             used = resident_mb(under=net.memory_mb - after)
             if used is not None and used + after >= net.memory_mb:
+                if used < net.memory_mb:
+                    self.stats.memory_kept = (used, after)
                 return self._memory_words(used, after)
         return None
 
@@ -1452,7 +1462,8 @@ class Search[S]:
         priced (`held`, #2243): that plan is then the answer, as after a pricing the solver could not certify, and the stop says so. The net
         keeps room for the pricing while the search walks (`_after_mb`), but a stop that is not the memory net's (the time net, a kernel past it)
         or a graph the figure misjudges can leave less: the pricing is asked before its graph is built, not after it has passed the net. With
-        no plan priced before, the pricing runs, since without it the search has no plan to give; the same graph priced already costs nothing."""
+        no plan priced before, the pricing runs, since without it the search has no plan to give: the room the walk kept is then its only guard.
+        The same graph priced already costs nothing."""
         net = self.net
         if net.memory_mb is None or self.held is None or (self._priced is not None and self._priced[0] == self._grown()):
             return
@@ -1472,6 +1483,8 @@ class Search[S]:
         used = resident_mb()  # read in full, never paced: asked only before the arrays grow, and it must not come late (#1252)
         after = self._after_mb() * (1.0 + AFTER_SLACK)  # and the room the pricing of the plan after the stop takes stays free (#2243)
         if used is not None and used + growth_mb + after >= self.net.memory_mb:
+            if used + growth_mb < self.net.memory_mb:
+                self.stats.memory_kept = (used + growth_mb, after)
             raise MemoryNet(self._memory_words(used, after, growth_mb))
 
     def _beaten(self, lower: float, began: float) -> None:
@@ -1729,6 +1742,7 @@ class Search[S]:
         except ConvergenceError as error:  # the plan of a stopped search over a big, stiff graph can be beyond what the solver certifies, or its pricing met the time net (`Late`, #1516)
             if self.held is not None:  # an earlier plan was certified: it is the answer (OR-33), over the states it knew
                 plan, upper = self.held
+                self.stats.held_why = "time" if isinstance(error, Late) else "memory" if isinstance(error, Roomless) else "certified"
                 how = (
                     "priced within the time limit" if isinstance(error, Late)
                     else "priced within the memory limit" if isinstance(error, Roomless)
