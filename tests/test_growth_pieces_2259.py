@@ -8,7 +8,7 @@ cleaner, a narrower and what it brings together, a model its share could not bui
 from fractions import Fraction
 from types import SimpleNamespace
 
-from test_growth import RARE, A, B, _entry, _names, _Plan, _State, _table, _widen
+from test_growth import MAGIC, RARE, A, B, _entry, _names, _Plan, _State, _table, _widen
 
 from crafting_system.abstraction import Status
 from crafting_system.items import Side
@@ -192,3 +192,17 @@ def test_a_later_piece_that_finishes_and_lowers_the_plan_lifts_the_end_and_the_n
     assert not grower.stopping and not grower.ended
     step = grower.next()  # the new plan is read from its dearest step: its lock step can lose nothing and waits for nothing: no roles
     assert step is None or not step[1].startswith("the plan's dearest step not yet read, spam")
+
+
+def test_the_first_adder_is_one_that_acts_where_the_step_acts_before_a_cheaper_one_that_needs_moves():
+    # the step acts at the rare item; "aug" adds A on a magic item for less (2 per A) than "exalt" on the rare (4 per A), but reaching the
+    # magic item takes a move: the exalt is the first adder, the aug with its move the further one; both are named, as on main
+    table = _table(
+        _entry("spam", 1.0, kind="reroll", at=RARE, chance={A: Fraction(1, 100)}),
+        _entry("exalt", 1.0, at=RARE, chance={A: Fraction(1, 4)}),
+        _entry("aug", 1.0, chance={A: Fraction(1, 2)}),
+        _entry("scour to magic", 1.0, kind="reroll", leads={RARE: frozenset({MAGIC})}),
+    )
+    table.open = (A,)
+    pieces = table.role_pieces({A}, set(), frozenset({RARE}), False, frozenset({0}), frozenset({0}))
+    assert [_names(table, piece) for _role, piece in pieces] == [{"exalt"}, {"aug", "scour to magic"}]

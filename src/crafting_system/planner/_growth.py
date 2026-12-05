@@ -101,7 +101,8 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   against 2,184.44 c with the Matron beside it, proved within 1%). The search reads which metamod it adds at each state, so the group widens
   and nothing is cut (OR-12).
 * **The pieces** (#2259, H110 and H111 of #1434). A step's roles are searched in pieces, one piece a round (`OfferTable.role_pieces`),
-  in this order: the first adders (the cheapest adder of each waited mod, with its moves, the cleaner and the undo of a miss it needs);
+  in this order: the first adders (the cheapest adder of each waited mod, one that acts at a shape where the step acts before one that
+  needs moves to its shape, with its moves, the cleaner and the undo of a miss it needs);
   each protector of a mod at risk alone, the cheapest (price and need) first (a lock brings its lockers by `closure`); the further adders
   of each rank, with their moves and the cleaner; and the narrowers (the step's and its states') with the crafted roles they bring, held
   with the first adders, whose draws they narrow. Held in one round, the roles made a model the round's share could not build: with
@@ -666,7 +667,11 @@ class OfferTable:
         keeps = lambda entry: any(kind in KEEPS_MODS for kind in entry.kinds.values()) and not entry.removes  # noqa: E731
         ranks: list[list[tuple[int, Rarity | None]]] = []
         for leaf in sorted(waits):
-            for rank, position in enumerate(self._best(leaf, keeps, PER_ROLE, None, held)):
+            # the adders ranked at any shape, those that act where the step acts first (they need no move, and go on from the states the
+            # plan reaches); an adder of another shape takes the route back through the moves to it, a larger model for the same role
+            found = self._best(leaf, keeps, PER_ROLE, None, held)
+            found.sort(key=lambda position, leaf=leaf: self.entries[position].ratio(leaf)[1] not in shapes)
+            for rank, position in enumerate(found):
                 while len(ranks) <= rank:
                     ranks.append([])
                 ranks[rank].append((position, self.entries[position].ratio(leaf)[1]))
