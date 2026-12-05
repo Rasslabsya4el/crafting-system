@@ -101,9 +101,13 @@ def test_a_run_counted_in_states_counts_the_same_pieces_as_before():
         made()
 
 
-def test_the_store_does_not_copy_a_walk_it_will_not_keep():
+def test_the_store_does_not_copy_a_walk_it_will_not_keep(monkeypatch):
+    copied = []
+    real_add = draw.DrawStore._add
+    monkeypatch.setattr(draw.DrawStore, "_add", lambda self, key, entry: copied.append(entry) or real_add(self, key, entry))  # gets the copy
     with draw.sharing(limit=1) as store:  # a limit of one outcome: no walk of this pool is kept
         first = made()
+        assert copied == []  # before #2220 the walk was copied, then refused
         assert len(store) == 0 and store.walks == 1
         assert made() == first and store.walks == 2  # made again, the same
 
@@ -181,3 +185,18 @@ def test_the_reading_of_a_draw_into_state_terms_asks_once_for_each_entry(monkeyp
         ab.kernel(ab.compress(START_ITEM), chaos)
     assert entries and outcomes and sum(entries) > 1
     assert len(asked) == sum(counted.made.values()) + sum(outcomes) + sum(entries)
+
+
+def test_the_views_of_one_walk_under_a_net_that_is_not_reached_are_the_same_to_the_last_digit():
+    """A walk read through views (one coarser label each, one of them needing a label: a Fractured Fossil's reading) builds each view's
+    outcomes in the same loop: the same dicts, in the same order, asked or not."""
+    views = [(lambda mod: mod.id[0], None), (lambda mod: mod.id in ("A1", "C2"), lambda value: value in ("A1", "C2"))]
+
+    def walked():
+        return draw.exact_distributions(POOL, FREE, None, {2: Fraction(1, 3), 3: Fraction(2, 3)}, 0, lambda mod: mod.id, views)
+
+    plain = walked()
+    with budget.asking(lambda: None):
+        asked = walked()
+    assert [list(shown.items()) for shown in asked] == [list(shown.items()) for shown in plain]
+    assert len(plain) == 3 and all(plain)

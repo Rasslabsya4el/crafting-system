@@ -2529,11 +2529,15 @@ class Abstraction:
         views = [marked(number) for number in range(len(types))]
         needed = [None] + [(lambda value, number=number: value[1] == number) for number in range(1, len(types))]
         merged: dict[Hashable, Fraction] = defaultdict(Fraction)
+        allowance = budget.allowed()
+        tick = None if allowance is None else allowance.tick
         for number, shown in enumerate(part.distributions(every_mark, list(zip(views, needed)))):
             forced = None if part.forced is None else views[number](self.data.mods[part.forced])
             mixed: dict[Hashable, Fraction] = defaultdict(Fraction)
             add_fractured(mixed, shown, forced, ONE, True)
             for outcome, chance in mixed.items():
+                if tick is not None:
+                    tick()  # `merged` grows with the outcomes: the run's net is asked as it does (#2220)
                 split = self._split_fractured(outcome, first=number == 0)
                 if split is not None:
                     kind, fractured_label, best, rest = split
