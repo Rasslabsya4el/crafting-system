@@ -20,8 +20,8 @@
 # The guide starts from a magic belt and so does the target (#576), so no rule makes the belt magic. The guide's "tier-1 resistance" is any of fire, cold and
 # lightning (the target asks for two of the three), and an unstated tier is the top tier (owner rule).
 #
-# The picture's belt also has "Quality (Attack Modifiers): +16%"; no step of the post makes it and the target does not ask it yet (see
-# the target file), so no rule applies a catalyst.
+# The picture's belt also has "Quality (Attack Modifiers): +16%", and the target asks it (OR-3); no step of the post makes it, so no rule
+# applies a catalyst: the route gets the planner's quality finish after its mods, 16 Abrasive Catalysts, as the plan does (`guide_plan`).
 #
 # Step 1's "Alt spam" is alt-and-aug spam, as every player does it and as the research note lists R13's methods ("alteration,
 # augmentation/regal", docs/research/2026-10-30-5-reference-routes.md, the summary table): a magic belt that rolled tier-1 life alone, or a
