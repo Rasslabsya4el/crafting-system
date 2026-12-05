@@ -56,7 +56,7 @@ from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
 from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
 from . import _packed
-from ._envelope import ACCEPT_BOUND, Net, NoPolicy, Standing
+from ._envelope import ACCEPT_BOUND, Beaten, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
 from ._packed import SOLVERS, PackedResult, packed_result
 from ._pattern_bound import MIN_OFFERS, offers_floor
@@ -633,6 +633,7 @@ def make_plan(
     watch: Callable[[Standing], None] | None = None,
     route_actions: tuple[str, ...] | None = None,
     methods: tuple[str, ...] | None = None,
+    beaten_at: float | None = None,
 ) -> Plan:
     """Solve the target and measure the risk of the policy, under one budget of time and memory (`crafting_system.budget`, #825).
 
@@ -658,7 +659,10 @@ def make_plan(
     with the mods instead. A target whose implicit wishes are all on base implicits the start item holds is planned without them likewise, and
     the roll is added as a finish of Blessed Orbs (`_implicit_finish`, #1231: no other method changes a base implicit, so the orbs come last and
     cost `b / p`, `Plan.implicit_finish`); where an offered action changes or reads the implicits, or corrupts the item, the implicit is
-    searched with the mods instead. The rest is `_make_plan`'s text.
+    searched with the mods instead. `beaten_at` is a cost the caller holds (the break-even of a start option, `_starts.break_even`, #2152):
+    a search of every offer at once ends (`_envelope.Beaten`, raised from here) once no plan of its offers can cost less than it, its bound
+    at the start included, so nothing is expanded when that bound already reaches it; a plan searched in rounds keeps its own stops and reads
+    it not. The rest is `_make_plan`'s text.
     """
     target = with_methods(target, methods)
     plan_budget: Budget | None = as_budget(budget, net)
@@ -704,6 +708,7 @@ def make_plan(
                 aim=None if plan_budget is None else plan_budget.aim_seconds, rates=rates,
                 strands=strands, solve_it=solve_it, start_price_of=start_price_of, price_source=price_source, solver=solver, with_risk=with_risk and not finishing,
                 incumbent=incumbent, clock=clock, watch=watch, judges_route=judges_route, route_actions=route_actions, priced_as=target,
+                beaten_at=beaten_at,
             )  # fmt: skip
             offered = [p.offer.action for p in plan.offers if not isinstance(p.offer.action, BuyStartItem)]
             quality_holds = not finished_last or _quality_finish.holds(data, offered)
@@ -718,7 +723,7 @@ def make_plan(
                     data, mods_target(), prices, start_price=start_price, offers=offers, aim=None if plan_budget is None else plan_budget.aim_seconds,
                     rates=rates, strands=strands, solve_it=solve_it, start_price_of=start_price_of, price_source=price_source, solver=solver,
                     with_risk=with_risk and not finishing, incumbent=incumbent, clock=clock, watch=watch, judges_route=judges_route,
-                    route_actions=route_actions, priced_as=target,
+                    route_actions=route_actions, priced_as=target, beaten_at=beaten_at,
                 )  # fmt: skip
         except BudgetExceeded as stop:  # a stage met the net before any plan closed (a stage that has one keeps it and does not raise): OR-33
             if clock is not None:
@@ -965,6 +970,7 @@ def _make_plan(
     round_call: RoundCall | None = None,
     route_actions: tuple[str, ...] | None = None,
     priced_as: Target | None = None,
+    beaten_at: float | None = None,
 ) -> Plan:
     """Solve the target and measure the risk of the policy.
 
@@ -1340,12 +1346,16 @@ def _make_plan(
                         abstraction, start, offered, prune_corrupting=PRUNE_CORRUPTING, incumbent=incumbent,
                         net=net, item=target.start_item if many else None, gap=gap,
                         gap_after=gap_after, watch=watch if round_call is None or round_call.watched else None,
-                        beaten_at=round_call.upper if round_call is not None else None,
+                        beaten_at=round_call.upper if round_call is not None else beaten_at,
                     )  # fmt: skip
             except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
                 if round_call is None and clock is not None:  # a round's states are counted by the rounds (`_rounds.StatesMeter`)
                     clock.spend(getattr(error, "states", 0))
                 raise PlanError(envelope_refusal(solver, error)) from error
+            except Beaten as beaten:  # the caller's `beaten_at` (a round's `Beaten` is the rounds', counted there): the states it knew are spent
+                if round_call is None and clock is not None:
+                    clock.spend(getattr(beaten, "states", 0))
+                raise
             packed.info["envelope"] = whole_info(packed.info["envelope"], unfolded, donors)  # the target and its donors together (`_awakener`)
             limits += envelope_limits(packed.info["envelope"])
             if round_call is None:  # a round's stop is said by the rounds (`widened_plan`), and its states counted there

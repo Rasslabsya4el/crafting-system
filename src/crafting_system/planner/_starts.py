@@ -26,16 +26,18 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from crafting_system.budget import NO_PLAN, Budget, active, running
+from crafting_system.budget import MEMORY, NO_PLAN, Binding, Budget, Clock, active, apart, running
 from crafting_system.actions import sharing
 from crafting_system.data import GameData
+from crafting_system.items import effective_weight, tier_table
+from crafting_system.items.tiers import accepted_by_tier, natural_tiers
 from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_GAP_PERCENT, DEFAULT_PRICE_SOURCE
 from crafting_system.targets import StartBuyError, StartKind, Target, start_price_key
 
 from ._offers import Offer
 from ._rounds import _bare
-from ._envelope import Net
+from ._envelope import Beaten, Net
 from ._envelope_plan import certificate_gap, certificate_gap_text
 from ._limits import approximate_limits
 from ._plan import NoPricedAction, Plan, PlanError, StartPrice, add_risk, as_budget, make_plan, resolve_start_price, with_bindings, with_methods
@@ -252,7 +254,7 @@ def _with_starts(
             considered.append(ConsideredStart(candidate, state, outcome.mean_remaining, outcome.total, outcome.approximate, outcome.proved))
     best = by_reading[0].total  # the answer's total at the plan reading: what an unpriced start must beat
     if break_evens:  # after the answer and its risk, on the time left (a library call); `plan_target` works them out after its whole answer
-        considered.extend(break_even(data, target, prices, candidate, best, offers=offers, **kwargs) for candidate in unpriced)
+        considered.extend(break_evens_in_shares(data, target, prices, unpriced, best, offers=offers, **kwargs))
     else:
         considered.extend(ConsideredStart(candidate, NOT_PRICED, None, None, False) for candidate in unpriced)
     choice = StartChoice(
@@ -272,22 +274,111 @@ def with_break_evens(data: GameData, target: Target, prices: PriceFile, plan: Pl
     if choice is None or not any(row.unpriced for row in choice.considered):
         return plan
     target = with_methods(target, kwargs.pop("methods", None))
+    unpriced = [row.candidate for row in choice.considered if row.unpriced]
     with running(budget.start() if budget is not None else None), sharing():
-        rows = tuple(
-            break_even(data, target, prices, row.candidate, choice.total, **kwargs) if row.unpriced else row for row in choice.considered
-        )
+        found = dict(zip((each.key for each in unpriced), break_evens_in_shares(data, target, prices, unpriced, choice.total, **kwargs), strict=True))
+    rows = tuple(found[row.candidate.key] if row.unpriced else row for row in choice.considered)
     return dataclasses.replace(plan, starts=dataclasses.replace(choice, considered=rows))
 
 
-def unworked_words(error: PlanError) -> str:
-    """Why the plan of a break-even was not made, in a player's words (#354): never the planner's terms, never an empty list."""
+def break_evens_in_shares(
+    data: GameData, target: Target, prices: PriceFile, unpriced: list[StartCandidate], total: float, **kwargs: Any
+) -> list[ConsideredStart]:
+    """The rows of the start options with no price, in the order of `unpriced`, each worked out on its own share of what is left (#2152).
+
+    The options are taken in `hope_order` (the one that could be cheapest first). Each runs under a clock of its own (`budget.apart`) whose
+    limit is the time left over the options not yet done, so an option that ends early passes what it did not use to the ones after it, and
+    none takes the others' time: R17's night run of 5 Dec gave one fractured start all 98 minutes left and the five others none. A run counted
+    in states shares its states left the same way. With no clock, or no time net, each runs as the run does."""
+    run = active()
+    rows: dict[str, ConsideredStart] = {}
+    order = hope_order(data, target, unpriced)
+    for done, candidate in enumerate(order):
+        share = _share(run, len(order) - done)
+        if share is None:
+            rows[candidate.key] = break_even(data, target, prices, candidate, total, **kwargs)
+            continue
+        with apart(share.start()):
+            rows[candidate.key] = break_even(data, target, prices, candidate, total, **kwargs)
+    return [rows[candidate.key] for candidate in unpriced]
+
+
+def _share(run: Clock | None, starts_left: int) -> Budget | None:
+    """The limit of the next of `starts_left` start options: the run's time left over them (its states left, in a run counted in states);
+    None with no clock of the run."""
+    if run is None:
+        return None
+    budget = run.budget
+    if budget.counted:
+        left = run.states_left() or 0
+        return dataclasses.replace(budget, states=max(left // starts_left, 1) if left > 0 else 0)
+    left = run.left()
+    if left is None:
+        return budget
+    # the aim is the run's, what is left of it (long passed after a heavy answer): a share does not prove exactly for a new minute (OR-39)
+    aim = None if budget.aim_seconds is None else max(budget.aim_seconds - run.elapsed(), 0.0)
+    return dataclasses.replace(budget, seconds=left / starts_left, aim_seconds=aim)
+
+
+def hope_order(data: GameData, target: Target, unpriced: list[StartCandidate]) -> list[StartCandidate]:
+    """The start options with no price in the order their break-evens are worked out: the one that could be cheapest first (#2152).
+
+    By mechanism, not by measure: a fractured start already holds one wanted mod, and what it saves is the crafting of that mod. The crafting
+    of a target is ruled by its rarest mod (the attempts a reroll needs go as one over its chance), so the start that holds the rarest wanted
+    mod is the likeliest to leave the cheapest crafting and the highest break-even. The rarity read is the weight with which a roll on the base
+    gives that mod or a better tier of its family (the tiers that meet the same requirement), at the target's item level: the lowest weight
+    first. A start with no fractured mod of its own (another source) comes after them; ties go by key."""
+    base = data.base_items.get(target.base_id)
+    own = {mod.mod_id for mod in target.start_item.mods}
+
+    def weight(candidate: StartCandidate) -> float:
+        if base is None:
+            return math.inf
+        tags = base.tags
+        held = [mod.mod_id for mod in candidate.item.fractured_mods if mod.mod_id not in own and mod.mod_id in data.mods]
+        if not held:
+            return math.inf
+        mod = data.mods[held[0]]
+        table = tier_table(data, target.base_id)
+        natural = natural_tiers(data, target.base_id, table)
+        if mod.id not in natural:
+            return math.inf
+        family = frozenset(
+            each_id for each_id in table
+            if (data.mods[each_id].type, data.mods[each_id].generation_type, data.mods[each_id].domain) == (mod.type, mod.generation_type, mod.domain)
+        )  # fmt: skip
+        # its tier or better, by the one tier rule (`items.tiers.accepted_by_tier`), that the item level allows
+        better = accepted_by_tier(data, target.base_id, target.item_level, family, natural[mod.id], table)
+        return float(sum(effective_weight(data.mods[each], tags) for each in better if data.mods[each].required_level <= target.item_level))
+
+    return sorted(unpriced, key=lambda candidate: (weight(candidate), candidate.key))
+
+
+def unworked_words(error: PlanError, stopped: tuple[Binding, ...] = ()) -> str:
+    """Why the plan of a break-even was not made, in a player's words (#354): never the planner's terms, never an empty list. A stop names
+    the share of the time this start option had (#2152), so a row says what it was given."""
     if isinstance(error, NoPricedAction):
         if not error.missing:
             return "none of the methods this run may use works on that item, so no plan from it exists here"
         return f"the price list has no price for what could be used on that item ({', '.join(error.missing)})"
     if NO_PLAN in str(error):
-        return "the run's limit ended before a plan from it was found"
+        memory = next((binding for binding in stopped if binding.limit == MEMORY), None)
+        if memory is not None:  # the memory net stopped it, not its share of the time (OR-13: the cut says what stopped it)
+            return f"the memory limit of {memory.given:,.0f} MB ({memory.reached:,.0f} MB held) was reached before a plan from it was found"
+        return f"{share_words()} ended before a plan from it was found"
     return f"no plan from it reaches the target with this run's methods and prices ({error})"
+
+
+def share_words() -> str:
+    """The limit this start option's break-even ran under, in words (#2152): its share of the time left, or of the states left."""
+    clock = active()
+    given = None if clock is None else clock.budget
+    if given is not None and given.seconds is not None:
+        seconds = f"{given.seconds:,.0f}" if given.seconds >= 10 else f"{given.seconds:.1f}"
+        return f"its share of the run's time left ({seconds} s)"
+    if given is not None and given.states is not None:
+        return f"its share of the run's states left ({given.states:,})"
+    return "the run's limit"
 
 
 def break_even(data: GameData, target: Target, prices: PriceFile, candidate: StartCandidate, total: float, **kwargs: Any) -> ConsideredStart:
@@ -297,24 +388,30 @@ def break_even(data: GameData, target: Target, prices: PriceFile, candidate: Sta
     plan from it costs at most P + C, since a cheaper restart is never a dearer option; so it beats `total` whenever P is under `total` - C,
     and that is the break-even said. Where restarts are never worth their price (each reroll starts over by itself) it is exact; elsewhere the
     option may still win a little above it. A start that does not win under `total` never wins, so no price above it needs a plan. The search
-    runs on the run's one clock, after the answer and its risk, and takes only what the machine's net leaves (OR-39, OR-40); what stopped it
-    is said on this row and taken off the answer's own limits, which are the answer's plan's. `kwargs` go to `make_plan` (the run's settings).
+    at `total` ends once its lower figure reaches `total` (`make_plan(beaten_at=)`), so a start that cannot win at that price leaves the time to
+    its plan at the lowest price (#2152). Both run on the active clock, after the answer and its risk: this start option's share
+    (`break_evens_in_shares`), within what the machine's net leaves (OR-39, OR-40); what stopped them is said on this row, never on the
+    answer's own limits, which are the answer's plan's. `kwargs` go to `make_plan` (the run's settings).
     """
     clock = active()
-    if clock is not None and clock.left() == 0.0:
+    if clock is not None and (clock.left() == 0.0 or clock.states_left() == 0):
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, NO_TIME_LEFT)
     if not (0.0 < total < math.inf):
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, "its break-even was not worked out: the answer has no total above 0 to beat")
     settings = {key: value for key, value in kwargs.items() if key not in NOT_FOR_A_PLAN}
     moved = dataclasses.replace(target, start_item=candidate.item, start=StartKind.BOUGHT)
 
-    def crafting_at(chaos: float, why: str) -> tuple[float, list[str]] | str:
-        """The crafting cost of the plan from the candidate bought at `chaos` and what its row says of that plan, or the words of a refusal."""
+    def crafting_at(chaos: float, why: str, beaten_at: float | None = None) -> tuple[float, list[str]] | str | None:
+        """The crafting cost of the plan from the candidate bought at `chaos` and what its row says of that plan, or the words of a refusal;
+        None when its search showed that no plan from it costs less than `beaten_at` (`_envelope.Beaten`)."""
         held = len(clock.bindings) if clock is not None else 0
         try:
-            plan = make_plan(data, moved, prices, start_price_of=StartPrice(candidate.price_name, chaos, why), with_risk=False, **settings)
+            price = StartPrice(candidate.price_name, chaos, why)
+            plan = make_plan(data, moved, prices, start_price_of=price, with_risk=False, beaten_at=beaten_at, **settings)
+        except Beaten:
+            return None
         except PlanError as error:
-            return f"its break-even was not worked out: {unworked_words(error)}"
+            return f"its break-even was not worked out: {unworked_words(error, tuple(clock.bindings[held:]) if clock is not None else ())}"
         finally:
             stopped = [] if clock is None else clock.bindings[held:]
             if clock is not None:
@@ -323,14 +420,19 @@ def break_even(data: GameData, target: Target, prices: PriceFile, candidate: Sta
         notes.extend(f"its search stopped: {binding.words()}" for binding in stopped)
         return plan.mean_remaining + plan.finish_value, notes
 
-    found = crafting_at(total, "the answer's total, for the break-even")
+    # the search from it bought at `total` ends as soon as its lower figure reaches `total` (no plan from it then saves anything at that price),
+    # its bound at the start included: R17's +1 to Level of all Skill Gems start had a bound of 48,961,557 c against an answer of 28,666 c and
+    # searched on for 98 minutes (#2152); the time it does not take goes to the plan at the lowest price
+    found = crafting_at(total, "the answer's total, for the break-even", beaten_at=total)
     if isinstance(found, str):
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, found)
-    crafting, notes = found
-    if total - crafting > 0:
-        return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join(notes), total - crafting)
+    if found is not None:
+        crafting, notes = found
+        if total - crafting > 0:
+            return ConsideredStart(candidate, NOT_PRICED, crafting, None, False, "; ".join(notes), total - crafting)
     # its restarts at `total` make it no cheaper; a cheap item restarts cheaply, so the claim "at any price" needs the plan at the lowest price
     low = crafting_at(LOWEST_PRICE, "the lowest price, for the break-even")
+    assert low is not None  # (no figure to beat)
     if isinstance(low, str):
         return ConsideredStart(candidate, NOT_PRICED, None, None, False, low)
     crafting, notes = low
