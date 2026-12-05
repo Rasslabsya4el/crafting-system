@@ -1,9 +1,10 @@
-"""A good plan whose bought start holds a mod of two stats gets its route page and exit 0 (#2221, OR-39, OR-55, OR-13).
+"""A good plan whose bought start holds a mod the trade site cannot search gets its route page and exit 0 (#2221, OR-39, OR-55, OR-13).
 
-The buy step's trade search is built from the target (`targets.buy_spec_of`), which searches one-line, one-stat mods only: an added-damage
-mod ("Adds (1-3) to (33-34) Lightning Damage to Attacks", two stats) is refused with `StartBuyError`. The planner already takes that refusal
-where the run gives the start's price (`planner/_plan.py`); the command's page did not, so the plan was printed and written, and the command
-then failed with exit 1 and no page. The page is now written with the buy step and no trade link, and the command says why there is none.
+The buy step's trade search is built from the target (`targets.buy_spec_of`), which refuses a mod with a line that is not a stat of the trade
+site's list with `StartBuyError` (an added-damage or hybrid mod is searched since #2228: `test_start_buy_two_stat_2228.py`). The planner
+already takes that refusal where the run gives the start's price (`planner/_plan.py`); the command's page did not, so the plan was printed and
+written, and the command then failed with exit 1 and no page. The page is now written with the buy step and no trade link, and the command
+says why there is none.
 """
 
 import json
@@ -15,15 +16,15 @@ from targets_support import DATA
 from crafting_system.cli import main
 from crafting_system.targets import StartBuyError, buy_spec_of, load_target
 
-TWO_STAT = "AddedLightningDamage5"  # "Adds (1-3) to (33-34) Lightning Damage to Attacks": one line, two stats
+TWO_STAT = "BurningGroundWhileMovingEssence1"  # "Drops Burning Ground while moving, dealing 2500 Fire Damage ...": no stat of the trade site's list
 
 
 @pytest.fixture()
 def two_stat_target(tmp_path):
-    """R12's target with the bought amulet holding an added-damage prefix beside its fractured Lightning Resistance."""
+    """R12's target with the bought amulet holding an essence suffix the trade site has no stat for, beside its fractured Lightning Resistance."""
     text = R12.read_text(encoding="utf-8").replace(
         "start_item:\n  rarity: rare\n  mods:\n",
-        f"start_item:\n  rarity: rare\n  mods:\n    - mod: {TWO_STAT}\n      values: [2, 33]\n",
+        f"start_item:\n  rarity: rare\n  mods:\n    - mod: {TWO_STAT}\n      values: [2500, 4000, 0]\n",
     )
     path = tmp_path / "two-stat.yaml"
     path.write_text(text, encoding="utf-8")
@@ -31,7 +32,7 @@ def two_stat_target(tmp_path):
 
 
 def test_the_start_of_the_target_cannot_be_written_as_a_trade_search(two_stat_target):
-    with pytest.raises(StartBuyError, match=TWO_STAT):
+    with pytest.raises(StartBuyError, match=f"{TWO_STAT}: its line .* is not a stat of the trade site's list"):
         buy_spec_of(DATA, load_target(two_stat_target, DATA))
 
 

@@ -16,7 +16,7 @@ from targets_support import DATA, parse
 from crafting_system.planner._plan import PlanError, resolve_start_price
 from crafting_system.prices import PriceEntry, PriceFile
 from crafting_system.prices.trade_query import BuyMod, BuySpec, TradeSpecError, build_query
-from crafting_system.prices.trade_stats import parse_trade_stats, resolve_buy_mod
+from crafting_system.prices.trade_stats import parse_trade_stats, recorded_trade_stats, resolve_buy_mod
 from crafting_system.targets import StartBuyError, base_in_words, buy_spec_of, parse_target, plain_base_names, start_price_key
 from crafting_system.targets.start_buy import (
     TRADE_CATEGORY,
@@ -151,11 +151,13 @@ def test_a_crafted_start_mod_is_refused_because_nobody_sells_it():
         buy_spec_of(DATA, target)
 
 
-def test_a_mod_of_two_stats_is_refused():
+def test_a_fractured_mod_of_two_stats_is_one_fractured_filter_at_the_average_of_its_lowest_rolls():
+    # #2228: "Adds (1-2) to (22-23) Lightning Damage to Attacks" is the trade stat "Adds # to # ...", (1 + 22) / 2 = 11.5 (open point #2255)
     text = FRACTURED_RESIST.replace("LightningResist7", "AddedLightningDamage3").replace("[43]", "[1, 22]")
+    spec = buy_spec_of(DATA, target_at(84, text))
+    query = build_query(spec, [resolve_buy_mod(mod, list(DATA.mods.values()), recorded_trade_stats()) for mod in spec.mods]).body()["query"]
 
-    with pytest.raises(StartBuyError, match="one-stat"):
-        buy_spec_of(DATA, target_at(84, text))
+    assert query["stats"][0]["filters"] == [{"id": "fractured.stat_1754445556", "disabled": False, "value": {"min": 11.5}}]
 
 
 # -- the rarity -------------------------------------------------------------------------------------------------
