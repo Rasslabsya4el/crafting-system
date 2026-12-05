@@ -320,6 +320,7 @@ class Share:
     def __init__(self, left: float, rounds: int, began: float, clock_now: Callable[[], float], unit: str = "seconds", gap: float = 0.0) -> None:
         self.share, self.began, self.clock_now, self.gap = left / max(rounds, 1), began, clock_now, max(gap, 0.0)
         self.upper: float | None = None  # the cheapest plan its search held when it last asked
+        self.quiet = False  # at the last ask its search held a plan that had not fallen by more than the gap: only the share kept it going
         whole = "the time" if unit == "seconds" else f"the {unit}"  # `StatesMeter`: the run's net is in states, and so is the share
         fell = "made no cheaper plan" if self.gap == 0.0 else f"lowered its plan by no more than the run's gap of {self.gap:.2%}"
         self.said = (
@@ -333,7 +334,16 @@ class Share:
         fell = upper is not None and (self.upper is None or upper < self.upper * (1.0 - self.gap))  # by more than the gap: still falling
         if upper is not None and (self.upper is None or upper < self.upper):
             self.upper = upper
-        return self.said if upper is not None and not fell and self.clock_now() - self.began >= self.share else None
+        self.quiet = upper is not None and not fell
+        return self.said if self.quiet and self.clock_now() - self.began >= self.share else None
+
+    def inside(self) -> str | None:
+        """The same rule asked inside a search round's walk, between two standings (`_envelope.Search`, #2259): the round gives way there once
+        its share is used, when at the standing before the walk its plan in hand had not fallen by more than the gap. A walk of millions of
+        tips could otherwise keep the round going for all the time left: with every method on, a round that began with no plan walked from
+        898 s, its share, to 1,747 s of an 1,800 s run, and no later round had time. A plan still falling at that standing (the first plan
+        included) is not cut inside the walk; it is read again at the next standing, as before."""
+        return self.said if self.quiet and self.clock_now() - self.began >= self.share else None
 
 
 class StatesMeter:
