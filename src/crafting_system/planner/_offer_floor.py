@@ -431,6 +431,8 @@ class OfferFloors:
             return max(entry.cost, self.rho_of(klass - SHAPED))
         if klass == UNOPENED:  # only the draw works on a listing (its floor over its law, THE LISTING); the restart buys it again, then draws
             action = entry.priced.offer.action
+            if not self.draws:  # a plain listing (or no draw with a law): the draw and the restart at their price, as before #2207
+                return entry.cost if getattr(action, "opens_listing", False) or isinstance(action, BuyStartItem) else math.inf
             if getattr(action, "opens_listing", False):
                 return self.draws.get(position, math.inf if self.draws else entry.cost)
             return max(entry.cost, entry.priced.cost + self.listing) if isinstance(action, BuyStartItem) else math.inf  # its `extra` is the draw, in the listing's floor

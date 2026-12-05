@@ -112,7 +112,6 @@ def test_a_plain_listing_keeps_the_floors_and_the_round_order_of_main(world):
     its draw its price and its restart its own, and the rounds are not ordered by floors (`offers_floor` 0): ordering a plain listing's groups by
     floor was measured worse (R08). Each assertion fails if one piece of #2207 reaches it."""
     from crafting_system.cli import make_plan
-    from crafting_system.planner._offer_floor import keeps_fractured
 
     _name, data, aim, file = list(plain_listings())[world]
     plan = make_plan(data, aim, file)
@@ -120,11 +119,60 @@ def test_a_plain_listing_keeps_the_floors_and_the_round_order_of_main(world):
     draw = position(floors, lambda action: getattr(action, "opens_listing", False))
     restart = position(floors, lambda action: isinstance(action, BuyStartItem))
 
-    assert plan.start.flags.unopened and not keeps_fractured(plan.start)
+    assert plan.start.flags.unopened and not plan.start.fractured
     assert floors.at(UNOPENED) == 0.0 and floors.draws == {} and floors.listing == 0.0
     assert floors.lower(draw, UNOPENED) == floors.entries[draw].cost
     assert floors.lower(restart, UNOPENED) == floors.entries[restart].cost
     assert offers_floor(plan.abstraction, plan.start, plan.offers, aim.start_item) == 0.0
+
+
+# what main (19120727) gives for the rounds of the plain listing below, one group per kind of offer, the growth off: (kinds, offers, status,
+# lower, upper) of each round, in their order. With the listing's floor on a plain listing (0ff838ca) the floors pass orders the groups by a
+# figure (0.72, 0.69 c) where main has 0 for both, and the Scouring's round of 4 offers is not run: red.
+MAIN_ROUNDS = [
+    (("alteration-orb",), 1, "no plan", None, None),
+    (("augmentation-orb",), 2, "no plan", None, None),
+    (("regal-orb",), 3, "closed", 45.54874213826341, 45.54874213836477),
+    (("scouring-orb",), 4, "closed", 45.54874213826341, 45.54874213836477),
+    (("transmutation-orb",), 4, "closed", 45.4364779871531, 45.43647798742138),
+    (("scouring-orb",), 5, "closed", 20.79222222216571, 20.79222222222222),
+]
+
+
+def test_through_the_entry_a_plain_listings_rounds_are_mains_in_order_and_figures(monkeypatch):
+    """The plain magic listing of `test_growth_reset_closure` (bought unopened, Alteration, Augmentation, Regal, Transmutation, Scouring),
+    its offers in one group per kind and searched in rounds: the same rounds in the same order with the same figures as main, and every
+    floors figure the rounds order its groups by is 0, as on main (a fractured start option's own rounds may read its listing's floor)."""
+    from test_growth_reset_closure import _three
+
+    from crafting_system.planner import _growth, _pattern_bound, _rounds
+    from crafting_system.planner import _plan as planner_plan
+
+    def by_kind(data, goal, aim, grouped, route):
+        kinds = list(dict.fromkeys(offer.kind for offer in grouped))
+        return tuple(_rounds.Group(tuple(n for n, offer in enumerate(grouped) if offer.kind == kind), (kind,), frozenset()) for kind in kinds)
+
+    figures = []
+
+    def told(abstraction, start, priced, *rest, **named):
+        figure = offers_floor(abstraction, start, priced, *rest, **named)
+        if not start.fractured:
+            figures.append(figure)
+        return figure
+
+    monkeypatch.setattr(planner_plan, "offer_groups", by_kind)
+    monkeypatch.setattr(planner_plan, "offers_floor", told)
+    monkeypatch.setattr(_growth, "GROWS", False)
+    monkeypatch.setattr(_pattern_bound, "offers_floor", told)
+    data, aim, entries = _three()
+    plan = plan_target(data, aim, entries)
+    rounds = [(record.kinds, record.offers, record.status, record.lower, record.upper) for record in plan.search.widening]
+
+    assert plan.start.flags.unopened and not plan.start.fractured
+    assert figures and all(figure == 0.0 for figure in figures)
+    assert [row[:3] for row in rounds] == [row[:3] for row in MAIN_ROUNDS]
+    assert [row[3:] for row in rounds] == [tuple(pytest.approx(x, rel=1e-12) if x is not None else None for x in row[3:]) for row in MAIN_ROUNDS]
+    assert plan.solution.values[plan.start] == pytest.approx(20.79222222222222, rel=1e-12)
 
 
 def test_a_plain_listing_builds_its_tables_from_zero_whatever_was_built_before():
