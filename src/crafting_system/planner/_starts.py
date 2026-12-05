@@ -30,6 +30,7 @@ from crafting_system.budget import MEMORY, NO_PLAN, Binding, Budget, Clock, acti
 from crafting_system.actions import sharing
 from crafting_system.data import GameData
 from crafting_system.items import effective_weight, tier_table
+from crafting_system.items.tiers import accepted_by_tier, natural_tiers
 from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_GAP_PERCENT, DEFAULT_PRICE_SOURCE
 from crafting_system.targets import StartBuyError, StartKind, Target, start_price_key
@@ -339,16 +340,16 @@ def hope_order(data: GameData, target: Target, unpriced: list[StartCandidate]) -
             return math.inf
         mod = data.mods[held[0]]
         table = tier_table(data, target.base_id)
-        tier = table.get(mod.id)
-        if tier is None:
+        natural = natural_tiers(data, target.base_id, table)
+        if mod.id not in natural:
             return math.inf
-        family = (mod.type, mod.generation_type, mod.domain)
-        better = (
-            each for each_id, each_tier in table.items() if each_tier <= tier
-            for each in (data.mods[each_id],)
-            if (each.type, each.generation_type, each.domain) == family and each.required_level <= target.item_level
+        family = frozenset(
+            each_id for each_id in table
+            if (data.mods[each_id].type, data.mods[each_id].generation_type, data.mods[each_id].domain) == (mod.type, mod.generation_type, mod.domain)
         )  # fmt: skip
-        return float(sum(effective_weight(each, tags) for each in better))
+        # its tier or better, by the one tier rule (`items.tiers.accepted_by_tier`), that the item level allows
+        better = accepted_by_tier(data, target.base_id, target.item_level, family, natural[mod.id], table)
+        return float(sum(effective_weight(data.mods[each], tags) for each in better if data.mods[each].required_level <= target.item_level))
 
     return sorted(unpriced, key=lambda candidate: (weight(candidate), candidate.key))
 

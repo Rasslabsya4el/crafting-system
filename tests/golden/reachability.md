@@ -229,8 +229,8 @@ The fields of the `Target` a YAML file fills in, and the modules outside `target
 
 | Target field | Read by | Audit |
 |---|---|---|
-| `base_id` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, cli/_start_step.py, planner/_bought_starts.py, and 5 more |  |
-| `item_level` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, planner/_finish.py, planner/_fractured_starts.py, and 2 more |  |
+| `base_id` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, cli/_start_step.py, planner/_bought_starts.py, and 6 more |  |
+| `item_level` | cli/_benchmark_outcomes.py, cli/_route_card.py, cli/_route_view.py, planner/_finish.py, planner/_fractured_starts.py, and 3 more |  |
 | `influences` | cli/_route_card.py, cli/_route_view.py, planner/_bought_starts.py, planner/_made_start.py |  |
 | `requirements` | abstraction/_goal.py, cli/_benchmark.py, cli/_route_card.py, planner/_bought_starts.py, planner/_plan.py, and 1 more |  |
 | `start_item` | cli/_benchmark_outcomes.py, cli/_route_card.py, planner/_bought_starts.py, planner/_entry.py, planner/_finish.py, and 9 more |  |
