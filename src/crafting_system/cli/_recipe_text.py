@@ -198,7 +198,17 @@ def _entering(recipe: ShortRecipe, signs: Sequence[Sign]) -> str:
     return "; ".join(out) or "nothing common to every item"
 
 
-def _to(to, here: int) -> str:
+def _table_of(recipe: ShortRecipe | None, number) -> object | None:
+    """The phase table (`PhaseTable`) that stands for step `number`, if one does."""
+    if recipe is None or not isinstance(number, int):
+        return None
+    return next((t for t in recipe.tables if number in t.steps), None)
+
+
+def _to(to, here: int, recipe: ShortRecipe | None = None) -> str:
+    t = _table_of(recipe, to)
+    if t is not None:
+        return f"phase {t.phase}: its table"
     if to == RECIPE_AGAIN:
         return f"step {here} again"
     if to == RECIPE_START_OVER:
@@ -261,8 +271,15 @@ def _phase_line(recipe: ShortRecipe, phase) -> str:
         head = f"finish the target: {goal}" if goal != "the next phase's item" else "finish the target"
     else:
         head = f"until the item has {goal}" if any(g.kind == "mod" for g in phase.makes) else f"until the item is: {goal}"
+    table = next((t for t in recipe.tables if t.phase == phase.number), None)
+    if table is not None:
+        acts = ", ".join(dict.fromkeys(r.action for r in table.rows if r.action))
+        return f"Phase {phase.number} (one table; {acts}): {head}; after every action look at the item again and take the row that fits"
+    shown = [n for n in phase.steps if _table_of(recipe, n) is None]
+    if len(shown) < len(phase.steps):  # a step of this phase that a table stands for is said with the table
+        acts = ", ".join(dict.fromkeys(s.action for s in recipe.steps if s.number in shown))
     loop = "; its steps send the item back among themselves until it is there" if phase.loops else ""
-    return f"Phase {phase.number} ({_numbers(phase.steps)}; {acts}): {head}{loop}"
+    return f"Phase {phase.number} ({_numbers(shown)}; {acts}): {head}{loop}"
 
 
 def no_recipe_text(no: NoShortRecipe) -> str:
@@ -290,9 +307,11 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
     if isinstance(recipe, NoShortRecipe):
         return no_recipe_text(recipe)
     L: list[str] = []
-    n_steps = len(recipe.steps) + len(recipe.finish)
+    in_tables = {n for t in recipe.tables for n in t.steps}
+    n_steps = len([s for s in recipe.steps if s.number not in in_tables]) + len(recipe.finish)
     phased = len(recipe.phases) > 1 and bool(recipe.outline)
-    L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}" + (f", in {len(recipe.phases)} phases." if phased else "."))
+    tables = f" and {len(recipe.tables)} table{'s' if len(recipe.tables) != 1 else ''}" if recipe.tables else ""
+    L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}{tables}" + (f", in {len(recipe.phases)} phases." if phased else "."))
     if recipe.over_plan > 0.0005:
         cheaper = (recipe.mean - recipe.plan_mean) / recipe.mean
         L.append(f"Price: {recipe.mean:,.2f} c a craft, the start item included. The full plan costs {recipe.plan_mean:,.2f} c: this recipe is "
@@ -321,8 +340,9 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
     L.append(_start(recipe))
     if recipe.start_over is not None:
         o = recipe.start_over
-        L.append(f"Start over with this item (where a line says so): {', then '.join(o.actions)} ({o.price:,.3f} c), then go on by the lines of "
-                 f"step {o.then}. Done {o.uses:.2f} times a craft ({o.cost:,.2f} c a craft).")
+        then = f"the table of phase {_table_of(recipe, o.then).phase}" if _table_of(recipe, o.then) is not None else f"the lines of step {o.then}"
+        L.append(f"Start over with this item (where a line says so): {', then '.join(o.actions)} ({o.price:,.3f} c), then go on by "
+                 f"{then}. Done {o.uses:.2f} times a craft ({o.cost:,.2f} c a craft).")
     if phased:
         L.append("")
         L.append("The idea:")
@@ -335,7 +355,9 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
         L.append("")
         L.append("Where is my item (find the row that fits the item in hand):")
         for r in recipe.finder:
-            came = ", ".join(f"step {k}" for k in r.came_from) or ("a start over" if r.after_start_over else "the start")
+            if r.step in in_tables:  # a table is its own finder
+                continue
+            came = ", ".join(dict.fromkeys(_to(k, -1, recipe) for k in r.came_from)) or ("a start over" if r.after_start_over else "the start")
             if r.after_start_over and r.came_from:
                 came += ", a start over"
             said = [_rarity_words(r.rarity)] if r.rarity != "any" else []
@@ -346,17 +368,28 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
                 held = {_wanted(recipe, leaf)[0] for leaf, states in r.statuses if tuple(states) == (2,)}
                 said += [sign_words(recipe, g) for g in r.holds if g.kind not in ("mod", "rarity") and not (g.kind == "flag" and _same_mod(recipe.flag_name(g.value), held))]
             said += [sign_words(recipe, g) for g in r.apart]
-            tie = f"; an item that also fits {_numbers(r.ties)}: the step it came from decides" if r.ties else ""
+            ties = [k for k in r.ties if _table_of(recipe, k) is None]
+            ties_said = ", ".join(([_numbers(ties)] if ties else []) + list(dict.fromkeys(_to(k, -1, recipe) for k in r.ties if _table_of(recipe, k) is not None)))
+            tie = f"; an item that also fits {ties_said}: the step it came from decides" if r.ties else ""
             L.append(f"- step {r.step} ({r.action}): {'; '.join(said)}; comes from {came}{tie}")
-    rare_steps = [s for s in recipe.steps if s.uses < RARE_STEP]
+    rare_steps = [s for s in recipe.steps if s.uses < RARE_STEP and s.number not in in_tables]
     phase_of = {ph.number: ph for ph in recipe.phases}
     shown_phase = None
+    shown_tables: set = set()
     for s in recipe.steps:
         if s in rare_steps:
             continue
-        if phased and s.phase != shown_phase:
+        t = _table_of(recipe, s.number)
+        if t is not None and t.phase in shown_tables:
+            continue
+        if phased and s.phase != shown_phase and not (s.number in in_tables and _table_of(recipe, s.number).phase != s.phase):
             shown_phase = s.phase
             L += ["", f"== {_phase_line(recipe, phase_of[s.phase])}"]
+        if t is not None:
+            if t.phase == s.phase and t.phase not in shown_tables:
+                shown_tables.add(t.phase)
+                L += [""] + _table_lines(recipe, t)
+            continue
         L += [""] + _step_lines(recipe, s)
     for n, f in recipe.finish:
         L.append("")
@@ -418,6 +451,30 @@ def _tag_lock_lines(recipe: ShortRecipe, s) -> list[str]:
     return out
 
 
+def _table_lines(recipe: ShortRecipe, t) -> list[str]:
+    """A phase written as one table (#1816, board line D): the rows in order, each with what it is taken for a craft."""
+    letter = chr(ord("A") + [x.phase for x in recipe.tables].index(t.phase))
+    L = ["Look at the item and take the FIRST row that fits (the order matters); after the row's action, look at the item again."]
+    members = [s for s in recipe.steps if s.number in t.steps]
+    if any(s.done_chance > 0 for s in members):
+        L.append(f"- if the item is the target -> {members[0].done_to}")
+    for n, r in enumerate(t.rows, 1):
+        cond = _signs(recipe, r.signs) if r.signs else "otherwise"
+        if r.action:
+            needs = next((s.needs for s in members if s.action == r.action and s.needs), "")
+            what = f"{r.action}" + (f" (one use takes {needs})" if needs else "")
+            count = f"(about {r.times:.2f} uses a craft, {r.cost:,.2f} c a craft)"
+        else:
+            what = _to(r.to, -1, recipe)
+            count = f"(about {r.times:.2f} times a craft)"
+        L.append(f"- {letter}{n}. {'if ' if r.signs else ''}{cond} -> {what} {count}")
+    for s in members:
+        for line in _tag_lock_lines(recipe, s):
+            if line not in L:
+                L.append(line)
+    return L
+
+
 def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     L = [f"Step {s.number}: {s.action}, {s.price:,.3f} c a use" + (f" (one use takes {s.needs})" if s.needs else "")]
     L.append(f"The item here: {_entering(recipe, s.entering)}.")
@@ -438,7 +495,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
         else:
             L.append(f"- if the item is the target{what} -> {where} ({percent(s.done_chance)} a use)")
     for c in s.catches:
-        lines.append((c.chance, f"if {_line_signs(recipe, s, c)} -> {_to(c.to, s.number)}{_then(recipe, c, c.signs, s.guarantee.mod if s.guarantee else "")}"))
+        lines.append((c.chance, f"if {_line_signs(recipe, s, c)} -> {_to(c.to, s.number, recipe)}{_then(recipe, c, c.signs, s.guarantee.mod if s.guarantee else "")}"))
     if s.otherwise is not None:
         seen = _seen_words(recipe, s.entering, s.otherwise.seen)
         if s.otherwise.not_all:  # no one sign says what is left: say what every such item holds
@@ -446,7 +503,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
                 " or ".join(sign_words(recipe, n) if (n := x.negation()) is not None else f"not {sign_words(recipe, x)}" for x in grp)
                 for grp in s.otherwise.not_all]
         seen = list(dict.fromkeys(seen))
-        lines.append((s.otherwise.chance, "otherwise" + (f" ({'; '.join(seen)})" if seen and s.catches else "") + f" -> {_to(s.otherwise.to, s.number)}"
+        lines.append((s.otherwise.chance, "otherwise" + (f" ({'; '.join(seen)})" if seen and s.catches else "") + f" -> {_to(s.otherwise.to, s.number, recipe)}"
                        + _then(recipe, s.otherwise, s.otherwise.seen, s.guarantee.mod if s.guarantee else "")))
     rare = [x for x in lines if x[0] < RARE_CHANCE]
     for ch, text in lines:
@@ -455,7 +512,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     if rare:
         L.append(f"- very rare, under {percent(RARE_CHANCE)} a use each: " + "; ".join(t for _, t in rare))
     if s.refused is not None:
-        L.append(f"- if the game refuses {s.action} on the item -> {_to(s.refused.to, s.number)} ({s.refused.times:.2f} times a craft)")
+        L.append(f"- if the game refuses {s.action} on the item -> {_to(s.refused.to, s.number, recipe)} ({s.refused.times:.2f} times a craft)")
     return L
 
 
