@@ -124,7 +124,7 @@ def test_a_reroll_under_a_side_lock_is_said_by_the_side_it_keeps_and_the_side_it
     rerolls the prefixes, the lock among them (the wiki's metamod table, #1743), so a named mod is lost when it is a prefix."""
     view, locked, bare = _lock_view(monkeypatch, "Suffixes Cannot Be Changed")
     assert _View._thrown_what(view, locked, True) == (
-        "keeps the suffixes, which the item's Suffixes Cannot Be Changed craft locks, and rerolls the prefixes; that craft is itself one of the "
+        "keeps the suffixes (the item's Suffixes Cannot Be Changed craft locks them) and rerolls the prefixes; that craft is itself one of the "
         "prefixes, so the reroll removes it and it is crafted again before the next such use",  # #2143: the lock's removal said plainly
         "prefixes",
     )
@@ -132,7 +132,7 @@ def test_a_reroll_under_a_side_lock_is_said_by_the_side_it_keeps_and_the_side_it
     assert _View._thrown_what(view, locked, False) == ("takes mods off the item", "")
     view, locked, _ = _lock_view(monkeypatch, "Prefixes Cannot Be Changed")
     what, side = _View._thrown_what(view, locked, True)
-    assert what.startswith("keeps the prefixes, which the item's Prefixes Cannot Be Changed craft locks, and rerolls the suffixes; that craft is itself one of the suffixes") and side == "suffixes"
+    assert what.startswith("keeps the prefixes (the item's Prefixes Cannot Be Changed craft locks them) and rerolls the suffixes; that craft is itself one of the suffixes") and side == "suffixes"
     assert "its lock does not hold" not in what
 
 

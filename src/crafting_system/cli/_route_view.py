@@ -4354,7 +4354,7 @@ class _View:
         # the lock is itself one of the rerolled side's mods: it goes, and is crafted again (crafter on R20 step 6: "among them" read as kept;
         # #2143: "the craft holds them ... so the craft goes too" said neither plainly)
         return (
-            f"keeps the {keep}, which the item's {lock} craft locks, and rerolls the {other}; that craft is itself one of the {other}, so the "
+            f"keeps the {keep} (the item's {lock} craft locks them) and rerolls the {other}; that craft is itself one of the {other}, so the "
             f"reroll removes it and it is crafted again before the next such use"
         ), other
 
