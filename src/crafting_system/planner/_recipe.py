@@ -413,7 +413,7 @@ class RecipeWorld(Protocol):
 
     start: Hashable
     start_price: float
-    restart_price: float
+    restart_price: float  # what starting over costs: the plan's restart offer (a re-buy, or a given start's wipe); inf where it has none (#2154)
     plan_mean: float  # the full plan's mean, start and finish included
     finish: tuple[FinishLine, ...]
     start_item: StartItem
@@ -431,6 +431,26 @@ class RecipeWorld(Protocol):
     def guarantee(self, action: str) -> Guarantee | None: ...
 
     def flag_words(self, flag: str) -> str: ...
+
+
+def start_over_cost(world: RecipeWorld, state: Hashable) -> float | None:
+    """What sending `state` to "start over" costs: the world's restart price, None where it has none (a given start item with no restart: it
+    is never bought again, #2154) or where its restart cannot be used on that item (`restarts_at`: the wipe of a given start, one Orb of
+    Scouring, only where it gives the start back, #1691). A world that does not say `restarts_at` restarts every item."""
+    price = float(world.restart_price)
+    if not math.isfinite(price):
+        return None
+    at = getattr(world, "restarts_at", None)
+    if at is not None and not at(state):
+        return None
+    return price
+
+
+def no_start_over(world: RecipeWorld) -> RecipeRefused:
+    """The refusal of a recipe that starts an item over where the plan cannot (`start_over_cost`)."""
+    if not math.isfinite(float(world.restart_price)):
+        return RecipeRefused("no start over", "the start item is given and the plan has no way to start it over, so no line may start over")
+    return RecipeRefused("no start over", "a line starts over an item the plan's restart cannot be used on (one Orb of Scouring does not give the start back)")
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- result
@@ -733,7 +753,10 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
             if k is None:
                 k = node_index[("restart",)] = len(w.nodes)
                 w.nodes.append(_Node(j, "restart", [pair(draft.start_step, world.start)], [1.0], [RESTART_LINE]))
-            w.node_of.append(k); w.cost.append(float(world.restart_price))
+            paid = start_over_cost(world, s)
+            if paid is None:
+                raise no_start_over(world)
+            w.node_of.append(k); w.cost.append(paid)
             continue
         if j not in steps:
             raise RecipeRefused("unknown step", f"a line leads to step id {j}, which the draft does not hold")
@@ -1869,7 +1892,7 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
     flags = sorted({f for x in looks for f in x["flags"]})
     plan = [[world.plan_action(s), world.plan_value(s)] for s in ids] if draft is None else None
     return ({"plan": plan, "peeks": peeks} if plan is not None else {}) | {
-        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
+        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price if math.isfinite(world.restart_price) else None, "plan_mean": world.plan_mean,
         "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in (_wanted_of(world, [x.action for x in draft.steps]) if draft is not None else world.wanted)],
         "price_day": world.price_day,
         "prices": {a: [vars(p) | {} for p in world.prices_of([a])] for a in actions + [f.action for f in world.finish]},
@@ -1878,7 +1901,17 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
         "needs": {a: needs(a) for a in actions if (needs := getattr(world, "needs", None)) is not None and needs(a)},
         "price_words": str(getattr(world, "price_words", "") or ""),
         "states": looks, "laws": [[list(x) for x in law] for law in laws], "uses": uses,
-    }
+    } | _restarts_record(world, ids)
+
+
+def _restarts_record(world: RecipeWorld, ids) -> dict:
+    """Where the restart can be used, by state number, for `RecordedWorld` (#2154); nothing where it can be used on every item recorded (a
+    re-buy), so a record of such a plan is what it was before."""
+    at = getattr(world, "restarts_at", None)
+    if at is None:
+        return {}
+    found = [bool(at(s)) or s == world.start for s in ids]  # (the start is never restarted: it says nothing)
+    return {} if all(found) else {"restarts": found}
 
 
 class RecordedWorld:
@@ -1887,7 +1920,8 @@ class RecordedWorld:
     def __init__(self, d: Mapping) -> None:
         self.start = int(d["start"])
         self.start_price = float(d["start_price"])
-        self.restart_price = float(d["restart_price"])
+        self.restart_price = math.inf if d["restart_price"] is None else float(d["restart_price"])  # None: no restart (strict JSON has no inf)
+        self._restarts = d.get("restarts")  # where the restart can be used, by state number; None: everywhere (#2154)
         self.plan_mean = float(d["plan_mean"])
         self.finish = tuple(FinishLine(**f) for f in d["finish"])
         si = dict(d["start_item"])
@@ -1914,6 +1948,9 @@ class RecordedWorld:
 
     def use(self, state, action):
         return self._uses.get(f"{state}|{action}")
+
+    def restarts_at(self, state) -> bool:
+        return self._restarts is None or bool(self._restarts[int(state)])
 
     def is_goal(self, state) -> bool:
         return bool(self._states[state]["goal"])
