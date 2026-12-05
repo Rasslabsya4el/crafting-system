@@ -154,7 +154,7 @@ class DrawStore:
         if self.keys is not None:
             self.keys.append(key)
         size = sum(len(outcomes) for outcomes in result) + 1  # an empty result still takes an entry
-        if self.fresh is None and self._gives_way():
+        if self.fresh is None and (self._gives_way() or size > self.limit):  # a walk larger than the limit is not kept: not copied either (#2220)
             return
         self._add(key, ([(tuple(listed), dict(outcomes)) for listed, outcomes in zip(names, result)], counts, size))
 
@@ -734,14 +734,18 @@ def exact_distributions(
             found, first = ends(start[:part] + (1,) + start[part + 1 :], picks_of)
             for lab, step, numbered in chosen:
                 spread_ends(found, first, (part, lab), step, numbered)
-    result = [
-        {
-            frozenset((names[i], n) for i, n in enumerate(shown) if n): sums[o][shown]
-            for shown in sorted(least[o], key=least[o].__getitem__)
-            if sums[o][shown]
-        }
-        for o, (_, _, names, _, _) in enumerate(orderings)
-    ]
+    # the outcomes as the caller reads them: about 0.9 KB each beside what the walk holds, 4 GB for a draw of 4.8 million outcomes (#2220), so
+    # the build asks the run's net as it grows (`Allowance.tick`: a question under `budget.asking`, nothing under a count, whose stop points stay)
+    tick = None if allowance is None else allowance.tick
+    result = []
+    for o, (_, _, names, _, _) in enumerate(orderings):
+        built: dict[Outcome, Fraction] = {}
+        for shown in sorted(least[o], key=least[o].__getitem__):
+            if sums[o][shown]:
+                built[frozenset((names[i], n) for i, n in enumerate(shown) if n)] = sums[o][shown]
+                if tick is not None:
+                    tick()
+        result.append(built)
     if store is not None:
         counts = None
         if counted_from is not None:  # what each stage of this making added, in the order the stages were first counted

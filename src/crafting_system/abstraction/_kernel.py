@@ -2678,7 +2678,11 @@ class Abstraction:
         width = len(self.goal.leaves)
         tracked = self._kinds.tracked
         entries = []
+        allowance = budget.allowed()  # the build asks the run's net as it grows, one question per `budget.ASK_EVERY` entries at most (#2220); nothing under a count
+        tick = None if allowance is None else allowance.tick
         for drawn, chance in self._distribution(signature, part).items():
+            if tick is not None:
+                tick()
             if tracked:
                 best = best_of(width, (ints for (ints, _, _), _ in drawn))
                 slots = sorted(
