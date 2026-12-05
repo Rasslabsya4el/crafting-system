@@ -10,11 +10,11 @@ the `recipe` command's (`_recipe_text`); nothing here computes but the choice of
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 
 from ..planner import NoShortRecipe, RecipeDraft, RecipeRefused, ShortRecipe, proof_words, recipe_beside
-from ._recipe_text import no_recipe_text, recipe_guide, recipe_text
+from ._recipe_text import no_recipe_text, other_mods_words, recipe_guide, recipe_text
 
 RECIPE_TITLE = "Short recipe"
 NO_RECIPE_TITLE = "No short recipe for this item"
@@ -37,6 +37,7 @@ class RecipeView:
     searched: tuple[str, ...] = ()
     buy_url: str = ""  # the trade search of the start item, as the full plan's buy step links it (set by the page, `route_page`)
     drafted_by: str = ""  # the name of the draft file a person gave (`--recipe`): the planner priced and checked its routing, it did not find it
+    recipe: ShortRecipe | None = None  # the planner's recipe the lines word, when one was found (`with_start_row` reads its first step)
 
 
 def drafted_words(name: str) -> str:
@@ -59,7 +60,78 @@ def recipe_view(recipe: ShortRecipe | NoShortRecipe, guide=None, proof: str = ""
     lines = recipe_text(recipe, guide, proof).rstrip("\n").split("\n")
     if drafted_by:  # said right under the recipe's first line, before its price
         lines[1:1] = [drafted_words(drafted_by)]
-    return RecipeView(True, tuple(lines), drafted_by=drafted_by)
+    return RecipeView(True, tuple(lines), drafted_by=drafted_by, recipe=recipe)
+
+
+BUY_HEAD = "Buy: "
+START_PRICE_HEAD = "- the start item ("
+NINE_IN_TEN = "9 runs in 10"
+STALE_HEAD = "Prices of "
+ESTIMATES = "Prices are estimates"
+REROLLED_CAPTION = "the next step rerolls them"
+TRADE_LINK_WORDS = "Search on the trade site"  # the full plan's link line: the recipe draws its own under the Buy line
+
+
+def _field(row, label: str) -> tuple[str, ...]:
+    fields = row.player if row.player is not None else row.fields
+    return next((tuple(line.text for line in f.lines) for f in fields if f.label == label), ())
+
+
+def _first_rerolls(recipe: ShortRecipe, rows) -> bool:
+    """Whether the recipe's step 1 rolls the bought item's other mods anew: its action always does (`Guarantee.rerolls_rest`), or it is the
+    full plan's step after the buy, whose card the page says the next step rerolls."""
+    if not recipe.steps:
+        return False
+    first = recipe.steps[0]
+    if first.guarantee is not None and first.guarantee.rerolls_rest:
+        return True
+    return len(rows) > 1 and REROLLED_CAPTION in rows[0].caption and rows[1].title == first.action
+
+
+def with_start_row(view: RecipeView, section) -> RecipeView:
+    """The recipe's start item and its one-line figures as the full plan's section says them (#2260): the price and the trade link are
+    those of the start row (row 1 of the full plan: the item the price was taken for, a wider one where the exact item has no market), so the
+    recipe's Buy line names that item by the link's own filters, with the start row's price lines under it (what it was taken for, what the
+    exact item costs, what the wider item changes and which bases to avoid, where the price comes from); its price list names the same item;
+    under its price the full plan's 9-in-10 figure; under its price list the page's stale-price warning. Nothing is computed here: every
+    line is the section's. A section whose row 1 buys nothing (a given, made or vendor start) leaves the recipe's own lines."""
+    recipe = view.recipe
+    if not view.found or recipe is None or not section.rows:
+        return view
+    lines = list(view.lines)
+    row = section.rows[0]
+    if row.number == 1 and row.title.startswith("Buy "):
+        bought = _field(row, "Buy")
+        price = _field(row, "Price")
+        if bought and price:
+            other = other_mods_words(recipe, _first_rerolls(recipe, section.rows))
+            head = f"{BUY_HEAD}{', '.join((*bought, other) if other else bought)}. Price {price[0]}."
+            trade = _field(row, "Trade")
+            under = [f"- {text}" for text in (*trade[-1:], *price[1:]) if text != TRADE_LINK_WORDS]  # how to buy from the link, then the price's lines
+            i = next((k for k, text in enumerate(lines) if text.startswith(BUY_HEAD)), None)
+            if i is not None:
+                lines[i : i + 1] = [head, *under]
+            name = row.title.removeprefix("Buy ")
+            k = next((k for k, text in enumerate(lines) if text.startswith(START_PRICE_HEAD)), None)
+            if k is not None and "): " in lines[k]:  # the price list's start line names the same item, its price's lines said once, under Buy
+                chaos = lines[k][len(START_PRICE_HEAD):].split("): ", 1)[1].split(" (approximate")[0]
+                lines[k] = f"{START_PRICE_HEAD}{name}): {chaos} (the price's source and what it is of: under the Buy line)"
+    top = section.top
+    if top is not None:
+        nine = next((text for text in top.short if text.startswith(NINE_IN_TEN)), "")
+        p = next((k for k, text in enumerate(lines) if text.startswith("Price: ")), None)
+        if nine and p is not None:  # the same plan's figure where the recipe costs what the full plan does; else said as the full plan's
+            same = recipe.over_plan <= 0.0005
+            lines.insert(p + 1, nine if same else f"The full plan's {nine.removesuffix('.')}; this recipe's own figure is not worked out.")
+        stale = [text for label, texts in top.facts if label == ESTIMATES for text in texts if text.startswith(STALE_HEAD)]
+        if stale:
+            q = next((k for k, text in enumerate(lines) if text.startswith("Prices (") or text.startswith("Prices of ")), None)
+            if q is not None:
+                end = q + 1
+                while end < len(lines) and lines[end].startswith("- "):
+                    end += 1
+                lines[end:end] = stale
+    return replace(view, lines=tuple(lines))
 
 
 def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *, seconds: float | None = None,
@@ -114,10 +186,10 @@ def recipe_html(view: RecipeView, left_out: tuple[str, ...] = ()) -> str:
         for para in paragraphs:
             if not para:
                 continue
-            link = ""
-            if view.buy_url and para[0].startswith("Buy: "):  # the start item's trade search, on the recipe's own buy line
-                link = f'<div><a href="{escape(view.buy_url, quote=True)}" rel="noopener noreferrer" target="_blank">{escape(TRADE_WORDS)}</a></div>'
-            out.append('<div class="rp">' + "".join(_recipe_line(text) for text in para) + link + "</div>")
+            drawn = [_recipe_line(text) for text in para]
+            if view.buy_url and para[0].startswith(BUY_HEAD):  # the start item's trade search, right under the recipe's own buy line
+                drawn.insert(1, f'<div><a href="{escape(view.buy_url, quote=True)}" rel="noopener noreferrer" target="_blank">{escape(TRADE_WORDS)}</a></div>')
+            out.append('<div class="rp">' + "".join(drawn) + "</div>")
         if left_out:
             out.append(f'<div class="rp"><b>{escape(LEFT_OUT_TITLE)}</b>' + "".join(f'<div class="ri">- {escape(text)}</div>' for text in left_out) + "</div>")
     else:

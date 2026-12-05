@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,12 +162,27 @@ def _not_twice(recipe: ShortRecipe, signs: Sequence[Sign]) -> list[Sign]:
 
 
 def _text(line: str) -> str:
-    return line.split(" · ")[0]
+    """A mod line without its marks and its numbers: "+(6-11)% to Lightning Resistance · T8 · fractured" -> "+#% to Lightning Resistance"."""
+    return re.sub(r"\(?[\d.]+-[\d.]+\)?|[\d.]+", "#", line.split(" · ")[0])
 
 
 def _same_mod(words: str, held) -> bool:
-    """Whether a flag's words ("X · T2 · fractured", "X · crafted") name a mod among `held` wanted mods' names (the same mod line)."""
+    """Whether a flag's words ("X · T2 · fractured", "X · crafted") name a mod among `held` wanted mods' names (the same mod line, its
+    roll aside: a fractured mod at one tier is the wanted mod the item holds, said once, #2260)."""
     return any(_text(words) == _text(name) for name in held)
+
+
+def _fractured_leaves(recipe: ShortRecipe, signs: Sequence[Sign]) -> set[int]:
+    """The wanted mods held at their tier whose mod on the item is fractured (a fractured flag of the same mod line): said once, as the
+    wanted mod with its mark (#2260)."""
+    out = set()
+    for g in signs:
+        if g.kind == "mod" and g.state == "pass":
+            name = _wanted(recipe, g.leaf)[0]
+            if any(x.kind == "flag" and x.present and x.value.startswith("fractured") and _same_mod(recipe.flag_name(x.value), {name})
+                   for x in signs):
+                out.add(g.leaf)
+    return out
 
 
 def _row_mods(recipe: ShortRecipe, r) -> list[str]:
@@ -183,6 +199,7 @@ def _row_mods(recipe: ShortRecipe, r) -> list[str]:
 
 
 def _entering(recipe: ShortRecipe, signs: Sequence[Sign]) -> str:
+    fractured = _fractured_leaves(recipe, signs)
     signs = _not_twice(recipe, signs)
     if any(g.kind == "rarity" and g.value == "normal" for g in signs):
         rest = [g for g in signs if g.kind == "flag" and g.value.split(":")[0] in ("influence", "corrupted")]
@@ -194,7 +211,7 @@ def _entering(recipe: ShortRecipe, signs: Sequence[Sign]) -> str:
             if g.state == "present":
                 out.append(_mods_of(recipe, g.leaf, (1,)))
             continue
-        out.append(sign_words(recipe, g))
+        out.append(sign_words(recipe, g) + (" · fractured" if g.kind == "mod" and g.state == "pass" and g.leaf in fractured else ""))
     return "; ".join(out) or "nothing common to every item"
 
 
@@ -233,15 +250,43 @@ def _start(recipe: ShortRecipe) -> str:
     if s.influences:
         parts.append(" and ".join(i.capitalize() for i in s.influences) + " influence")
     parts += [f"{f} · fractured" for f in s.fractured]
-    if s.as_listed:
-        parts.append("as listed (the recipe does not look at what else the listing holds)")
-    elif s.rarity != "normal" or s.fractured:
-        first = recipe.steps[0].guarantee if recipe.steps else None
-        if s.other_mods == "none" and first is not None and first.rerolls_rest:
-            parts.append(f"any other mods (step 1, {recipe.steps[0].action}, rolls them anew)")
-        else:
-            parts.append("no other mods" if s.other_mods == "none" else s.other_mods)
+    other = other_mods_words(recipe)
+    if other:
+        parts.append(other)
     return f"Buy: {', '.join(parts)}. Price {s.price:,.2f} c."
+
+
+def other_mods_words(recipe: ShortRecipe, rerolled: bool = False) -> str:
+    """What the start item holds beside the mods the Buy line names, in words; "" for a plain Normal item. `rerolled`: the caller knows
+    step 1 rolls them anew (the route page reads it from the full plan's start row, #2260)."""
+    s = recipe.start
+    if s.as_listed:
+        return "as listed (the recipe does not look at what else the listing holds)"
+    if s.rarity == "normal" and not s.fractured:
+        return ""
+    first = recipe.steps[0].guarantee if recipe.steps else None
+    if s.other_mods == "none" and (rerolled or (first is not None and first.rerolls_rest)):
+        return f"any other mods (step 1, {recipe.steps[0].action}, rolls them anew)"
+    return "no other mods" if s.other_mods == "none" else s.other_mods
+
+
+STOCK_HEAD = "Stock up: a craft takes on average"
+
+
+def units_words(units: float) -> str:
+    """A count of goods to three figures, as the route page's shopping list says it: 1,580, 18.8, 9.53."""
+    r = float(f"{units:.3g}")
+    return f"{r:,.0f}" if r >= 100 else f"{r:g}"
+
+
+def stock_line(recipe: ShortRecipe) -> str:
+    """The goods the recipe takes in a craft on average, in one line (#2260: the bulk currency to stock); "" where the planner gave none."""
+    if not recipe.stock:
+        return ""
+    # a price's own caveat (a stand-in, a vendor recipe's share, no market count) beside the count; its age is the stale-price line's
+    marks = {p.name: tuple(m for m in p.marks if not re.match(r"price of \d{4}-\d\d-\d\d", m)) for p in recipe.prices}
+    said = [f"{units_words(u)} {g}" + (f" (its price is approximate: {'; '.join(marks[g])})" if marks.get(g) else "") for g, u in recipe.stock]
+    return f"{STOCK_HEAD} about " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]) + "."
 
 
 def _numbers(ns: Sequence[int]) -> str:
@@ -346,6 +391,8 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
         L.append(f"- {f.goal} (the last step, after the mods)")
     L.append("")
     L.append(_start(recipe))
+    if stock_line(recipe):
+        L.append(stock_line(recipe))
     if recipe.start_over is not None:
         o = recipe.start_over
         then = f"the table of phase {_table_of(recipe, o.then).phase}" if _table_of(recipe, o.then) is not None else f"the lines of step {o.then}"
@@ -528,7 +575,8 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     if rare:
         L.append(f"- very rare, under {percent(RARE_CHANCE)} a use each: " + "; ".join(t for _, t in rare))
     if s.refused is not None:
-        L.append(f"- if the game refuses {s.action} on the item -> {_to(s.refused.to, s.number, recipe)} ({s.refused.times:.2f} times a craft)")
+        why = f": {'; or '.join(s.refused.why[:3])}" if s.refused.why else ""
+        L.append(f"- if the game refuses {s.action} on the item{why} -> {_to(s.refused.to, s.number, recipe)} ({s.refused.times:.2f} times a craft)")
     return L
 
 

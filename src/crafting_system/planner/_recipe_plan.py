@@ -411,6 +411,37 @@ class PlanWorld:
         named = any(resource not in action for resource, *_ in o.parts)  # a bench craft paid in Divine or Chaos Orbs: its label names none
         return " and ".join(parts) if len(parts) > 1 or stand or named else ""
 
+    def refusal(self, state, action: str) -> str:
+        """Why the game refuses `action` on `state`, in the action's own words (its `NotApplicableError`), a mod id in them said as the mod's
+        line (#2260); "" where it does not refuse it or says nothing."""
+        o = self.offers.get(action)
+        if o is None:
+            return ""
+        try:
+            offer_action(self.plan.abstraction, o, state, self.plan.start)
+        except NotApplicableError as error:
+            return re.sub(r"\b[A-Za-z_][A-Za-z0-9_]{5,}\b", lambda m: _first_line(mod_words_of(self.data, m.group(0))) if m.group(0) in self.data.mods else m.group(0), str(error))
+        except Exception:  # noqa: BLE001  (a reason is words for the player; a model gap is said elsewhere)
+            return ""
+        return ""
+
+    def parts_of(self, action: str) -> tuple[tuple[str, float], ...]:
+        """What one use of `action` (a step's or a finish's) takes, unit by unit: (goods, count) of each part, goods paid as another
+        resource said as the goods (#2135 c), as the full plan's shopping list counts them; () for an action that takes nothing."""
+        o = self.offers.get(action)
+        if o is None:
+            o = next((f.priced for f in self.plan.finish_steps if f.label == action), None)
+        if o is None:
+            return ()
+        stand = self._stand_ins(o) if hasattr(o, "offer") else {}
+        out: dict[str, float] = {}
+        for resource, count, _, _ in o.parts:
+            if resource in stand:
+                out[stand[resource].goods] = out.get(stand[resource].goods, 0.0) + float(stand[resource].count)
+            else:
+                out[resource] = out.get(resource, 0.0) + float(count)
+        return tuple(out.items())
+
     def _prices(self) -> dict:
         pf = self.plan.prices
         by: dict = {}

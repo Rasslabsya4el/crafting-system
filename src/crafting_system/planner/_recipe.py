@@ -483,6 +483,7 @@ class Otherwise:
 class Refused:
     to: str | int
     times: float  # a craft
+    why: tuple[str, ...] = ()  # the game's reasons for the refusal on the items refused there, most frequent first (the action's own words, #2260)
 
 
 @dataclass(frozen=True)
@@ -615,6 +616,9 @@ class ShortRecipe:
     restart_wipe: tuple[str, ...] = ()  # what a start over takes where it wipes the item in hand (a given start, #1691, #2176): its orbs;
     # () where a start over buys a new start item
     restart_price: float = math.inf  # a start over's price (the orbs of the wipe, or the start item bought again)
+    # the goods the recipe takes in a craft on average, every step, start over and finish counted, as (goods, units), most units first
+    # (#2260: the bulk currency to stock, the recipe's own count, not the full plan's); () where the world cannot say what a use takes
+    stock: tuple[tuple[str, float], ...] = ()
 
     def flag_name(self, flag: str) -> str:
         return dict(self.flag_names).get(flag, flag)
@@ -1469,6 +1473,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
     bfs = [j for j in bfs if j in reached]
     N = solved.N
     uses = defaultdict(float); spend = defaultdict(float); refused_times = defaultdict(float)
+    refused_at = defaultdict(lambda: defaultdict(float))  # per step: the items refused there, with their visits a craft
     line_flow = defaultdict(float); done_flow = defaultdict(float); entries = defaultdict(float)
     arrivals = defaultdict(lambda: defaultdict(float))
     arrivals[draft.start_step][("start", None)] += 1.0
@@ -1478,6 +1483,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         n = float(N[i])
         if w.nodes[w.node_of[i]].kind == "refused":
             refused_times[j] += n
+            refused_at[j][s] += n
         else:
             uses[j] += n
             spend[j] += n * w.cost[i]
@@ -1599,7 +1605,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             ow = Otherwise(to_of(st.otherwise, j), line_flow[("otherwise", j)] / u if u else 0.0, seen, not_all, common,
                            _then_has(took, looks_in[j], tuple(seen) + (common if not_all else ())),
                            _lost(took, looks_in[j], tuple(seen) + (common if not_all else ())))
-        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j])
+        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j], _refusal_reasons(world, st.action, refused_at[j]))
         arr = []
         for a, f in sorted(arrivals[j].items(), key=lambda kv: -kv[1]):
             if a[0] == "start":
@@ -1669,6 +1675,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             rows.append((s.number, s.action, looks_in[j], came, any(a.source == "start over" for a in s.arrivals)))
         finder = _finder(rows)
     flags = sorted({g.value for st in out_steps for g in _all_signs(st) if g.kind == FLAG})
+    stock = _stock(world, out_steps, start_over)
     priced = [s.action for s in out_steps] + ([a for a in start_over.actions] if start_over else [])
     return ShortRecipe(
         flag_names=tuple((f, world.flag_words(f)) for f in flags),
@@ -1677,7 +1684,46 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         price_day=world.price_day, prices=world.prices_of(priced + [f.action for f in world.finish]), outline=outline, finder=finder,
         normalised=tuple(notes), catches_cap=catches, signs_cap=signs, phases=tuple(phases), start_over=start_over,
         price_words=str(getattr(world, "price_words", "") or ""), tables=tuple(tables),
-        restart_wipe=tuple(getattr(world, "restart_wipe", ()) or ()), restart_price=float(world.restart_price))
+        restart_wipe=tuple(getattr(world, "restart_wipe", ()) or ()), restart_price=float(world.restart_price), stock=stock)
+
+
+REASON_ITEMS = 24  # the refused items of a step whose reasons are asked, the most visited first (a bound of the work, not of the reasons)
+
+
+def _refusal_reasons(world: RecipeWorld, action: str, refused: Mapping) -> tuple[str, ...]:
+    """Why the game refuses `action` on the items a step meets and refuses (`refused`: item -> visits a craft), in the action's own words
+    (`world.refusal`), each said once, the most visited first; () where the world cannot say."""
+    refusal = getattr(world, "refusal", None)
+    if refusal is None or not refused:
+        return ()
+    weight: dict[str, float] = {}
+    for state, n in sorted(refused.items(), key=lambda kv: -kv[1])[:REASON_ITEMS]:
+        why = refusal(state, action)
+        if why:
+            weight[why] = weight.get(why, 0.0) + n
+    return tuple(sorted(weight, key=lambda why: -weight[why]))
+
+
+def _stock(world: RecipeWorld, steps: Sequence[RecipeStep], start_over: StartOver | None) -> tuple[tuple[str, float], ...]:
+    """The goods the recipe takes in a craft on average (`ShortRecipe.stock`): each step's uses, each start over and each finish's uses
+    times what one use takes (`parts_of`, the world's); () where the world does not say what a use takes."""
+    parts_of = getattr(world, "parts_of", None)
+    if parts_of is None:
+        return ()
+    units: dict[str, float] = {}
+
+    def add(action: str, uses: float) -> None:
+        for goods, count in parts_of(action):
+            units[goods] = units.get(goods, 0.0) + count * uses
+
+    for s in steps:
+        add(s.action, s.uses)
+    if start_over is not None:
+        for action in start_over.actions:
+            add(action, start_over.uses)
+    for f in world.finish:
+        add(f.action, f.uses)
+    return tuple(sorted(((g, u) for g, u in units.items() if u > 0), key=lambda gu: -gu[1]))
 
 
 def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved: _Solved, to_of, num: Mapping) -> PhaseTable | None:
