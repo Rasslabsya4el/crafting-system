@@ -3107,15 +3107,23 @@ class _View:
         held = [i for i in leaves if any(state.status[i] is Status.PASSING for state in landing)]
         if not held:
             return None
-        names = " and ".join(self.leaf_text(i) for i in held)
         if self._kind(action) == "unveil":
+            names = " and ".join(self.leaf_text(i) for i in held)
             return (
                 f"{names} exists only as an unveiled mod: no orb, essence or beast adds it, only this Unveil does; the ordinary mod of the same "
                 "family that an Exalted or a Veiled Chaos Orb rolls takes the same place and blocks it (the game data)"
             )
+        # where the items that hold it got it, as the plan has it (#2210): from an Unveil step of the plan, from the item the route starts from,
+        # or both; a plan with neither says nothing (R03's research plan read "from the Unveil" with no Unveil step: the item was given holding it)
         unveils = [other.number + 1 for other in self.flow.steps if other.action is not None and self._kind(other.action) == "unveil"]
-        where = f" (step {unveils[0]})" if unveils else ""
-        return f"an item here that holds {names} already had it from the Unveil{where}: this step never adds it, only the Unveil does"
+        held = [i for i in held if unveils or self.plan.start.status[i] is Status.PASSING]
+        if not held or all(state.status[i] is Status.PASSING for state in (*step.states, *landing) for i in held):
+            return None  # every item comes here holding it and leaves holding it: on this plan the step neither adds nor removes it
+        names = " and ".join(self.leaf_text(i) for i in held)
+        sources = [f"the Unveil (step {unveils[0]})" if unveils else "", "the item the route starts from" if any(self.plan.start.status[i] is Status.PASSING for i in held) else ""]
+        source = " or ".join(part for part in sources if part)
+        only = "only the Unveil does" if unveils else "no step of this plan adds it"
+        return f"an item here that holds {names} already had it from {source}: this step never adds it, {only}"
 
     def bench_not_matron_note(self, action: Action, step: Step) -> str | None:
         """At a bench craft of a metamod the Wild Bristle Matron could add (#1743, rule 3): why the plan pays the bench here."""
