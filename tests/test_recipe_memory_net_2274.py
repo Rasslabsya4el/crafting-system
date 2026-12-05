@@ -73,3 +73,18 @@ def test_the_pace_asks_by_count_and_by_time(monkeypatch):
     clock[0] += _recipe.MEMORY_ASK_SECONDS
     assert pace.due()  # by time, between two counts
     assert not pace.due()  # asked: the time is counted again from here
+
+
+def test_the_solve_starts_only_under_the_share_and_the_search_says_why_it_stopped(monkeypatch):
+    """The process already holds more than 85% of the net when the plan's own routing is to be priced: the solve (`_recipe._solve`, whose
+    arrays and factors no pace can stop once begun) is not started, and the search stops with its sentence and the note of the stop."""
+    from crafting_system.cli._recipe_text import recipe_text
+
+    monkeypatch.setattr(parallel, "own_mb", lambda under=None: 90.0)  # 90 MB of a 100 MB net: past the share from the start
+
+    r = recipe_beside(four_fixes(), catches=3, memory_mb=NET)
+
+    assert isinstance(r, NoShortRecipe) and r.reason == "too large for the memory limit (100 MB)"
+    assert "the search stopped: too large for the memory limit (100 MB)" in r.searched
+    assert "What the search did:" in recipe_text(r)
+    assert not any("the plan's own routing, one step per action" in line for line in r.searched)  # the seed walk (it asks no net) was not priced
