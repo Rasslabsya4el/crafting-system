@@ -594,6 +594,8 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
 _TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
 # what the plan guarantees on every item a step is used on, where the action needs it (#1718: readers took R13's Fracturing Orb and R11's bench
 # craft for illegal steps, though no item the plan sends there breaks the rule)
+FRACTURING_ORB = "Fracturing Orb"
+FRACTURE_MIN_MODS = 4  # claim fracturing_orb.needs_four_mods, as the step's own words above say it (no concrete action is read outside `actions`)
 FRACTURE_MET = "Every item that comes here holds {held} mods (the orb needs at least {need}) and no fractured mod."
 BENCH_JOINED = "; every item that comes here has a free one."
 ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix for the mod it adds."
@@ -4038,18 +4040,15 @@ class _View:
         steps illegal as written, though the plan only sends items that meet the rule; a bench craft's free slot is said on its own line,
         `BENCH_JOINED`, and an added mod's room by `ROOM_FOR_ONE`). Empty where the items are not known mod by mod or the rule does not hold
         on all of them."""
-        from crafting_system.actions.fracture import MIN_MODS, FracturingOrb
-
-        action = priced.offer.action
         states = list(step.states)
         if not states or not self.reader.tracked:
             return []
-        if isinstance(action, FracturingOrb):
+        if priced.label == FRACTURING_ORB:
             counts = [len(state.slots) + len(state.fractured) for state in states]
-            if min(counts) >= MIN_MODS and not any(state.fractured for state in states):
+            if min(counts) >= FRACTURE_MIN_MODS and not any(state.fractured for state in states):
                 low, high = min(counts), max(counts)
                 held = f"{low}" if low == high else f"{low} to {high}"
-                return [FRACTURE_MET.format(held=held, need=MIN_MODS)]
+                return [FRACTURE_MET.format(held=held, need=FRACTURE_MIN_MODS)]
             return []
         return []
 

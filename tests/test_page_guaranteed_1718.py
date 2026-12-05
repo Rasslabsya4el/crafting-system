@@ -17,7 +17,7 @@ from test_cli_route_view import INPUTS, page_of
 from items_support import DATA  # noqa: F401  (the fixture's data loads the rules the toy plans read)
 from listing_support import prices, rare_toy
 
-from crafting_system.actions.fracture import FracturingOrb
+from crafting_system.actions.fracture import MIN_MODS
 from crafting_system.cli import make_plan
 from crafting_system.cli._route_view import BENCH_JOINED, FRACTURE_MET, ROOM_FOR_ONE, _View, route_input
 from crafting_system.prices import PriceEntry
@@ -46,7 +46,13 @@ def _fracture(*counts, fractured=False):
     """`_View.guaranteed_lines` on a Fracturing Orb step whose items hold `counts` mods each."""
     states = [SimpleNamespace(slots=(None,) * n, fractured=(("x",) if fractured else ())) for n in counts]
     fake = SimpleNamespace(reader=SimpleNamespace(tracked=True))
-    return _View.guaranteed_lines(fake, SimpleNamespace(states=states), SimpleNamespace(offer=SimpleNamespace(action=FracturingOrb())))
+    return _View.guaranteed_lines(fake, SimpleNamespace(states=states), SimpleNamespace(label="Fracturing Orb"))
+
+
+def test_the_page_s_minimum_is_the_orb_s():
+    from crafting_system.cli._route_view import FRACTURE_MIN_MODS
+
+    assert FRACTURE_MIN_MODS == MIN_MODS
 
 
 def test_a_fracturing_orb_step_says_the_mods_its_items_hold_where_every_one_meets_the_rule():
