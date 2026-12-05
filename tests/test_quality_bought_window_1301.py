@@ -109,3 +109,23 @@ def test_a_given_belt_is_the_item_it_is_and_its_catalysts_are_counted_at_its_own
     assert plan.quality_finish.counted_at is None
     assert plan.quality_finish.uses == expected_catalysts(86, 16)
     assert plan.total_mean == pytest.approx(float(expected_catalysts(86, 16)) * CATALYST, rel=1e-12)  # 11.58 x 1.5
+
+
+def test_a_start_option_bought_at_another_level_is_counted_over_the_window_of_its_own_level():
+    # a start option of the planner's own (a base row of item level 84 for a target of 86, `planner._starts`: the target keeps its level, the
+    # start item has the option's) is searched from its own level, so its window is that of item level 84, never the target's 86-100. In the
+    # fixture data a belt's pool is the same from 84 to 100, so the window is 84-100: the levels counted start at 84 (one item per gain law)
+    # and take in 85, which the target's window leaves out; the dearest is still 95. Where the pool of 84 is one level (the real belt data),
+    # the window is 84 alone and the catalysts are counted at 84.
+    import dataclasses
+
+    from crafting_system.planner._quality_finish import bought_levels, plan_quality_finish
+    from crafting_system.targets.start_buy import item_level_window
+
+    target = _belt("bought")
+    option = dataclasses.replace(target, start_item=target.start_item.changed(D, item_level=84))
+    assert item_level_window(D, dataclasses.replace(target, item_level=84)) == (84, 100)
+    levels = [item.item_level for item in bought_levels(D, option)]
+    assert levels[:3] == [84, 85, 86] and levels[-1] == 95
+    finish = plan_quality_finish(D, option, _prices())
+    assert finish.counted_at == 95 and finish.uses == 16

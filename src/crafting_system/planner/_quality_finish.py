@@ -28,7 +28,7 @@ catalyst, its mean number of uses and cost, and the total with the mods.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from crafting_system.abstraction import Goal
@@ -224,12 +224,13 @@ def bought_levels(data: GameData, target: Target) -> tuple[Item, ...]:
     start = target.start_item
     if target.start is not StartKind.BOUGHT:
         return (start,)
-    try:
-        low, high = item_level_window(data, target)
-    except StartBuyError:
+    try:  # the window of the start item's own level: a start option bought at another level than the target's (a base row of item level 84
+        # for a target of 86, `_starts`) is searched from its level, and a base row of one exact level is a window of that level alone
+        low, high = item_level_window(data, replace(target, item_level=start.item_level))
+    except (StartBuyError, ValueError):
         return (start,)
     found, laws = [start], {gain_law(start.item_level)}
-    for level in range(max(low, start.item_level), high + 1):
+    for level in range(low, high + 1):
         law = gain_law(level)
         if law in laws:
             continue
