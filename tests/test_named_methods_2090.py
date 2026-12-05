@@ -3,7 +3,7 @@
 A run's methods setting (`PlanSettings.methods`, `--methods`, the site's `methods.allowed`) may leave methods out; a reference craft may name
 its guide's own methods in its data (`BenchmarkRoute.methods = GUIDE_METHODS`), as the owner allowed for the guide's hints on 2026-12-04.
 Either way the answer lists what was left out ("Not offered", "Offered only as named") and is never said proved: it is proved, at most, over
-the methods the run was asked to use, and its proof sentence counts their crafts, never "all the crafts this planner can use on this item"
+the methods the run was asked to use, and its proof sentence says "every method this run was asked to use", never "every method offered on this item" (#2147: no count of crafts)
 (OR-59). The small world is the fixture belt of `test_planner_blocking_crafts`: an Exalted Orb reaches the top Life prefix, two bench
 filler crafts do not. R12's fixture stands for a reference whose guide names one action.
 """
@@ -131,8 +131,8 @@ def test_a_named_run_whose_search_finished_with_an_unusable_plan_says_it_finishe
     assert f"No cheaper plan exists among {ASKED}" in error.words.sentence
     assert "ran out of time" not in error.words.sentence and "this planner can use on this item" not in error.words.sentence
     answer = no_plan_answer(error, _target(tmp_path, data))
-    assert "the crafts of the methods this run was asked to use" in answer.said
-    assert any("The search finished over the crafts of the methods this run was asked to use" in line for line in answer.why)
+    assert "every method this run was asked to use" in answer.said  # named as the proof sentence names it (#2147)
+    assert any("The search finished over every method this run was asked to use" in line for line in answer.why)
 
 
 def test_r17_names_its_guide_s_fourteen_methods():

@@ -97,8 +97,8 @@ def test_each_change_is_offered_only_where_it_is_true(monkeypatch):
     proved.wanted = (dataclasses.replace(RESIST, side=None),)
     answer = no_plan_answer(_through_entry(monkeypatch, proved), _target())
     assert answer.to_do == () and not answer.longer
-    assert answer.said.startswith("No usable plan: the cheapest plan among the crafts this planner can use on this item would need about 1,368,925 uses")
-    assert any(line.startswith("The search finished over the crafts this planner can use") for line in answer.why)
+    assert answer.said.startswith("No usable plan: the cheapest plan among every method offered on this item would need about 1,368,925 uses")
+    assert any(line.startswith("The search finished over every method offered on this item") for line in answer.why)
     # a prefix or suffix, but the start item already holds a fractured mod: no fractured base is offered
     proved.wanted = (RESIST, FORCED)
     to_do = "\n".join(no_plan_answer(_through_entry(monkeypatch, proved), _target(fractured=True)).to_do)
