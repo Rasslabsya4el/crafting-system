@@ -120,7 +120,7 @@ def player_top(view, rows) -> PlayerTop:
             against = proof_words(plan, view.inp.guide, recorded=view.inp.guide_recorded, completed=view.inp.guide_completed).against.strip()
             if against:
                 short.append("Against the guide: " + against)
-    path = usual_path(rows)
+    path = usual_path(rows, imprint_ways(view))
     if path:
         short.append(path)
     facts: list[tuple[str, tuple[str, ...]]] = []
@@ -261,19 +261,97 @@ def _way(outcome) -> tuple:
     return (outcome.to, outcome.place if outcome.to is None else "")
 
 
-def usual_path(rows) -> str:
+@dataclass(frozen=True)
+class ImprintWays:
+    """What the usual path needs of a plan that imprints (#1758): the rows that make an imprint (`made`) and that restore one
+    (`restores`), whether the item holds one imprint at most (`one_held`), and per row and per whether the item holds an imprint, the
+    shares of its ways on (`ways[(row, held)]`: `(to, "")` for a step (the first finish step where the mods are made and the plan has
+    finish steps), `(None, "done")` for the finished item, `(row, AGAIN)` for a use
+    that stays), weighed over the items a use leaves that hold an imprint or not. The rows that make or restore an imprint have none:
+    their way on is the row's own."""
+
+    made: frozenset[int]
+    restores: frozenset[int]
+    one_held: bool
+    ways: dict[tuple[int, bool], dict[tuple, float]]
+
+
+AGAIN = "use it again"
+
+
+def imprint_ways(view) -> ImprintWays | None:
+    """`ImprintWays` of the page's plan, from its steps (`view.flow`); None for a plan that makes no imprint."""
+    made, restores, held_counts = set(), set(), set()
+    moves = {}
+    for step in view.flow.steps:
+        if step.action is None or step.action.label in (RESTART, DRAW_LABEL):
+            continue
+        move = view.plan.offer_of(step.action).offer.action.imprint_move()
+        if move is None:
+            continue
+        moves[step.number] = move
+        (restores if move.restore else made).add(step.number + 1)
+        if not move.restore:
+            held_counts.add(move.held)
+    if not made:
+        return None
+    # the finished mods go on to the finish steps where the plan has any, as the row's own list says (`_View.outcomes`)
+    finish = getattr(view, "finish_row", None)
+    done = (finish, "") if finish is not None else (None, "done")
+    ways: dict[tuple[int, bool], dict[tuple, float]] = {}
+    for step in view.flow.steps:
+        if step.action is None or step.number in moves or step.action.label == RESTART:
+            continue
+        if any(len(edge.shares) != len(edge.states) for edge in step.edges):  # no per-item shares: the ways as the page lists them
+            continue
+        for edge in step.edges:
+            if edge.kind == "goal" or edge.to is None:
+                key = done
+            elif edge.to == step.number:
+                key = (step.number + 1, AGAIN)
+            else:
+                key = (edge.to + 1, "")
+            for state, share in zip(edge.states, edge.shares):
+                held = bool(getattr(state, "imprints", ()))
+                at = ways.setdefault((step.number + 1, held), {})
+                at[key] = at.get(key, 0.0) + share
+    # a restart keeps what the item holds of imprints as the planner holds them (its landings keep them): the path's item keeps its state
+    return ImprintWays(frozenset(made), frozenset(restores), held_counts == {1}, ways)
+
+
+def usual_path(rows, imprints: ImprintWays | None = None) -> str:
     """The chain of steps an item most often takes (rule H3): from step 2, each step's commonest way on (a step most uses of which stay is
-    "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps."""
+    "again and again"), until the item is done or comes back to a step already named. "" for a page of few steps.
+
+    A plan that imprints (`imprints`, #1758): the item holds no imprint until the path passes a step that makes one, and none after a
+    restore where the item holds one at most; at each step the commonest way on is the one of the items that hold an imprint or not as
+    the path's item does, so the path never sends the item to restore an imprint it was not given yet. A step is named again when the
+    item comes back holding an imprint where it held none (or the other way): "back to" a step is to it with the item as it was there."""
     if len(rows) <= USUAL_PATH_STEPS:
         return ""
     by_number = {row.number: row for row in rows}
-    parts, seen, number = [], set(), 2
-    while number in by_number and number not in seen:
-        seen.add(number)
+    parts, seen, number = [], {}, 2
+    knowns: list[dict | None] = []  # per step named, the ways of its items as the path's item holds an imprint or not (None: the row's list)
+    held: bool | None = False if imprints is not None else None
+    while number in by_number and (number, held) not in seen:
+        seen[(number, held)] = len(parts)
         row = by_number[number]
-        stay = math.fsum(outcome.chance for outcome in row.outcomes if outcome.place == "use it again")
-        onward = [outcome for outcome in row.outcomes if outcome.place != "use it again"]
+        known = imprints.ways.get((number, held)) if imprints is not None and held is not None else None
+        if known and math.fsum(known.values()) > 0:
+            whole = math.fsum(known.values())
+            stay = math.fsum(share for (to, place), share in known.items() if place == AGAIN) / whole
+            ways = {way: share for way, share in known.items() if way[1] != AGAIN}
+        else:
+            stay = math.fsum(outcome.chance for outcome in row.outcomes if outcome.place == AGAIN)
+            ways = None
+        knowns.append(known if ways is not None else None)
+        onward = [outcome for outcome in row.outcomes if outcome.place != AGAIN]
         parts.append(f"{number}" + (" again and again" if stay >= 0.5 else ""))
+        if imprints is not None:  # the step's own move of the imprint: made, or restored and so used up
+            if number in imprints.made:
+                held = True
+            elif number in imprints.restores:
+                held = False if imprints.one_held else None
         if not row.outcomes:
             target = onward_link(row)
             if target is None:  # no way on that the page shows: the path stops here, with no arrow it could not resolve (#1753)
@@ -282,29 +360,31 @@ def usual_path(rows) -> str:
             continue
         if not onward:
             break
-        # the commonest result is the way on most uses take, summed over the list lines that go there (crafter on R17: step 5 sent 53% of
-        # its uses to step 11 over many lines and 43% to step 8, yet its single largest line, to step 8, named the arrow)
-        ways: dict[tuple, float] = {}
-        for outcome in onward:
-            ways[_way(outcome)] = ways.get(_way(outcome), 0.0) + outcome.chance
-        way = max(ways, key=lambda key: ways[key])
-        best = next(outcome for outcome in onward if _way(outcome) == way)
-        if best.to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
-            if best.place == "done":
+        if ways is None:
+            # the commonest result is the way on most uses take, summed over the list lines that go there (crafter on R17: step 5 sent 53%
+            # of its uses to step 11 over many lines and 43% to step 8, yet its single largest line, to step 8, named the arrow)
+            ways = {}
+            for outcome in onward:
+                ways[_way(outcome)] = ways.get(_way(outcome), 0.0) + outcome.chance
+        if not ways:
+            break
+        to, place = max(ways, key=lambda key: ways[key])
+        if to is None:  # no link: "done" only when the result is the end; another line with no link ends the path unsaid (#1753)
+            if place == "done":
                 parts.append("done")
             break
-        number = best.to
+        number = to
     else:
-        if number in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
+        if (number, held) in seen:  # the walk came back to a step it named: "back to" that step, the arrow its link shows
             parts.append(f"back to {number}")
     said = "Usual path: steps " + " → ".join(parts) + "."
     if parts and parts[-1].startswith("back to "):  # a loop of commonest results never ends by itself: say what leaves it (crafter on R17)
-        start = int(parts[-1].removeprefix("back to "))
-        loop = [by_number[int(part.split()[0])] for part in parts[[p.split()[0] for p in parts].index(str(start)):-1]]
+        first = seen[(number, held)]
+        loop = [by_number[int(part.split()[0])] for part in parts[first:-1]]
         ends = [row.number for row in rows if row.final]
         last = f" The item is finished at step{'s' if len(ends) > 1 else ''} {_names([str(n) for n in ends])}." if ends else ""
         # the arrow chain keeps its own sentence before "(The arrows", which the page lint reads (checker): the loop's words come after
-        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop)}.{last}"
+        return said + f" (The arrows follow the commonest result of each step, so this is not the whole play.) The item goes round steps {_names([str(row.number) for row in loop])} until a result takes it out of them{loop_exits(loop, knowns[first:])}.{last}"
     return said + " (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 
 
@@ -312,13 +392,23 @@ LOOP_EXITS_NAMED = 4  # the most ways out of a usual path's loop its line names 
 LOOP_EXIT_SHARE = 0.01  # a way out under this share of the loop's exits is "another step"
 
 
-def loop_exits(loop) -> str:
+def loop_exits(loop, knowns=None) -> str:
     """Where the rarer results of a usual path's loop send the item (crafter on R17: the loop named only the step that finishes the item,
     where almost every exit went to the imprint steps): each step a result outside the loop goes to, by its share of the loop's exits (a
-    result's share of its step's uses times the step's expected uses in a run), commonest first. "" where the loop's rows show no way out."""
+    result's share of its step's uses times the step's expected uses in a run), commonest first. "" where the loop's rows show no way out. `knowns[i]`, where given and not None, are the ways of the items of
+    `loop[i]` that hold an imprint or not as the path's item does there (`ImprintWays`, #1758): a share of all the step's uses, read in
+    place of the row's list."""
     inside = {row.number for row in loop}
     weights: dict[str, float] = {}
-    for row in loop:
+    for at, row in enumerate(loop):
+        known = knowns[at] if knowns is not None and at < len(knowns) else None
+        if known is not None:
+            for (to, place), share in known.items():
+                if place == AGAIN or to in inside:
+                    continue
+                where = f"step {to}" if to is not None else FINISHED
+                weights[where] = weights.get(where, 0.0) + share * (row.uses if row.uses else 1.0)
+            continue
         for outcome in row.outcomes:
             if outcome.place == "use it again" or outcome.to in inside:
                 continue
