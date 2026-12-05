@@ -120,3 +120,40 @@ def test_a_mod_over_the_item_level_is_noted_with_the_sources_that_give_it_there(
 
 def test_a_rolling_mod_gets_no_word(data):
     assert start_mod_notes(data, _read(data, "LocalIncreasedAttackSpeed3", "[12]").start_item) == ()
+
+
+BOOTS = """base: Metadata/Items/Armours/Boots/BootsDex11
+item_level: 84
+requirements:
+  - family: IncreasedLife
+start_item:
+  rarity: rare
+  mods:
+    - mod: NecropolisCraftingIncreasedStunThreshold
+      values: [100]
+start: bought
+"""
+
+
+def test_a_mod_of_a_league_s_own_craft_is_noted_on_the_item_its_tag_names_and_refused_elsewhere(data):
+    """`NecropolisCraftingIncreasedStunThreshold` rolls only on `necropolis_boots`, a tag no base carries: the Necropolis altar put it on
+    boots. A pair of boots holding it can exist (a note); a Sceptre, which has no `boots` tag, cannot hold it (refused)."""
+    target = parse_target(BOOTS, data, source="boots.yaml")
+    (note,) = start_mod_notes(data, target.start_item)
+    assert note.startswith("NecropolisCraftingIncreasedStunThreshold rolls only on items tagged necropolis_boots, a tag no base carries")
+
+    with pytest.raises(TargetError, match=r"sceptre\.yaml:10: start_item\.mods\[0\]: NecropolisCraftingIncreasedStunThreshold cannot be on this item: .*necropolis_boots"):
+        _read(data, "NecropolisCraftingIncreasedStunThreshold", "[100]", fire=False)
+
+
+def test_a_mod_its_weights_bar_on_the_base_names_the_weight_that_bars_it_and_the_first_bad_line_is_said(data):
+    """`IncreasedLife3` has the weights `fishing_rod 0, weapon 0, default 1000`: a Sceptre is tagged `default`, but `weapon` decides first.
+    The refusal names `weapon`, not `default`, and with two refused mods the first in the file is the one said."""
+    text = TARGET.format(base=SCEPTRE, item_level=83, influence="", mod="IncreasedLife3", values="[45]", fire="""
+    - mod: LocalAddedFireDamage11
+      values: [120, 225]""")
+    with pytest.raises(TargetError) as refused:
+        parse_target(text, data, source="sceptre.yaml")
+    words = str(refused.value)
+    assert words.startswith("sceptre.yaml:10: start_item.mods[0]: IncreasedLife3 cannot be on this item: its spawn weights bar it here")
+    assert "`weapon` with weight 0" in words

@@ -1157,10 +1157,10 @@ class _Reader:
         """Refuse a start mod the item cannot hold by the game data (#2256, OR-13), on the mod's own line of the file (`mods` is in the
         file's order). A mod that comes from one source only is read; its note is said with the plan (`start_mod_notes`)."""
         written = [entry.mod_id for entry in mods]
-        for word in start_mod_words(self.data, item):
-            if word.refusal is not None:
-                index = written.index(word.mod_id)
-                self.fail(mod_lines[index], f"start_item.mods[{index}]", word.refusal)
+        refused = sorted((written.index(word.mod_id), word.refusal) for word in start_mod_words(self.data, item) if word.refusal is not None)
+        if refused:  # the first in the file's order
+            index, refusal = refused[0]
+            self.fail(mod_lines[index], f"start_item.mods[{index}]", refusal)
 
     def read_rarity(self, start: LineMap, line: int) -> Rarity:
         allowed = [rarity.value for rarity in Rarity]
