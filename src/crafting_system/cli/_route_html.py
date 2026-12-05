@@ -226,7 +226,7 @@ def _look_cards(at: int, caption: str, looks, chance_text) -> str:
     shown = "".join(card for folded, card in cards if not folded)
     rest = [card for folded, card in cards if folded]
     told = "the rarer kind" if len(rest) == 1 else f"the {len(rest)} rarer kinds"
-    more = f"<details><summary>{escape(f'{told} of result {at}')}</summary>{''.join(rest)}</details>" if rest else ""
+    more = f"<details><summary>{escape(f'{told} of the result of row {at}')}</summary>{''.join(rest)}</details>" if rest else ""
     return head + shown + more
 
 

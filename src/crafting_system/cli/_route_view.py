@@ -5482,7 +5482,7 @@ def _parting(given: RouteSection, shared: dict[int, StepRow], prefix: str) -> di
 
 
 AGAINST_GUIDE = "Against the guide's route"
-START_SPEND = "the start item (row 1 and every restart)"
+START_SPEND = "the start item (step 1 and every restart)"  # "row" names a list row (#2205, crafter)
 SHOWN_DIFFERENCES = 3  # the kinds of step named one by one; the rest is one line
 SAME_COST = 0.01  # under this share of the guide's cost apart, the two routes cost the same and no step is named
 # what was added to the guide's words to price them, said in the block (#1584 point 4; crafter on R04 and R17: no "route file", no "restart")

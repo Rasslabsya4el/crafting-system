@@ -572,7 +572,7 @@ def recipe_guide(recipe: ShortRecipe, saved, game) -> RecipeGuide | None:
                 ours.append(StepRow(len(ours) + 1, "Restart", (), None, "", cost=recipe.mean - spent))
             block = against_guide(tuple(ours), theirs, (recipe.mean, cost), beside.reading)
             if block is not None and block.label == AGAINST_GUIDE:
-                lines = tuple(line.text.replace("this plan", "this recipe").replace(" (row 1 and every restart)", "") for line in block.lines[1:])
+                lines = tuple(line.text.replace("this plan", "this recipe").replace(" (step 1 and every restart)", "") for line in block.lines[1:])
         except Exception:  # noqa: BLE001  (the lines are for the comparison only: without them the two costs are said alone)
             lines = ()
     return RecipeGuide(name, cost, beside.reading, recorded, lines, beside.refused)
