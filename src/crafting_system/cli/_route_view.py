@@ -82,7 +82,7 @@ from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity, Side
+from crafting_system.items import ExplicitMod, Item, Rarity, Side
 from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
 from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
@@ -4061,11 +4061,39 @@ class _View:
         found = [[kind[0], kind[1], kind[2], part, math.fsum(landing.get(state, (0.0, None))[0] for state in part), kind[5]] for part in parts.values()]
         return sorted(found, key=lambda each: -each[4])
 
+    def finished_start(self) -> Item:
+        """The start item with the fractured mods every finished item holds and it does not: what the goal card ("What you are making") and the
+        finished card draw the target on. `card_of_target` marks a wanted mod "fractured" where the item it is given holds it fractured (its
+        fractured-start rule, #895); a mod the route fractures itself (R04's Pierce, by the Fracturing Orb) is held fractured by every finished
+        item, and the goal card drew it plain (#1800, t1718's read of R04). A fractured mod only some finished items hold is no fact of the
+        finished item and is not added; one the plan holds by a family type, not by its mod, has no text to add."""
+        if "_finished_start" in self.__dict__:
+            return self.__dict__["_finished_start"]
+        finished = [state for step in self.flow.steps for edge in step.edges if edge.kind == "goal" for state in edge.states]
+        start = self.start_item
+        common = set.intersection(*(set(state.fractured) for state in finished)) if finished else set()
+        held = {mod.mod_id for mod in start.fractured_mods}
+        added = []
+        leaves = self.ab.goal.leaves
+        for entry in sorted(common, key=lambda entry: (entry.mod_id, entry.contribution)):
+            mod = self.data.mods.get(entry.mod_id)
+            met = [i for i, status in enumerate(entry.contribution) if status is Status.PASSING]
+            # only a leaf that asks this one mod: a fractured mod of a family the plan holds by name keeps one id for the family (`_kinds`),
+            # which is no tier a player holds (R12's fractured Lightning Resistance T7 read as T8 by its first id), so it is not drawn
+            if mod is None or entry.mod_id in held or not met or any(leaves[i].mod_ids != frozenset({entry.mod_id}) for i in met):
+                continue
+            added.append(ExplicitMod(entry.mod_id, tuple(stat.max for stat in mod.stats), fractured=True))
+            held.add(entry.mod_id)
+        # an unopened listing holds no mod (#640): the card reads only the mods held fractured, never whether the item was opened
+        found = replace(start, mods=(*start.mods, *added), unopened=False) if added else start
+        self.__dict__["_finished_start"] = found
+        return found
+
     def finished_card(self) -> ItemCard:
         """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
         if "_finished_card" not in self.__dict__:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked)
+            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked)
         return self.__dict__["_finished_card"]
 
     def finished_or(self, card: ItemCard | None) -> ItemCard:
@@ -5075,7 +5103,7 @@ class _View:
             for title, group in grouped(limits)
         )
         asked = getattr(plan, "asked_target", plan.target)  # the target as asked, its quality and implicit wishes with it (#1234)
-        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
+        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
 
 
 def _leaf_count(node) -> int:
