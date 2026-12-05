@@ -585,16 +585,27 @@ def _seconds(figure: str) -> str:
 
 
 def searched_kinds(view) -> set[str]:
-    """The methods offered that the search checked to the end, by their game names: those of the batches that finished (`BATCH_FINISHED`), or every
-    method offered of a single search that ended on its own (a stopped one proves none); empty for a given route."""
+    """The crafts offered, other than the plan's own, that the search checked to the end, by their game names: those of the batches that
+    finished (`BATCH_FINISHED`), or every craft offered of a single search that ended on its own (a stopped one proves none); empty for a
+    given route. A batch names its crafts by their labels (an essence, a bench craft, "Pick 1"): a craft the plan's steps use, or a pick
+    the plan joins into its unveil, is the plan's own and not named (#1521)."""
     proof = view.proof
     if proof is None:
         return set()
     if proof.rounds:
-        return {method_name(kind) for record in proof.rounds if record.status in BATCH_FINISHED for kind in record.kinds}
-    if proof.how not in (EXACT, PROVED_WITHIN):
+        labels = [label for record in proof.rounds if record.status in BATCH_FINISHED for label in record.kinds]
+    elif proof.how in (EXACT, PROVED_WITHIN):
+        labels = [offer.label for offer in view.plan.offers]
+    else:
         return set()
-    return {method_name(kind) for offer in view.plan.offers if (kind := getattr(offer.offer, "kind", ""))}
+    kind_of = {offer.label: getattr(offer.offer, "kind", "") for offer in view.plan.offers}
+    own = {step.action.label for step in view.flow.steps if step.action is not None}
+    plan_kinds = view.plan_kinds()
+    return {
+        method_name(label)
+        for label in labels
+        if label not in own and not (kind_of.get(label, label) == "pick" and "pick" in plan_kinds)
+    }
 
 
 def not_covered(view) -> list[str]:
@@ -633,7 +644,7 @@ def not_covered(view) -> list[str]:
     said = {name.removesuffix(" (other uses than this plan's own)") for name in tried} | set(untried) | used
     searched = sorted(searched_kinds(view) - said)
     if searched:
-        lines.append(f"Other ways, searched to the end: {_names(searched)}.")
+        lines.append(f"Other ways, searched to the end: {_names(searched)}. The plan shown is the best the search found with them too.")
     if tried:
         lines.append(f"Other ways, tried but not fully checked: {_names(tried)}. The plan shown is the best the search found; a plan that uses them may cost less.")
     if untried:

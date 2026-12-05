@@ -50,6 +50,7 @@ from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_trade import buy_step
 from crafting_system.cli._route_view import (
     OPEN_NOTE,
+    RULES_ABOVE,
     AGAINST_GUIDE,
     Branch,
     Outcome,
@@ -1186,8 +1187,11 @@ def test_every_approximate_claim_the_plan_reads_has_its_line_on_the_goal_card_of
     card = {field.label: [line.text for line in field.lines] for field in build_section(route_input(r12_plan), DATA).goal.fields}
 
     assert read, "the Harvest reforge of R12 reads an approximate claim"
-    assert card["Approximate inputs"] == approximate_page_lines(read)
-    assert all(" Source: " in line and "harvest_reforge." not in line for line in card["Approximate inputs"])
+    # each rule printed once, with the steps that read it, in the facts card; the goal card's field points there (#1952)
+    facts = dict(build_section(route_input(r12_plan), DATA).top.facts)["Rules taken on trust"]
+    assert [re.sub(r"^Steps? [\d, and]+: ", "", line) for line in facts] == approximate_page_lines(read)
+    assert card["Approximate inputs"][0] == RULES_ABOVE
+    assert all(" Source: " in line and "harvest_reforge." not in line for line in facts)
 
 
 # --- a page is drawn only from a plan with limits (ticket #550, OR-13) ---------------------------------------------

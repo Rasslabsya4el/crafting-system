@@ -384,13 +384,13 @@ def freed(view, step) -> list[str]:
         if landing and not any(holds(state, kind) for state in landing):
             makers = [other.number + 1 for other in view.flow.steps if other.action is not None and kind in added_crafts(view, other, unasked=False)]
             where = f", crafted in step {makers[0]}" if makers else ""
-            also.append(f"{_hashes(mod_text(view.data.mods[kind]))}{where}, a mod the target asks, on the items that hold it: it is crafted again after")
+            also.append(f"{mod_text(view.data.mods[kind])}{where}, a mod the target asks, on the items that hold it: it is crafted again after")
     for kind in sorted(held):
         if not landing or any(holds(state, kind) for state in landing):
             continue
         makers = [other.number + 1 for other in view.flow.steps if other.action is not None and kind in added_crafts(view, other)]
         where = f" (crafted in step {makers[0]})" if makers else ""
-        said = f"it takes off {_hashes(mod_text(view.data.mods[kind]))}{where}"
+        said = f"it takes off {mod_text(view.data.mods[kind])}{where}"
         if (blocked := blocks(view.data, view.ab.base_id, view.ab.item_level, kind)) and blocked.startswith(FAMILY_LEAD):
             said += f": {blocked.removeprefix(FAMILY_LEAD).split(':')[0]} can be added again"
         lines.append(said)

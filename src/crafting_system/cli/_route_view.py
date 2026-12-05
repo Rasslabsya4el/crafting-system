@@ -130,6 +130,7 @@ UNPRICED = "Start items with no price"  # the goal card's field of the starts th
 # the planner's route, by what it is; how far it is proved the cheapest is the "Proof" field beside it (`_route_proof`, #1161): a plan whose
 # search a net stopped is never called the cheapest
 PLANNER_LABEL = "The planner's plan"
+RULES_ABOVE = "The rules the plan takes on trust are under \"Rules taken on trust\" above, each with the steps that read it."  # #1952: once
 # beside the mean when the plan began as a walk toward the target and a net stopped its search (#1142, OR-33, OR-40): the reader sees at the top
 # that this is a plan that works, not one shown near the best, before he reads the label above or the limit at the end of the card
 NOT_NEAR_BEST = (
@@ -1948,7 +1949,7 @@ class _View:
             # read "with Projectiles Pierce ..." and sent the item to the Fracturing Orb, while Groups B and E parted on the Pierce
             # fractured, so a player holding a fractured Pierce read "go to step 3" and was refused (#1955)
             for c, opposite in pairs:
-                if table.columns[c].key[0] != "fractured" or any(c == chosen for chosen, _ in split) or tests[c][mask].any() or not tests[c].any():
+                if table.columns[c].key[0] != "fractured" or any(chosen in (c, opposite) for chosen, _ in split) or tests[c][mask].any() or not tests[c].any():
                     continue
                 noun = self._player_noun(table.columns[opposite], [states[i] for i in np.flatnonzero(mask)])
                 if not noun.startswith("no "):  # the items hold the mod, not fractured (a stage that lacks it says so already)
@@ -2200,10 +2201,10 @@ class _View:
             if leaf is not None and states:
                 held = {state.status[leaf] is Status.PASSING for state in states}
                 if held == {True}:
-                    return f"{text}, not fractured"
+                    return f"{text} (not fractured)"
                 if held == {False}:
                     return f"no {text}"
-            return f"{text} not fractured, if the item has it"
+            return f"{text} (if there, not fractured)"
         if column.sign == "without":
             if column.noun.startswith(("any of ", "any of: ")):
                 return f"none of {column.noun.removeprefix('any of: ').removeprefix('any of ')}"
@@ -4857,8 +4858,11 @@ class _View:
         success = risk.success_probability.value
         interval = self.inp.interval
         uses = self.named_uses(self.price_uses())  # each price the policy buys with, its source and marks (#616, OR-7, OR-23)
-        if interval is None:  # the rules are said once, under the steps that read them ("Rules taken on trust", `trust_lines`): here the prices (#1952)
-            approximate = approximate_page_lines(tuple(item for item in approximate_inputs(plan, self.inp.policy, self.data, uses) if item.claim.startswith(PRICE_CLAIM)))
+        if interval is None:  # the rules are said once, with the steps that read them ("Rules taken on trust", `trust_lines`): here the prices (#1952)
+            inputs = approximate_inputs(plan, self.inp.policy, self.data, uses)
+            approximate = approximate_page_lines(tuple(item for item in inputs if item.claim.startswith(PRICE_CLAIM)))
+            if any(not item.claim.startswith(PRICE_CLAIM) for item in inputs):
+                approximate.insert(0, RULES_ABOVE)
             rule = ()
         else:  # the claims of every route the interval shows, each with its spread; the plan and its interval come first
             approximate = approximate_page_lines((*interval.approximate_inputs, *price_inputs(uses)))

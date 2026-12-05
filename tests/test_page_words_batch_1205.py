@@ -3,8 +3,8 @@ small hand-worked case. One test (or a few) per ticket; the tickets of the loss 
 
 - #2106: a mod an essence of the route forces that the item may also hold with no essence is one mod: "T1, which the Deafening essence also
   makes", never "T1 or from the Deafening essence" (read as two mods).
-- #1758: a row's "without fractured X" is said by what its items hold: "X, not fractured" (all hold X), "no X" (none do), else "X not
-  fractured, if the item has it"; never "(or not there)", read as "has not X".
+- #1758: a row's "without fractured X" is said by what its items hold: "X (not fractured)" (all hold X), "no X" (none do), else "X (if
+  there, not fractured)"; never "(or not there)", read as "has not X".
 - #1955: a card whose items all hold a wanted mod, some fractured and some not, names it (not "any mod"), with a note that some hold it
   fractured.
 - #1531 / #2125: an unwanted mod's family is named by a member the base can roll, with that member's rolls, not "#".
@@ -72,10 +72,10 @@ def test_a_row_without_a_fractured_mod_is_said_by_what_its_items_hold():
     view = _noun_view(text)
     holds = SimpleNamespace(status=(Status.PASSING, Status.ABSENT))
     lacks = SimpleNamespace(status=(Status.ABSENT, Status.ABSENT))
-    assert _without_fractured(view, text, [holds, holds]) == "+(46-48)% to Cold Resistance, not fractured"
+    assert _without_fractured(view, text, [holds, holds]) == "+(46-48)% to Cold Resistance (not fractured)"
     assert _without_fractured(view, text, [lacks]) == "no +(46-48)% to Cold Resistance"
     mixed = _without_fractured(view, text, [holds, lacks])
-    assert mixed == "+(46-48)% to Cold Resistance not fractured, if the item has it"
+    assert mixed == "+(46-48)% to Cold Resistance (if there, not fractured)"
     assert "(or not there)" not in mixed
 
 
@@ -160,6 +160,23 @@ def test_a_walked_plans_note_carries_no_count_or_stage_share_of_the_search():
     assert "Not proved: that it is near the cheapest plan." in said
 
 
+def test_a_walked_plans_limit_as_the_page_draws_it_says_none_of_the_searchs_words():
+    """#1953 / #2069 through the page's own drawing of a planner limit (`said_line`): the note of a plan the search walked to and stopped."""
+    from crafting_system.cli._route_view import limit_line, said_line
+    from crafting_system.planner import _envelope_plan
+
+    info = _envelope_plan.EnvelopeInfo(
+        exact=False, stopped="the time limit of 23.4776 seconds was reached", lower=0.5, upper=131.02, rounds=6, touched=10, expanded=5,
+        realized=7, candidates=9, keys_missing=0, incumbent=False, first_upper=200.0, bound_keys=246, bound_seconds=10.0, seconds=23.0,
+        peak_mb=None, first_plan=0, reached=1,
+    )  # fmt: skip
+    (limit,) = _envelope_plan.reached_limits(info)
+    said = said_line(limit, limit_line).text
+    for planner in ("steps built this way", "rounds", "23.4776", "the best possible cost", "this search held"):
+        assert planner not in said, (planner, said)
+    assert "until its time ran out" in said and "near the cheapest plan" in said
+
+
 # --- #1518 ----------------------------------------------------------------------------------------------------------------------------
 
 
@@ -187,9 +204,9 @@ def test_a_claim_no_item_reads_is_not_listed():
     kernels = {"one room": {"locked": 1.0}, "two rooms": {"a": 0.5, "b": 0.5}}
     plan = SimpleNamespace(
         offer_of=lambda action: SimpleNamespace(offer=SimpleNamespace(action=offers[action])),
-        abstraction=SimpleNamespace(kernel=lambda state, craft: kernels[state.name], goal=SimpleNamespace(leaves=())),
+        abstraction=SimpleNamespace(kernel=lambda state, craft: kernels[state.name], goal=SimpleNamespace(leaves=()), base_id="Belt"),
     )
-    data = SimpleNamespace(mods={})
+    data = SimpleNamespace(mods={}, base_items={})
     plain = SimpleNamespace(name="one room", slots=(), fractured=(), status=())
     assert unread_claims(plan, [(plain, "matron"), (plain, "divine")], data) == {ODDS, CRAFTED_REROLL_CLAIM, HYBRID_REROLL_CLAIM}
     crafted = SimpleNamespace(name="two rooms", slots=(SimpleNamespace(crafted=True, kind="x"),), fractured=(), status=())
@@ -205,14 +222,21 @@ def test_a_catalysts_side_rule_is_cited_only_by_a_side_catalyst():
 
 
 def test_the_methods_a_finished_batch_searched_are_named():
-    record = lambda status, kinds: SimpleNamespace(status=status, kinds=kinds)  # noqa: E731
+    """R24: the Veiled Exalted Orb, offered and searched to the end, was named in neither list; the plan's own crafts and its picks are not
+    listed as other ways."""
     from crafting_system.cli._route_proof import FINISHED, STOPPED
 
-    offers = (SimpleNamespace(offer=SimpleNamespace(kind="veiled-exalted-orb")), SimpleNamespace(offer=SimpleNamespace(kind="chaos-orb")))
-    proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(record(FINISHED[0], ("veiled-exalted-orb",)), record(STOPPED, ("chaos-orb",))))
-    view = SimpleNamespace(proof=proof, plan=SimpleNamespace(offers=offers))
+    record = lambda status, kinds: SimpleNamespace(status=status, kinds=kinds)  # noqa: E731
+    offer = lambda label, kind: SimpleNamespace(label=label, offer=SimpleNamespace(kind=kind))  # noqa: E731
+    offers = (offer("Veiled Exalted Orb", "veiled-exalted-orb"), offer("Chaos Orb", "chaos-orb"), offer("Pick 1", "pick"), offer("Exalted Orb", "exalted-orb"))
+    view = SimpleNamespace(
+        plan=SimpleNamespace(offers=offers),
+        flow=SimpleNamespace(steps=(SimpleNamespace(action=SimpleNamespace(label="Exalted Orb")),)),
+        plan_kinds=lambda: {"exalted-orb", "pick"},
+    )
+    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(record(FINISHED[0], ("Veiled Exalted Orb", "Pick 1", "Exalted Orb")), record(STOPPED, ("Chaos Orb",))))
     assert searched_kinds(view) == {"Veiled Exalted Orb"}
-    view.proof = dataclasses.replace(proof, rounds=()) if dataclasses.is_dataclass(proof) else SimpleNamespace(how=STOPPED_SEARCH, rounds=())
+    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=())
     assert searched_kinds(view) == set()  # a single search that stopped proves none searched to the end
     view.proof = SimpleNamespace(how=EXACT, rounds=())
     assert searched_kinds(view) == {"Veiled Exalted Orb", "Chaos Orb"}

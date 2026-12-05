@@ -25,7 +25,7 @@ from fractions import Fraction
 from crafting_system.abstraction import CompressedState, Status
 from crafting_system.actions import grants_extra_crafted_slot
 from crafting_system.data import GameData
-from crafting_system.items import Metamod
+from crafting_system.items import Metamod, spawn_weight
 from crafting_system.prices.price_marks import chaos_text, uses_text
 from crafting_system.rules import get_rule, rule_by_id
 from crafting_system.simulator import SampledEstimate
@@ -273,7 +273,13 @@ def _holds_hybrid(plan: Plan, state: CompressedState, data: GameData) -> bool:
     if any(hybrid(slot.kind) for slot in state.slots) or any(hybrid(entry.mod_id) for entry in state.fractured):
         return True
     leaves = plan.abstraction.goal.leaves
-    return any(status is Status.PASSING and any(hybrid(mod_id) for mod_id in (getattr(leaves[i], "mod_ids", None) or ())) for i, status in enumerate(state.status))
+    base = data.base_items.get(plan.abstraction.base_id)
+    tags = base.tags if base is not None else ()
+
+    def rolls_here(mod_id: str) -> bool:  # a hybrid of the leaf's family that this base can roll (R06's belt rolls no Armour hybrid)
+        return hybrid(mod_id) and (base is None or spawn_weight(data.mods[mod_id], tags) > 0)
+
+    return any(status is Status.PASSING and any(rolls_here(mod_id) for mod_id in (getattr(leaves[i], "mod_ids", None) or ())) for i, status in enumerate(state.status))
 
 
 def _one_result(plan: Plan, state: CompressedState, craft) -> bool:
