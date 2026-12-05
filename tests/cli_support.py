@@ -64,8 +64,8 @@ def classic_offers(patch) -> None:
 
 def mods_only(target: Target) -> Target:
     """`target` without its catalyst quality: the mods the search plans, for a test of that search. R13 asks 16% Abrasive quality since #1301
-    made it plannable (a finish after the mods); the suite reads R13 with the methods its file named before #405 (`former_keys`), which name
-    no catalyst, and the 2026-10-31 and 2026-11-10 price files hold no catalyst price, so there the target with its quality is refused."""
+    made it plannable (a finish after the mods), and the 2026-10-31 and 2026-11-10 price files hold no catalyst price, so there the target
+    with its quality is refused."""
     return dataclasses.replace(target, quality=None)
 
 

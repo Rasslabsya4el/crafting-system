@@ -56,8 +56,8 @@ TARGETS = {
     "R13": ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml",  # without its quality: see TARGET_R13
 }
 ROUTES = {"R05": "r05-strength-ring", "R13": "r13-life-resist-belt"}
-# R13 without its 16% Abrasive quality (`tests/real_targets/mods_alone/r13-life-resist-belt.yaml`): these are tests of the mods search; the
-# research model plans no finish, and the suite reads R13 with its former methods, which name no catalyst (`former_keys`)
+# R13 without its 16% Abrasive quality (`tests/real_targets/mods_alone/r13-life-resist-belt.yaml`): these are tests of the mods search, and
+# the research model they are checked against judges the mods alone
 TARGET_R13 = ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"
 TOLERANCE = 1e-9
 

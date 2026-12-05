@@ -33,7 +33,7 @@ FORMER_KEYS: dict[str, tuple[str, ...]] = {
     'examples/targets/r07-minion-wand.yaml': ('Fossils Corroded Fossil + Jagged Fossil + Metallic Fossil + Shuddering Fossil', 'annulment-orb', 'Bench craft Prefixes Cannot Be Changed', 'Bench craft Trigger a Socketed Spell when you Use a Skill, with a 8 second Cooldown / Spells Triggered this way have 150% more Cost', 'remove-crafted-mods', 'veiled-chaos-orb', 'unveil', 'pick'),
     'examples/targets/r08-energy-shield-boots.yaml': ('fossil-set', 'bench-craft'),
     'examples/targets/r09-life-boots.yaml': ('fossil-set', 'bench-craft'),
-    'examples/targets/r13-life-resist-belt.yaml': ('alteration-orb', 'augmentation-orb', 'regal-orb', 'bench-craft', 'remove-crafted-mods'),
+    'examples/targets/r13-life-resist-belt.yaml': ('alteration-orb', 'augmentation-orb', 'regal-orb', 'bench-craft', 'remove-crafted-mods', 'catalyst'),
     'examples/targets/r14-hunter-bow.yaml': ('alteration-orb', 'augmentation-orb', 'regal-orb', 'annulment-orb', 'exalted-orb', 'bench-craft', 'Bench craft Can have up to 3 Crafted Modifiers', 'Bench craft Cannot roll Attack Modifiers', 'remove-crafted-mods'),
     'examples/targets/r17-lightning-talisman.yaml': ('transmutation-orb', 'alteration-orb', 'augmentation-orb', 'regal-orb', 'annulment-orb', 'imprint', 'restore', 'Harvest Add Remove Lightning', 'Bench craft Can have up to 3 Crafted Modifiers', 'Bench craft Prefixes Cannot Be Changed', 'Bench craft Cannot roll Attack Modifiers', 'remove-crafted-mods', 'exalted-orb', 'catalyst'),
     'examples/targets/r20-rf-helmet.yaml': ('Essence of Horror', 'annulment-orb', 'Bench craft Suffixes Cannot Be Changed', 'Harvest Reforge Fire', 'wild-bristle-matron', 'Harvest Reforge Influence'),

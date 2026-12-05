@@ -46,8 +46,8 @@ CLASSIC_OFFERS = True  # tests/conftest.py: this module plans with `cli_support.
 ROOT = Path(__file__).resolve().parents[1]
 # R13's risk takes many minutes at the 2026-07-31 prices (#878): this file keeps the 2026-11-10 prices meanwhile
 PRICES = ROOT / "tests" / "fixtures" / "prices" / "routes-allflame-2026-11-10.json"
-# R13 without its 16% Abrasive quality (the example asks it since #1301): these are tests of the mods search, the suite reads R13 with its
-# former methods, which name no catalyst (`former_keys`), and this price file holds no catalyst price
+# R13 without its 16% Abrasive quality (the example asks it since #1301): these are tests of the mods search, and this price file holds no
+# catalyst price
 TARGET = ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"
 ROUTE = ROOT / "examples" / "routes" / "r13-life-resist-belt.yaml"
 RUNS = 8  # a simulated craft is about 50,000 orb uses and takes 10 s or more here, so --verify gets eight runs
