@@ -16,8 +16,10 @@ A run with a memory net (`memory_net(mb)`, ticket #626, OR-12) reads, while it w
 workers together (`held_mb`): the workers are processes of their own, and a net that read this process alone let four of them take a
 runner's 16 GB while the caller held 0.7 GB. Past the limit the workers are killed and `MemoryNetReached` says so. A reading comes too late
 for what a fork takes at once, though: a forked worker copies the pages of this process as it reads its objects, about 1.6 GB a second, so
-before the workers are forked the net is asked for one copy of this process per worker, and a pool forks only the workers it has room for
-(`fork_room`, #1813).
+before the workers are forked the net is asked for what each worker will hold of its own, and a pool forks only the workers it has room for
+(`fork_room`, #1813). A worker is charged the share of this process that the workers of its kind of pool were measured to hold of their own in
+this process (their private pages, `COPY_SECONDS` after their fork or at the pool's end if sooner), times a margin (`MARGIN`), never under `LEAST_SHARE`, and a full copy before any worker of its
+kind has been measured (#2074). A pool that forks fewer workers than asked says so (`say_to`).
 
 Where `fork` exists (Linux, macOS) the workers are forked, so `args` are inherited and not pickled; elsewhere (Windows)
 they are spawned and `args` are pickled once per worker, which is why the game data's read-only mappings get a pickler
@@ -40,6 +42,7 @@ import gc
 import math
 import multiprocessing
 import os
+import signal
 import sys
 from collections.abc import Callable, Iterable, Sequence
 import time
@@ -54,7 +57,17 @@ ABANDON_SECONDS = 30.0  # the most an abandoned pool waits for its executor's th
 WATCH_SECONDS = 0.5  # how often the wait on the workers reads the memory, or asks the caller's `stop`, while one is watched
 READ_SHARE = 20.0  # a net's question reads the proportional sizes at most once per this many times what the last reading took (`held_mb`, #1252)
 
+MARGIN = 1.5  # a forked worker is charged this many times the most a worker of its kind copied at once (`worker_share`, #2074)
+LEAST_SHARE = 0.20  # and never under this share of this process: what a worker grew to over minutes beside a parent it copied 0.08 to 0.15 of
+VOUCH = 3.0  # a kind's measure vouches for a parent up to this many times the largest it was measured beside; past it the charge is at least:
+AT_ONCE_SHARE = 0.34  # what R14's search copied at once beside 5.3 GB (#1813: six workers took 10.7 GB in 4 s)
+START_SHARE = 1.0  # the share charged before any worker of the pool's kind has been measured: a full copy of this process (#1813)
+SHARE_FROM_MB = 1_024.0  # a worker's share is measured only beside a parent of at least this size: below it a worker's own pages are its interpreter's
+COPY_SECONDS = 10.0  # a pool's workers are measured once: at its first look this many seconds after the fork, or at its end if it lived less
+
 _memory_net: float | None = None  # the limit in MB of the run's memory net (`memory_net`), None when no net is set
+_shares: dict[str, tuple[float, float]] = {}  # kind of pool -> (the largest share a worker of it copied at once, the largest parent it was measured beside)
+_sink: list = [None]  # where a pool that forks fewer workers than asked says so (`say_to`), None: nowhere
 _frozen: list = [0, False]  # how many forked pools of this process hold its objects frozen now, and whether they thaw them when the last closes
 _dear: list = [-math.inf, None, None]  # when a net's question may next read the proportional sizes, the last reading, and the group's figure read with it (`held_mb`)
 
@@ -99,6 +112,17 @@ def _proc_mb(pid: int | str) -> float | None:
         except (OSError, ValueError):
             continue
     return None
+
+
+def private_mb(pid: int | str) -> float | None:
+    """The pages a process holds of its own, in MB (`Private_Clean` and `Private_Dirty` of its `smaps_rollup`: what no other process shares), or
+    None where /proc does not give them. A forked worker's private pages are what it copied of its parent and what it made (#2074)."""
+    try:
+        with open(os.path.join(os.sep, "proc", str(pid), "smaps_rollup"), encoding="utf-8") as handle:
+            found = [int(line.split()[1]) for line in handle if line.startswith(("Private_Clean:", "Private_Dirty:"))]
+    except (OSError, ValueError, IndexError):
+        return None
+    return sum(found) / 1024 if len(found) == 2 else None
 
 
 def own_mb(under: float | None = None) -> float | None:
@@ -156,21 +180,84 @@ def held_mb(under: float | None = None, paced: bool = True) -> float | None:
     return _proportional_sum()
 
 
-def fork_room(workers: int) -> int:
+def say_to(sink: "Callable[[str], None] | None") -> "Callable[[str], None] | None":
+    """Say from now on to `sink` each pool that forks fewer workers than asked, with its figures (None: to nobody); returns the sink before,
+    for the caller to put back (the planner's `say_progress_to` sets it with the phases of a plan, #2074)."""
+    previous, _sink[0] = _sink[0], sink
+    return previous
+
+
+def record_worker(kind: str, own: float, parent_mb: float) -> None:
+    """Note that a worker of a pool of this kind held `own` MB of its own (its private pages) beside a parent of `parent_mb` (its resident size at
+    the fork): the share the next pools of the kind are charged for a worker is never under the largest so noted (`worker_share`). A parent under
+    `SHARE_FROM_MB` notes nothing: a worker's own pages there are its interpreter's (R24: 90 MB beside 298 MB), not a share of its parent."""
+    if parent_mb >= SHARE_FROM_MB and own >= 0.0:
+        share, beside = _shares.get(kind, (0.0, 0.0))
+        _shares[kind] = (max(share, own / parent_mb), max(beside, parent_mb))
+
+
+def worker_share(kind: str | None, own: float | None = None) -> tuple[float, str]:
+    """The share of this process a forked worker of a pool of this kind is charged at the fork (`fork_room`), and where it comes from (#2074).
+
+    `MARGIN` times the largest share a worker of the kind was measured to hold of its own in this process `COPY_SECONDS` after its fork, or at its
+    pool's end if sooner (`record_worker`, `WorkerPool._measure`: what it copied at once, not what it made later, which the wait's readings
+    follow), and never under `LEAST_SHARE`; before any was measured, `START_SHARE` (a full copy, #1813's charge: nothing better is known before a
+    worker has lived). The largest share, not the last: a kind whose workers once copied a third of their parent can again.
+
+    The figures (`.claude/scratch/t2074/copy-*.log`, a reading a second of the workers' first 40 s; `h100/R24/mem.log`, audit 150): workers copy
+    0.08 to 0.29 of their parent in their first 10 s (R24 beside 5.4 GB: 0.12 to 0.15; R06: 0.12 to 0.23; R14: 0.21 to 0.29), and over the next
+    minutes grow to about 1.4 to 2 times that (R24's six workers beside 5.38 GB took the tree to 11.3 to 12.0 GB: 0.20 a worker). The margin
+    covers that growth at the fork, the wait's net the rest. Against #1813's case: R14's search copied 0.34 at once (six workers took 10.7 GB of
+    a 5.3 GB parent in 4 s) and R20's round 3 0.33 within 44 s; R14's own pools measure 0.21 to 0.29 at 10 s, charged 0.32 to 0.44, so beside
+    5.3 GB R14 forks 2 to 4, whose at-once copies (5.3 + 4 x 1.8 = 12.5 GB at most) the wait stops under the 16 GB of its scope; and a kind
+    measured only beside a parent under a third of the one it forks from (`VOUCH`) is charged at least what R14's search copied at once
+    (`AT_ONCE_SHARE`), since the copy of a larger parent is not shown by it (checker: R14's pools were measured beside 1.1 GB only). A constant
+    0.35 floor left R24 3 of 6 workers beside 5.4 GB for 50 of its 55 minutes of pools, about 51 minutes later to its 29 Nov plan (audit 150).
+    (Over a pool's whole life workers held more, what they made included: R06's first keys build 0.51 to 0.83, R14 0.57 to 0.64, R20 0.80 to
+    0.87; H91, H100. The wait stops those as they grow.)"""
+    measured = _shares.get(kind) if kind is not None else None
+    if measured is None:
+        return START_SHARE, "no worker of this kind measured yet: a full copy"
+    seen, beside = measured
+    if MARGIN * seen <= LEAST_SHARE:
+        share, why = LEAST_SHARE, f"the least charge (the most a worker of this kind copied at once was {seen:.0%})"
+    else:
+        share, why = MARGIN * seen, f"{MARGIN:g} times the most a worker of this kind copied at once, {seen:.0%}"
+    if own is not None and own > VOUCH * beside and share < AT_ONCE_SHARE:
+        # measured only beside a parent under a third of this one (R14's pools beside 1.1 GB, its search of #1813 beside 5.3 GB): what a
+        # worker copies at once of a larger parent is not shown, and R14's search copied 0.34 of 5.3 GB in 4 s
+        share, why = AT_ONCE_SHARE, f"what R14's search copied at once: this kind was measured beside {beside:,.0f} MB at most ({why})"
+    return share, why
+
+
+def forget_workers() -> None:
+    """Forget every worker's share noted so far (`record_worker`): the next pools are charged the start value again (a new run in this process)."""
+    _shares.clear()
+
+
+def _say(text: str) -> None:
+    if _sink[0] is not None:
+        _sink[0](text)
+
+
+def fork_room(workers: int, kind: str | None = None) -> int:
     """How many of `workers` forked workers the memory net leaves room for (#1813): at most `workers`, at least 1; with no net, or no reading,
-    `workers`. Raises `NoRoomToFork` (a `MemoryNetReached`) when it leaves room for none.
+    `workers`. Raises `NoRoomToFork` (a `MemoryNetReached`) when it leaves room for none. `kind` names the pool's kind of work (`WorkerPool` gives
+    its factory's name): the workers of a kind are charged what workers of that kind were measured to hold (`worker_share`, #2074).
 
     A forked worker shares this process's pages until either side writes one, and reading a Python object writes its count: a worker that
     walks this process's objects copies their pages as it goes, at about 1.6 GB a second (`.claude/scratch/t1813`: six workers forked from
-    a 1.1 GB process held 6 GB of copies 0.5 s later). So each worker may come to hold a copy of all this process holds, and a pool of them
-    passes a net within the half second between two readings of the wait (`WATCH_SECONDS`), far before the reading can stop it: R14's search
-    forked six workers from a 5.3 GB process under a 12,288 MB net, and its run's 16 GB were taken within 4 s (#1813). The fork is therefore
-    asked first, as the search's arrays are asked before they grow (#839): the memory this process and its live workers hold now
-    (`held_mb`, read in full) plus one copy of this process's resident size per worker must stay under the net. What a worker makes beyond
-    the copy grows at the pace of its work, which the wait's readings follow as before.
+    a 1.1 GB process held 6 GB of copies 0.5 s later). A pool of them can pass a net within the half second between two readings of the wait
+    (`WATCH_SECONDS`), far before the reading can stop it: R14's search forked six workers from a 5.3 GB process under a 12,288 MB net, and its
+    run's 16 GB were taken within 4 s (#1813). The fork is therefore asked first, as the search's arrays are asked before they grow (#839): the
+    memory this process and its live workers hold now (`held_mb`, read in full) plus each worker's charge must stay under the net. The charge is
+    the kind's share of this process's resident size (`worker_share`): #1813 charged a full copy, which a 7 to 10 GB process left room for 0 to 2
+    workers under 12 GB where its workers held 3% to 19% of it each (R06, R24: H100), and four-hour plans came out dearer. What a worker makes
+    beyond the charge grows at the pace of its work, which the wait's readings follow as before.
 
     The nets are the ones the wait reads (`memory_net`, and the run's own where the clock is watched); the count changes the speed, never a
-    result (the module's note). Not asked where the workers are spawned (Windows): a spawned worker holds no copy of this process."""
+    result (the module's note). A pool cut to fewer workers than asked says so (`say_to`) with the figures. Not asked where the workers are
+    spawned (Windows): a spawned worker holds no copy of this process."""
     clock = _watched_clock()
     limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
     if not limits:
@@ -180,12 +267,17 @@ def fork_room(workers: int) -> int:
     held = held_mb()
     if own is None or held is None or own <= 0.0:
         return workers
-    fits = min(workers, int((limit - held) // own))
+    share, why = worker_share(kind, own)
+    charge = share * own
+    fits = min(workers, int((limit - held) // charge))
+    figures = (
+        f"this process and its workers held {held:,.0f} MB, the limit is {limit:,.0f} MB, and a forked worker is charged {share:.0%} of this "
+        f"process's {own:,.0f} MB ({why}): {charge:,.0f} MB"
+    )
     if fits < 1:
-        raise NoRoomToFork(
-            f"this process and its workers held {held:,.0f} MB, the limit is {limit:,.0f} MB, and a forked worker may copy this process's "
-            f"{own:,.0f} MB: no worker was forked"
-        )
+        raise NoRoomToFork(f"{figures}: no worker was forked")
+    if fits < workers:
+        _say(f"a pool forks {fits} of the {workers} workers asked for: {figures}")
     return fits
 
 
@@ -389,6 +481,9 @@ class WorkerPool:
         self._local: object = None
         self._have_local = False
         self._froze = False  # whether this pool holds the objects of this process frozen for its forked workers (`_freeze`)
+        self.kind = f"{getattr(factory, '__module__', '')}.{getattr(factory, '__qualname__', repr(factory))}"  # its kind of work (`fork_room`)
+        self._parent_mb: float | None = None  # this process's resident size at the fork, where a net asked it: its workers are measured (`_measure`)
+        self._forked_at: float | None = None  # when its workers were forked, until they are measured (`_measure`)
 
     def __enter__(self) -> "WorkerPool":
         return self
@@ -398,6 +493,7 @@ class WorkerPool:
 
     def close(self) -> None:
         try:
+            self._measure(ending=True)
             if self._executor is not None:
                 self._executor.shutdown(wait=True, cancel_futures=True)
                 self._executor = None
@@ -421,9 +517,38 @@ class WorkerPool:
             if _frozen[0] == 0 and _frozen[1]:
                 gc.unfreeze()
 
+    def _measure(self, ending: bool = False, pause: bool = False) -> None:
+        """Note the share of this process each live worker holds of its own (`record_worker`), once, `COPY_SECONDS` after the fork, where a net
+        asked the fork (#2074). What a worker holds then is what it copied of this process at once (about 1.6 GB a second, done within seconds)
+        and the first of what it made; what it makes later grows at the pace of its work, which the wait's readings follow, and is not charged
+        at the next fork: noted at the close it held R06's first keys build at 83% of its parent and cut every later keys build to 2 or 3
+        workers (the branch's first R06 run, 4 Dec), where its workers' copy was a tenth of that.
+
+        With `ending` (the pool closes or is abandoned) a pool not yet measured that lived under `COPY_SECONDS` is measured now: what its workers
+        hold is what they copied at once and under `COPY_SECONDS` of work, the same figure, and a kind made of short pools is measured at all
+        (R24 on 938e5aa3: its pools of a 2.9 GB parent ended within 10 s, were never noted, and forked 3 of 6 at a full copy for eight minutes
+        and more). Not at its first look instead: a look half a second after the fork comes before the copy is done (1.6 GB a second a worker).
+        A pool that lived longer and was not looked at after `COPY_SECONDS` is not measured at its end: its workers hold what they made too.
+        With `pause` (the pool is abandoned, often because the net was just passed) the workers are stopped (`SIGSTOP`) before they are read, so
+        the reading (about 30 ms a worker of 3 GB) lets none of them copy more before the kill."""
+        executor, parent, forked = self._executor, self._parent_mb, self._forked_at
+        if executor is None or parent is None or forked is None or (_now() - forked < COPY_SECONDS) != ending:
+            return
+        self._forked_at = None
+        pids = list((executor._processes or {}).keys())
+        if pause and hasattr(signal, "SIGSTOP"):
+            for pid in pids:
+                with contextlib.suppress(OSError):
+                    os.kill(pid, signal.SIGSTOP)
+        for pid in pids:
+            own = private_mb(pid)
+            if own is not None:
+                record_worker(self.kind, own, parent)
+
     def abandon(self) -> None:
         """Kill the workers and drop the pool without waiting on them (a worker that does not return must not hold the caller, #535)."""
         try:
+            self._measure(ending=True, pause=True)  # (a pool the net stopped within its first seconds copied the most: R14's search of #1813)
             executor, self._executor = self._executor, None
             if executor is not None:
                 results = executor._result_queue  # (the shutdown below drops it)
@@ -451,7 +576,10 @@ class WorkerPool:
             if method != "fork":
                 copyreg.pickle(MappingProxyType, _pickle_mapping_proxy)
             else:  # the workers are forked at the first submit, after this: their parent's objects are frozen by then (#1345)
-                self.workers = fork_room(self.workers)  # (raises `MemoryNetReached` when the net leaves room for none, before anything is forked)
+                self.workers = fork_room(self.workers, self.kind)  # (raises `MemoryNetReached` when the net leaves room for none, before anything is forked)
+                self._parent_mb, self._forked_at = None, None
+                if _memory_net is not None or _watched_clock() is not None:
+                    self._parent_mb, self._forked_at = budget.process_mb(), _now()
                 self._freeze()
             self._executor = ProcessPoolExecutor(
                 max_workers=self.workers,
@@ -511,6 +639,7 @@ class WorkerPool:
             watching = _memory_net is not None or clock is not None or stop is not None
             step = left if not watching else WATCH_SECONDS if left is None else min(left, WATCH_SECONDS)
             _, waiting = wait(waiting, timeout=step, return_when=FIRST_EXCEPTION)
+            self._measure()
             failed = next((future for future in futures if future.done() and not future.cancelled() and future.exception() is not None), None)
             if failed is not None:  # raised now, not after a chunk that may hang: its workers are stopped as at the timeout (#535)
                 error = failed.exception()

@@ -129,8 +129,11 @@ def chaos_text(chaos: float) -> str:
     return f"{chaos:,.0f}" if chaos >= 100 else f"{chaos:.3g}"
 
 
-def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None) -> tuple[PriceMark, ...]:
+def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None, exact: str | None = None) -> tuple[PriceMark, ...]:
     """The reasons `entry` is an approximate input for a plan that expects to use `uses` units of it; empty for a plain fact.
+
+    `exact` names the exact item in words where the line that shows the marks names the wider one (the route page renames a stand-in's
+    key to the item its price was read for): a stand-in's words then say which item "the exact item" is (#2122).
 
     `uses` is None when the plan's uses were not solved: at least one unit is then taken as bought, which is all a plan that
     takes the action can be said to buy.
@@ -147,8 +150,8 @@ def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None) ->
         return (PriceMark(ESTIMATED, "an estimate: no market lists this item"),)
     if p.kind == HAND_SET:  # OR-44: set by hand and marked; a number set from a wider item's search names that item and the exact one's listings
         if p.item == WIDER:
-            hand = PriceMark(HAND_SET_MARK, "a price set by hand: the exact item's own listings (few or none) are not what a player pays")
-            return (hand, PriceMark(STAND_IN, _stand_in_words(p)))
+            hand = PriceMark(HAND_SET_MARK, "a price set by hand: the exact item's own listings are not what a player pays")
+            return (hand, PriceMark(STAND_IN, _stand_in_words(p, exact)))
         if p.for_item:  # #1472: the number of the item planned, set from the listings of a wider search that was read (`for_item` names it)
             return (PriceMark(HAND_SET_MARK, HAND_SET_EXACT_WORDS.format(search=p.for_item)),)
         return (PriceMark(HAND_SET_MARK, "a price set by hand"),)
@@ -159,15 +162,16 @@ def price_marks(entry: PriceEntry, price_file: PriceFile, uses: float | None) ->
     elif p.league != price_file.league:
         found.append(PriceMark(OTHER_LEAGUE, f"price of league {p.league} ({p.date})"))
     elif p.recorded and p.market != OLD_PRICE and _days_before(p.date, price_file) > MAX_AGE_DAYS:  # an old price says its day in its own mark
-        found.append(PriceMark(OLD, f"price of {p.date}, {_days_before(p.date, price_file)} days before the file"))
+        # the price file's day is the day of the other prices: a player has no file (#1953: "102 days after the file")
+        found.append(PriceMark(OLD, f"price of {p.date}, {_days_before(p.date, price_file)} days older than the other prices (of {price_file.fetched_at.date()})"))
     elif p.recorded and p.market != OLD_PRICE and -_days_before(p.date, price_file) > MAX_AGE_DAYS:  # a snapshot of an earlier day keeping a later reading (#838)
-        found.append(PriceMark(LATER, f"price of {p.date}, {-_days_before(p.date, price_file)} days after the file"))
+        found.append(PriceMark(LATER, f"price of {p.date}, {-_days_before(p.date, price_file)} days newer than the other prices (of {price_file.fetched_at.date()})"))
     if p.recorded and p.market == THIN_MARKET:
         found.append(PriceMark(THIN, f"few offers: the mean of the cheapest units of the {p.book} {'offer' if p.book == 1 else 'offers'} there are"))
     elif p.recorded and p.market == OLD_PRICE:
         found.append(PriceMark(OLD_THIN, f"old price, read on {p.date}, the market has few offers now"))
     if p.recorded and p.item == WIDER:
-        found.append(PriceMark(STAND_IN, _stand_in_words(p)))
+        found.append(PriceMark(STAND_IN, _stand_in_words(p, exact)))
     if p.recorded and p.kind in MARKET_KINDS and p.kind not in EARLIER_LEAGUE and p.market != OLD_PRICE:  # an old price's depth was not kept; its mark says what it is
         if p.depth is None:
             found.append(PriceMark(NO_DEPTH, "price with no recorded depth"))
@@ -236,10 +240,12 @@ def _days_before(day: str, price_file: PriceFile) -> int:
         return 0
 
 
-def _stand_in_words(p: Provenance) -> str:
+def _stand_in_words(p: Provenance, exact: str | None = None) -> str:
+    # the crafter on R14 (#2122): "164 listings ... the exact item has 0 listings" read as a contradiction where the line named the wider item
+    item = "the exact item" if not exact else f"the exact item ({exact})"
     if p.exact_listings is None:
-        return "price of a wider item; the exact item's listings were not read"
+        return f"price of a wider item; {item}: its listings were not read" if exact else "price of a wider item; the exact item's listings were not read"
     plural = "listing" if p.exact_listings == 1 else "listings"
     if p.exact_listings == 0 or p.exact_price is None:
-        return f"price of a wider item; the exact item has {p.exact_listings} {plural}"
-    return f"price of a wider item; the exact item has {p.exact_listings} {plural} at {chaos_text(p.exact_price)} Chaos"
+        return f"price of a wider item; {item} has {p.exact_listings} {plural}"
+    return f"price of a wider item; {item} has {p.exact_listings} {plural} at {chaos_text(p.exact_price)} Chaos"

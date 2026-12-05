@@ -165,7 +165,7 @@ def test_a_stand_in_of_a_later_day_is_marked_with_its_day_and_a_reading_of_the_d
 
     marks = price_marks(snapshot.prices[RING], snapshot, uses=1.0)
     assert [mark.code for mark in marks] == [LATER]
-    assert marks[0].reason == "price of 2026-11-10, 102 days after the file"
+    assert marks[0].reason == "price of 2026-11-10, 102 days newer than the other prices (of 2026-07-31)"  # no "file": a player has none (#1953)
     assert price_marks(snapshot.prices["Exalted Orb"], snapshot, uses=400.0) == ()
     assert [mark.code for mark in price_marks(snapshot.prices["Exalted Orb"], snapshot, uses=401.0)] == [DEPTH]
 

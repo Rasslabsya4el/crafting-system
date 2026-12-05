@@ -70,5 +70,6 @@ class Fracture:
         parts: dict[Item, Fraction] = {}
         for chosen in eligible:  # equal chance (`fracturing_orb.choice_uniform`)
             made = replace(item, mods=tuple(replace(mod, fractured=True) if mod == chosen else mod for mod in item.mods))
-            parts[made] = parts.get(made, Fraction(0)) + Fraction(1, len(eligible))
+            held = parts.get(made)
+            parts[made] = Fraction(1, len(eligible)) if held is None else held + Fraction(1, len(eligible))
         return merged(parts)

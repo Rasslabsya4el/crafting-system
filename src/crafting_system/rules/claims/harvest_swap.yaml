@@ -35,35 +35,69 @@ rules:
     patch_verified: "3.29.3.3"
     date_checked: 2026-10-31
 
-  - id: harvest_swap.resistance_source_stats
-    statement: "A modifier qualifies as a source of a resistance swap from the element E when one of its stats is `base_E_damage_resistance_%` (the plain resistance and its hybrids with leech or physical damage taken as the element) or `base_maximum_E_damage_resistance_%` (the maximum resistance); `value` lists the two stat ids with the element written X. The target is the modifier of the target element with the same stat ids (X replaced) on the same side and in the same domain, of the same tier number. The modifiers that grant two elements at once do not qualify, and a hybrid whose other stat has no twin of the target element (an ailment chance, for one) has no target and is not a source."
-    source_kind: wiki
-    url: https://www.poewiki.net/wiki/Modifier#Harvest_Crafting
-    quote: "This method works for modifiers beyond the generic ‘+#% to (Element) Resistance’."
+  - id: harvest_swap.sources_are_mod_equivalencies
+    statement: "Which mod a Harvest swap takes and what it becomes is the game's Mod Equivalencies table, datamined and shown by poedb (405 rows of a fire, a cold and a lightning mod with an Enabled flag, 282 enabled; patch 3.30.0E shown, read 2026-12-03). Each cell is named by the mod id poedb's hover link carries (`python -m crafting_system.data equivalences`): the links are XORed with one key, learned from the cells whose text names a single mod of the export and agreed by every such cell, and every linked cell of the 403 rows kept reads as a mod id of the export 3.29.3.3 (1,171 ids, none left unread); what was checked on 3.29.3.3 (`patch_verified`) is these ids only: the rows and their Enabled flag were read on poedb's page as it shows patch 3.30.0E, and the 3.30.0 notes change only the swaps' cost, not which mods they take; the table is `src/crafting_system/data/mod_equivalencies.json`, put into the game data by the loader (`GameData.mod_equivalences`). A mod of an enabled row is a source of the swap from its element, and it becomes the row's mod of the target element; a row with an empty cell (the damage over time multipliers have no lightning mod) gives no swap into or out of that element. A mod in no enabled row is no source. Against the earlier rule (stat ids with the element word replaced, same tier number) the table agrees on every one of the 552 pairs that rule gave on a spawnable mod and adds 292 pairs (ticket #1872): damage over time multipliers, conversion and extra damage as an element, penetration, the Elder/Shaper/Conqueror added-damage hybrids with penetration, the nearby enemies' resistance aura, added damage if a critical strike was dealt recently, and the ailment-chance hybrids, which become each other (ignite to freeze or shock)."
+    source_kind: datamined
+    url: https://poedb.tw/us/Harvest_league
+    quote: "Mod Equivalencies /405 | Fire | Cold | Lightning | Enabled | +(6—11)% to Fire Resistance | +(6—11)% to Cold Resistance | +(6—11)% to Lightning Resistance | 1"
     patch_verified: "3.29.3.3"
-    date_checked: 2026-11-01
-    value: ["base_X_damage_resistance_%", "base_maximum_X_damage_resistance_%"]
+    date_checked: 2026-12-04
+
+  - id: harvest_swap.resistance_source_stats
+    statement: "The resistance swaps take the enabled rows of the game's Mod Equivalencies table (harvest_swap.sources_are_mod_equivalencies) whose mods carry the tag `resistance` and none the tag `damage` (`value`): the plain and the maximum resistances, eleven rows of spawnable item mods. The pairs are those the earlier rule gave, unchanged. The wiki's 'beyond the generic resistance' examples (the Incursion resistance hybrids) are rows the table has but does not enable; no item rolls them in 3.29.3.3."
+    source_kind: datamined
+    url: https://poedb.tw/us/Harvest_league
+    quote: "+(6—11)% to Fire Resistance | +(6—11)% to Cold Resistance | +(6—11)% to Lightning Resistance | 1"
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-04
+    value: resistance
+    history:
+      - statement: "A modifier qualifies as a source of a resistance swap from the element E when one of its stats is `base_E_damage_resistance_%` or `base_maximum_E_damage_resistance_%`; the target is the modifier of the target element with the same stat ids (X replaced) on the same side and in the same domain, of the same tier number."
+        held_until: "3.29.3.3"
+        source_kind: wiki
+        url: https://www.poewiki.net/wiki/Modifier#Harvest_Crafting
+        quote: "This method works for modifiers beyond the generic ‘+#% to (Element) Resistance’."
+        value: ["base_X_damage_resistance_%", "base_maximum_X_damage_resistance_%"]
 
   - id: harvest_swap.damage_source_stats
-    statement: "APPROXIMATE (ADR-0028): no source lists which modifiers a damage swap accepts, and Craft of Exile has no damage swap (its package.js, checked 2026-11-01, holds the resistance swaps only), so the set is the main chat's choice. A modifier qualifies as a source of a damage swap from the element E when one of its stats is `E_damage_+%` (increased damage), `local_minimum_added_E_damage`, `spell_minimum_added_E_damage` or `attack_minimum_added_E_damage` (added damage to a weapon, to spells, to attacks); `value` lists the four stat ids with the element written X. The hybrids that add one of these with penetration or a flat damage are included; conversion, extra damage, penetration alone, leech, avoidance, damage taken, damage over time and critical strike multiplier modifiers are not. The target is found as for the resistance swaps."
-    source_kind: wiki
-    url: https://www.poewiki.net/wiki/List_of_harvest_crafting_options#Core_game
-    quote: "Change a modifier that grants Cold Damage into a similar-tier modifier that grants Fire Damage"
+    statement: "APPROXIMATE (ADR-0028): the damage swaps take the enabled rows of the game's Mod Equivalencies table (harvest_swap.sources_are_mod_equivalencies) of which a mod carries the tag `damage` (`value`), 139 rows of spawnable item mods: added and increased damage, damage over time multipliers, conversion and extra damage, penetration, the resistance aura (it carries both tags) and the ailment and critical-strike-recently hybrids. That the craft accepts exactly the enabled rows, and that the tag decides between the resistance and the damage craft, is read from the table, which names no craft."
+    source_kind: datamined
+    url: https://poedb.tw/us/Harvest_league
+    quote: "+(14—18)% to Fire Damage over Time Multiplier | +(14—18)% to Cold Damage over Time Multiplier |  | 1"
     patch_verified: "3.29.3.3"
-    date_checked: 2026-11-01
+    date_checked: 2026-12-04
     approximate: true
-    approximate_reason: "No source lists which modifiers a damage swap accepts and Craft of Exile has no damage swap, so the stat set is the main chat's choice."
-    page_statement: "The list of mods that a Harvest damage swap accepts as a source is the planner's own choice."
-    page_source: "no source lists them, and Craft of Exile has no damage swap"
-    value: ["X_damage_+%", "local_minimum_added_X_damage", "spell_minimum_added_X_damage", "attack_minimum_added_X_damage"]
+    approximate_reason: "The game's table pairs the mods, but it names no craft: that the damage swap takes exactly its enabled rows with a damage mod is an inference, not checked in the game."
+    page_statement: "The mods a Harvest resistance or damage swap accepts, and what each becomes, are the game's own table of equivalent fire, cold and lightning mods; that a resistance swap takes exactly the resistance mods of it and a damage swap the damage mods is not checked in the game."
+    page_source: "the game's table, read through poedb; which craft takes which row is inferred"
+    value: damage
+    history:
+      - statement: "APPROXIMATE (ADR-0028): no source lists which modifiers a damage swap accepts. A modifier qualifies as a source of a damage swap from the element E when one of its stats is `E_damage_+%`, `local_minimum_added_E_damage`, `spell_minimum_added_E_damage` or `attack_minimum_added_E_damage`; conversion, extra damage, penetration alone, leech, avoidance, damage taken, damage over time and critical strike multiplier modifiers are not. The target is found as for the resistance swaps."
+        held_until: "3.29.3.3"
+        source_kind: wiki
+        url: https://www.poewiki.net/wiki/List_of_harvest_crafting_options#Core_game
+        quote: "Change a modifier that grants Cold Damage into a similar-tier modifier that grants Fire Damage"
+        value: ["X_damage_+%", "local_minimum_added_X_damage", "spell_minimum_added_X_damage", "attack_minimum_added_X_damage"]
+
+  - id: harvest_swap.target_spawns_on_the_item
+    statement: "APPROXIMATE (ADR-0028): a mod is a source of a swap on an item only when the row's target mod can spawn on that item (its tier there is defined). The table pairs some mods of different influences or bases (the Warlord belt's increased Fire Damage with the Redeemer belt's Cold and the Crusader belt's Lightning; the Elder helmet's added spell Fire Damage with the Shaper helmet's Cold), and what the game does with such a pair (a mod of another influence on the item, or a refusal) is not stated; the planner leaves such a source out (main chat's choice, ticket #1872)."
+    source_kind: datamined
+    url: https://poedb.tw/us/Harvest_league
+    quote: "(16—20)% increased Fire Damage | (16—20)% increased Cold Damage | (16—20)% increased Lightning Damage | 1"
+    patch_verified: "3.29.3.3"
+    date_checked: 2026-12-04
+    approximate: true
+    approximate_reason: "The game's table pairs mods of different influences or bases; whether the swap gives such a target on an item that cannot roll it is not stated, and the planner does not offer it."
+    page_statement: "A Harvest swap is not offered where the game's table would change a mod into one that cannot roll on this item (a mod of another influence)."
+    page_source: "the planner's own choice; the game's table pairs these mods but nothing says what the craft does with them"
 
   - id: harvest_swap.damage_swap_excludes_crit_multiplier
-    statement: "Since 3.28.0 hotfix 8 the damage swap no longer works on critical strike multiplier modifiers (undocumented by GGG). No modifier of the item domain has both an element damage stat of harvest_swap.damage_source_stats and a critical strike multiplier stat in the 3.29.3.3 data, so the exclusion changes nothing of the source set."
+    statement: "Since 3.28.0 hotfix 8 the damage swap no longer works on critical strike multiplier modifiers (undocumented by GGG). No enabled row of the game's Mod Equivalencies table (harvest_swap.sources_are_mod_equivalencies) holds an item mod with a critical strike multiplier stat (its only such rows are jewel mods, which no swap takes here), so the exclusion changes nothing of the source set."
     source_kind: wiki
     url: https://www.poewiki.net/wiki/Harvest_crafting#Version_history
     quote: "(Hotfix 8) The Harvest Crafting Option to change a modifier that grants X damage to a similar tier modifier granting Y damage no longer works on critical strike multiplier modifiers."
     patch_verified: "3.29.3.3"
-    date_checked: 2026-10-31
+    date_checked: 2026-12-04
 
   - id: harvest_swap.target_above_item_level_refused
     statement: "The fire, cold and lightning resistance modifiers share the value range of each tier number T1 to T8 but their required levels differ for T2 to T5 (Fire 12/24/36/48, Cold 14/26/38/50, Lightning 13/25/37/49), and the added damage modifiers differ the same way. A swap into a target of the same tier number whose required level is above the item level is not possible: that modifier is not a source, and the craft is refused when no source is left (main chat, grill B2; the game's own behaviour here is not documented)."

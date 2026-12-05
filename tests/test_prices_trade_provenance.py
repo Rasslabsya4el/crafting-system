@@ -5,6 +5,7 @@ report the price read as unrecorded, a stand-in for a wider item could not be to
 """
 
 import datetime
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -88,7 +89,9 @@ def test_a_stand_in_start_item_is_marked_on_the_report_and_the_page_and_the_page
     assert [m.reason for m in use.marks][0] == mark.removeprefix("approximate: ")
     assert "taken for a wider item" in text and mark in text
     assert page_lint.check_price_source_shown(page_lint.read_page(html)) == []
-    unmarked = html.replace("; " + mark, "")
+    shown = mark.replace("the exact item has", f"the exact item ({START}) has")  # the page names the exact item (#2122)
+    assert escape(shown) in html or shown in html
+    unmarked = html.replace("; " + escape(shown), "").replace("; " + shown, "")
     assert unmarked != html and any("wider item" in fault.what for fault in page_lint.check_price_source_shown(page_lint.read_page(unmarked)))
 
 

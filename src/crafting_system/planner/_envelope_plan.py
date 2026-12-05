@@ -563,12 +563,14 @@ def envelope_result(
     from . import _packed
 
     say = progress or _packed.PROGRESS or (lambda _text: None)
+    told = parallel.say_to(say)  # a pool that forks fewer workers than asked says so here (#2074)
     try:
         with parallel.memory_net(net.memory_mb if net is not None else None):  # the pool's workers are watched by the memory net too (#626, OR-12)
             return _envelope_run(
                 abstraction, start, offers, prune_corrupting, incumbent, net, bound, tolerance, say, guard, item, gap, gap_after, watch, goal, beaten_at, keeper
             )  # fmt: skip
     finally:  # said on a refusal too
+        parallel.say_to(told)
         if (reason := getattr(abstraction, "prime_stopped", None)) is not None:
             say(f"the side-by-side work was stopped by the memory net ({reason}); the rest was made one at a time")
 

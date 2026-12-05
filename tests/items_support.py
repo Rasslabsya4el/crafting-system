@@ -4,6 +4,7 @@ import dataclasses
 
 from repoe_support import fixture_game_data
 
+from crafting_system.data.equivalences import load_equivalences
 from crafting_system.data.model import BaseItem, GameData
 from crafting_system.items import ExplicitMod, Item, Rarity
 
@@ -35,7 +36,9 @@ def with_bench_currencies(data: GameData) -> GameData:
     return dataclasses.replace(data, base_items=bases)
 
 
-DATA = with_bench_currencies(fixture_game_data())
+# the excerpt holds mods of the pinned export by their own ids, so the game's Mod Equivalencies table of that export applies to it as
+# it is (the Harvest swaps read it, #1872); ids of the table that are not in the excerpt name no mod here and are skipped
+DATA = dataclasses.replace(with_bench_currencies(fixture_game_data()), mod_equivalences=load_equivalences().enabled)
 
 BODY = "Metadata/Items/Armours/BodyArmours/BodyInt1"
 AMULET = "Metadata/Items/Amulets/Amulet1"

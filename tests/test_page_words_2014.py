@@ -12,6 +12,7 @@ fixture belt of `test_proof_words`. Rules: OR-7, OR-46, OR-59.
 """
 
 import dataclasses
+import re
 
 from test_finish_steps_1234 import CRAFTED, DATA, IMPLICIT, _plan
 from test_planner_blocking_crafts import _prices, data, every_shared_kernel_checked  # noqa: F401 (fixtures)
@@ -66,9 +67,11 @@ def test_how_sure_says_the_proofs_own_reason_and_time_or_memory_only_when_they_r
     imprints = dataclasses.replace(plan, limits=(*plan.limits, limit))
     assert proof_words(imprints).case == PROOF_BEST_FOUND
     said = how_sure(imprints)
-    assert said.startswith("How sure: the best plan found, not proved the cheapest: the search checked all 5 crafts")
+    # what was checked by the methods, not by the planner's count of its crafts (#2069)
+    assert said.startswith("How sure: the best plan found, not proved the cheapest: the search checked every method offered on this item together"), said
+    assert not re.search(r"\d crafts", said)
     assert "it would imprint only an item worth coming back to" in said
     assert "time or memory" not in said and "stopped" not in said
     ran_out = plan_target(data, _target(tmp_path, data), _prices(), _settings(15))  # a group stopped by the net of 15 states
     said = how_sure(ran_out)
-    assert "The search stopped (time or memory) before it finished checking every method" in said and "It checked 1 of the 5 crafts" in said
+    assert "The search stopped (time or memory) before it finished checking every method" in said and "It checked" not in said  # no count (#2069)

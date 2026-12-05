@@ -15,8 +15,8 @@ public while tests and tools still call them by name (issue #883 shrinks this li
 planner only through these names, each by a `from crafting_system.planner import ...` (`tests/test_layering.py`).
 
 `recipe_beside(plan, draft)` gives the short recipe (`short_recipe`) or a `NoShortRecipe` with its reason of a finished plan beside it (#1816, the owner's «Короткий + полный» of 2026-11-30): the
-routing a draft names, priced exactly on its own reach, with its price of simplicity against the plan (`_recipe`, `_recipe_plan`); the
-search that finds a draft for any target is not built yet.
+routing a draft names, priced exactly on its own reach, with its price of simplicity against the plan (`_recipe`, `_recipe_plan`); with no
+draft, the routing is searched for (`_recipe_search`, #1967) within a time budget that is a setting of the machine.
 
 `present_with` is the seam of issue #882: the page's maths still lives in `cli`, and a finished plan lists what the page cannot show.
 Importing `crafting_system.cli` names its page; a plan finished with no presenter named is a `RuntimeError` (`_presenter`).
@@ -104,6 +104,8 @@ from ._plan import (
 from ._presenter import present_with
 from ._recipe import AGAIN as RECIPE_AGAIN
 from ._recipe import START_OVER as RECIPE_START_OVER
+from ._recipe import WIPE as RECIPE_WIPE
+from ._recipe import RARE_STEP_USES as RECIPE_RARE_STEP
 from ._recipe import (
     Arrival,
     Catch,
@@ -114,6 +116,7 @@ from ._recipe import (
     Guarantee,
     Look,
     Otherwise,
+    Phase as RecipePhase,
     PriceNote,
     NoShortRecipe,
     RecipeDraft,
@@ -125,6 +128,7 @@ from ._recipe import (
     ShortRecipe,
     Sign,
     StartItem,
+    StartOver as RecipeStartOver,
     WantedMod,
     recipe_beside,
     record_world,
@@ -132,11 +136,12 @@ from ._recipe import (
 )
 from ._recipe_plan import PlanWorld, plan_world
 from ._proof_words import BEST_FOUND as PROOF_BEST_FOUND
+from ._proof_words import NAMED_OUT as PROOF_NAMED_OUT
 from ._proof_words import NO_PLAN as PROOF_NO_PLAN
 from ._proof_words import NO_USABLE as PROOF_NO_USABLE
 from ._proof_words import OUT_OF_TIME as PROOF_OUT_OF_TIME
 from ._proof_words import PROVED as PROOF_PROVED
-from ._proof_words import ProofWords, no_plan_words, proof_words
+from ._proof_words import ProofWords, named_only, no_plan_words, proof_words
 from ._made_start import AWAKENERS_ORB, made_start
 from ._start_options import ORB_OF_AUGMENTATION, StartContext, StartList, StartSource, base_kind, good_name, vendor_recipe_starts
 from ._start_types import (
@@ -158,11 +163,11 @@ from ._no_plan import DETAIL_HEADING, NoPlanAnswer, answer_of, WantedOdds, chanc
 from ._plan import NotPlannedYet
 
 __all__ = [
-    "RECIPE_AGAIN", "RECIPE_START_OVER", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
+    "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
     "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
-    "PROOF_BEST_FOUND", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "no_plan_words", "proof_words",
+    "PROOF_BEST_FOUND", "PROOF_NAMED_OUT", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "named_only", "no_plan_words", "proof_words",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
     "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE", "SOLVE_WITHIN_HEAD",
     "BUDGET_SECONDS",

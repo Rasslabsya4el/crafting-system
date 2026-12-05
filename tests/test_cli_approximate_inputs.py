@@ -8,6 +8,7 @@ table of the toy rules. The plan is made by hand like `route_view_support.hand_i
 import dataclasses
 import datetime
 import json
+import re
 from html import escape
 
 import pytest
@@ -31,7 +32,7 @@ from crafting_system.planner._plan import Plan, StartPrice, leaf_labels, offer_a
 from crafting_system.cli._report import Report, build_report, policy_document, render_text
 from crafting_system.cli._route import Route, RouteResult
 from crafting_system.cli._route_report import render_route_text, route_document
-from crafting_system.cli._route_view import RouteInput, build_section, route_input
+from crafting_system.cli._route_view import RULES_ABOVE, RouteInput, build_section, route_input
 from crafting_system.prices import CHAOS_ORB
 from crafting_system.risk import evaluate
 from crafting_system.rules import Rule, SourceKind, get_rule, load_registry, rule_by_id
@@ -249,10 +250,17 @@ def fields_of(inp: RouteInput) -> dict[str, list[str]]:
     return {field.label: [line.text for line in field.lines] for field in build_section(inp, DATA).goal.fields}
 
 
+def trusted(inp: RouteInput) -> list[str]:
+    """The rules of the facts card ("Rules taken on trust"), each without the steps that read it: the one place a rule is printed (#1952)."""
+    facts = dict(build_section(inp, DATA).top.facts)
+    return [re.sub(r"^Steps? [\d, and]+: ", "", line) for line in facts.get("Rules taken on trust", ())]
+
+
 def test_the_goal_card_of_the_page_has_an_approximate_inputs_field_between_success_and_prices():
     fields = fields_of(route_input(toy_plan("Marked Chaos")))
 
-    assert fields["Approximate inputs"] == [PAGE_LINE]
+    assert fields["Approximate inputs"] == [RULES_ABOVE]  # the rule itself is printed once, with its steps (#1952)
+    assert trusted(route_input(toy_plan("Marked Chaos"))) == [PAGE_LINE]
     labels = list(fields)
     assert labels.index("Approximate inputs") == labels.index("Prices") - 1
     assert labels.index("9 runs in 10") < labels.index("Approximate inputs")
@@ -270,8 +278,8 @@ def test_the_planner_and_a_given_route_each_list_their_own_inputs_on_the_page():
     other = toy_plan("Untaken Chaos")
     given_inp = dataclasses.replace(planner, label="Given route: toy", policy=other.policy)
 
-    assert fields_of(planner)["Approximate inputs"] == [PAGE_LINE]
-    assert fields_of(given_inp)["Approximate inputs"] == [UNTAKEN_LINE]
+    assert trusted(planner) == [PAGE_LINE]
+    assert trusted(given_inp) == [UNTAKEN_LINE]
 
 
 def test_a_goal_card_with_no_marked_claim_has_no_such_field(monkeypatch):
@@ -292,7 +300,7 @@ def test_a_claim_marked_in_the_registry_reaches_the_report_through_a_real_action
     assert "  A toy mark on a real claim. Source: a test." in render_text(report).splitlines()
     assert "chaos_orb.cost" not in render_text(report) and reason not in render_text(report)  # the text report names no id and no reason (#604)
     assert policy_document(report)["approximate_inputs"] == [{"claim": "chaos_orb.cost", "reason": reason}]
-    assert fields_of(route_input(plan))["Approximate inputs"] == ["A toy mark on a real claim. Source: a test."]
+    assert trusted(route_input(plan)) == ["A toy mark on a real claim. Source: a test."]
 
 
 # -- a person reads the statement and the source, never the id or the reason (#553, #481, #604, #605) -------------------------

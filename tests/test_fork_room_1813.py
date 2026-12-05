@@ -6,6 +6,10 @@ own process). A forked worker shares its parent's pages until either side writes
 that walks the parent's objects copies their pages at about 1.6 GB a second; the net's readings, half a second apart, came after the copies.
 So the fork itself is asked first: what this process and its live workers hold, plus one copy of this process per worker, stays under the net.
 
+Since #2074 a worker is charged the share of this process its kind of pool was measured to hold of its own (`parallel.worker_share`); before
+any worker of the kind was measured, which is every case here (the suite forgets the shares before each test), the charge is still one full
+copy, so these counts stand (`tests/test_fork_charge_2074.py` holds the measured ones).
+
 The counts here are hand-made (`held_mb`, `budget.process_mb`) except in the two tests that read this machine's own memory.
 """
 

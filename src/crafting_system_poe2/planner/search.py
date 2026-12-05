@@ -51,6 +51,7 @@ from crafting_system_poe2.targets import Goal
 
 from .choice import Choice
 from .limits import STAGE, WALK_SHARE
+from .method_bound import MethodBound
 from .offers import Offer, action_name
 
 NO_RESET = get_rule("absent_methods.no_reroll_orbs")
@@ -97,8 +98,12 @@ class Search:
         base_price: float,
         clock: Clock | None = None,
         walk_until: float | None = None,
+        bound: MethodBound | None = None,
     ) -> None:
         self.data = data
+        self.bound = bound  # the lower bound per method (`method_bound.py`, #2075): a state it prunes only starts again
+        self.pruned = 0  # the states met that the bound left to start again, unbuilt
+        self.left_out = 0  # the (state, action) pairs the bound left out as costing at least starting again
         self.clock = clock
         self.walk_until = walk_until  # the run clock's seconds the walk may reach, below `WALK_SHARE` of its net (`bound.py`)
         self.stopped: Binding | None = None  # the limit that stopped the walk, its `what` empty (the entry words it)
@@ -134,27 +139,36 @@ class Search:
     def is_goal(self, state: State) -> bool:
         return self.goal.check(self.item_of[state], self.data).met
 
-    def moves(self, state: State) -> list[tuple[Move, float, dict[State, Fraction]]]:
-        """Each offered action legal in `state`: its label, its price and its outcomes by state. A time or memory limit reached
+    def moves(self, state: State) -> list[tuple[Move, float, tuple[tuple[State, int], ...]]]:
+        """Each offered action legal in `state`: its label, its price and its outcomes by state as integer weights (`_weights`'s:
+        the exact probabilities over their least common denominator). A time or memory limit reached
         during the build stops it (`stopped`) and keeps the actions built before it (see the module docstring)."""
         item = self.item_of[state]
         found = []
+        dear = self.bound.dear(state) if self.bound is not None and state != self.start else frozenset()
         with asking(self._asked if self.clock is not None else None, every=DRAW_ASK):
             for index, offer in enumerate(self.offers):
                 if index and self._late():
                     break
+                if offer.action in dear:  # it costs at least starting again here, by the lower bound per method (#2075)
+                    self.left_out += 1
+                    continue
                 known = len(self.item_of)
                 try:
                     if isinstance(offer.action, Reveal):
                         choice = self._choice(state, item, offer.action, len(found))
-                        found.append((Move(action_name(self.data, offer.action)), offer.price, choice.at_random()))
+                        found.append((Move(action_name(self.data, offer.action)), offer.price, _weights(choice.at_random())))
                         self.choices.append(choice)
                         continue
                     outcomes = offer.action.outcomes(self.data, item, self.lump)
-                    grouped: dict[State, Fraction] = {}
+                    # integer sums over one denominator of every outcome (#2080: a Fraction sum was a gcd per outcome); `_reduced`
+                    # brings them to `_weights`'s figures
+                    denominator = math.lcm(*{outcome.probability.denominator for outcome in outcomes})
+                    grouped: dict[State, int] = {}
                     for keyed, outcome in enumerate(outcomes, 1):
                         key = self.add(outcome.item)
-                        grouped[key] = grouped.get(key, Fraction(0)) + outcome.probability
+                        probability = outcome.probability
+                        grouped[key] = grouped.get(key, 0) + probability.numerator * (denominator // probability.denominator)
                         if keyed % KEY_ASK == 0 and self._late():
                             raise NetReached("")
                 except ActionRefused:
@@ -164,7 +178,7 @@ class Search:
                         del self.item_of[met]
                         del self._known[met]
                     break
-                found.append((Move(action_name(self.data, offer.action)), offer.price, grouped))
+                found.append((Move(action_name(self.data, offer.action)), offer.price, _reduced(grouped)))
         return found
 
     def _choice(self, state: State, item: Item, reveal: Reveal, position: int) -> Choice:
@@ -172,10 +186,13 @@ class Search:
         results: dict[State, int] = {}
         options: list[str] = []
         sets: dict[tuple[int, ...], Fraction] = {}
+        keys: dict[int, State] = {}  # each option item's key, by the item (`Reveal.choices` shares one item per option, #2080)
         for keyed, (shown, probability) in enumerate(reveal.choices(self.data, item, self.lump), 1):
             indices = set()
             for option in shown:
-                key = self.add(option)
+                key = keys.get(id(option))
+                if key is None:
+                    key = keys[id(option)] = self.add(option)
                 if key not in results:
                     results[key] = len(options)
                     name = next(mod.mod_id for mod in option.mods if mod.desecrated)
@@ -229,9 +246,12 @@ class Search:
             if reached is not None:
                 self.stopped = self.clock.bind(reached)  # type: ignore[union-attr]
         if self.stopped is None:
-            self.built += 1
-            for move, price, grouped in self.moves(state):
-                yield SolverAction(move, price, _weights(grouped))
+            if self.bound is not None and state != self.start and self.bound.prunes(state):
+                self.pruned += 1
+            else:
+                self.built += 1
+                for move, price, weights in self.moves(state):
+                    yield SolverAction(move, price, weights)
         if state != self.start:
             yield SolverAction(RESTART, self.base_price, ((self.start, 1),))
 
@@ -251,6 +271,16 @@ def _weights(grouped: dict[State, Fraction]) -> tuple[tuple[State, int], ...]:
     """Exact fractions as integer weights over their common denominator."""
     denominator = math.lcm(*(probability.denominator for probability in grouped.values()))
     return tuple((state, probability.numerator * (denominator // probability.denominator)) for state, probability in grouped.items())
+
+
+def _reduced(grouped: dict[State, int]) -> tuple[tuple[State, int], ...]:
+    """Integer weights over one common denominator divided by their greatest common divisor: `_weights` of the same fractions when
+    they sum to 1 (an action's outcomes do, `actions.outcomes.merged`). `_weights`'s denominator D is the least common multiple of
+    the reduced fractions' denominators, so its weights w_i (w_i / D each fraction) have no common divisor g > 1: g divides their
+    sum D, and every fraction would then have a denominator dividing D / g, against D being the least. Any other common denominator
+    gives the weights k * w_i, which the greatest common divisor k brings back to w_i."""
+    divisor = math.gcd(*grouped.values())
+    return tuple((state, weight // divisor) for state, weight in grouped.items())
 
 
 def _constants(item: Item) -> tuple:

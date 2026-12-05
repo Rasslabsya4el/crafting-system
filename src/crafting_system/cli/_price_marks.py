@@ -45,21 +45,44 @@ class PriceUse:
     wider: str | None = None  # what a stand-in price was read for, in words; None for the exact item
     supply: str | None = None  # the supply the reading saw, in words ("399 listings seen that day"); None when none is known (#1597)
     paid_as: str | None = None  # goods no price list holds (`Action.stand_ins`): the resource they are paid as ("Chaos Orb")
+    found: int | None = None  # a price set by hand from a search's cheapest listings: the listings that search found (#2117)
 
     @property
     def approximate(self) -> bool:
         return bool(self.marks)
+
+    def market(self) -> tuple[float, str] | None:
+        """The count the plan's purchases are judged against and its words (#2117): the listings a hand-set price's search found, with the
+        cheapest it averaged, where it found more than it averaged ("the 164 listings its search found (the price is the mean of the 5
+        cheapest)"), never the averaged ones ("against the mean of the 5 cheapest of the 164 ...: more than the market showed" read as
+        the market holding 5); else the reading's depth with its supply words. None without a depth."""
+        if self.depth is None:
+            return None
+        if self.found is not None and self.found > self.depth:
+            n = int(self.depth)
+            averaged = f"the mean of the {n:,} cheapest" if n > 1 else "the cheapest"
+            return float(self.found), f"the {self.found:,} listings its search found (the price is {averaged})"
+        return self.depth, self.supply or units_text(self.depth) + " units"
 
 
 STAND_IN_FEE = "stand-in-fee"  # the mark of goods paid at a fixed price, with no market read (#1597)
 NO_SUPPLY = "no supply known"
 
 
-def supply_words(provenance: Provenance | None) -> str | None:
+def supply_words(provenance: Provenance | None, found: int | None = None) -> str | None:
     """What the reading saw of the market, in a player's words, by what its depth counts (#1597): the listings poe.ninja saw that day, the
-    units the trade site's listings held, or the units traded that day. None when no depth is recorded."""
+    units the trade site's listings held, or the units traded that day. None when no depth is recorded.
+
+    A price set by hand from a search's cheapest listings says it so, with the listings that search found (`found`, the entry's
+    `detail`) when known (#2115: R14's start read "5 units listed" beside "the exact item's own listings (few or none)" and "the exact
+    item has 0 listings", three counts of two searches; the 5 were the cheapest of the 164 its wider search found)."""
     if provenance is None or provenance.depth is None:
         return None
+    if provenance.kind == HAND_SET and provenance.listings:
+        n = provenance.listings
+        if found is not None and found > n:
+            return f"the mean of the {n:,} cheapest of the {found:,} listings its search found" if n > 1 else f"the cheapest of the {found:,} listings its search found"
+        return f"the mean of the {n:,} cheapest listings its search found" if n > 1 else "the cheapest listing its search found"
     if provenance.depth_unit == OBSERVATIONS:
         if capped(provenance):  # the count stops at the cap: the listings were that many or more (#930)
             return f"at least {units_text(provenance.depth)} listings seen that day (poe.ninja counts no further)"
@@ -108,7 +131,8 @@ def _counts(plan: Plan, labels: Mapping[str, Action]) -> dict[str, dict[str, int
 
 
 def price_uses(
-    plan: Plan, policy: Mapping | None, mean: float | None = None, *, solve_uses: bool = True, all_uses: bool = False, chain: Chain | None = None
+    plan: Plan, policy: Mapping | None, mean: float | None = None, *, solve_uses: bool = True, all_uses: bool = False, chain: Chain | None = None,
+    exact_named: bool = False,
 ) -> tuple[PriceUse, ...]:
     """The priced resources the policy buys with, in the order its actions are first met (the start item first when it is bought).
 
@@ -119,6 +143,8 @@ def price_uses(
     (default: the plan's own, `Plan.craft_mean`, the mods and the finish steps); a given route passes its own, which the plan's optimum does not bound. With `all_uses`
     the expected uses of every resource are solved, not only of those whose depth could matter (a report of what a plan buys). `chain` is
     `policy` on item states when the caller holds it (a lumped view's item chain, `_route_chain.chain_of_plan`); else it is made from `policy`.
+    `exact_named`: a stand-in's marks name the exact item (#2122), for the route page, which says the line as the wider item; the text
+    report's line starts with the exact item's key and keeps "the exact item".
     """
     prices = getattr(plan, "prices", None)
     if prices is None:  # a stand-in plan of a test has no price file
@@ -181,14 +207,17 @@ def price_uses(
         provenance = provenance_of(entry, prices)
         # a count asked only for the report (`all_uses`) that could not be solved judges no depth the ceiling already clears
         judged = ceiling / entry.chaos if name in deep and (uses is None or not math.isfinite(uses)) else uses if uses is not None or name in need else ceiling / entry.chaos
-        marks = price_marks(entry, prices, judged)
         source = "no source recorded" if provenance is None else provenance.words
         depth = None if provenance is None else provenance.depth
         wider = None if provenance is None or provenance.item != WIDER else (provenance.for_item or "")
-        found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance)))
+        marks = price_marks(entry, prices, judged, exact=name if wider and exact_named else None)  # the line is said as the wider item: name the exact one (#2122)
+        listed = (entry.detail or {}).get("listings")  # what the search the price was read from found on the site
+        listed = listed if isinstance(listed, int) else None
+        searched = listed if provenance is not None and provenance.kind == HAND_SET and provenance.listings else None  # #2117
+        found.append(PriceUse(name, entry.chaos, source, depth, uses, marks, wider, supply_words(provenance, listed), found=searched))
     for (goods, each, why, paid), counts_of in stand_ins.items():  # goods no price list holds, at a fixed price: approximate, no supply known (#1597)
         uses = math.fsum(per_label[label] * count for label, count in counts_of.items()) if per_label else None
-        mark = PriceMark(STAND_IN_FEE, "a stand-in price with no market behind it")
+        mark = PriceMark(STAND_IN_FEE, "a stand-in price, read from no listing")
         found.append(PriceUse(goods, each, why, None, uses, (mark,), paid_as=paid))
     return tuple(found)
 

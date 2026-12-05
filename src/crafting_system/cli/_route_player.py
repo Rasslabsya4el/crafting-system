@@ -23,13 +23,15 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_OUT_OF_TIME, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
+from crafting_system.planner import KINDS_NOT_BUILT, KINDS_NOT_TRIED, PROOF_NAMED_OUT, PROOF_OUT_OF_TIME, PROOF_PROVED, SEARCH_KEPT, STRANDS, proof_words
 CORRUPTING, OPT_IN = "corrupting", "kinds-opt-in"  # the kinds of `planner._limits` (no public name of the planner holds them)
 from crafting_system.prices.price_marks import units_text, uses_text
 
+from ._limit_words import STAGE_OPENINGS
 from ._marking import PRICE_CLAIM, approximate_inputs, approximate_page_line
 from ._price_marks import PriceUse
-from ._route_proof import method_name, untried_names
+from ._route_proof import EXACT, PROVED_WITHIN, method_name, untried_names
+from ._route_proof import FINISHED as BATCH_FINISHED
 
 
 def _field_of(fields, label: str):
@@ -49,6 +51,7 @@ HOW_TO_READ = (
 )
 NOT_COVERED = "What this plan does not cover"
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+NAMED_UNREACHED = "labels-not-reached"  # `planner._limits.NAMED_UNREACHED`
 _NOT_TRIED = (OPT_IN, KINDS_NOT_BUILT, STRANDS, "kinds-model-gap", "kinds-not-named")  # "unpriced" keeps its own sentence: which price it lacks (OR-23)
 _DROPPED = ("rounds", "display", "state-line", "crafts", "fixed-mod", "quality-type", "proved-unneeded", "quality-finish")  # the search log, said nowhere a player reads (rule 4)
 GUARANTEE_WORDS = re.compile(r"\b(the plan|the answer|the odds|the mean)\b", re.I)  # what a "not covered" line says the answer still guarantees (OR-13)
@@ -79,31 +82,50 @@ def _days(newer: str, older: str) -> int:
     return (date.fromisoformat(newer) - date.fromisoformat(older)).days
 
 
+_COUNTED = (  # the planner's counts of its crafts in the proof sentence, as the page says them (#2069): by the methods, which it lists
+    (re.compile(r"all [\d,]+ crafts this planner can use on this item"), "every method offered on this item"),
+    (re.compile(r"all [\d,]+ crafts of the methods this run was asked to use"), "every method this run was asked to use"),
+    (re.compile(r"\b[\d,]+ of the [\d,]+ crafts\b"), "some of the crafts"),
+    (re.compile(r"\b(the|among the) [\d,]+ crafts\b"), r"\1 crafts"),
+)
+
+
+def _uncounted(text: str) -> str:
+    """A proof sentence with no count of the planner's crafts (`_COUNTED`): a player has no meaning for "all 10,873 crafts" (#2069)."""
+    for pattern, said in _COUNTED:
+        text = pattern.sub(said, text)
+    return text
+
+
 def how_sure(plan) -> str:
     """How sure the plan is, in one sentence a player reads (rules 1 and 2), from the planner's own proof (`proof_words`, OR-59)."""
     words = proof_words(plan)
+    # what was considered (OR-59) is said by the methods the page lists at the bottom, not by the planner's count of its crafts (#2069: "all
+    # 10,873 crafts it can use here", "It checked 14 of the 10,872 crafts ...": a player has no meaning for these counts)
     if words.case == PROOF_PROVED:
-        among = re.search(r"among all ([\d,]+) crafts", words.sentence)  # what was considered (OR-59), by the proof's own count
         return (
-            "How sure: proved the cheapest plan, to within 1% of the crafting cost, among the methods offered on this item"
-            + (f" (all {among.group(1)} crafts it can use here)" if among else "")
-            + ", each checked to the end. Methods not offered are listed at the bottom."
+            "How sure: proved the cheapest plan, to within 1% of the crafting cost, among the methods offered on this item, each checked to the "
+            "end. Methods not offered are listed at the bottom."
         )
+    named = PROOF_NAMED_OUT.strip() if PROOF_NAMED_OUT in words.sentence else ""  # a run whose methods setting left methods out says so (#2090, OR-59)
     if "proved this plan only to within" in words.sentence:
         gap = re.search(r"only to within ([0-9.]+%)", words.sentence)
         return (
             f"How sure: the best plan found, not proved the cheapest: every method offered was checked, but this plan is proved only to within "
-            f"{gap.group(1) if gap else 'more than 1%'} of the cheapest."
+            f"{gap.group(1) if gap else 'more than 1%'} of the cheapest." + (f" {named}" if named else "")
+        )
+    if words.case.startswith("best") and named and "no cheaper plan exists" in words.sentence:  # proved over the methods named only (#2090)
+        return (
+            "How sure: the best plan found, not proved the cheapest over every method: it is the cheapest, to within 1% of the crafting cost, "
+            f"of the methods this run was asked to use, each checked to the end. {named} What was not offered is listed at the bottom."
         )
     if words.case.startswith("best") and PROOF_OUT_OF_TIME not in words.sentence:  # the proof's own reason: a hint's group, imprints left out (#2014)
-        reason = words.sentence.split(": ", 1)[1] if ": " in words.sentence else words.sentence
+        reason = _uncounted(words.sentence.split(": ", 1)[1] if ": " in words.sentence else words.sentence)
         return f"How sure: the best plan found, not proved the cheapest: {reason} What was not checked is listed at the bottom."
     if words.case.startswith("best"):
-        checked = re.search(r"only ([\d,]+) of the ([\d,]+) crafts", words.sentence)  # what was considered (OR-59), by the proof's own count
-        counted = f" It checked {checked.group(1)} of the {checked.group(2)} crafts it can use on this item to the end." if checked else ""
         return (
             "How sure: the best plan found, not proved the cheapest. The search stopped (time or memory) before it finished checking every "
-            f"method, so a cheaper plan may exist; what was not checked to the end is listed at the bottom.{counted}"
+            "method, so a cheaper plan may exist; what was not checked to the end is listed at the bottom." + (f" {named}" if named else "")
         )
     return f"How sure: {words.sentence}"
 
@@ -196,8 +218,8 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
         name = (view.plan_name(use.name) or use.name).split(" (any rare beast")[0]
         cost = units * use.chaos
         if use.depth is not None and use.paid_as is None:
-            if units > use.depth:
-                supply = use.supply or units_text(use.depth) + " units"
+            market, supply = use.market()  # a hand-set price's search: judged against the listings it found (#2117)
+            if units > market:
                 (capped if supply.startswith("at least ") else past).append((cost, use.name, f"about {uses_text(units)} {name} against {supply}"))
         elif (use.paid_as is not None or use.marks) and cost >= UNPRICED_SHARE * whole:
             unpriced.append((cost, use.name, f"about {uses_text(units)} {name}"))
@@ -212,7 +234,8 @@ def market_line(view, uses, counted, whole: float) -> tuple[str, frozenset[str]]
     if unpriced:
         said.append(f"{_names(order(unpriced))}, whose price no market count backs: nothing shows the market holds that many")
     # the direction first: "may be a lower figure" was read as "may cost less" (crafter on R20, R17)
-    head = "The average cost above is too low, a lower figure" if past else "The average cost above may be too low, a lower figure"
+    # "too low, a lower figure" did not parse (crafter on R10, #2103): the figure's name in brackets, as a clause of its own
+    head = "The average cost above is too low, so read it as a lower figure of the craft's cost" if past else "The average cost above may be too low, so read it as a lower figure of the craft's cost"
     tail = "the craft costs more than this page says" if past else "the craft may cost more than this page says"
     names = frozenset(name for parts in (past, capped, unpriced) for _, name, _ in parts)
     return f"{head}: over the whole craft the plan buys {'; and '.join(said)}. If so, {tail}, by an amount no price reading shows.", names
@@ -252,7 +275,8 @@ def resting_line(view, uses, counted, whole: float, said: frozenset[str] = froze
     if beyond:
         # a count used up one at a time over the craft, never a buy at once ("you can buy that many" read as nonsense, readers of w0256)
         line += f" Nothing shows the market holds that many over the whole craft: {_names(beyond)}."
-    return line + " If they cost more, or cannot be had, the plan costs more."
+    # whether the market holds that many is `market_line`'s own sentence when it names any good: said once (#2103)
+    return line + (" If they cost more, the plan costs more." if said else " If they cost more, or cannot be had, the plan costs more.")
 
 
 USUAL_PATH_STEPS = 5  # a page of more steps than this gets a "usual path" line (rule H3)
@@ -370,9 +394,12 @@ def _steps_of(view, rows) -> dict[str, list[int]]:
             continue
         priced = view.plan.offer_of(step.action)
         stand_ins = priced.offer.action.stand_ins(view.data)
+        # a start over's second orb is used in the start over's row, its own row only reads what it made (#1961)
+        senders = view.wipe_senders(step)
         for name, *_ in priced.parts:
             for each in ([stand_ins[name].goods] if name in stand_ins else [name]):
-                found.setdefault(each, []).append(step.number + 1)
+                at = found.setdefault(each, [])
+                at.extend(row for row in (senders or [step.number + 1]) if row not in at)
     for at, step in enumerate(view.finishing):
         for name, *_ in step.priced.parts:
             found.setdefault(name, []).append(view.finish_row + at)
@@ -440,7 +467,7 @@ def shopping(view, rows, uses: tuple[PriceUse, ...]) -> list[str]:
 
 
 _PLAYER_WORDS = (  # the planner's words in a price or rule note, as a player reads them (readers on R10, #1709)
-    ("a fixed price the planner sets: no price list holds them", "a set price, as the cheapest red beasts on the market cost about 1 c: no price list holds them"),
+    ("a fixed price the planner sets: no price list holds them", "a set price of about what the cheapest red beasts are said to sell for: no price list holds them and no listing was read"),
     ("a fixed price the planner sets", "a guess"),
     ("the planner's own default", "a guess"),
     ("the planner copies", "it is taken to work like"),
@@ -527,10 +554,15 @@ PAGE_KEPT = {SEARCH_KEPT: ""}
 _LIMIT_FIGURE = re.compile(r"(time|memory) limit of ([\d,.]+ ?(?:s|GB|MB|KB|GiB|MiB))")
 
 
-def budget_words(limit) -> str:
-    """What a run's time or memory limit stopped, as a player reads it: which limit, its figure, and what the plan still is."""
+def budget_words(limit, timed: bool = False) -> str:
+    """What a run's time or memory limit stopped, as a player reads it: which limit, its figure, and what the plan still is. `timed`: the page
+    gives the run's whole search time in its own note (`stage_words`), so the time limit is named with no figure: one time figure for the run
+    (#1953: R04's "stopped at its time limit (2,984 seconds)" beside "It searched for 60 minutes in all")."""
     found = list(dict.fromkeys(_LIMIT_FIGURE.findall(" ".join(limit.names))))
-    said = _names([f"its {kind} limit ({_seconds(figure) if kind == 'time' else figure})" for kind, figure in found]) if found else "its time or memory limit"
+    said = (
+        _names([f"its {kind} limit" + ("" if kind == "time" and timed else f" ({_seconds(figure) if kind == 'time' else figure})") for kind, figure in found])
+        if found else "its time or memory limit"
+    )  # fmt: skip
     kept = [name.split("): ", 1)[1] for name in limit.names if "): " in name]  # what each stopped part kept, by its own words (checker, OR-13)
     kept = [PAGE_KEPT.get(said, said) for said in kept if PAGE_KEPT.get(said, said)]
     tail = f" What each part that stopped kept: {'; '.join(dict.fromkeys(kept))}." if kept else ""
@@ -552,12 +584,30 @@ def _seconds(figure: str) -> str:
     return f"{seconds:,.0f} seconds"
 
 
+def searched_kinds(view) -> set[str]:
+    """The methods offered, other than the plan's own, that the search checked to the end, by their game names: the catalog kinds of the
+    batches that finished (`BATCH_FINISHED`; a batch grown from the plan in hand names single crafts, not methods, and is not read), or
+    every method offered of a single search that ended on its own (a stopped one proves none); empty for a given route (#1521)."""
+    proof = view.proof
+    if proof is None:
+        return set()
+    if proof.rounds:
+        kinds = [kind for record in proof.rounds if record.status in BATCH_FINISHED and getattr(record, "growth", None) is None for kind in record.kinds]
+    elif proof.how in (EXACT, PROVED_WITHIN):
+        kinds = [getattr(offer.offer, "kind", "") for offer in view.plan.offers]
+    else:
+        return set()
+    own = view.plan_kinds()
+    return {method_name(kind) for kind in kinds if kind and kind not in own}
+
+
 def not_covered(view) -> list[str]:
     """What the plan does not cover, as one plain list (rule 4): the methods tried but not checked to the end (a kind the plan itself uses
     is said so), the methods not tried, the methods that cannot help this target, then the other limits a player needs, in their sentences."""
     used = {method_name(kind) for kind in view.plan_kinds()}
     proof = view.proof
     tried, untried, useless, other = [], [], [], []
+    timed = any(limit.what.startswith(STAGE_OPENINGS) for limit in view.page_limit_list())  # the run's whole time is said there (#1953)
     for limit in view.page_limit_list():
         if limit.kind in _DROPPED:
             continue
@@ -567,12 +617,14 @@ def not_covered(view) -> list[str]:
             tried += [f"{name} (other uses than this plan's own)" if name in used else name for name in names]
         elif limit.kind == CORRUPTING:
             useless.append("corrupting crafts (the target takes no corrupted item)")
+        elif limit.kind == NAMED_UNREACHED:  # named by the run's methods, never takeable from this start (#2120)
+            useless += [f"{label} (no item made from this start item takes it)" for label in labels]
         elif limit.kind == KINDS_NOT_BUILT and "only the sockets" in limit.why:
             useless.append("socket crafts (the target asks for no sockets)")
         elif limit.kind in _NOT_TRIED:
             untried += labels
         elif limit.kind == BUDGET:  # the stages a time or memory limit stopped, in a player's words, not the planner's (22 readers of unseen pages)
-            other.append(budget_words(limit))
+            other.append(budget_words(limit, timed))
         else:
             text = player_text(view.limit_line(limit).text)
             if limit.kind == RISK and text.startswith("Not computed: "):
@@ -580,6 +632,14 @@ def not_covered(view) -> list[str]:
             if limit.kind in _GAPS or not _SEARCH_LOG.search(text):  # a count of the planner's states or actions is search log (rule 4); a model gap never is
                 other.append(text)
     lines = []
+    # every other method offered was searched to the end: named, so a player sees what was considered (OR-59; #1521: R24's Veiled Exalted
+    # Orb, offered, was in neither list); the plan's own methods are its steps
+    # by method, as the other lists name them: a method also among those not fully checked is not said searched (checker: R13's beast
+    # crafts and R24's picks were in both lists)
+    said = {name.removesuffix(" (other uses than this plan's own)") for name in tried} | set(untried) | used
+    searched = sorted(searched_kinds(view) - said)
+    if searched:
+        lines.append(f"Other ways, searched to the end: {_names(searched)}. The plan shown is the best the search found with them too.")
     if tried:
         lines.append(f"Other ways, tried but not fully checked: {_names(tried)}. The plan shown is the best the search found; a plan that uses them may cost less.")
     if untried:

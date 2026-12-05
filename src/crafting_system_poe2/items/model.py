@@ -281,6 +281,10 @@ def quality_limit(data: GameData, item: "Item") -> int:
     return maximum
 
 
+def _mod_id(mod: ExplicitMod) -> str:
+    return mod.mod_id
+
+
 @dataclass(frozen=True, slots=True)
 class Item:
     """A concrete PoE2 item. Construction checks only what needs no game data; see the module docstring.
@@ -305,18 +309,23 @@ class Item:
     unrevealed_floor: int | None = None
 
     def __post_init__(self) -> None:
-        try:
-            object.__setattr__(self, "rarity", Rarity(self.rarity))
-        except ValueError:
-            raise StateError(f"rarity {self.rarity!r} is not one of {', '.join(Rarity)}") from None
-        object.__setattr__(self, "mods", tuple(sorted(self.mods, key=lambda mod: mod.mod_id)))
-        object.__setattr__(self, "unrevealed", tuple(sorted(Side(side) for side in self.unrevealed)))
+        if type(self.rarity) is not Rarity:
+            try:
+                object.__setattr__(self, "rarity", Rarity(self.rarity))
+            except ValueError:
+                raise StateError(f"rarity {self.rarity!r} is not one of {', '.join(Rarity)}") from None
+        mods = tuple(sorted(self.mods, key=_mod_id))
+        object.__setattr__(self, "mods", mods)
+        if self.unrevealed:
+            object.__setattr__(self, "unrevealed", tuple(sorted(Side(side) for side in self.unrevealed)))
+        elif type(self.unrevealed) is not tuple:
+            object.__setattr__(self, "unrevealed", ())
         object.__setattr__(self, "implicits", tuple(self.implicits))
         if not MIN_ITEM_LEVEL <= self.item_level <= MAX_ITEM_LEVEL:
             raise ItemLevelError(f"item level {self.item_level} is outside {MIN_ITEM_LEVEL}..{MAX_ITEM_LEVEL}")
-        repeated = sorted(mod_id for mod_id, count in Counter(mod.mod_id for mod in self.mods).items() if count > 1)
-        if repeated:
-            raise GroupConflictError(f"mod {repeated[0]} is on the item twice")
+        repeated = next((mod.mod_id for mod, following in zip(mods, mods[1:]) if mod.mod_id == following.mod_id), None)
+        if repeated is not None:  # the mods are sorted by id: a repeated one stands next to itself, the first the least (#2080)
+            raise GroupConflictError(f"mod {repeated} is on the item twice")
         for mod in self.mods:
             if mod.fractured and mod.desecrated:
                 raise StateError(f"mod {mod.mod_id} is both fractured and desecrated; a desecrated mod is never fractured ({NOT_DESECRATED.id})")
@@ -331,6 +340,13 @@ class Item:
             raise StateError(f"a {self.rarity} item cannot be sanctified; only a rare is ({SANCTIFICATION.id})")
         if self.quality.percent < QUALITY_MAX.value["min"]:
             raise StateError(f"quality {self.quality.percent}% is negative ({QUALITY_MAX.id})")
+
+    def with_mods(self, mods: tuple[ExplicitMod, ...]) -> Self:
+        """The item with `mods` in place of its explicit mods: `dataclasses.replace(item, mods=mods)` without its keyword round (#2080)."""
+        return type(self)(
+            self.base_id, self.item_level, self.rarity, mods, self.implicits, self.quality, self.unrevealed, self.corrupted,
+            self.sanctified, self.mirrored, self.raised, self.unrevealed_floor,
+        )  # fmt: skip
 
     @classmethod
     def build(cls, data: GameData, base_id: str, item_level: int, rarity: Rarity, mods: Iterable[ExplicitMod] = (), *,

@@ -287,14 +287,20 @@ def test_the_reference_resistance_is_the_top_tier_and_a_tier_two_starts_again(da
 
 
 def test_the_reference_chaos_resistance_is_the_essence_mod_at_any_roll(data, ruin_priced):
-    """#1870, point 2: Greater Essence of Ruin gives ChaosResist4 (16-19%, tier 3 of six) on the boots; the guide's "18%" is the
-    roll its example got, not a wish (the guide: the essence "guarantees" the resistance, its amounts are "typically lower").
-    The target asks that mod or a better tier at any roll, and the essence step ends the plan at its own price whatever it rolls.
-    The goal reads no rolled values, so the loop over the rolls pins that no minimum roll is asked: it would fail on a minimum
-    above 16%, the lowest roll."""
-    assert data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceChaos", BOOTS) == ("ChaosResist4",)
-    assert [(stat.min, stat.max) for stat in data.mods["ChaosResist4"].stats] == [(16, 19)]
+    """#1870 point 2, read by the owner on 2026-12-04 (#2091): the guide's "18%" is the example roll of Greater Essence of Ruin's
+    mod, not a minimum, so the target asks the mod that essence gives on the boots at the tier it guarantees: ChaosResist4
+    (16-19%, tier 3 of six), or a better tier, at any roll. The target's worst tier is checked against the essence's mod on the
+    data, not against the 18%, and the essence step ends the plan at its own price whatever it rolls. The goal reads no
+    rolled values, so the loop over the rolls pins that no minimum roll is asked: it would fail on a minimum above 16%, the
+    lowest roll."""
+    (essence_mod,) = data.essence_mods("Metadata/Items/Currency/CurrencyGreaterEssenceChaos", BOOTS)
+    assert essence_mod == "ChaosResist4"
+    assert [(stat.min, stat.max) for stat in data.mods[essence_mod].stats] == [(16, 19)]
+    chaos = MOVEMENT_SPEED_BOOTS.requirements[2]
+    assert chaos.groups == ("ChaosResistance",)
     plan = plan_target(MOVEMENT_SPEED_BOOTS, ruin_priced, data, desecration=False)
+    assert plan.goal.accepted[2].requirement == chaos
+    assert plan.goal.accepted[2].tiers[essence_mod] == chaos.worst_tier  # the essence's tier is the worst the target accepts
     assert dict(plan.goal.accepted[2].tiers) == {"ChaosResist6": 1, "ChaosResist5": 2, "ChaosResist4": 3}
     for roll in (16, 17, 18, 19):
         item = Item.build(data, BOOTS, 82, Rarity.RARE, [

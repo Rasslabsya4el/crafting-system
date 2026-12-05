@@ -42,6 +42,7 @@ from crafting_system.budget import Binding
 from crafting_system.risk._linear import SAID_ABOVE  # one definition: a certified relative error above it is said (4 significant digits; as `cli/_route_flow.STIFF_ERROR` is for the chances of a step)
 
 NOT_NAMED = "kinds-not-named"
+NAMED_UNREACHED = "labels-not-reached"  # actions the run's methods name by label that no item of this start takes (#2120)
 NAMED_IN_PART = "kinds-named-in-part"  # kinds the run's methods name single actions of: only those are offered (#1983)
 OPT_IN = "kinds-opt-in"
 NOT_BUILT = "kinds-not-built"
@@ -82,6 +83,7 @@ IMPLICIT_FINISH = "implicit-finish"
 GROUPS: tuple[tuple[str, str], ...] = (
     (NOT_NAMED, "Methods this run's setting leaves out"),
     (NAMED_IN_PART, "Methods this run's setting names only some actions of"),
+    (NAMED_UNREACHED, "Actions this run's setting names that this start item can never take"),
     (OPT_IN, "Methods offered only when the run's setting names them"),
     (NOT_BUILT, "Methods the planner cannot use yet"),
     (LISTING_GAP, "Methods the model cannot list for this item"),

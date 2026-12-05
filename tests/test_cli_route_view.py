@@ -50,6 +50,7 @@ from crafting_system.cli._route_html import render_page
 from crafting_system.cli._route_trade import buy_step
 from crafting_system.cli._route_view import (
     OPEN_NOTE,
+    RULES_ABOVE,
     AGAINST_GUIDE,
     Branch,
     Outcome,
@@ -1186,8 +1187,11 @@ def test_every_approximate_claim_the_plan_reads_has_its_line_on_the_goal_card_of
     card = {field.label: [line.text for line in field.lines] for field in build_section(route_input(r12_plan), DATA).goal.fields}
 
     assert read, "the Harvest reforge of R12 reads an approximate claim"
-    assert card["Approximate inputs"] == approximate_page_lines(read)
-    assert all(" Source: " in line and "harvest_reforge." not in line for line in card["Approximate inputs"])
+    # each rule printed once, with the steps that read it, in the facts card; the goal card's field points there (#1952)
+    facts = dict(build_section(route_input(r12_plan), DATA).top.facts)["Rules taken on trust"]
+    assert [re.sub(r"^Steps? [\d, and]+: ", "", line) for line in facts] == approximate_page_lines(read)
+    assert card["Approximate inputs"][0] == RULES_ABOVE
+    assert all(" Source: " in line and "harvest_reforge." not in line for line in facts)
 
 
 # --- a page is drawn only from a plan with limits (ticket #550, OR-13) ---------------------------------------------
@@ -1368,7 +1372,7 @@ def test_a_step_no_essence_can_come_before_names_the_tier_of_a_mod_an_essence_of
     assert re.search(r"Cold Resistance · T\d", chaos) and "Test essence" not in chaos  # no essence can come before the first step
     assert "from the Test essence" in essence and not re.search(r"Cold Resistance · T\d", essence)  # every way passes the essence
     notes = {slot.note for slot in (*section.goal.target.prefixes, *section.goal.target.suffixes) if "Cold Resistance" in slot.text}
-    assert len(notes) == 1 and re.fullmatch(r"T\d+ or from the Test essence", notes.pop())  # the item is finished both ways
+    assert len(notes) == 1 and re.fullmatch(r"T\d+", notes.pop())  # the item is finished both ways
 
 
 def test_the_lower_tier_lookup_leaves_the_views_own_methods_callable(r12_plan):

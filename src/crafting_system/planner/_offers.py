@@ -497,7 +497,9 @@ def offers_for(
       and the kinds not named are a `Limit` of the answer (`_limits`). A name may also be the label of ONE action (`Essence of
       Insanity`, `Bench craft Cannot roll Attack Modifiers`): that action is offered whatever the filters below say
       (a metamod craft counts toward no requirement and would be left out), and only the actions named that way are
-      listed of a kind that is not named as a whole. An `opt_in` kind (since #886 only the deferred ones: the
+      listed of a kind that is not named as a whole. A named label that no item this start can be turned into takes (an Orb of
+      Transmutation on a start bought with a fractured mod) is left out of this start's offers and said (`unreached_limit`, #2120): the setting
+      names actions for the craft, so a start option that cannot take one is planned with the others, never refused whole. An `opt_in` kind (since #886 only the deferred ones: the
       recombinator, the Foulborn Exalted Orb, the Vaal Orb and the Locus of Corruption, #1125) is offered only when named, as a kind or by
       its label (ticket #70). Without `kinds_named`, a target that takes no corrupted item still lists the opt-in corrupting kinds, so that
       the corruption filter below drops them and says so in the words it uses for every such target (they could never be used there).
@@ -542,11 +544,6 @@ def offers_for(
     left_out_unwanted: list[str] = []
     listing_gaps: list[ListingGap] = []
     kind_of = _listed(data, start_item, kind_names, label_names, listing_gaps)
-    unreached = sorted(label_names - {action.label(data) for action in kind_of})
-    if unreached:  # a label of the catalog that no item this start reaches takes (an essence of a Normal item, on a Rare start no wipe can make Normal)
-        raise ValueError(
-            f"action label(s) {', '.join(unreached)} name an action that no item this start item can be turned into takes, so it would never be offered"
-        )
     if kind_names is None and not goal.takes_corrupted:  # dropped by the corruption filter below with its limit, as for every such target
         corrupting = frozenset(entry.name for entry in kinds(planner_only=True) if entry.corrupting and entry.opt_in)
         for action, kind in _listed(data, start_item, corrupting, frozenset(), listing_gaps).items():
@@ -562,6 +559,12 @@ def offers_for(
                     kind_of.setdefault(action, kind)
     if any(kind == AWAKENER_KIND for kind in kind_of.values()):
         kind_of = _with_wanted_donors(data, start_item, kind_names, label_names, named, kind_of)
+    # a label of the catalog that no item this start reaches takes (an essence of a Normal item, on a Rare start no wipe can make Normal; an Orb of
+    # Transmutation on a start bought with a fractured mod, which no Scouring makes Normal again): left out of this start's offers and said
+    # (#2120). The methods setting names actions for the whole craft, not for each start option: a start that can never take one of them is
+    # planned with the others, which is exact (no state from it could use the action), never refused whole (#973 refused it)
+    # read after the donor branches above: an action they list for a donor item is offered, so it is not unreached (checker on #2120)
+    unreached = tuple(sorted(label_names - {action.label(data) for action in kind_of}))
     if goal.allow_corrupted and not goal.asks_corrupted:  # a target that only allows corruption gets each corrupting action as it uses it (ADR-0037)
         kind_of = {_allowing(data, start_item, action): kind for action, kind in kind_of.items()}
     listed = list(kind_of)
@@ -744,7 +747,24 @@ def offers_for(
         )
     if unusable:
         limits += unusable_limits(data, ((told_apart(action), action) for action in unusable))
+    if unreached:
+        limits += (unreached_limit(unreached, start_item),)
     return OfferSet(tuple(offers), limits)
+
+
+UNREACHED_WHY = "the run's methods setting names it, but no item this start item can be turned into with the methods named takes it"
+FRACTURED_WHY = " (an item that holds a fractured mod is never Normal again, and an Orb of Scouring leaves it Magic at most)"
+
+
+def unreached_limit(labels: tuple[str, ...], start_item: Item) -> Limit:
+    """The limit of the named actions no item this start reaches takes (#2120): left out of this start's offers, and the plan is unaffected."""
+    return Limit(
+        _limits.NAMED_UNREACHED,
+        "Not offered",
+        UNREACHED_WHY + (FRACTURED_WHY if start_item.fractured_mods else ""),
+        "The plan is unaffected: no item made from this start item could take them.",
+        labels,
+    )
 
 
 def _probe_items(data: GameData, start_item: Item) -> tuple[Item, ...]:

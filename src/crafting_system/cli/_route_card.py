@@ -32,8 +32,8 @@ them. A mod an essence forces that also spawns with no essence (the Shrieking Es
 of Intelligence; the Deafening Essence of Hatred forces on a belt the tier 1 Cold Resistance) looks the same either way on the item, so
 a step's lines say where it can come from at that step (#1778, OR-47: "the same mod rolled with no essence keeps its tier number"): its
 tier, `T1`, where no essence step that forces it can come before (the bought item's check, a step after a restart), as with another route
-or no route; `from the Deafening essence` where every way to the step passes such an essence step; `T1 or from the Deafening essence`
-where the step is reached both ways. Which it is is read from the route's steps (`essence_scopes`), and a step's lines are drawn within
+or no route; `from the Deafening essence` where every way to the step passes such an essence step; its tier, `T1`, where the step is reached
+both ways (#2106). Which it is is read from the route's steps (`essence_scopes`), and a step's lines are drawn within
 it (`_StateReader.within`); the target card and the finished item say it as the steps that finish the item have it (`card_of_target`'s
 `either`), and a card drawn with no route's steps says the essence. An essence-only mod needs no route to say it: only an essence gives it, so it says the essence of the base's class that
 does (`essence_tier`), and `essence only` when none does. A leaf that several mods can
@@ -86,6 +86,7 @@ from crafting_system.abstraction._kinds import kind_tags
 from crafting_system.actions import OutOfScopeError, crafted_limit_of, forced_mod_id, tiers_of
 from crafting_system.data import GameData, Mod
 from crafting_system.items import (
+    accepted_by_tier,
     EldritchSide,
     ExplicitMod,
     ImplicitMod,
@@ -149,7 +150,7 @@ class Group:
 def group_slot(members: Sequence[Slot]) -> Slot:
     """The slot of a group whose members are all on one side (#1787, #1657): "one of" the members in the one mod format, each with its figures,
     and the note the members share, or each note with the members it is true of ("Fire Resistance: T1; Cold Resistance, Lightning
-    Resistance: T1 or from the Deafening essence"). Its slots say the whole group, so
+    Resistance: from the Deafening essence"). Its slots say the whole group, so
     the card draws no heading and no member lines beside them: R13's finished belt read as five or six suffix lines on a belt of three
     suffixes, the two slots "one of Fire / Cold / Lightning Resistance" and again the three resistances under "at least 2 of 3 of these"."""
     texts = list(dict.fromkeys(slot.text for slot in members))
@@ -157,7 +158,7 @@ def group_slot(members: Sequence[Slot]) -> Slot:
     if len(notes) == 1:
         note = notes[0]
     else:  # each way said of the members it is true of (an A/B reader of R13: "T1 or from the Deafening essence" said of a Fire Resistance no
-        # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: T1 or from the Deafening essence"
+        # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: from the Deafening essence"
         names = [short_mod(slot.text) for slot in members]
         if len(set(names)) != len(names):  # two tiers of one mod: by the figures that tell them apart, "(7-8)%" and "(9-10)%" (an A/B reader of R11);
             # only the names said twice, so another mod of the group keeps its name (checker)
@@ -376,6 +377,14 @@ def essence_note(name: str) -> str:
     return f"from the {word} essence" if sep else f"from the {name}"
 
 
+def either_note(tier: str, essence: str) -> str:
+    """The note of a mod an essence of the route forces that the item may also hold with no essence (#1778): its tier alone, `T1`, as the
+    same mod rolled with no essence is said (OR-47). #2106: "T1 or from the Deafening essence" read as two different mods, and "T1, which
+    the Deafening essence also makes" (its first fix) named no one essence where the route uses two (crafter on R13: Hatred and Wrath).
+    `essence` is kept for the callers' one signature."""
+    return tier
+
+
 def essence_tier(data: GameData, base_id: str, mod_id: str) -> str:
     """The note of the essence that forces `mod_id` on the base's item class: `Shrieking essence`; "" when no essence does.
 
@@ -568,7 +577,7 @@ def _leaf_slot(
         tier, essence = _tier_note(tiers, candidates), (forced or {}).get(candidates[0])
         # a mod that also spawns with no essence and may have come either way here: the player sees the same mod, the line says both (#1778)
         both = essence and tier and candidates[0] in either
-        return side, mod_text_of(data.mods[candidates[0]]), f"{tier} or {essence}" if both else essence or tier
+        return side, mod_text_of(data.mods[candidates[0]]), either_note(tier, essence) if both else essence or tier
     limited = tier_ok is not None and any(mod_id not in tier_ok for mod_id in spawning)  # the leaf's tier limit left some spawning mod out
     if getattr(tiers, "tierless", False):  # no tiers: each mod with its ranges (#963)
         return side, " or ".join(dict.fromkeys(mod_text_of(data.mods[mod_id]) for mod_id in candidates)), _tier_note(tiers, candidates, min_tier, limited)
@@ -579,6 +588,16 @@ def _leaf_slot(
         consecutive = bool(found) and found[-1] - found[0] + 1 == len(found)  # a span over a tier not accepted would overstate it (checker)
         if consecutive and len(found) == len(candidates) and (min_tier is None or found[-1] == min_tier):  # the page's tiers are the leaf's
             return side, spanned, _tier_list(found)
+    # the figures of the tiers the note accepts, not "#" (#1531: R11's "#% increased Evasion Rating · T3 or better", where the player looks
+    # for the rolls); only the accepted tiers are spanned, and only a ladder with no gap (a gap would span a tier not accepted)
+    taken_ids = candidates if min_tier is None or tier_ok is not None else accepted_by_tier(data, base_id, item_level or MAX_ITEM_LEVEL, frozenset(candidates), min_tier, tiers)
+    accepted = [mod_id for mod_id in candidates if mod_id in tiers and mod_id in taken_ids]  # the tier rule is the one in `items.tiers`
+    taken = sorted({tiers[mod_id] for mod_id in accepted})
+    if note != "any tier" and taken and taken[-1] - taken[0] + 1 == len(taken):
+        texts = list(dict.fromkeys(mod_text_of(data.mods[mod_id]) for mod_id in accepted))
+        rolled = texts[0] if len(texts) == 1 else _spanned(texts)
+        if rolled is not None:
+            return side, rolled, note
     return side, _tiers_joined((_hashes(mod_text_of(data.mods[mod_id])) for mod_id in candidates), every=note == "any tier"), note
 
 
@@ -589,10 +608,20 @@ def one_of(texts) -> str:
     return f"one of: {'; '.join(texts)}" if any(" / " in text for text in texts) else f"one of {' / '.join(texts)}"
 
 
+def one_of_noted(texts, note: str) -> tuple[str, str]:
+    """`one_of(texts)` and the slot's note: a "one of: A; B" line (a hybrid among them) carries the note on each member, "one of: A · T1;
+    B · T1", since one note after the last member read as that member's alone (crafter on R20 step 8, #2112: "...Burning Damage; ... Mine
+    Damage · T1", the Burning line without its tier); a "one of A / B" line keeps the one note after it."""
+    texts = list(texts)
+    if note and any(" / " in text for text in texts):
+        return one_of(f"{text} · {note}" for text in texts), ""
+    return one_of(texts), note
+
+
 def one_of_members(text: str) -> list[str]:
-    """The members of a line `one_of` wrote."""
+    """The members of a line `one_of` wrote (of a "one of: " line, without the note each member carries, `one_of_noted`)."""
     if text.startswith("one of: "):
-        return text.removeprefix("one of: ").split("; ")
+        return [member.split(" · ")[0] for member in text.removeprefix("one of: ").split("; ")]
     return text.removeprefix("one of ").split(" / ")
 
 
@@ -715,7 +744,7 @@ def card_of_target(
     `start` meets (the item the route starts from; the target's own start item when None) is that mod with its
     tier, marked `fractured`: the finished item holds it, since a fracture never leaves the item (#895). `forced`
     are the mods the route's essences force (`essence_notes`): a leaf one of them meets says the essence's tier; `either` are the ones the
-    finished item may hold with no essence too (`essence_scopes`, its entry 0): such a leaf says both, `T1 or from the Deafening essence`.
+    finished item may hold with no essence too (`essence_scopes`, its entry 0): such a leaf says its tier, `T1` (#2106).
     """
     either = frozenset(either)
     begin = target.start_item if start is None else start
@@ -1130,7 +1159,9 @@ class _StateReader:
         if len(ordered) == 1:
             return Slot(mod_text(ordered[0]), "mod", _marks(ordered[0]), _tier_note(self.tiers, [ordered[0].id]))
         note = _tier_note(self.tiers, [mod.id for mod in ordered])
-        text = _tiers_joined((_hashes(mod_text_of(mod)) for mod in ordered), every=note == "any tier")
+        # the family's figures from its lowest tier to its highest, as the game shows a roll (#1531: R13's "no #% increased Elemental Damage
+        # with Attack Skills", where a player looks for "(5-10)%"); "#" only where the tiers are no one ladder
+        text = _spanned([mod_text_of(mod) for mod in ordered]) or _tiers_joined((_hashes(mod_text_of(mod)) for mod in ordered), every=note == "any tier")
         return Slot(text, "mod", _marks(ordered[0]), note)
 
     def read(self, state: CompressedState) -> _Rows:
@@ -1204,8 +1235,9 @@ def _lower_slots(lower: list[list[Slot]], counts: list[int], room: int) -> list[
             found.append(here[0] if len({row.text for row in here}) == 1 else ANY_MOD)
         elif all(here) and all(row.tone == "wanted" for row in here):
             texts = sorted(dict.fromkeys(row.text for row in here))
-            text = texts[0] if len(texts) == 1 else one_of(texts)
-            found.append(Slot(text, "wanted", (), _note(*dict.fromkeys(row.note for row in here))))
+            note = _note(*dict.fromkeys(row.note for row in here))
+            text, note = (texts[0], note) if len(texts) == 1 else one_of_noted(texts, note)  # a hybrid's "one of:" notes each member (#2112)
+            found.append(Slot(text, "wanted", (), note))
         elif all(here):
             found.append(ANY_MOD)
         elif all(row is not None and row.tone == "wanted" or not full for row, full in zip(here, filled)) and any(here):
@@ -1224,6 +1256,35 @@ def _shared_rows(per_state: list[list[Slot]]) -> tuple[list[Slot], list[list[Slo
     shared = reduce(and_, counts)
     rest = [list((count - shared).elements()) for count in counts]
     return sorted(shared.elements(), key=_rank), rest
+
+
+SOME_FRACTURED = "fractured on some of these items"
+
+
+def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]]]:
+    """`rows` and, per state, the `rest` it holds beside them, with a wanted mod every state holds, some fractured and some not, moved to
+    `rows`: named with the marks all of them have and the note that some hold it fractured (#1955: R13 step 10's Result 1 drew the Life T1
+    every item there holds as "any mod", six holding it plain and three fractured, and a player may annul it as junk)."""
+    def key(row: Slot) -> tuple:
+        return (row.text, row.tone, row.note, tuple(mark for mark in row.marks if mark != "fractured"))
+
+    if not rest or any(not each for each in rest):
+        return rows, rest
+    counts = [Counter(key(row) for row in each if row.tone == "wanted") for each in rest]
+    common = reduce(and_, counts)
+    if not common:
+        return rows, rest
+    rest = [list(each) for each in rest]
+    for (text, tone, note, marks), times in sorted(common.items()):
+        for _ in range(times):
+            fractured = 0
+            for each in rest:
+                row = next(row for row in each if key(row) == (text, tone, note, marks))
+                fractured += "fractured" in row.marks
+                each.remove(row)
+            some = 0 < fractured < len(rest)
+            rows.append(Slot(text, tone, ((*marks, "fractured") if fractured == len(rest) else marks), _note(note, SOME_FRACTURED) if some else note))
+    return sorted(rows, key=_rank), rest
 
 
 def _join_properties(states: Sequence[CompressedState], item_level: int) -> tuple[str, ...]:
@@ -1256,6 +1317,7 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     sides: dict[Side, tuple[Slot, ...]] = {}
     for side in SIDES:
         rows, rest = _shared_rows([entry.rows[side] for entry in read])
+        rows, rest = _shared_whatever_marks(rows, rest)
         limit = _capacity(data, base_id, side, Rarity.MAGIC if only_magic else Rarity.RARE)
         # a row only some states hold, wanted, crafted, fractured or not, is one of the "any mod" slots: the stage board's rule, a card is one
         # item and a player reads the mods that do not decide its way as a count; the Where field names the one that decides (#1675). Where
@@ -1268,8 +1330,8 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             named = list(dict.fromkeys(row for each in wanted for row in each))
             if not held or len({(row.note, row.marks) for row in named}) != 1 or len(named) < 2:
                 continue
-            text = one_of(sorted(dict.fromkeys(row.text for row in named)))  # one order whatever the states' order
-            rows += [Slot(text, tone, named[0].marks, named[0].note)] * min(held, max(0, limit - len(rows)))
+            text, note = one_of_noted(sorted(dict.fromkeys(row.text for row in named)), named[0].note)  # one order whatever the states' order
+            rows += [Slot(text, tone, named[0].marks, note)] * min(held, max(0, limit - len(rows)))
             rest = [list(each) for each in rest]
             for each, own in zip(rest, wanted):
                 for row in own[:held]:

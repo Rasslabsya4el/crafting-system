@@ -60,11 +60,14 @@ from crafting_system_poe2.items import Item, Rarity
 from crafting_system_poe2.prices.price_file import PriceFile
 from crafting_system_poe2.targets import Goal, Target, TargetError, resolve_target
 
-from .bound import FIRST_SHARE, GROWTH, LeftOut, applies, upper_figure, within
+from .bound import FIRST_SHARE, GROWTH, PROBE_SHARE, LeftOut, applies, upper_figure, within
 from .choice import MAX_ROUNDS, Preference, Reaction, preference, reaction, rewritten, weights
 from .limits import STAGE, WALK_SHARE, machine_budget, solve_deadline
+from .method_bound import ISSUE as METHOD_BOUND_ISSUE
+from .method_bound import MethodBound
 from .offers import (
     DESECRATION_ISSUE,
+    FREE_WORDS,
     NOT_BY_DEFAULT_ISSUE,
     NoStartPrice,
     Offer,
@@ -138,6 +141,10 @@ class Plan:
     ceiling: float | None = None  # the upper figure of a whole plan's mean: every offer in `dearer` costs more a use
     searched: float | None = None  # with `untried`: the dearest price a use of the search this plan is from held
     solves: int = 1  # the searches the price bound's ladder made (`bound.py`)
+    pruned: int = 0  # the states of the plan's search the lower bound per method left to start again (`method_bound.py`, #2075)
+    pruned_above: float | None = None  # with `pruned` or `left_out`: the upper figure the bound judged against
+    left_out: int = 0  # the (state, action) pairs the bound left out as costing at least starting again (`method_bound.py`)
+    bound_off: str | None = None  # why the lower bound per method was off for the plan's search (it then prunes nothing)
 
     def mean_range(self) -> tuple[float, float]:
         """The mean cost less and plus its certified error: the base's price is a price, the start's value carries `error_bound`."""
@@ -178,7 +185,7 @@ class Plan:
             where = _described(first.item, self.crafted_kept, self.junk_merged)
             where += f" and {len(steps) - 1} other states" if len(steps) > 1 else ""
             mark = None if move.restart else marks.get(move.action)
-            price = f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
+            price = FREE_WORDS if mark == FREE_WORDS else f"{first.price:.4g} Exalted Orbs a use" + (f"; {mark}" if mark else "")
             words = move.words(self.base_name) if not (move.restart and self.bought) else "buy another such item and start again"
             found.append(f"{words} ({price}): on {where}.")
             for step in steps:
@@ -190,10 +197,20 @@ class Plan:
                 f"The choice at the reveals was still improving after {self.rounds} solves: the plan is the last one's, its mean exact "
                 "for that choice."
             )
-        found.append(f"Considered: {', '.join(f'{name} ({price:.4g})' for name, price in self.considered)}.")
+        priced = (f"{name} ({FREE_WORDS if marks.get(name) == FREE_WORDS else f'{price:.4g}'})" for name, price in self.considered)
+        found.append(f"Considered: {', '.join(priced)}.")
         if self.unpriced:
             found.append(f"Left out, no price: {', '.join(item.name for item in self.unpriced)}.")
         found.extend(self.bound_lines())
+        if self.pruned or self.left_out:
+            found.append(
+                f"Not searched, starting again is as cheap: {self.pruned:,} states from which every action costs, and {self.left_out:,} "
+                f"actions on other states that cost, by a lower bound of each method, at least {self.pruned_above:,.4g} Exalted Orbs "
+                f"on average with what follows, at least the plan's own mean: the plan and its mean are the ones the whole search "
+                f"would give ({METHOD_BOUND_ISSUE})."
+            )
+        if self.bound_off:
+            found.append(f"The lower bound per method pruned nothing: {self.bound_off} ({METHOD_BOUND_ISSUE}).")
         if self.not_asked:  # desecration's line, before the others (#2047)
             names = ", ".join(item.name + (f" ({item.marked})" if item.marked else "") for item in self.not_asked)
             found.append(f"Left out, desecration turned off by the caller ({DESECRATION_ISSUE}): {names}.")
@@ -287,9 +304,9 @@ def _plan(
         price, fact = bought.price.exalted, f"stated by the caller: {bought.price.source}"
         start_words = f"the bought start, {bought.words(base_name)}"
 
-    def solve(kept: tuple[Offer, ...], walk_until: float | None) -> Plan:
+    def solve(kept: tuple[Offer, ...], walk_until: float | None, upper: float | None = None) -> Plan:
         return _solved_plan(
-            target, data, goal, base_name, offers, kept, first, price, fact, start_words, clock, bought, walk_until
+            target, data, goal, base_name, offers, kept, first, price, fact, start_words, clock, bought, walk_until, upper
         )  # fmt: skip
 
     if not price_bound or not applies(Search.restarts_everywhere, price):
@@ -311,9 +328,13 @@ def _solved_plan(
     clock: Clock | None,
     bought: BoughtStart | None,
     walk_until: float | None,
+    upper: float | None = None,
 ) -> Plan:
-    """The plan of one search over the offers `kept`, or `PlanRefused` (`limited` when a limit stopped it)."""
-    search = Search(data, goal, kept, first, price, clock, walk_until)
+    """The plan of one search over the offers `kept`, or `PlanRefused` (`limited` when a limit stopped it). `upper`: an upper figure
+    of the cheapest plan's mean over `kept` (the price bound's, `_bounded`), which the lower bound per method prunes against
+    (`method_bound.py`, #2075); None, no state is pruned."""
+    bound = None if upper is None else MethodBound(data, goal, first, kept, upper, lambda: _limit_reached(clock))
+    search = Search(data, goal, kept, first, price, clock, walk_until, bound if bound is not None and bound.off is None else None)
     considered = tuple((action_name(data, offer.action), offer.price) for offer in kept)
     marked = tuple((action_name(data, offer.action), offer.marked) for offer in kept if offer.marked)
     try:
@@ -356,7 +377,8 @@ def _solved_plan(
         target, goal, base_name, search.start, price, fact, price + value, tuple(steps), considered, offers.unpriced,
         len(solution.values), solution.error_bound, stopped, marked=marked, not_offered=offers.not_offered,
         crafted_kept=search.key.crafted or search.key.reader is not None, junk_merged=search.key.reader is None, bought=bought,
-        preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked,
+        preferences=preferences, rounds=rounds, settled=settled, not_asked=offers.not_asked, pruned=search.pruned,
+        pruned_above=upper if search.pruned or search.left_out else None, left_out=search.left_out, bound_off=None if bound is None else bound.off,
     )  # fmt: skip
 
 
@@ -373,13 +395,22 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
     last_chance = False  # the step before stopped: this one walks until the walk time is spent
     limit: Binding | None = None  # the last limit a search of the ladder reached
     exact = False  # the ladder ended on a search that held every offer the bound keeps and reached no limit
+    probed = False  # a search at a plan's figure walked `PROBE_SHARE` of the walk time first (#2078)
     while True:
         full = ceiling >= dearest
         kept = offers if full else within(offers, ceiling)[0]
         bound_before = len(clock.bindings) if clock is not None else 0
         try:
             final = last_chance or full or ceiling >= upper  # a search that may end the ladder walks until the walk time is spent
-            plan, refused = solve(kept, None if final else _walk_share(clock)), None
+            # a search holding every offer priced at most `upper` has a cheapest plan of mean at most `upper`: the lower bound per
+            # method prunes against it (`method_bound.py`, #2075)
+            prune = upper if math.isfinite(upper) and (full or ceiling >= upper) else None
+            # the first such search under a time net walks `PROBE_SHARE` of the walk time left: a plan it finds stopped is a tighter
+            # figure, against which the next search prunes more (#2078)
+            probing = final and not last_chance and prune is not None and not probed and _probe_until(clock) is not None
+            probed = probed or probing
+            until = _probe_until(clock) if probing else None if final else _walk_share(clock)
+            plan, refused = solve(kept, until, prune), None
         except PlanRefused as error:
             plan, refused = None, error
         solves += 1
@@ -408,6 +439,8 @@ def _bounded(solve, data: GameData, offers: tuple[Offer, ...], price: float, clo
             break
         if upper < ceiling * (1 - PROOF_GAP):  # a plan found under the ceiling: search again under a ceiling lower by 1% at least
             ceiling = upper
+        elif probing and (refused is None or len(clock.bindings) > bound_before):  # the probe's walk stopped, no tighter figure:
+            pass  # the same search again, with all the walk time left (a solve past the net, `Late`, binds nothing: it ends below)
         elif not full and upper > ceiling:  # no plan under the ceiling yet: a higher one (`upper` is not below it from here on)
             ceiling = min(ceiling * GROWTH, upper)
         else:  # a ceiling no lower: a search again would go no further
@@ -442,6 +475,19 @@ def _walk_share(clock: Clock | None) -> float | None:
         return None
     elapsed = clock.elapsed()
     return elapsed + FIRST_SHARE * max(WALK_SHARE * clock.budget.seconds - elapsed, 0.0)
+
+
+def _probe_until(clock: Clock | None) -> float | None:
+    """The end of a probe's walk (`PROBE_SHARE` of the walk time left, #2078); None without a time net or with no probe."""
+    if PROBE_SHARE is None or clock is None or clock.budget.seconds is None:
+        return None
+    elapsed = clock.elapsed()
+    return elapsed + PROBE_SHARE * max(WALK_SHARE * clock.budget.seconds - elapsed, 0.0)
+
+
+def _limit_reached(clock: Clock | None) -> bool:
+    """Whether the walk's share of the time net or the memory net is reached now (the lower bound per method stops its work)."""
+    return _out_of_time(clock) or (clock is not None and clock.over(STAGE) is not None)
 
 
 def _out_of_time(clock: Clock | None) -> bool:

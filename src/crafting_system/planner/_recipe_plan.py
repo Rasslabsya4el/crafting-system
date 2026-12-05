@@ -7,14 +7,33 @@ from __future__ import annotations
 import re
 from typing import Hashable
 
-from ..actions import NotApplicableError, OutOfScopeError
-from ..items.model import Rarity, capacity
+from ..actions import NotApplicableError, OutOfScopeError, forced_mod_id, tiers_of
+from ..items import Item
+from ..items.model import MAX_ITEM_LEVEL, Rarity, capacity
 from ..items.tiers import mod_tier
 from ..items.words import base_words, mod_words_of
 from ..prices.price_marks import price_marks
 from ._offers import RESTART
 from ._plan import Plan, offer_action
 from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
+
+UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
+LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
+FULL_SHARE = 0.85  # `memory_full`: the share of the net a walk may fill
+PEEK_BUILDS_PER_MB = 2.857  # kernels `peek` builds beyond the plan's graph between two `let_go` calls, per MB of the run's memory net
+# (a memory guard of the machine, not a rule: 20,000 at a 7,000 MB net; the share check `_over_share` stops it earlier on large kernels)
+
+
+def net_mb() -> float:
+    """The run's memory net in MB: the one the run set (`parallel.memory_net`), else `budget.default_memory_mb()` (a share of the
+    machine), else 8,192 where the machine does not say (OR-40: a setting of the machine, not a constant of one)."""
+    from .. import budget, parallel
+
+    return parallel.active_memory_net() or budget.default_memory_mb() or 8_192.0
+
+
+def peek_builds() -> int:
+    return int(PEEK_BUILDS_PER_MB * net_mb())
 
 
 def _generic(line: str) -> str:
@@ -36,6 +55,8 @@ class PlanWorld:
         self.offers = {str(o.label): o for o in plan.offers}
         self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
         self._laws: dict = {}
+        self._built = 0  # kernels `peek` built since the last `let_go`
+        self._builds = 0  # kernels built beyond the walked graph in all
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
@@ -45,9 +66,12 @@ class PlanWorld:
         self.plan_mean = float(plan.craft_mean) + self.start_price
         self._caps = {}
         self._sides = {}
+        self._essences = {}  # the mods the recipe's essences force (`_route_essences`), set by `wanted_for`; none until then
+        self._tiers = None  # the tiers of the mods that can spawn on the base with the start's influences (`_tier`)
         self.wanted = tuple(self._wanted(leaf) for leaf in ab.goal.leaves)
         self.start_item = self._start_item()
         self.price_day = plan.prices.fetched_at.date().isoformat()
+        self.price_words = f"league {plan.prices.league}, fetched {self.price_day}"  # as the route page's "Prices" field says it
         self._notes = self._prices()
 
     # -- the kernel
@@ -67,7 +91,7 @@ class PlanWorld:
                 law = self._laws.get(k)
                 if law is None:  # one list per kernel: items that share a law share it (the recipe routes it once)
                     succ = g.k_succ[g.k_ptr[k] : g.k_ptr[k + 1]].tolist()
-                    law = self._laws[k] = [(W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0]
+                    law = self._laws[k] = tuple((W.states[j], w) for j, w in zip(succ, g.kernel_weights(k)) if w > 0)
                 return float(g.act_cost[a]), law
         return None
 
@@ -77,6 +101,7 @@ class PlanWorld:
             return None
         if (got := self._graph(state, action)) is not None:
             return got
+        self._builds += 1
         try:
             a = offer_action(self.plan.abstraction, o, state, self.plan.start)
         except NotApplicableError:
@@ -85,11 +110,74 @@ class PlanWorld:
             raise RecipeRefused("not modelled", f"'{action}' meets an item no admitted rule covers ({error}); no price is given") from error
         if a.extra_inputs:
             raise RecipeRefused("second item", f"'{action}' takes a second item: not a step of a short recipe")
-        law = tuple((t, w) for t, w in a.outcomes if w > 0)
-        return float(a.cost), self._laws.setdefault((action, law), list(law))  # one list per law, as the graph's
+        return float(a.cost), tuple((t, w) for t, w in a.outcomes if w > 0)  # not kept here: a big search builds many (R17, 8 GB)
+
+    def peek(self, state: Hashable, action: str):
+        """What the search may ask without building a kernel: the action's (cost, outcomes) where the plan's walked graph holds it, None
+        where the game refuses it; where the graph does not hold it (a state the plan never walked, an action pruned there) the kernel is
+        built, up to `peek_builds()` since the last `let_go`, then `UNKNOWN` (R17: unbounded, those kernels filled 8 GB)."""
+        if self._walked is None:
+            return self.use(state, action)
+        got = self._graph(state, action)
+        if got is not None:
+            return got
+        if self._built >= peek_builds():
+            return UNKNOWN
+        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: an essence's kernel is large
+            self._built = peek_builds()
+            return UNKNOWN
+        self._built += 1
+        return self.use(state, action)
+
+    def built(self) -> int:
+        """How many kernels this world built beyond the plan's walked graph so far."""
+        return self._builds
+
+    @staticmethod
+    def memory_full() -> bool:
+        """Whether the process holds `FULL_SHARE` of its memory net (a walk stops there: a draft whose reach does not fit is not priced)."""
+        from .. import parallel
+
+        held = parallel.own_mb()
+        return held is not None and held >= FULL_SHARE * net_mb()
+
+    @staticmethod
+    def _over_share() -> bool:
+        from .. import parallel
+
+        held = parallel.own_mb()
+        return held is not None and held >= LET_GO_SHARE * net_mb()
+
+    def let_go(self) -> None:
+        """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's
+        memos (the label distributions its kernels are built from) once the process holds `LET_GO_SHARE` of its memory net."""
+        self._built = 0
+        if not self._over_share():
+            return  # the memos are what makes the next kernels cheap (R17: dropping them each time cut a walk to 50 pairs a second)
+        release = getattr(self.plan.abstraction, "release_memos", None)
+        if release is not None:
+            release()
 
     def is_goal(self, state) -> bool:
         return bool(self.plan.is_goal(state))
+
+    # -- the plan itself (what the recipe search reads, `_recipe_search`)
+    def plan_action(self, state) -> str | None:
+        """The label of the plan's own action on `state`, None on a goal or an item the plan does not meet."""
+        pol = self.plan.policy
+        offer = getattr(pol, "offer", None)
+        if offer is not None:  # a packed policy names its offer without building the action
+            try:
+                return str(offer(state).label)
+            except KeyError:
+                return None
+        a = pol.get(state)
+        return None if a is None else str(a.label)
+
+    def plan_value(self, state) -> float | None:
+        """The plan's expected cost of the mods from `state` (the finish, the same on every goal, left out), None where it has none."""
+        v = self.plan.solution.values.get(state)
+        return None if v is None else float(v)
 
     # -- what a player sees
     def _side(self, mod_id: str) -> str | None:
@@ -153,56 +241,111 @@ class PlanWorld:
         if not adds.named or len(adds.named) != 1:
             return None
         (mid,) = adds.named
-        return Guarantee(self._mod_name(mid), self._side(mid) or "", bool(adds.draws and not adds.keeps_crafted))
+        name = self._mod_name(mid)
+        if action in {e.name for e in self.data.essences.values()}:  # an essence's own mod, by its essence (OR-47)
+            word, sep, _ = action.partition(" ")
+            name = f"{_first_line(mod_words_of(self.data, mid))} · " + (f"from the {word} essence" if sep else f"from the {action}")
+        return Guarantee(name, self._side(mid) or "", bool(adds.draws and not adds.keeps_crafted))
 
     # -- words
     def flag_words(self, flag: str) -> str:
         head, _, rest = flag.partition(":")
         if head == "fractured":
-            return f"fractured {self._mod_name(rest)}" if rest else "a fractured mod"
+            return f"{self._mod_name(rest)} · fractured" if rest else "a fractured mod"
         if head == "crafted":
-            return f"bench craft {mod_words_of(self.data, rest)}" if rest else "a bench-crafted mod"
+            return f"{_first_line(mod_words_of(self.data, rest))} · crafted" if rest else "a bench-crafted mod"
         if head == "influence":
             return f"{rest.capitalize()} influence"
         return {"corrupted": "corrupted", "unopened": "as bought, its mods not looked at", "veiled": "a Veiled mod",
                 "unveiled": "an unveiled mod", "imprint": "an imprint of it kept", "offer": "an unveil choice open"}.get(head, head)
 
-    def _mod_name(self, mid: str) -> str:
-        m = self.data.mods.get(mid)
-        words = mod_words_of(self.data, mid)
+    def _tier(self, mid: str) -> int | None:
+        """The mod's tier on the base with the start item's influences, as the route page reads it (`page_tiers`, #980: a Hunter bow's
+        Chaos Damage over Time is tier 1 of its own ladder); the base's own ladder where the influences add none."""
+        if self._tiers is None:
+            table: dict = {}
+            influences = frozenset(self.plan.start.flags.influences)
+            if influences:
+                try:
+                    probe = Item.build(self.data, base_id=self.base_id, item_level=MAX_ITEM_LEVEL, rarity=Rarity.RARE, influences=influences)
+                    table = dict(tiers_of(self.data, probe))
+                except Exception:  # an item class with no influence pool: the base's ladder
+                    table = {}
+            self._tiers = table
+        if mid in self._tiers:
+            return int(self._tiers[mid])
         try:
-            t = mod_tier(self.data, self.base_id, mid)
+            return mod_tier(self.data, self.base_id, mid)
         except Exception:
-            t = None
-        name = getattr(m, "name", "") if m is not None else ""
+            return None
+
+    def _route_essences(self) -> dict:
+        """The mods the essences the recipe uses force on the base, each with the note of its essence (`from the Shrieking essence`), as the
+        route page reads them from the essences the route uses (OR-47, `_route_card.essence_notes`); set by `wanted_for`."""
+        return self._essences
+
+    def wanted_for(self, actions) -> tuple[WantedMod, ...]:
+        """The wanted mods as a recipe of `actions` says them: a mod an essence among them forces carries that essence (OR-47)."""
+        by_name = {e.name: e for e in self.data.essences.values()}
+        found: dict = {}
+        for label in dict.fromkeys(actions):
+            e = by_name.get(label)
+            mid = None if e is None else forced_mod_id(self.data, e, self.base_id)
+            if mid is not None:
+                word, sep, _ = e.name.partition(" ")
+                note = f"from the {word} essence" if sep else f"from the {e.name}"
+                found[mid] = note if mid not in found else f"{found[mid]} or {note}"
+        self._essences = found
+        try:
+            return tuple(self._wanted(leaf) for leaf in self.plan.abstraction.goal.leaves)
+        finally:
+            self._essences = {}
+
+    def _note(self, mid: str) -> str:
+        """The note of a mod line in the one format of the route page (OR-15, OR-47): `T1`, `crafted`, and for a mod an essence of the
+        plan forces `T2` (the same mod rolled with no essence keeps its tier; a recipe step can be reached
+        both ways), the essence alone for a mod with no tier; "" where none applies."""
+        if "Master" in mid:
+            return "crafted"
+        t = self._tier(mid)
+        essence = self._route_essences().get(mid)
         if t:
-            return f"{words} (T{t}" + (f', "{name}"' if name else "") + ")"
-        return f"{words}" + (f" (\"{name}\")" if name else "")
+            # its tier alone: the same mod rolled with no essence keeps its tier (OR-47; #2106: "T1 or from the Deafening essence" read as two mods)
+            return f"T{t}"
+        if essence:
+            return essence
+        found = sorted((e.level, e.name) for e in self.data.essences.values() if forced_mod_id(self.data, e, self.base_id) == mid)
+        if found:
+            word, sep, _ = found[0][1].partition(" ")
+            return f"from the {word} essence" if sep else f"from the {found[0][1]}"
+        m = self.data.mods.get(mid)
+        return "essence only" if m is not None and getattr(m, "is_essence_only", False) else ""
+
+    def _mod_name(self, mid: str) -> str:
+        words = _first_line(mod_words_of(self.data, mid)) if " / " not in mod_words_of(self.data, mid) else mod_words_of(self.data, mid)
+        note = self._note(mid)
+        return f"{words} · {note}" if note else words
 
     def _wanted(self, leaf) -> WantedMod:
         ok = sorted(leaf.tier_ok if leaf.tier_ok is not None else leaf.mod_ids)
         if not ok:
             ok = sorted(leaf.mod_ids)
-        tiers = []
-        for mid in ok:
-            try:
-                tiers.append((mod_tier(self.data, self.base_id, mid), mid))
-            except Exception:
-                tiers.append((None, mid))
+        tiers = [(self._tier(mid), mid) for mid in ok]
         lines = [_first_line(mod_words_of(self.data, mid)) for _, mid in tiers]
         side = self._side(ok[0]) or "" if ok else ""
         generic = _generic(lines[0]) if lines else "?"
         known = sorted(t for t, _ in tiers if t is not None)
         if all(mid.startswith(("EinharMaster", "JunMaster")) or "Master" in mid for mid in ok):
-            return WantedMod(f"bench craft {lines[0]}", generic, side)
+            return WantedMod(f"{lines[0]} · crafted", generic, side)
         if not known:
-            return WantedMod(f"{lines[0]} (essence mod)" if lines else generic, generic, side)
+            note = self._note(ok[0]) if ok else ""
+            return WantedMod(f"{lines[0]} · {note}" if lines and note else (lines[0] if lines else generic), generic, side)
         if len(known) == 1:
-            return WantedMod(f"{lines[0]} (T{known[0]})", generic, side)
+            return WantedMod(f"{lines[0]} · T{known[0]}", generic, side)  # its tier alone (OR-47, #2106)
         by_tier = sorted((t, line) for (t, _), line in zip(tiers, lines) if t is not None)
         if len(by_tier) <= 3:  # each accepted roll with its tier (exact tiers, the owner's reading rule)
-            return WantedMod(" or ".join(f"{line} (T{t})" for t, line in by_tier), generic, side)
-        return WantedMod(f"{generic} at T{known[0]} to T{known[-1]}", generic, side)
+            return WantedMod(" or ".join(f"{line} · T{t}" for t, line in by_tier), generic, side)
+        return WantedMod(f"{generic} · T{known[0]} to T{known[-1]}", generic, side)
 
     def _start_item(self) -> StartItem:
         s = self.plan.start
@@ -210,8 +353,11 @@ class PlanWorld:
         others = "none"
         if s.slots:
             others = "; ".join(("bench craft " + x.kind) if x.crafted else (f"a wanted {x.side.value}" if any(int(v) for v in x.contribution) else f"an unwanted {x.side.value}") for x in s.slots)
+        rarity = f.rarity.value
+        if f.unopened:  # a listing bought as it is: the rarity is the one its price was looked up for (#2135 d), not the state's stand-in
+            rarity = _listed_rarity(self.plan.start_price.searched) or rarity
         return StartItem(
-            base=base_words(self.data, self.base_id), rarity=f.rarity.value, item_level=self.plan.abstraction.item_level,
+            base=base_words(self.data, self.base_id), rarity=rarity, item_level=self.plan.abstraction.item_level,
             influences=tuple(sorted(i.value for i in f.influences)), fractured=tuple(self._mod_name(e.mod_id) for e in s.fractured),
             other_mods=others, price=self.start_price, as_listed=bool(f.unopened))
 
@@ -224,18 +370,47 @@ class PlanWorld:
                 out.setdefault(n.name, n)
         return tuple(out.values())
 
+    def _stand_ins(self, o) -> dict:
+        try:
+            return dict(o.offer.action.stand_ins(self.data))
+        except Exception:  # an action that cannot say it: its resources as priced
+            return {}
+
+    def needs(self, action: str) -> str:
+        """What one use of `action` takes, in words, where that is more than one thing (a beast craft: its beast and the rare beasts of
+        any kind, #2135 c); "" otherwise."""
+        o = self.offers.get(action)
+        if o is None:
+            return ""
+        stand = self._stand_ins(o)
+        parts = []
+        for resource, count, _, _ in o.parts:
+            if resource in stand:
+                s = stand[resource]
+                parts.append(f"{s.count} × {s.goods}")
+            else:
+                parts.append(f"{count:g} × {resource}")
+        named = any(resource not in action for resource, *_ in o.parts)  # a bench craft paid in Divine or Chaos Orbs: its label names none
+        return " and ".join(parts) if len(parts) > 1 or stand or named else ""
+
     def _prices(self) -> dict:
         pf = self.plan.prices
         by: dict = {}
         out: dict = {}
         for o in tuple(self.plan.offers) + tuple(f.priced for f in self.plan.finish_steps):
+            stand = self._stand_ins(o) if hasattr(o, "offer") else {}
             for resource, count, chaos, source in o.parts:
+                if resource in stand:  # goods no price list holds, paid as another resource: listed as the goods (#2135 c)
+                    s = stand[resource]
+                    note = out.setdefault(s.goods, PriceNote(s.goods, float(s.each), ("no price list holds them: a fixed price is used",)))
+                    by.setdefault(str(o.label), []).append(note)
+                    continue
                 if resource in out:
                     by.setdefault(str(o.label), []).append(out[resource])
                     continue
                 entry = pf.prices.get(resource)
                 marks = ()
-                if entry is not None:
+                if entry is not None and source != "fixed":  # a Chaos Orb is the unit, 1 c by definition (`price_offers`): nothing approximate
                     try:
                         marks = tuple(m.reason for m in price_marks(entry, pf, None))
                     except Exception:
@@ -243,6 +418,15 @@ class PlanWorld:
                 out[resource] = PriceNote(resource, chaos / count if count else chaos, marks)
                 by.setdefault(str(o.label), []).append(out[resource])
         return by
+
+
+def _listed_rarity(searched) -> str | None:
+    """The rarity a bought listing's price was looked up for, in words: "any rarity but Unique" for the trade site's `nonunique`."""
+    try:
+        option = searched["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+    except (KeyError, TypeError):
+        return None
+    return {"nonunique": "any rarity but Unique"}.get(option, option)
 
 
 def plan_world(plan: Plan) -> PlanWorld:
