@@ -91,7 +91,7 @@ from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
 from crafting_system.targets import KOfN, Target, plain_base_names
-from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
+from crafting_system.planner import COMPLETED_READING, PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
 from crafting_system.planner import WipeToStart
@@ -369,15 +369,20 @@ class RouteInput:
     chain: Chain | None = None  # the policy on item states as arrays, when `policy` is a lumped view (then the rows are made from this, not from the shown members of blocks)
     guide: float | None = None  # the guide's route's cost with the start item, when one was given: the proof sentence says the plan's against it (OR-59)
     guide_recorded: bool = False  # `guide` is the figure the route file records, since its rules do not finish (#1596)
+    guide_completed: bool = False  # `guide` is the guide's steps priced with steps added where its words stop (#1677)
 
 
-def route_input(plan: Plan, interval: IntervalAnswer | None = None, guide: float | None = None, guide_recorded: bool = False) -> RouteInput:
+def route_input(
+    plan: Plan, interval: IntervalAnswer | None = None, guide: float | None = None, guide_recorded: bool = False, guide_completed: bool = False
+) -> RouteInput:
     """The planner's own policy, with the interval of the plan when the answer read a rule axis.
 
     A packed plan shown by its lumped chain (`Plan.lumped`) gets the chain of its item states too: the page is made from that.
     """
     chain = chain_of_packed_policy(plan.policy) if plan.lumped else None
-    return RouteInput(PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded)
+    return RouteInput(
+        PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded, guide_completed=guide_completed
+    )
 
 
 PLAN_SHOWN = "Best plan found"  # the planner's plan as the page heads it: no planner word (#1885, #1793)
@@ -4814,7 +4819,7 @@ class _View:
         JSON's; None for a given route."""
         if self.inp.label != PLANNER_LABEL:
             return None
-        words = proof_words(self.plan, self.inp.guide, recorded=self.inp.guide_recorded)
+        words = proof_words(self.plan, self.inp.guide, recorded=self.inp.guide_recorded, completed=self.inp.guide_completed)
         return _plain(PROOF, words.sentence, tone="" if words.case == PROOF_PROVED else "warn")
 
     @property
@@ -5252,7 +5257,6 @@ START_SPEND = "the start item (row 1 and every restart)"
 SHOWN_DIFFERENCES = 3  # the kinds of step named one by one; the rest is one line
 SAME_COST = 0.01  # under this share of the guide's cost apart, the two routes cost the same and no step is named
 # what was added to the guide's words to price them, said in the block (#1584 point 4; crafter on R04 and R17: no "route file", no "restart")
-COMPLETED_READING = "its steps as written do not finish on this item: priced with steps added where its words stop, which the guide does not name"
 RESTART_READING = "its steps as written do not finish on this item: priced with a new item bought wherever its words stop"
 
 
@@ -5280,6 +5284,12 @@ class GuideBeside:
         if self.recorded:
             return self.route.recorded_cost, True
         return guide_figure(self.judged, self.given, self.route)
+
+    @property
+    def completed(self) -> bool:
+        """Whether the guide's cost (`cost`) is its steps priced with steps added where its words stop, the reference's completed route
+        (#1677): the proof sentence says so, as it says a recorded figure as recorded."""
+        return self.route is not None and not self.recorded and self.reading == COMPLETED_READING
 
 
 def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Target, prices=None) -> Plan:
@@ -5550,12 +5560,14 @@ def route_page(
     judged = plan if given_on is None else given_on
     recorded = guide_recorded
     reading = ""
+    completed = False
     if given is not None:
         guide, recorded = guide_figure(judged, given, route)
     elif beside is not None:
         guide, recorded = beside.cost()
         reading = beside.reading
-    policy = build_section(route_input(plan, report.interval, guide, recorded), data, buy, anchor="policy", route_field=not stacked)
+        completed = beside.completed
+    policy = build_section(route_input(plan, report.interval, guide, recorded, completed), data, buy, anchor="policy", route_field=not stacked)
     drawn = None
     if route is not None and given is not None:
         drawn = build_section(given_route_input(judged, route, given), data, buy, prefix="g-", anchor="given", route_field=False)

@@ -571,7 +571,8 @@ def limit_lines(plan: Plan, spent: Iterable[str] = ()) -> list[str]:
 
 
 def render_text(
-    report: Report, verification: Verification | None = None, *, target_name: str = "", guide: float | None = None, guide_recorded: bool = False
+    report: Report, verification: Verification | None = None, *, target_name: str = "", guide: float | None = None, guide_recorded: bool = False,
+    guide_completed: bool = False,
 ) -> str:
     """The terminal report: inputs, the policy as a tree, the totals and, with `--verify`, the check."""
     plan = report.plan
@@ -582,7 +583,7 @@ def render_text(
     if target_name:
         lines.append(f"Target: {target_name}")
     lines.extend(marking_lines(plan.approximation, shift, divine))
-    words = proof_words(plan, guide, recorded=guide_recorded)
+    words = proof_words(plan, guide, recorded=guide_recorded, completed=guide_completed)
     lines.append(f"Proof: {words.sentence}")  # the one proof sentence, as the page and the JSON say it (OR-59, #1576)
     if words.searched:  # the methods searched to the end, named as the page and the JSON name them (#2147)
         lines.append(f"Methods searched to the end: {', '.join(words.searched)}")
@@ -828,7 +829,8 @@ def plan_record(plan: Plan, *, target_name: str = "", stopped: str | None = None
 
 
 def policy_document(
-    report: Report, verification: Verification | None = None, *, target_name: str = "", guide: float | None = None, guide_recorded: bool = False
+    report: Report, verification: Verification | None = None, *, target_name: str = "", guide: float | None = None, guide_recorded: bool = False,
+    guide_completed: bool = False,
 ) -> dict:
     """The JSON policy: what to do in each reachable state, the transitions, and the totals.
 
@@ -841,7 +843,7 @@ def policy_document(
     document: dict = {
         "format": FORMAT,
         "unit": "chaos",
-        "proof": proof_words(plan, guide, recorded=guide_recorded).document(),  # the one proof sentence, as the page and the text say it (OR-59, #1576)
+        "proof": proof_words(plan, guide, recorded=guide_recorded, completed=guide_completed).document(),  # the one proof sentence, as the page and the text say it (OR-59, #1576)
         "answer": marking_document(plan.approximation, shift),
         "approximate_inputs": approximate_inputs_document(report.approximate_inputs),
         **({"interval": report.interval.document()} if report.interval is not None else {}),

@@ -81,10 +81,12 @@ def plan_request(world: World, request: dict, game: str, watch: Watch) -> dict:
                 beside = reference_beside(world.data, plan, checked.target)
                 if beside is not None:
                     guide, recorded = beside.cost()
+                    completed = beside.completed  # the guide's steps priced with steps added where its words stop (#1677)
                 else:
                     guide = reference_guide(world.data, checked.target)
                     recorded = guide is not None
-                policy = policy_document(report, None, target_name=name, guide=guide, guide_recorded=recorded)
+                    completed = False
+                policy = policy_document(report, None, target_name=name, guide=guide, guide_recorded=recorded, guide_completed=completed)
                 if plan.approximation is None:  # the page is not built for an approximate answer yet, as on the command line
                     spec = buy_spec_of(world.data, checked.target) if checked.target.start is StartKind.BOUGHT else None
                     page = route_page(report, world.data, buy_spec=spec, cache_dir=world.config.cache_dir, beside=beside, guide=None if beside is not None else guide, guide_recorded=recorded)
