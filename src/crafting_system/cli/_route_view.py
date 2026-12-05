@@ -625,6 +625,29 @@ def _uses_words(text: str) -> str:
     return text
 
 
+# the item's imprint in a list's words (#2073 point 3: "an imprint of the item kept" stood on 86 lines of R17's page, defined nowhere); the
+# legend says once what it is and what restoring does (`_View.imprint_lines`)
+IMPRINT_SAVED = "an imprint saved"
+IMPRINT_HOLDS = "an imprint that holds "
+IMPRINT_LEGEND = (
+    "In the lists, \"an imprint saved\" means the item has an imprint: a copy of the item as it was at {made}. \"An imprint that "
+    "holds X\" names a wanted mod that copy holds; \"no imprint that holds X\" fits an item with no imprint and one whose imprint lacks X; "
+    "\"no imprint saved\" an item that has none. {restore} brings the item back to that copy, whatever happened to it since, and uses the "
+    "imprint up."
+)
+
+
+def _one_imprint(parts: list[str]) -> list[str]:
+    """A row's conditions with what the one imprint holds said once: "an imprint that holds A, B and C", never "an imprint that holds A, an
+    imprint that holds B and an imprint that holds C", which read as three imprints (#2073 point 3, crafter on R17)."""
+    held = [part.removeprefix(IMPRINT_HOLDS) for part in parts if part.startswith(IMPRINT_HOLDS)]
+    if len(held) < 2:
+        return parts
+    at = next(n for n, part in enumerate(parts) if part.startswith(IMPRINT_HOLDS))
+    rest = [part for part in parts if not part.startswith(IMPRINT_HOLDS)]
+    return [*rest[:at], IMPRINT_HOLDS + _and(held), *rest[at:]]
+
+
 def _steps_list(rows: list[int]) -> str:
     """"3", "3 and 5", "3, 5 and 7"."""
     texts = [str(row) for row in rows]
@@ -1504,9 +1527,9 @@ class _View:
         if kind == "crafted":
             return f"{self._mod(key[1])} · crafted"
         if kind == "imprint":
-            return "an imprint of the item kept"
+            return IMPRINT_SAVED
         if kind == "imprinted":
-            return f"an imprint that holds {self.leaf_text(key[1])}"
+            return f"{IMPRINT_HOLDS}{self.leaf_text(key[1])}"
         if kind == "group":  # a k-of-n group of the target met (#1526): "one of Fire Resistance / Cold Resistance / Lightning Resistance · T2 or better"
             k, members = key[1]
             names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
@@ -1540,7 +1563,7 @@ class _View:
         for entry in state.fractured:
             traits[("fractured", self._fractured_text(entry))] = 1
         traits[("rarity", state.flags.rarity.value)] = 1
-        if self.plan_imprints:  # an imprint of the item kept: what a Restore brings back (R17, H63's key)
+        if self.plan_imprints:  # an imprint saved: what a Restore brings back (R17, H63's key)
             traits[("imprint", "")] = int(bool(state.imprints))
             for i in range(len(state.status)):  # what the imprint would bring back: a wanted mod it holds (a player knows what he imprinted)
                 traits[("imprinted", i)] = int(any(kept.status[i] is Status.PASSING for kept in state.imprints))
@@ -2023,7 +2046,7 @@ class _View:
         stages = []
         for key, share, rare, mask, split in found:
             words = self._stage_words([(units[u], v) for u, v in zip(varying, key)])
-            said = [self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split]
+            said = _one_imprint([self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split])
             # a stage none of whose items holds X fractured, where other stages of the step part on it, says so: R04 step 4's Group F
             # read "with Projectiles Pierce ..." and sent the item to the Fracturing Orb, while Groups B and E parted on the Pierce
             # fractured, so a player holding a fractured Pierce read "go to step 3" and was refused (#1955)
@@ -2158,7 +2181,7 @@ class _View:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
-        parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
+        parts = _one_imprint(list(dict.fromkeys(parts)))  # a condition said once (#1747: "a lower tier of Armour" twice)
         parts = self._lower_in_row(parts, states)
         return has_then_lacks(parts)
 
@@ -3837,6 +3860,25 @@ class _View:
             self.__dict__["_lower_lines"] = lines
         return self.__dict__["_lower_lines"]
 
+    def imprint_lines(self) -> list[str]:
+        """The legend's line on the item's imprint where the plan's lists read it (`plan_imprints`) and the item keeps one imprint: what "an
+        imprint saved" is, at which steps it is made, and what the restore does (#2073 point 3: R17's "an imprint of the item kept" stood on
+        86 lines, defined nowhere). Empty otherwise."""
+        if not self.plan_imprints:
+            return []
+        made, restore = [], []
+        for step in self.flow.steps:
+            if step.action is None or step.action.label in (RESTART, DRAW_LABEL):
+                continue
+            move = self.plan.offer_of(step.action).offer.action.imprint_move()
+            if move is not None:
+                (restore if move.restore else made).append(step.number + 1)
+        steps = lambda numbers: f" (step {numbers[0]})" if len(numbers) == 1 else f" (one of steps {_and([str(n) for n in numbers], 'or')})" if numbers else ""  # noqa: E731
+        line = IMPRINT_LEGEND.format(made=f"the imprint{steps(sorted(set(made)))}", restore=f"The restore{steps(sorted(set(restore)))}")
+        if not self._one_imprint_held():  # several imprints held: the steps' titles number them, and a restore brings back the one it names
+            line = line.replace("an imprint: a copy", "an imprint (or several, numbered by the steps that make them): a copy")
+        return [line]
+
     def tagged_mods(self) -> list[str]:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
         on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
@@ -3845,7 +3887,8 @@ class _View:
             return self.__dict__["_tagged_mods"]
         kinds = {slot.kind or "" for step in self.flow.steps for state in step.states for slot in state.slots}
         tags: set[str] = {tag for kind in kinds for tag in kind_tags(kind)}  # every step's: an attack mod in one and a caster mod in another (checker)
-        lines = self.__dict__["_tagged_mods"] = []
+        # the legend's line on the item's imprint, said once on the page (#2073 point 3); the legend reads these lines (`_route_player.player_top`)
+        lines = self.__dict__["_tagged_mods"] = self.imprint_lines()
         if not tags:
             return lines
         from crafting_system.actions import drawable_mod_ids
