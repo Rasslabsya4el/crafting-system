@@ -19,6 +19,7 @@ Pure: no file, no clock, no print.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
@@ -512,6 +513,33 @@ class Phase:
 
 
 @dataclass(frozen=True)
+class TableRow:
+    """A row of a phase's table: the signs an item fits it by (() for the last row, "otherwise"), the action the player then takes (and
+    looks at the item again), or where the item leaves the phase (`to`: a step number, START_OVER or WIPE; `action` empty); how often a
+    craft the row is taken and what it costs a craft."""
+
+    signs: tuple[Sign, ...]
+    action: str
+    to: str | int | None
+    times: float  # a craft: uses of the action on items that fit the row, or items that leave by it
+    cost: float  # a craft
+
+
+@dataclass(frozen=True)
+class PhaseTable:
+    """A looping phase written as one table (#1816, board line D): after every action the player looks at the item and takes the first
+    row that fits. It is given only where the recipe routes every item of the phase by what the item looks like (the same look goes to the
+    same action, or leaves to the same place, from every step of the phase and from every line that enters it), so the table is the
+    recipe's own routing and its price is the recipe's to the cent."""
+
+    phase: int
+    steps: tuple[int, ...]  # the step numbers the table stands for
+    rows: tuple[TableRow, ...]
+    entries: tuple[int, ...] = ()  # the steps the table is entered at (the lines that lead to them now lead to the table)
+    members: frozenset = frozenset()  # the draft's step ids it stands for
+
+
+@dataclass(frozen=True)
 class StartOver:
     """A wipe folded into one line (#2135 g): steps that only scour the item and roll it as the start step rolls a bought one. A line that
     leads there reads "start over with this item"; the item then goes on by the lines of step `then`."""
@@ -563,6 +591,7 @@ class ShortRecipe:
     phases: tuple[Phase, ...] = ()
     start_over: StartOver | None = None
     price_words: str = ""  # where the prices come from, as the route page says it ("league Allflame, fetched 2026-07-31")
+    tables: tuple[PhaseTable, ...] = ()  # the looping phases written as one table each (`PhaseTable`)
 
     def flag_name(self, flag: str) -> str:
         return dict(self.flag_names).get(flag, flag)
@@ -574,6 +603,8 @@ class ShortRecipe:
 
 
 LONG = 10  # a recipe over this many steps opens with an outline and a finder (rule 14: "over about 10 steps")
+TABLE_ROWS = 15  # a looping phase is written as one table only within this many rows (#1816, board line D: the fold's bound of a page a player reads, 15 lines; a setting)
+TABLE_SIGNS = 2  # at most this many signs on one row of a table
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- walk
@@ -1574,6 +1605,33 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             steps[j].otherwise == AGAIN or any(c.to == AGAIN for c in steps[j].catches) for j in g)
         acts = tuple(dict.fromkeys(steps[j].action for j in sorted(g, key=lambda j: num[j])))
         phases.append(Phase(i + 1, tuple(sorted(num[j] for j in g)), makes, loops, acts, nxt is None))
+    tables = []
+    lines_of = {j: len(steps[j].catches) + (steps[j].otherwise is not None) for j in steps}
+    for ph, g in zip(phases, played):
+        # a long recipe's looping phase of three steps or more (where its steps send the item back and forth: a graph, #2137) is
+        # written as a table when that takes fewer rows than its steps have lines
+        taken = {j for tb in tables for j in tb.members}
+        if len(phases) > 1 and len(out_steps) + len(world.finish) > LONG and ph.loops and len(g) >= 3 and not taken & set(g):
+            grown = list(g)
+            tb = _phase_table(ph.number, grown, steps, w, solved, to_of, num)
+            # a step the table leaves to whose every line leads back into the table (or to a start over) is one more row of it, not a
+            # step of its own: the player who takes it looks at the item again as after any other row (the table must stay a table)
+            id_of = {n: j for j, n in num.items()}
+            while tb is not None:
+                for r in tb.rows:
+                    k = id_of.get(r.to) if isinstance(r.to, int) else None
+                    if k is None or k in grown or k in taken:
+                        continue
+                    tos = [_resolve(x, k) for x in _lines_of(steps[k]) if x is not None]
+                    if tos and all(t in grown or t == k or t == START_OVER or t in folded for t in tos):
+                        bigger = _phase_table(ph.number, grown + [k], steps, w, solved, to_of, num)
+                        if bigger is not None:
+                            grown.append(k); tb = bigger
+                            break
+                else:
+                    break
+            if tb is not None and len(tb.rows) < sum(lines_of[j] for j in grown):
+                tables.append(tb)
     outline: tuple[str, ...] = ()
     finder: tuple[FinderRow, ...] = ()
     if len(out_steps) + len(world.finish) > LONG:
@@ -1592,7 +1650,118 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         finish=tuple((len(common_order) + 1 + i, f) for i, f in enumerate(world.finish)), mean=mean, plan_mean=float(world.plan_mean),
         price_day=world.price_day, prices=world.prices_of(priced + [f.action for f in world.finish]), outline=outline, finder=finder,
         normalised=tuple(notes), catches_cap=catches, signs_cap=signs, phases=tuple(phases), start_over=start_over,
-        price_words=str(getattr(world, "price_words", "") or ""))
+        price_words=str(getattr(world, "price_words", "") or ""), tables=tuple(tables))
+
+
+def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved: _Solved, to_of, num: Mapping) -> PhaseTable | None:
+    """The looping phase of draft steps `g` as one table, or None where the recipe does not route its items by look alone.
+
+    Every item a step of the phase makes, and every item a line from outside brings in, is labelled by what happens to it next: the
+    action of the step it goes to (inside the phase) or where it leaves to. The phase is a table when each look has one label: then
+    "look at the item, do what its row says" walks exactly the recipe's own reach, at its price. The rows are found greedily: each row the
+    conjunction of at most `TABLE_SIGNS` signs that fits only items of one label and the most items a craft among those not yet taken; the
+    last row is "otherwise". A phase that needs more than `TABLE_ROWS` rows, or holds a refused line, stays as steps."""
+    members = set(g)
+    label: dict = {}
+    weight: dict = defaultdict(float)
+    leave: list = []
+
+    def put(lk, lab) -> bool:
+        return label.setdefault(lk, lab) == lab
+
+    j0, s0 = w.pairs[0]
+    for kk, t in w.pairs:  # every item a step of the phase meets, however it came there (a line, a refused line, the start)
+        if isinstance(kk, int) and kk in members and not put(w.looks[t], ("do", steps[kk].action)):
+            return None
+    for k, nd in enumerate(w.nodes):
+        j = nd.step
+        if not isinstance(j, int):
+            continue
+        if j in members and nd.kind == "refused":
+            return None
+        if nd.kind != "use":
+            continue
+        z = float(solved.Z[k])
+        if j in members and bool((nd.dst < 0).any()):  # a goal item has no look in the walk: a phase that finishes items stays as steps
+            return None
+        for d, p in zip(nd.dst.tolist(), nd.p.tolist()):
+            if d < 0:
+                continue
+            kk, t = w.pairs[d]
+            lk = w.looks[t]
+            inside = isinstance(kk, int) and kk in members
+            if j in members:
+                if inside:
+                    lab = ("do", steps[kk].action)
+                else:
+                    lab = ("go", START_OVER if kk == ("restart",) else to_of(kk, j))
+                    leave.append((lk, z * p))
+            elif inside:
+                lab = ("do", steps[kk].action)
+            else:
+                continue
+            if not put(lk, lab):
+                return None
+    if len({lab for lab in label.values()}) < 2:
+        return None
+    for i, (j, s) in enumerate(w.pairs):
+        if j in members:
+            weight[w.looks[s]] += float(solved.N[i])
+    for lk, f in leave:
+        weight[lk] += f
+    looks = sorted(label, key=lambda lk: (-weight[lk], repr(lk)))
+    cands = candidate_signs(looks)
+    conj = [(c,) for c in cands] + (list(itertools.combinations(cands, 2)) if TABLE_SIGNS >= 2 else [])
+    left = list(looks)
+    found: list = []
+    bought = Sign(FLAG, value="unopened")
+    as_bought = [lk for lk in left if bought.holds(lk)]
+    if as_bought and len({label[lk] for lk in as_bought}) == 1:  # the item as bought is said first, by that sign alone: no other
+        found.append(((bought,), label[as_bought[0]]))           # row then has to tell it apart
+        left = [lk for lk in left if not bought.holds(lk)]
+    while left:
+        labs = {label[lk] for lk in left}
+        if len(labs) == 1:
+            found.append(((), labs.pop()))
+            break
+        if len(found) >= TABLE_ROWS - 1:
+            return None
+        best = None
+        for c in conj:
+            cov = [lk for lk in left if all(x.holds(lk) for x in c)]
+            if not cov or len({label[lk] for lk in cov}) != 1:
+                continue
+            score = (sum(weight[lk] for lk in cov), len(cov), -len(c))
+            if best is None or score > best[0]:
+                best = (score, c, label[cov[0]], set(cov))
+        if best is None:
+            return None
+        found.append((best[1], best[2]))
+        left = [lk for lk in left if lk not in best[3]]
+
+    def row_of(lk) -> int:
+        return next(n for n, (c, _) in enumerate(found) if all(x.holds(lk) for x in c))
+
+    times = [0.0] * len(found)
+    cost = [0.0] * len(found)
+    for i, (j, s) in enumerate(w.pairs):
+        if j in members:
+            r = row_of(w.looks[s])
+            times[r] += float(solved.N[i]); cost[r] += float(solved.N[i]) * w.cost[i]
+    for lk, f in leave:
+        times[row_of(lk)] += f
+    rows = tuple(TableRow(tuple(c), lab[1] if lab[0] == "do" else "", lab[1] if lab[0] == "go" else None, times[n], cost[n])
+                 for n, (c, lab) in enumerate(found))
+    entries = set()
+    pstep = w.pair_steps()
+    for nd in w.nodes:
+        if isinstance(nd.step, int) and nd.step not in members:
+            for d in nd.dst[nd.dst >= 0].tolist():
+                if int(pstep[d]) in members:
+                    entries.add(num[int(pstep[d])])
+    if j0 in members:
+        entries.add(num[j0])
+    return PhaseTable(number, tuple(sorted(num[j] for j in g)), rows, tuple(sorted(entries)), frozenset(g))
 
 
 def _wanted_of(world, actions) -> tuple[WantedMod, ...]:

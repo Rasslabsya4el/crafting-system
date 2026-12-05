@@ -129,6 +129,8 @@ from ._recipe import (
     Sign,
     StartItem,
     StartOver as RecipeStartOver,
+    PhaseTable as RecipePhaseTable,
+    TableRow as RecipeTableRow,
     WantedMod,
     recipe_beside,
     record_world,
@@ -163,7 +165,7 @@ from ._no_plan import DETAIL_HEADING, NoPlanAnswer, answer_of, WantedOdds, chanc
 from ._plan import NotPlannedYet
 
 __all__ = [
-    "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
+    "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "RecipePhaseTable", "RecipeTableRow", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
     "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
