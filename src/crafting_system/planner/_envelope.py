@@ -194,6 +194,13 @@ AFTER_ACTION_BYTES = 140
 # the walk keeps this share more free than the pricing asks for at the stop (`Search._roomless`): what the process grows between two questions of
 # the net, so that a walk the memory net stopped is not then refused its own pricing
 AFTER_SLACK = 0.1
+# the least share by which the figure above was over what the stages took (1.2, on the largest graph measured): the stop's pricing gives way
+# (`Search._roomless`) only when what they would take at that share passes the net, not at the figure itself, so a walk the memory net
+# stopped on the figure, then read a little later and a little higher (the net's reading is paced, `parallel.held_mb`, and a round's workers
+# grow until they are stopped), is still priced. Measured: a walk stopped on 2,866,759 states read 10,626 MB, 285 MB past where the figure
+# stopped it; refused its pricing at the figure itself, its answer was the plan priced before, 471.99 c, where its own was 278.21 c, and
+# the pricing it was refused takes about 1,080 MB (the figure says 1,770)
+AFTER_SPARE = 1.2
 # Whether every kernel the search shares by its key is built again and compared (`Search._kernel`). Off in a run: equal keys give equal kernels at
 # any two states by construction (`Abstraction.kernel_key`, its three steps, #886), so no check is owed; the tests turn it on over small
 # worlds (`tests/test_planner_blocking_crafts.py`: an Exalted Orb with bench crafts; R12 with its essences and Harvest reforges), where it compares
@@ -1460,14 +1467,14 @@ class Search[S]:
     def _roomless(self) -> None:
         """Raise `Roomless` when the pricing of the plan in hand after a stop would take the process past its memory net and an earlier plan was
         priced (`held`, #2243): that plan is then the answer, as after a pricing the solver could not certify, and the stop says so. The net
-        keeps room for the pricing while the search walks (`_after_mb`), but a stop that is not the memory net's (the time net, a kernel past it)
+        keeps room for the pricing while the search walks (`_after_mb`), and the pricing gives way only past the figure's spare (`AFTER_SPARE`); but a stop that is not the memory net's (the time net, a kernel past it)
         or a graph the figure misjudges can leave less: the pricing is asked before its graph is built, not after it has passed the net. With
         no plan priced before, the pricing runs, since without it the search has no plan to give: the room the walk kept is then its only guard.
         The same graph priced already costs nothing."""
         net = self.net
         if net.memory_mb is None or self.held is None or (self._priced is not None and self._priced[0] == self._grown()):
             return
-        after = self._after_mb()
+        after = self._after_mb() / AFTER_SPARE
         used = resident_mb()
         if used is not None and used + after >= net.memory_mb:
             raise Roomless(
