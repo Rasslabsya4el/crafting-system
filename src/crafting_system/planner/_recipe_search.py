@@ -798,6 +798,9 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
         solved = _solve(w)
     except RecipeRefused as refused:
         return stop(f"no short recipe was searched: {refused.words}", None)
+    except RecipeTooLarge as large:  # the run's memory limit reached before the plan's own routing was priced (#2274)
+        notes.append(f"the search stopped: {large.words}")
+        return stop(large.words, None)
     except (RuntimeError, MemoryError) as failed:
         return stop(f"no short recipe was searched: the plan's own routing could not be priced ({failed})", None)
     solves += 1

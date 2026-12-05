@@ -849,6 +849,10 @@ def _solve(w: _Walk) -> _Solved:
     import scipy.sparse.linalg as spl
     from scipy.sparse.csgraph import breadth_first_order
 
+    if memory_full():  # the solve's arrays and factors are made in single calls no pace can stop: it starts only under the share (#2274)
+        from .. import parallel
+
+        raise too_large(parallel.active_memory_net())
     n, nk = len(w.pairs), len(w.nodes)
     done = np.array([bool((nd.dst < 0).any()) for nd in w.nodes], bool)
     keep = [nd.dst >= 0 for nd in w.nodes]

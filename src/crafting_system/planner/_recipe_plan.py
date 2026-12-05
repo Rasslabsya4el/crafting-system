@@ -164,8 +164,9 @@ class PlanWorld:
     def _over_share() -> bool:
         from .. import parallel
 
-        held = parallel.own_mb()
-        return held is not None and held >= LET_GO_SHARE * net_mb()
+        share = LET_GO_SHARE * net_mb()
+        held = parallel.own_mb(share)  # the resident size, read in microseconds, answers while under the share (#2274: asked by time now)
+        return held is not None and held >= share
 
     def let_go(self) -> None:
         """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's
