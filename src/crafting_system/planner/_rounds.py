@@ -9,8 +9,8 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   support, the run's named offers and one piece of the roles the plan's dearest step names (`_growth.Grower`, #2259), never the union of
   the rounds before it. A growth round has half the time left (`GROWTH_SHARES`: it, and everything after it), its build the whole of that
   share once a plan is in hand; one that does not finish within it ends the growth once the other pieces of its step were tried, and says
-  so, its plan kept only when cheaper. A round that began with no plan and ends with one, on a bound whose build did not complete, read no
-  step and ends nothing: the growth reads its plan. Each growth round's proof
+  so, its plan kept only when cheaper. A round that began with no plan and ends with one, on a bound whose build did not complete (the seed,
+  or a round reading the start item's roles), read no plan's step and ends nothing: the growth reads its plan. Each growth round's proof
   covers its own offers only (`RoundRecord.growth`), so the claim over every method rests on the rounds below alone (`all_closed`), which then
   begin with the growth's plan in hand and its support as their base (each group less the offers the base holds).
 * **Groups.** An offer adds to the model the features beyond the target's own that a model of that offer alone has (`Abstraction.features`).
@@ -531,7 +531,8 @@ def widen(
             # OR-40): the sets the plan names are past what its share builds, and no size of set says so beforehand. Its plan is kept when
             # cheaper, and the rounds of the remaining groups have the time left. A round whose build completed and whose search its share cut
             # has a plan read on a whole bound: the growth goes on from it. A round that began with no plan in hand and ended with one on a bound
-            # not complete ends nothing either (#2259): it read no step, so no step's sets are past its share; its plan is read like any plan in
+            # not complete ends nothing either (#2259): the seed, or a round reading the start item's roles, read no plan's step, so no step's
+            # sets are past its share; its plan is read like any plan in
             # hand, from its dearest step's first piece. Ended so, a veiled seed whose build a loaded machine did not complete in its quarter
             # left the run at its plan of 1,934.84 c where the next round's first piece gives 1,262.33 c
             ends = status not in (CLOSED, WITHIN, BEATEN, NONE, REFUSED) and not built and not (blind and plan is not None)
