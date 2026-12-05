@@ -585,22 +585,20 @@ def _seconds(figure: str) -> str:
 
 
 def searched_kinds(view) -> set[str]:
-    """The crafts offered, other than the plan's own, that the search checked to the end, by their game names: those of the batches that
-    finished (`BATCH_FINISHED`), or every craft offered of a single search that ended on its own (a stopped one proves none); empty for a
-    given route. A batch names its crafts by their labels (an essence, a bench craft, "Pick 1"): a craft the plan's steps use, or a pick
-    the plan joins into its unveil, is the plan's own and not named (#1521)."""
+    """The methods offered, other than the plan's own, that the search checked to the end, by their game names: the catalog kinds of the
+    batches that finished (`BATCH_FINISHED`; a batch grown from the plan in hand names single crafts, not methods, and is not read), or
+    every method offered of a single search that ended on its own (a stopped one proves none); empty for a given route (#1521)."""
     proof = view.proof
     if proof is None:
         return set()
     if proof.rounds:
-        labels = [label for record in proof.rounds if record.status in BATCH_FINISHED for label in record.kinds]
+        kinds = [kind for record in proof.rounds if record.status in BATCH_FINISHED and getattr(record, "growth", None) is None for kind in record.kinds]
     elif proof.how in (EXACT, PROVED_WITHIN):
-        labels = [offer.label for offer in view.plan.offers]
+        kinds = [getattr(offer.offer, "kind", "") for offer in view.plan.offers]
     else:
         return set()
-    kind_of = {offer.label: getattr(offer.offer, "kind", "") for offer in view.plan.offers}
-    own = {step.action.label for step in view.flow.steps if step.action is not None}
-    return {method_name(kind_of.get(label) or label) for label in labels if label not in own}
+    own = view.plan_kinds()
+    return {method_name(kind) for kind in kinds if kind and kind not in own}
 
 
 def not_covered(view) -> list[str]:

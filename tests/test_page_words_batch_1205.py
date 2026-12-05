@@ -1,8 +1,8 @@
 """The page-words batch of 2026-12-05 (checkpoints 1204, 1204b, 1204c): each fault fixed as a rule of the page code, each rule pinned here on a
 small hand-worked case. One test (or a few) per ticket; the tickets of the loss note (#2142, #2143) are in `test_page_thrown_share_2116.py`.
 
-- #2106: a mod an essence of the route forces that the item may also hold with no essence is one mod: "T1, which the Deafening essence also
-  makes", never "T1 or from the Deafening essence" (read as two mods).
+- #2106: a mod an essence of the route forces that the item may also hold with no essence is one mod, said by its tier ("T1"), never
+  "T1 or from the Deafening essence" (read as two mods).
 - #1758: a row's "without fractured X" is said by what its items hold: "X (not fractured)" (all hold X), "no X" (none do), else "X (if
   there, not fractured)"; never "(or not there)", read as "has not X".
 - #1955: a card whose items all hold a wanted mod, some fractured and some not, names it (not "any mod"), with a note that some hold it
@@ -47,9 +47,10 @@ ODDS = next(iter(ODDS_CLAIMS))
 
 
 def test_a_mod_an_essence_also_makes_is_said_as_one_mod():
-    assert either_note("T1", "from the Deafening essence") == "T1, which the Deafening essence also makes"
-    assert either_note("T2", "from the Shrieking essence or from the Screaming essence") == "T2, which the Shrieking essence or the Screaming essence also makes"
-    assert " or from" not in either_note("T1", "from the Deafening essence")
+    """Where the item may hold it with or without the essence, the tier alone: "T1 or from the Deafening essence" read as two mods, and
+    naming "the Deafening essence" named neither of R13's two (Hatred, Wrath)."""
+    assert either_note("T1", "from the Deafening essence") == "T1"
+    assert either_note("T2", "from the Shrieking essence or from the Screaming essence") == "T2"
 
 
 # --- #1758 ----------------------------------------------------------------------------------------------------------------------------
@@ -230,24 +231,22 @@ def test_a_catalysts_side_rule_is_cited_only_by_a_side_catalyst():
 
 
 def test_the_methods_a_finished_batch_searched_are_named():
-    """R24: the Veiled Exalted Orb, offered and searched to the end, was named in neither list; the plan's own crafts and its picks are not
-    listed as other ways."""
+    """R24: the Veiled Exalted Orb, offered and searched to the end, was named in neither list; the plan's own methods, and a batch grown
+    from the plan in hand (it names single crafts: "Pick 2"), are not listed as other ways."""
     from crafting_system.cli._route_proof import FINISHED, STOPPED
 
-    record = lambda status, kinds: SimpleNamespace(status=status, kinds=kinds)  # noqa: E731
-    offer = lambda label, kind: SimpleNamespace(label=label, offer=SimpleNamespace(kind=kind))  # noqa: E731
-    offers = (offer("Veiled Exalted Orb", "veiled-exalted-orb"), offer("Chaos Orb", "chaos-orb"), offer("Pick 1", "pick"), offer("Exalted Orb", "exalted-orb"))
-    view = SimpleNamespace(
-        plan=SimpleNamespace(offers=offers),
-        flow=SimpleNamespace(steps=(SimpleNamespace(action=SimpleNamespace(label="Exalted Orb")),)),
-        plan_kinds=lambda: {"exalted-orb", "pick"},
-    )
-    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(record(FINISHED[0], ("Veiled Exalted Orb", "Exalted Orb")), record(STOPPED, ("Chaos Orb",))))
-    assert searched_kinds(view) == {"Veiled Exalted Orb"}  # by method; the plan's own Exalted Orb is not another way
+    record = lambda status, kinds, growth=None: SimpleNamespace(status=status, kinds=kinds, growth=growth)  # noqa: E731
+    offer = lambda kind: SimpleNamespace(offer=SimpleNamespace(kind=kind))  # noqa: E731
+    view = SimpleNamespace(plan=SimpleNamespace(offers=(offer("veiled-exalted-orb"), offer("chaos-orb"), offer("pick"), offer("exalted-orb"))))
+    view.plan_kinds = lambda: {"exalted-orb", "pick"}
+    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(
+        record(FINISHED[0], ("veiled-exalted-orb", "exalted-orb")), record(STOPPED, ("chaos-orb",)), record(FINISHED[0], ("Pick 2",), growth="grown"),
+    ))
+    assert searched_kinds(view) == {"Veiled Exalted Orb"}
     view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=())
     assert searched_kinds(view) == set()  # a single search that stopped proves none searched to the end
     view.proof = SimpleNamespace(how=EXACT, rounds=())
-    assert searched_kinds(view) == {"Veiled Exalted Orb", "Chaos Orb", "Pick from the unveil offer"}
+    assert searched_kinds(view) == {"Veiled Exalted Orb", "Chaos Orb"}
     view.proof = None
     assert searched_kinds(view) == set()
 

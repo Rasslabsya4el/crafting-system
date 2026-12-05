@@ -95,5 +95,5 @@ def test_r10_text_in_one_mod_format_with_what_a_beast_craft_takes():
     assert "- rare beast of any kind: 1.000 c (approximate: no price list holds them: a fixed price is used)" in text
     # OR-47: the essence's mod by its essence on the essence's step; on the target, its tier or the essence (a step is reached both ways)
     assert "Shrieking Essence of Spite always gives +(43-50) to Intelligence · from the Shrieking essence (a suffix)" in text
-    assert "- suffix: +(43-50) to Intelligence · T2, which the Shrieking essence also makes" in text
+    assert "- suffix: +(43-50) to Intelligence · T2" in text
     assert "Prices (league Allflame, fetched 2026-07-31):" in text

@@ -861,12 +861,12 @@ def test_the_line_of_the_mod_says_its_tier_its_essence_or_both_as_the_step_has_i
     text = "+(46-48)% to Cold Resistance"
     assert note({}) == (text, "T1")  # a step no essence step can come before: the bought item's check, after a restart (OR-47's last sentence)
     assert note(forced) == (text, "from the Deafening essence")  # every way to the step passes the essence
-    assert note(forced, frozenset({COLD_T1})) == (text, "T1, which the Deafening essence also makes")  # both ways: the player sees one mod
+    assert note(forced, frozenset({COLD_T1})) == (text, "T1")  # both ways: the player sees one mod
 
     target = load_target(EXAMPLES / "r13-life-resist-belt.yaml", data)
     members = lambda card: {slot.text: slot.note for group in card.groups for slot in group.members}  # noqa: E731
     assert members(card_of_target(data, target, forced=forced))[text] == "from the Deafening essence"  # no route's steps: the essence
-    assert members(card_of_target(data, target, forced=forced, either={COLD_T1}))[text] == "T1, which the Deafening essence also makes"
+    assert members(card_of_target(data, target, forced=forced, either={COLD_T1}))[text] == "T1"
 
 
 def test_a_reader_draws_the_leaf_as_the_step_it_is_drawn_within_has_it_and_says_the_essence_outside_any_step():
@@ -884,7 +884,7 @@ def test_a_reader_draws_the_leaf_as_the_step_it_is_drawn_within_has_it_and_says_
     note = lambda: reader.leaf(0)[2]  # noqa: E731
     assert reader.within({}, note) == "T1"  # before any essence step
     assert reader.within({"Fast1": False}, note) == "from the Deafening essence"  # only after one
-    assert reader.within({"Fast1": True}, note) == "T1, which the Deafening essence also makes"  # after one or not
+    assert reader.within({"Fast1": True}, note) == "T1"  # after one or not
     assert note() == "from the Deafening essence"  # outside a step: as before
     assert reader._scope is None  # `within` leaves the reader as it found it
 

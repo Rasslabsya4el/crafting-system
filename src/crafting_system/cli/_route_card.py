@@ -32,8 +32,8 @@ them. A mod an essence forces that also spawns with no essence (the Shrieking Es
 of Intelligence; the Deafening Essence of Hatred forces on a belt the tier 1 Cold Resistance) looks the same either way on the item, so
 a step's lines say where it can come from at that step (#1778, OR-47: "the same mod rolled with no essence keeps its tier number"): its
 tier, `T1`, where no essence step that forces it can come before (the bought item's check, a step after a restart), as with another route
-or no route; `from the Deafening essence` where every way to the step passes such an essence step; `T1, which the Deafening essence
-also makes` where the step is reached both ways (#2106). Which it is is read from the route's steps (`essence_scopes`), and a step's lines are drawn within
+or no route; `from the Deafening essence` where every way to the step passes such an essence step; its tier, `T1`, where the step is reached
+both ways (#2106). Which it is is read from the route's steps (`essence_scopes`), and a step's lines are drawn within
 it (`_StateReader.within`); the target card and the finished item say it as the steps that finish the item have it (`card_of_target`'s
 `either`), and a card drawn with no route's steps says the essence. An essence-only mod needs no route to say it: only an essence gives it, so it says the essence of the base's class that
 does (`essence_tier`), and `essence only` when none does. A leaf that several mods can
@@ -149,7 +149,7 @@ class Group:
 def group_slot(members: Sequence[Slot]) -> Slot:
     """The slot of a group whose members are all on one side (#1787, #1657): "one of" the members in the one mod format, each with its figures,
     and the note the members share, or each note with the members it is true of ("Fire Resistance: T1; Cold Resistance, Lightning
-    Resistance: T1, which the Deafening essence also makes"). Its slots say the whole group, so
+    Resistance: from the Deafening essence"). Its slots say the whole group, so
     the card draws no heading and no member lines beside them: R13's finished belt read as five or six suffix lines on a belt of three
     suffixes, the two slots "one of Fire / Cold / Lightning Resistance" and again the three resistances under "at least 2 of 3 of these"."""
     texts = list(dict.fromkeys(slot.text for slot in members))
@@ -157,7 +157,7 @@ def group_slot(members: Sequence[Slot]) -> Slot:
     if len(notes) == 1:
         note = notes[0]
     else:  # each way said of the members it is true of (an A/B reader of R13: "T1 or from the Deafening essence" said of a Fire Resistance no
-        # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: T1, which the Deafening essence also makes"
+        # essence of the route gives): "Fire Resistance: T1; Cold Resistance, Lightning Resistance: from the Deafening essence"
         names = [short_mod(slot.text) for slot in members]
         if len(set(names)) != len(names):  # two tiers of one mod: by the figures that tell them apart, "(7-8)%" and "(9-10)%" (an A/B reader of R11);
             # only the names said twice, so another mod of the group keeps its name (checker)
@@ -377,11 +377,11 @@ def essence_note(name: str) -> str:
 
 
 def either_note(tier: str, essence: str) -> str:
-    """The note of a mod an essence of the route forces that the item may also hold with no essence (#1778): one mod, its tier and the
-    essence that also makes it, `T1, which the Deafening essence also makes`. #2106: "T1 or from the Deafening essence" read as two
-    different mods, where the Deafening Essence of Hatred's Cold Resistance on a belt is the tier 1 mod itself (R13)."""
-    makers = " or ".join(part.removeprefix("from ") for part in essence.split(" or "))
-    return f"{tier}, which {makers} also makes"
+    """The note of a mod an essence of the route forces that the item may also hold with no essence (#1778): its tier alone, `T1`, as the
+    same mod rolled with no essence is said (OR-47). #2106: "T1 or from the Deafening essence" read as two different mods, and "T1, which
+    the Deafening essence also makes" (its first fix) named no one essence where the route uses two (crafter on R13: Hatred and Wrath).
+    `essence` is kept for the callers' one signature."""
+    return tier
 
 
 def essence_tier(data: GameData, base_id: str, mod_id: str) -> str:
@@ -742,7 +742,7 @@ def card_of_target(
     `start` meets (the item the route starts from; the target's own start item when None) is that mod with its
     tier, marked `fractured`: the finished item holds it, since a fracture never leaves the item (#895). `forced`
     are the mods the route's essences force (`essence_notes`): a leaf one of them meets says the essence's tier; `either` are the ones the
-    finished item may hold with no essence too (`essence_scopes`, its entry 0): such a leaf says both, `T1, which the Deafening essence also makes`.
+    finished item may hold with no essence too (`essence_scopes`, its entry 0): such a leaf says its tier, `T1` (#2106).
     """
     either = frozenset(either)
     begin = target.start_item if start is None else start
