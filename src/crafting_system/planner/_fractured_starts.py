@@ -6,13 +6,16 @@ yet, the item is the start item plus the mod the requirement takes, fractured. N
 
 * **Which mod.** Of the mods the requirement accepts (its tier window, `Requirement.tier_ok`, else its mods), those that can spawn on the base
   at its item level (`tier_table`, the required level) as a prefix or a suffix, not essence-only: the one of the lowest tier (the cheapest to
-  buy) whose lowest roll meets the requirement, made at that roll. A k-of-n member counts like a requirement.
+  buy) whose range reaches the requirement's roll limit, made at the lowest roll that meets it (the tier's lowest roll when the requirement
+  limits no roll; #2059 point 2, OR-3, OR-4). A k-of-n member counts like a requirement.
 * **Which item can hold it fractured.** The listing is a Rare (OR-43: a bought fractured item is a Rare with other mods; the plan holds the
   fractured mod alone, as R10's start does). No option where the start item is given (OR-6), influenced, corrupted, or already holds a
   fractured mod (a Fracturing Orb refuses all of these, and the market has no such item), nor for a mod no Rare of the base can roll (a bench
   or essence-only mod), nor for one the trade site cannot be searched for: each is a refusal with its reason (`CANNOT_BE_FRACTURED`).
 * **The buy spec and the price.** The option's target is the target with this start item, so its buy spec is `targets.buy_spec_of`'s: the
-  base by its implicit where several bases share the name (#1749) and the fractured stat filter (#1716); its key is the price name. The price
+  base by its implicit where several bases share the name (#1749) and the fractured stat filter (#1716); its key is the price name. A mod
+  made above its tier's lowest roll asks that roll: the fractured stat filter's minimum is it, and the key says it after the mod
+  (`... fractured +(25-39) to maximum Life (rolled 30 or more)`), so the price is never the price of a lower-rolled listing. The price
   is `prices.planned_price` of that key under the run's price source: a row of the price file, or the trade path's stored reading. A row that
   someone stated (hand-set or a hand override, OR-44) is marked as stated on the option; a trade price keeps its OR-8 mark.
 * **No price.** The option is still listed, with `price` None: the choice plans it only to say its break-even (`_starts`), never chooses it.
@@ -23,7 +26,7 @@ import dataclasses
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Item, ItemError, Rarity, tier_table
 from crafting_system.items.words import mod_words_of
-from crafting_system.prices import planned_price, price_marks
+from crafting_system.prices import BuySpec, planned_price, price_marks
 from crafting_system.prices.price_marks import provenance_of
 from crafting_system.prices.provenance import HAND_SET, OVERRIDE
 from crafting_system.targets import Requirement, StartBuyError, StartKind, Target, buy_spec_of, plain_base_names
@@ -50,18 +53,44 @@ def _why_not_fractured(target: Target) -> str | None:
     return None
 
 
+def _roll_for(data: GameData, mod_id: str, leaf: Requirement) -> tuple[int, ...] | None:
+    """The lowest roll of `mod_id` that meets the leaf's roll limit, stat by stat; None when its range does not reach the limit."""
+    stats = data.mods[mod_id].stats
+    wanted = leaf.min_roll if leaf.min_roll is not None and len(leaf.min_roll) == len(stats) else (None,) * len(stats)
+    roll = []
+    for stat, limit in zip(stats, wanted):
+        low, high = min(stat.min, stat.max), max(stat.min, stat.max)
+        if limit is not None and limit > high:
+            return None
+        roll.append(low if limit is None else max(low, limit))
+    return tuple(roll)
+
+
 def _lowest_roll(data: GameData, mod_id: str) -> tuple[int, ...]:
     return tuple(min(stat.min, stat.max) for stat in data.mods[mod_id].stats)
 
 
-def _with_fractured(data: GameData, target: Target, mod_id: str) -> Item:
+def _with_fractured(data: GameData, target: Target, mod_id: str, roll: tuple[int, ...]) -> Item:
     item = target.start_item
-    mods = (*item.mods, ExplicitMod(mod_id, _lowest_roll(data, mod_id), fractured=True))
+    mods = (*item.mods, ExplicitMod(mod_id, roll, fractured=True))
     return item.changed(data, rarity=Rarity.RARE, mods=mods)
 
 
-def _mod_for(data: GameData, target: Target, leaf: Requirement) -> tuple[str | None, str]:
-    """The mod a bought item holds fractured for `leaf` (the lowest tier that meets it at its lowest roll), or None and why there is none."""
+def _asking_roll(data: GameData, spec: BuySpec, mod_id: str, roll: tuple[int, ...]) -> BuySpec:
+    """The buy spec asking the fractured mod at `roll` where that is above its tier's lowest roll: the stat filter's minimum is the roll and the
+    key says it, so a listing rolled lower is neither found nor priced as this one. Unchanged at the lowest roll."""
+    if roll == _lowest_roll(data, mod_id):
+        return spec
+    (asked,) = roll  # the buy spec searches one-stat mods only (`targets.buy_spec_of` refuses the others)
+    mods = list(spec.mods)
+    (index,) = [at for at, each in enumerate(mods) if each.fractured]
+    mods[index] = dataclasses.replace(mods[index], minimum=asked)
+    return dataclasses.replace(spec, name=f"{spec.name} (rolled {asked} or more)", mods=tuple(mods))
+
+
+def _mod_for(data: GameData, target: Target, leaf: Requirement) -> tuple[str | None, tuple[int, ...], str]:
+    """The mod a bought item holds fractured for `leaf` and its roll (the lowest tier whose range meets it, at the lowest roll that does), or
+    None and why there is none."""
     table = tier_table(data, target.base_id)
     accepted = leaf.tier_ok if leaf.tier_ok is not None else leaf.mod_ids
     rolled = [
@@ -73,14 +102,17 @@ def _mod_for(data: GameData, target: Target, leaf: Requirement) -> tuple[str | N
         and data.mods[mod_id].required_level <= target.item_level
     ]
     if not rolled:
-        return None, "no mod it accepts rolls on this base at this item level (a bench or essence mod is never bought fractured)"
+        return None, (), "no mod it accepts rolls on this base at this item level (a bench or essence mod is never bought fractured)"
     for mod_id in sorted(rolled, key=lambda each: (-table[each], each)):  # the lowest tier first: the cheapest item to buy
+        roll = _roll_for(data, mod_id, leaf)
+        if roll is None:
+            continue
         try:
-            if leaf.is_met_by(_with_fractured(data, target, mod_id)):
-                return mod_id, ""
+            if leaf.is_met_by(_with_fractured(data, target, mod_id, roll)):
+                return mod_id, roll, ""
         except ItemError:
             continue
-    return None, "no mod it accepts meets it at its lowest roll"
+    return None, (), "no mod it accepts reaches its roll limit"
 
 
 def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | None, str]:
@@ -118,7 +150,7 @@ def fractured_mod_starts(context: StartContext) -> StartList:
     for leaf in leaf_requirements(target):
         if leaf.is_met_by(target.start_item):
             continue
-        mod_id, why = _mod_for(data, target, leaf)
+        mod_id, roll, why = _mod_for(data, target, leaf)
         if mod_id is None:
             shown = mod_words_of(data, min(leaf.tier_ok or leaf.mod_ids))
             refused.append(RefusedStart(f"fractured:{leaf.family or leaf.stat}", f"{base_name} bought with {shown} fractured", CANNOT_BE_FRACTURED, why))
@@ -126,10 +158,10 @@ def fractured_mod_starts(context: StartContext) -> StartList:
         if mod_id in seen:
             continue
         seen.add(mod_id)
-        item = _with_fractured(data, target, mod_id)
+        item = _with_fractured(data, target, mod_id, roll)
         moved = dataclasses.replace(target, start_item=item)
         try:
-            spec = buy_spec_of(data, moved)
+            spec = _asking_roll(data, buy_spec_of(data, moved), mod_id, roll)
         except StartBuyError as error:
             words = f"{base_name} bought with {mod_words_of(data, mod_id)} fractured"
             refused.append(RefusedStart(f"fractured:{mod_id}", words, CANNOT_BE_FRACTURED, str(error)))
