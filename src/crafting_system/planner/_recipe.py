@@ -612,6 +612,9 @@ class ShortRecipe:
     start_over: StartOver | None = None
     price_words: str = ""  # where the prices come from, as the route page says it ("league Allflame, fetched 2026-07-31")
     tables: tuple[PhaseTable, ...] = ()  # the looping phases written as one table each (`PhaseTable`)
+    restart_wipe: tuple[str, ...] = ()  # what a start over takes where it wipes the item in hand (a given start, #1691, #2176): its orbs;
+    # () where a start over buys a new start item
+    restart_price: float = math.inf  # a start over's price (the orbs of the wipe, or the start item bought again)
 
     def flag_name(self, flag: str) -> str:
         return dict(self.flag_names).get(flag, flag)
@@ -1673,7 +1676,8 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         finish=tuple((len(common_order) + 1 + i, f) for i, f in enumerate(world.finish)), mean=mean, plan_mean=float(world.plan_mean),
         price_day=world.price_day, prices=world.prices_of(priced + [f.action for f in world.finish]), outline=outline, finder=finder,
         normalised=tuple(notes), catches_cap=catches, signs_cap=signs, phases=tuple(phases), start_over=start_over,
-        price_words=str(getattr(world, "price_words", "") or ""), tables=tuple(tables))
+        price_words=str(getattr(world, "price_words", "") or ""), tables=tuple(tables),
+        restart_wipe=tuple(getattr(world, "restart_wipe", ()) or ()), restart_price=float(world.restart_price))
 
 
 def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved: _Solved, to_of, num: Mapping) -> PhaseTable | None:
