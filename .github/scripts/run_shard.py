@@ -15,7 +15,8 @@ At `--timeout` minutes the slots still running are killed, each with every proce
 runs in a session of its own on POSIX and in a job object on Windows, where `Popen.kill` would end the pytest process
 alone and leave the planner's pool workers running. Before the kill the shard prints, as an `::error::` line, the test
 each slot was running and for how long (`slot_plugin/slot_progress.py` writes it); the wait after the kill is bounded
-by `KILL_WAIT_SECONDS`, so the script returns even when a process does not end.
+by `KILL_WAIT_SECONDS` for all the slots together, so the script returns even when a process does not end. An interrupt
+or a SIGTERM to the script kills the slots the same way.
 """
 
 import argparse
@@ -32,7 +33,8 @@ SLOTS_VARIABLE = "CRAFTING_TEST_SLOTS"  # the pytest processes sharing this runn
 NO_TESTS = 5  # pytest's exit code for "no tests were collected"
 PROGRESS_VARIABLE = "CRAFTING_SLOT_PROGRESS"  # the file a slot's plugin writes its running test into (slot_plugin/slot_progress.py)
 PLUGIN_FOLDER = Path(__file__).resolve().parent / "slot_plugin"
-KILL_WAIT_SECONDS = 60.0  # how long a killed slot is waited for before the shard goes on without it
+KILL_WAIT_SECONDS = 60.0  # how long the killed slots, all together, are waited for before the shard goes on without them
+TASKKILL_SECONDS = 20.0  # Windows: how long one `taskkill /T` may take
 KILLED = -1  # the exit code recorded for a slot killed at the timeout
 
 if os.name == "nt":
@@ -69,18 +71,23 @@ class Tree:
             job = _kernel32.CreateJobObjectW(None, None)
             if job and _kernel32.AssignProcessToJobObject(job, int(self.process._handle)):
                 self.job = job
-            elif job:
-                _kernel32.CloseHandle(job)
+            else:
+                if job:
+                    _kernel32.CloseHandle(job)
+                print(f"no job object for pid {self.process.pid} (error {ctypes.get_last_error()}): its kill walks the tree with taskkill alone", flush=True)
 
     def kill(self) -> None:
         """End the process and everything it started (it may still be alive)."""
         if os.name == "nt":
             if self.process.poll() is None:  # only while the head lives: its pid is not yet free for another process
-                subprocess.run(
-                    ["taskkill", "/F", "/T", "/PID", str(self.process.pid)],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    timeout=KILL_WAIT_SECONDS, check=False,
-                )  # fmt: skip
+                try:
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(self.process.pid)],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        timeout=TASKKILL_SECONDS, check=False,
+                    )  # fmt: skip
+                except (OSError, subprocess.SubprocessError):  # the job object below still ends the tree
+                    pass
             self.end_rest()
             if self.process.poll() is None:
                 self.process.kill()
@@ -187,31 +194,38 @@ def main(argv: list[str] | None = None) -> int:
         env = {**os.environ, SLOTS_VARIABLE: str(args.procs), PROGRESS_VARIABLE: str(progress), "PYTHONPATH": plugin_path}
         running.append((slot, folder, log, Tree(command, stdout=log, env=env)))
 
+    def stop(signum, frame):  # a SIGTERM to the script (a `timeout` around it) ends it through the kill below
+        raise SystemExit(128 + signum)
+
+    if os.name != "nt":  # the slots lead sessions of their own: a signal to the script's group no longer reaches them
+        signal.signal(signal.SIGTERM, stop)
     deadline = time.monotonic() + args.timeout * 60
     codes = {}
     try:
-        for slot, _, _, tree in running:
-            tree.process.wait(timeout=max(1.0, deadline - time.monotonic()))
-    except subprocess.TimeoutExpired:
-        now = time.time()
-        for slot, folder, _, tree in running:
-            if tree.process.poll() is None:
-                print(
-                    f"::error::slot {slot}/{total} killed at the {args.timeout:g}-minute timeout, with every process it started;"
-                    f" it was running {running_test((folder / 'running.txt').resolve(), now)}",
-                    flush=True,
-                )
-                codes[slot] = KILLED
-                tree.kill()
-    except BaseException:  # an interrupt: no slot outlives the shard
+        try:
+            for slot, _, _, tree in running:
+                tree.process.wait(timeout=max(1.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            now = time.time()
+            for slot, folder, _, tree in running:
+                if tree.process.poll() is None:
+                    print(
+                        f"::error::slot {slot}/{total} killed at the {args.timeout:g}-minute timeout, with every process it started;"
+                        f" it was running {running_test((folder / 'running.txt').resolve(), now)}",
+                        flush=True,
+                    )
+                    codes[slot] = KILLED
+                    tree.kill()
+    except BaseException:  # an interrupt, a SIGTERM, or a fault in the kill above: no slot outlives the shard
         for _, _, _, tree in running:
             tree.kill()
         raise
+    killed_by = time.monotonic() + KILL_WAIT_SECONDS  # one bound for all the slots: the step must end inside the job's cap
     for slot, _, log, tree in running:
         try:
-            code = tree.process.wait(timeout=KILL_WAIT_SECONDS)
+            code = tree.process.wait(timeout=max(0.1, killed_by - time.monotonic()))
         except subprocess.TimeoutExpired:
-            print(f"::error::slot {slot}/{total} had not ended {KILL_WAIT_SECONDS:g} s after its kill; the shard goes on without it", flush=True)
+            print(f"::error::slot {slot}/{total} had not ended {KILL_WAIT_SECONDS:g} s after the kill; the shard goes on without it", flush=True)
             code = KILLED
         codes.setdefault(slot, code)
         tree.end_rest()

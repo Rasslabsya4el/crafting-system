@@ -47,7 +47,7 @@ workflow by hand: `gh workflow run ci.yml --ref main`.
   holding the runner's cores and memory. Before the kill it prints an `::error::` line per killed slot with the test it
   was running and for how long (a plugin it loads into each slot, `.github/scripts/slot_plugin/slot_progress.py`, writes
   the test into `slot-N/running.txt` as it starts), so a hang names itself in the log and in the run's annotations even
-  when the slot's own log is lost; it then waits at most 60 seconds per slot, so the step ends inside the job's cap. What
+  when the slot's own log is lost; it then waits at most 60 seconds for all the killed slots together (and 20 per `taskkill`), so the step ends inside the job's cap; a SIGTERM or an interrupt to the script kills the slots the same way. What
   a finished slot leaves running is ended the same way.
 - **The summary check, `CI summary`**, is the one to wait for (`.github/scripts/ci_summary.py`). It is green only
   when every shard of every system that ran (8 on a PR push, 16 on a dispatch) left its results, no test failed, each

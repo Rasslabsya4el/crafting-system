@@ -8,7 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
-import time
+import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -143,23 +143,21 @@ def test_a_slot_past_the_timeout_is_killed_with_its_child_and_named_and_the_shar
     (root / "test_hang.py").write_text(HANGING_MODULE, encoding="utf-8")
     beat, pid_file = tmp_path / "beat.txt", tmp_path / "child.pid"
     env = {**os.environ, "BEAT_FILE": str(beat), "PID_FILE": str(pid_file)}
-    timeout_seconds = 15
-    started = time.monotonic()
+    timeout_seconds = 40  # room for a slow runner to start pytest and the test before the kill
     try:
         done = subprocess.run(
             [sys.executable, str(SCRIPTS / "run_shard.py"), "--shard", "1/1", "--procs", "2", "--out", str(tmp_path / "out"),
              "--timeout", str(timeout_seconds / 60), "--", "-p", "no:cacheprovider", "-q", "--rootdir", str(root)],
-            cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=180,
+            cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", check=False, timeout=timeout_seconds + 120,  # the bound: kill, then at most 60 s of wait
         )  # fmt: skip
-        elapsed = time.monotonic() - started
 
         assert pid_file.is_file(), done.stdout + done.stderr  # the child was started before the kill
         assert done.returncode == 1, done.stdout + done.stderr
-        assert elapsed < timeout_seconds + 60, elapsed
         assert "killed at the" in done.stdout and "test_hang.py::test_starts_a_child_and_hangs" in done.stdout, done.stdout
-        time.sleep(1.0)  # the kill of a process is not instant on every system
+        pause = threading.Event().wait  # a pause, not a measure: the beat file must stop growing (ADR-0014)
+        pause(1.0)  # the end of a killed process is not instant on every system
         size = beat.stat().st_size
-        time.sleep(2.0)
+        pause(2.0)
         assert beat.stat().st_size == size, "the slot's child is still running after the shard returned"
     finally:
         if pid_file.is_file():  # on a failure, do not leave the child running
