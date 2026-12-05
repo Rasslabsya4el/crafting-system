@@ -22,8 +22,8 @@ when the abstraction keeps no junk slots (the room is then not in the state), wh
 leaves (the states are 2^|U'| per room). An unopened listing start (ADR-0064) is no state of the model: it has a value of its own, THE
 LISTING below.
 
-WARM START (#2207): the iteration of a table starts from the converged h of the last table checked over the same states (the same leaves of
-U', shapes and rooms), from another round's offers, instead of h = 0. The theorem asks nothing of how h was found: the check h <= T h on this
+WARM START (#2207): the iteration of a table starts from the h of the last table over the same states (the same leaves of U', shapes and
+rooms), from another round's offers, instead of h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
 round's offers, with no tolerance, is what makes it a lower bound, and a fixed point of T passes it. So a warm start changes the time, never
 what is proved: a round that adds a group which moves h little needs a few passes, not hundreds (R10 with a bought fractured listing: 602
 passes, about 11 s, each round, past the table's share of 5 to 9 s).
@@ -383,6 +383,7 @@ def missing_mods_table(
         said(f"missing mods' table: off ({reason})")
         return MissingModsTable(reason, seconds=time.perf_counter() - began)
 
+    build = None
     try:
         build = _Build(floors, net)
         with budget.asking(net):
@@ -393,9 +394,9 @@ def missing_mods_table(
             _remember(build.space, converged)
     except _Off as why:
         return off(str(why))
-    except FloorsStopped as reached:
-        return off(f"the net was reached: {reached.reason}")
-    except budget.NetReached as reached:
+    except (FloorsStopped, budget.NetReached) as reached:
+        if build is not None and build.iterations > 1:  # WARM START: the passes done are carried to the next table over these states
+            _remember(build.space, build.h)
         return off(f"the net was reached: {reached.reason}")
     except Exception as error:  # noqa: BLE001  (a fault in the table turns it off; the round goes on with its floors)
         return off(repr(error))
@@ -505,7 +506,7 @@ _WARM: dict[tuple, dict] = {}  # WARM START: the converged h of the last table c
 
 
 def _remember(space: tuple, h: dict) -> None:
-    """Keep `h`, converged and checked, as the start of the next table over the same state space (WARM START)."""
+    """Keep `h` (converged, or as far as a net let it go) as the start of the next table over the same state space (WARM START)."""
     _WARM.clear()
     _WARM[space] = dict(h)
 
