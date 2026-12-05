@@ -542,6 +542,7 @@ def envelope_result(
     watch: Callable[[Standing], None] | None = None,
     goal: Callable[[CompressedState], bool] | None = None,
     beaten_at: float | None = None,
+    keeper=None,
 ) -> PackedResult:
     """Search the graph of `offers` from `start` by the envelope search and solve what it expanded; `info["envelope"]` is an `EnvelopeInfo`.
 
@@ -551,7 +552,7 @@ def envelope_result(
     `watch` is told where the search stands after the first plan and after each round (`_envelope.Standing`: the best plan's cost so far and the
     figure no plan can cost less than). `goal`, when given, is the set of states that end the search in place of the abstraction's goal, a subset of
     it (a donor's want, `_awakener`, #832). `beaten_at` is the certified upper figure of a plan the caller holds (`_rounds`): the search raises
-    `Beaten` once no plan of `offers` can cost less (`Search`).
+    `Beaten` once no plan of `offers` can cost less (`Search`). `keeper` is the model a growth keeps across its rounds (`_kept`, #2051).
 
     Raises `OutOfScopeError` when the bound cannot be built for this abstraction (`pattern_refusal`: none since #833, which
     gave the imprints members; a roll limit and a Divine Orb since #830, an unveil offer since #828), `NoPolicy` when no policy reaches the goal, or the net stopped the search before one closed and the start is given, and
@@ -566,7 +567,7 @@ def envelope_result(
     try:
         with parallel.memory_net(net.memory_mb if net is not None else None):  # the pool's workers are watched by the memory net too (#626, OR-12)
             return _envelope_run(
-                abstraction, start, offers, prune_corrupting, incumbent, net, bound, tolerance, say, guard, item, gap, gap_after, watch, goal, beaten_at
+                abstraction, start, offers, prune_corrupting, incumbent, net, bound, tolerance, say, guard, item, gap, gap_after, watch, goal, beaten_at, keeper
             )  # fmt: skip
     finally:  # said on a refusal too
         parallel.say_to(told)
@@ -596,14 +597,15 @@ def search_seconds(net: Net, used: float) -> float:
 
 
 def _envelope_run(
-    abstraction, start, offers, prune_corrupting, incumbent, net, bound, tolerance, say, guard, item, gap, gap_after, watch, goal=None, beaten_at=None
+    abstraction, start, offers, prune_corrupting, incumbent, net, bound, tolerance, say, guard, item, gap, gap_after, watch, goal=None, beaten_at=None,
+    keeper=None,
 ) -> PackedResult:
     """The body of `envelope_result`, under the run's memory net."""
     began = time.perf_counter()
     if bound is None:
         bound = pattern_lower_bound(
             abstraction, start, offers, progress=say, item=item, stop=build_stop(net, began), refuse_above=figure_error(gap, gap_after),
-            pieces=None if net is None else net.pieces, room=room_of(net), closes=closes_at(beaten_at, gap, gap_after, began),
+            pieces=None if net is None else net.pieces, room=room_of(net), closes=closes_at(beaten_at, gap, gap_after, began), keeper=keeper,
         )  # fmt: skip
     built = time.perf_counter()
     expanded = sum(bound.model.expanded) if bound.model.expanded else len(bound.model.keys)
