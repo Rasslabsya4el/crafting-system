@@ -100,6 +100,19 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   reroll of the prefixes pays it at each use. With the bench lock alone in the group, the plan paid the bench (2,541.56 c within the hour
   against 2,184.44 c with the Matron beside it, proved within 1%). The search reads which metamod it adds at each state, so the group widens
   and nothing is cut (OR-12).
+* **The pieces** (#2259, H110 and H111 of #1434). A step's roles are searched in pieces, one piece a round (`OfferTable.role_pieces`),
+  in this order: the first adders (the cheapest adder of each waited mod, with its moves, the cleaner and the undo of a miss it needs);
+  each protector of a mod at risk alone, the cheapest (price and need) first (a lock brings its lockers by `closure`); the further adders
+  of each rank, with their moves and the cleaner; and the narrowers (the step's and its states') with the crafted roles they bring, held
+  with the first adders, whose draws they narrow. Held in one round, the roles made a model the round's share could not build: with
+  every method on, a veiled step's two adders, cleaner, narrower and Remove Crafted Mods (17 offers) built 333 of 24,288 keys in
+  423 s and the growth ended at the seed's plan, 1,931.20 c, where the first adder and the cleaner alone (14 offers in the model) built
+  whole in 141 s and gave 1,262.31 c; a Scouring step's fracture and lock together took 450 s of a 600 s run. A piece that names
+  nothing beyond what the round holds already, or whose set an earlier round held, costs no round; the step is read as diagnosed
+  once no piece of it is left. Each piece's round has a growth round's share (half the time left), as main's one round had. A piece
+  that does not finish within its share ends the usual growth only after the step's other pieces were tried, each in its own round
+  (each is smaller than the union main held); a later piece that finishes and lowers the plan lifts that end, and the new plan is read
+  as after any round that lowers it.
 * **The next round** holds the support of the plan in hand (the offers its policy uses), the run's named offers, the named roles and their
   dependencies; never the union of the earlier rounds. A set held by an earlier round names nothing new: the step is marked diagnosed and the
   next dearest is read. When no step names anything new the growth ends, and the rounds of `_rounds.widen` follow with the plan's support as
@@ -636,45 +649,81 @@ class OfferTable:
 
     def roles(self, waits: set[int], risks: set[int], shapes: frozenset[Rarity], fractured: bool, held: frozenset[int], current: frozenset[int],
               pending: set[int] | None = None) -> set[int]:  # fmt: skip
-        """The offers named for a step that waits for `waits` and can lose `risks` at `shapes` (module text). `held` are the offers the round
-        that made the plan held (adders are named among the others); `current` the offers the next round already holds; `pending` the wanted
-        mods not passing at some state where the step acts (the mods open at the start when None)."""
-        named: set[int] = set()
-        adders: list[tuple[int, Rarity | None]] = []
+        """The offers named for a step that waits for `waits` and can lose `risks` at `shapes` (module text): the union of its pieces
+        (`role_pieces`). `held` are the offers the round that made the plan held (adders are named among the others); `current` the offers
+        the next round already holds; `pending` the wanted mods not passing at some state where the step acts (the mods open at the start
+        when None)."""
+        return set().union(*(piece for _role, piece in self.role_pieces(waits, risks, shapes, fractured, held, current, pending)))
+
+    def role_pieces(self, waits: set[int], risks: set[int], shapes: frozenset[Rarity], fractured: bool, held: frozenset[int], current: frozenset[int],
+                    pending: set[int] | None = None, more: Callable[[set[int]], set[int]] | None = None) -> list[tuple[str, set[int]]]:  # fmt: skip
+        """The roles of a step cut into pieces, each searched in a round of its own (module text, the pieces; #2259), in their order, each
+        with the words that name its role: the first adders (the cheapest of each waited mod, with their moves, the cleaner and the undo of
+        a miss they need), each protector of a mod at risk alone (cheapest first), the further adders, and the narrowers with the crafted
+        roles they bring, held with the first adders whose draws they narrow. `more(named)`, when given, are narrowers read elsewhere (the
+        states' of the plan, `Grower.state_narrowers`) given every offer the step names; they go in the narrowers' piece. Empty pieces are
+        left out; their union is every offer the step names."""
+        keeps = lambda entry: any(kind in KEEPS_MODS for kind in entry.kinds.values()) and not entry.removes  # noqa: E731
+        ranks: list[list[tuple[int, Rarity | None]]] = []
         for leaf in sorted(waits):
-            for position in self._best(leaf, lambda entry: any(kind in KEEPS_MODS for kind in entry.kinds.values()) and not entry.removes, PER_ROLE, None, held):
-                adders.append((position, self.entries[position].ratio(leaf)[1]))
-        for position, at in adders:
-            named.add(position)
-            if at is not None and at not in shapes:
-                named.update(self.moves(shapes, at))
+            for rank, position in enumerate(self._best(leaf, keeps, PER_ROLE, None, held)):
+                while len(ranks) <= rank:
+                    ranks.append([])
+                ranks[rank].append((position, self.entries[position].ratio(leaf)[1]))
+        crafted_held = any(self.entries[position].crafted for position in current)
+        cleaner = self.cheapest(lambda entry: entry.removes and not entry.needs_crafted) if ranks or crafted_held else None
+        shape, full, undo = self.finished()
+
+        def adding(rank: list[tuple[int, Rarity | None]]) -> set[int]:
+            named: set[int] = set()
+            for position, at in rank:
+                named.add(position)
+                if at is not None and at not in shapes:
+                    named.update(self.moves(shapes, at))
+            if undo is not None and full and any(
+                self.entries[position].draws and self.entries[position].kinds.get(shape) == ADD
+                and any(self.side_of(leaf) in full and (shape, leaf) in self.entries[position].chance for leaf in waits)
+                for position in named
+            ):  # fmt: skip
+                named.add(undo.position)  # the undo of a miss on a side the target fills: never held back for the later group (module text)
+            if cleaner is not None:
+                named.add(cleaner)
+            return named
+
+        adders = [adding(rank) for rank in ranks]
+        protectors: dict[int, None] = {}  # each protector once, in the order named
         wait_sides = {self.side_of(leaf) for leaf in waits}
         for leaf in sorted(risks):
             if not fractured:
-                named.update(entry.position for entry in self.entries if entry.fractures and not entry.draws and entry.acts_at(shapes))
+                protectors.update((entry.position, None) for entry in self.entries if entry.fractures and not entry.draws and entry.acts_at(shapes))
             side = self.side_of(leaf)
             if side is not None and wait_sides != {side}:
                 lock = self.cheapest(lambda entry, side=side: not entry.draws and any(getattr(each, "value", each) == side for each in entry.locks))
                 if lock is not None:
-                    named.add(lock)
+                    protectors[lock] = None
             imprint = self.cheapest(lambda entry: entry.makes_imprint and not entry.draws and any(shape in entry.leads for shape in shapes))
             if imprint is not None:
-                named.add(imprint)
-        shape, full, undo = self.finished()
-        if undo is not None and full and any(
-            self.entries[position].draws and self.entries[position].kinds.get(shape) == ADD
-            and any(self.side_of(leaf) in full and (shape, leaf) in self.entries[position].chance for leaf in waits)
-            for position in named
-        ):  # fmt: skip
-            named.add(undo.position)  # the undo of a miss on a side the target fills: never held back for the later group (module text)
-        if adders or any(self.entries[position].crafted for position in current):
-            holding = current | named
-            cleaner = self.cheapest(lambda entry: entry.removes and not entry.needs_crafted)
+                protectors[imprint] = None
+        first = adders[0] if adders else set()
+        named = set().union(*adders, protectors)
+        narrowing: set[int] = set()
+        if ranks or crafted_held:
+            narrowing = self.narrowers(set(waits) | set(self.open if pending is None else pending), current | named)
             if cleaner is not None:
-                named.add(cleaner)
-            named |= self.narrowers(set(waits) | set(self.open if pending is None else pending), holding)
-            named |= self.crafted_roles(current | named)
-        return named
+                narrowing.add(cleaner)
+        if more is not None:
+            narrowing |= more(named | narrowing) - current - named
+        crafting = self.crafted_roles(current | named | narrowing) if ranks or crafted_held or narrowing else set()
+        narrowing |= crafting
+        pieces: list[tuple[str, set[int]]] = []
+        if first:
+            pieces.append(("the first adders with the cleaner", first))
+        by_cost = sorted(protectors, key=lambda position: (self.entries[position].cost + self.entries[position].need, position))
+        pieces += [(f"the protector {self.entries[position].label}", {position}) for position in by_cost]
+        pieces += [("the further adders with the cleaner", piece) for piece in adders[1:]]
+        if narrowing - named - first:
+            pieces.append(("the narrowers and the crafted roles they bring, with the first adders", first | narrowing))
+        return pieces
 
     def step_adders(self, waits: set[int], shapes: frozenset[Rarity], held: frozenset[int]) -> set[int]:
         """The adders a lock group names beside its locks (module text, #1420): for each wanted mod of `waits`, the `PER_ROLE` offers of least
@@ -978,6 +1027,9 @@ class Grower:
         self.ended = False
         self.lock_round = False  # the last round named was a lock group (`stop`)
         self.locks_read: set[tuple] = set()  # (step, its W, its shapes) whose lock group was read (module text, the lock group)
+        self.step: str | None = None  # the step whose piece the last usual round held ("" for the start's reading), or None (module text, the pieces)
+        self.start_base: frozenset[int] | None = None  # the round the start's reading read its pieces from (no plan in hand)
+        self.stopping = False  # a piece did not finish within its share: the growth reads only that step's pieces left, then ends (`stop`)
         table.held_back = self.later_ones
 
     def _named_later(self, named: Callable[[], set[int]]) -> None:
@@ -1009,7 +1061,12 @@ class Grower:
         the later group when it is owed. A lock group that did not finish ends nothing (module text)."""
         if self.lock_round:
             return self.next()
-        self.ended = True
+        if self.step is not None and not self.ended:  # the pieces of the same step not tried yet come first, each in its own round (#2259)
+            self.stopping = True
+            found = self._next(self.step)
+            if found is not None:
+                return found
+        self.ended, self.stopping = True, False
         return self.last_lock() or self.later()
 
     def seed(self) -> tuple[tuple[int, ...], str] | None:
@@ -1034,6 +1091,7 @@ class Grower:
         self.last = chosen
         if improved:
             self.plan, self.plan_set, self.diagnosed = plan_in_hand, chosen, set()
+            self.stopping = False  # a finished round that improves the plan lifts a stop: the new plan is read as after any improving round
 
     def say(self, text: str) -> None:
         """A line for a measuring script (`_packed.PROGRESS`, never set by the library)."""
@@ -1049,6 +1107,11 @@ class Grower:
         """The next round's offers and the words that say why, or None: nothing new is named for any step (the growth ends). When the
         usual roles name nothing more, the lock groups come (`last_lock`), then the later group of the methods that fan out (module text)."""
         self.lock_round = False
+        if self.stopping:  # a piece stopped: the step's other pieces, then the growth ends as a stopped round ends it (`stop`)
+            found = self._next(self.step)
+            if found is not None:
+                return found
+            self.ended, self.stopping = True, False
         if not self.ended:
             found = self._next()
             if found is not None:
@@ -1063,37 +1126,48 @@ class Grower:
             return self.later()
         return self.later() or self._next()
 
-    def _next(self) -> tuple[tuple[int, ...], str] | None:
+    def _next(self, only: str | None = None) -> tuple[tuple[int, ...], str] | None:
+        """The next piece of the first step not yet diagnosed (module text, the pieces), or None; `only` reads that step alone (a label, or
+        "" for the start's reading with no plan in hand). A piece that names nothing beyond what the round holds already, or whose set an
+        earlier round held, costs no round; a step is diagnosed once no piece of it is left."""
         table, plan = self.table, self.plan
         if plan is None:  # no plan in hand: the roles read at the start
-            base = set(self.last)
+            if only not in (None, ""):
+                return None
+            base = set(self.last) if self.step != "" or self.start_base is None else set(self.start_base)
             waits, risks = self._start_reading(base)
-            self._named_later(lambda: table.roles(waits, risks, frozenset({table.start_rarity}), False, self.last, frozenset(base)))
-            named = table.roles(waits, risks, frozenset({table.start_rarity}), False, self.last, frozenset(base))
-            chosen = table.closure(base | named | self.asked)
-            if named and self._new(chosen):
-                return tuple(sorted(chosen)), f"no plan yet, so methods named at the start item (it waits for {self._names(waits)}; at risk: {self._names(risks)})"
+            self._named_later(lambda: table.roles(waits, risks, frozenset({table.start_rarity}), False, frozenset(base), frozenset(base)))
+            pieces = table.role_pieces(waits, risks, frozenset({table.start_rarity}), False, frozenset(base), frozenset(base))
+            for role, piece in pieces:
+                chosen = table.closure(base | piece | self.asked)
+                if piece - base and self._new(chosen):
+                    self.step, self.start_base = "", frozenset(base)
+                    return tuple(sorted(chosen)), (
+                        f"no plan yet, so methods named at the start item (it waits for {self._names(waits)}; at risk: {self._names(risks)}): {role}"
+                    )
+            self.step = None
             return None
         support = self.support(plan)
         shares = step_shares(plan)
         at_states = self.waits_at_states(shares)  # read once per plan: it does not depend on the step diagnosed
         for label, share, acts in shares:
-            if label in self.diagnosed or label not in self.by_label:
+            if label in self.diagnosed or label not in self.by_label or (only is not None and label != only):
                 continue
             waits, risks, shapes, fractured = read_step(acts, len(table.goal.leaves))
             current = frozenset(support | self.asked)
-            self.diagnosed.add(label)
             pending = pending_at(acts, len(table.goal.leaves))
             self._named_later(lambda: table.roles(waits, risks, shapes, fractured, self.plan_set, current, pending))
-            named = table.roles(waits, risks, shapes, fractured, self.plan_set, current, pending)
-            narrowers = self.state_narrowers(shares, current | named, at_states) - current - named
-            named |= narrowers | (table.crafted_roles(current | named | narrowers) if narrowers else set())
-            chosen = table.closure(set(current) | named)
-            if named - current and self._new(chosen):
-                also = f"; and, at the states where the plan's drawing additions act, {self._labels(narrowers)}" if narrowers else ""
-                return tuple(sorted(chosen)), (
-                    f"the plan's dearest step not yet read, {label} ({share:,.2f} Chaos of the plan), waits for {self._names(waits)} and can lose {self._names(risks)}{also}"
-                )
+            pieces = table.role_pieces(waits, risks, shapes, fractured, self.plan_set, current, pending,
+                                       lambda named: self.state_narrowers(shares, current | named, at_states))  # fmt: skip
+            for role, piece in pieces:
+                chosen = table.closure(set(current) | piece)
+                if piece - current and self._new(chosen):
+                    self.step = label
+                    return tuple(sorted(chosen)), (
+                        f"the plan's dearest step not yet read, {label} ({share:,.2f} Chaos of the plan), waits for {self._names(waits)} and can lose {self._names(risks)}: {role}"
+                    )
+            self.diagnosed.add(label)
+        self.step = None
         return None
 
     def last_lock(self) -> tuple[tuple[int, ...], str] | None:

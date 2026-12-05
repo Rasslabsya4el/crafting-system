@@ -6,9 +6,10 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
 
 * **The growth first** (`_growth`, #1414; research note 2026-11-22-rounds-design-2, section 4). Before the groups below, the rounds grow from
   the plan in hand: a seed of the offers of least cost over chance on each wanted mod, then, with a plan in hand, each round holds that plan's
-  support, the run's named offers and the offers the plan's dearest step names by role (`_growth.Grower`), never the union of the rounds
-  before it. A growth round has half the time left (`GROWTH_SHARES`: it, and everything after it), its build the whole of that share once a
-  plan is in hand; one that does not finish within it ends the growth and says so, its plan kept only when cheaper. Each growth round's proof
+  support, the run's named offers and one piece of the roles the plan's dearest step names (`_growth.Grower`, #2259), never the union of
+  the rounds before it. A growth round has half the time left (`GROWTH_SHARES`: it, and everything after it), its build the whole of that
+  share once a plan is in hand; one that does not finish within it ends the growth once the other pieces of its step were tried, and says
+  so, its plan kept only when cheaper. Each growth round's proof
   covers its own offers only (`RoundRecord.growth`), so the claim over every method rests on the rounds below alone (`all_closed`), which then
   begin with the growth's plan in hand and its support as their base (each group less the offers the base holds).
 * **Groups.** An offer adds to the model the features beyond the target's own that a model of that offer alone has (`Abstraction.features`).
@@ -521,7 +522,8 @@ def widen(
             ends = status not in (CLOSED, WITHIN, BEATEN, NONE, REFUSED) and not built
             if ends:
                 # a lock group that did not finish ends nothing: the growth reads on, with the next lock group or the later group (`_growth.Grower.stop`, #1420)
-                what = "the growth reads on with the next lock group or the later group" if getattr(grow, "lock_round", False) else "the growth of the methods ended here"
+                what = "the growth reads on with the next lock group or the later group" if getattr(grow, "lock_round", False) else "the growth of the methods ended here" + (
+                    ", once the other pieces of the same step's roles are tried" if getattr(grow, "step", None) is not None else "")  # (#2259)
                 reason += ("; " if reason else "") + f"{what}: this round did not finish within its share" + (
                     " (its bound's build did not complete)" if plan is not None else "")
             known = None if meter is None else meter.ended(touched)
