@@ -14,7 +14,7 @@ from ..items.model import MAX_ITEM_LEVEL, Rarity, capacity
 from ..items.tiers import mod_tier
 from ..items.words import base_words, mod_words_of
 from ..prices.price_marks import price_marks
-from ._offers import RESTART
+from ._offers import RESTART, WipeToStart, restarts_at
 from ._plan import Plan, offer_action
 from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
 
@@ -66,6 +66,8 @@ class PlanWorld:
         # Orb of Scouring, #1691) it is used only where the plan's own kernel takes it (`restarts_at`)
         r = self._restart = self.offers.get(RESTART)
         self.restart_price = float(r.cost) if r is not None else math.inf
+        # how the recipe says its start over (#2176): the wipe of the item in hand (its orb), or () for a new start item bought again
+        self.restart_wipe = tuple(r.offer.resources) if r is not None and isinstance(r.offer.action, WipeToStart) else ()
         self._restarts: dict = {}
         self.finish = tuple(FinishLine(f.label, f.goal, float(f.uses), float(f.priced.cost), f.approximate) for f in plan.finish_steps)
         self.plan_mean = float(plan.craft_mean) + self.start_price
@@ -80,19 +82,14 @@ class PlanWorld:
         self._notes = self._prices()
 
     def restarts_at(self, state) -> bool:
-        """Whether the plan's restart can be used on `state` (`offer_action`: a re-buy everywhere, a wipe where one Orb of Scouring gives the
-        start back); False where the plan has none."""
+        """Whether the plan's restart can be used on `state`, by the planner's own law (`_offers.restarts_at`, the one the search keeps): never
+        at the start itself, a re-buy everywhere else, a wipe where one Orb of Scouring gives the start back; False where the plan has none."""
         r = self._restart
         if r is None:
             return False
         found = self._restarts.get(state)
         if found is None:
-            try:
-                offer_action(self.plan.abstraction, r, state, self.plan.start)
-                found = True
-            except (NotApplicableError, OutOfScopeError):
-                found = False
-            self._restarts[state] = found
+            found = self._restarts[state] = restarts_at(self.plan.abstraction, r.offer.action, state, self.plan.start)
         return found
 
     # -- the kernel

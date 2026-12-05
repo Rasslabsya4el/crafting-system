@@ -175,3 +175,43 @@ def test_where_the_wipe_is_illegal_the_search_leaves_its_tips_dead_ends_and_neve
     patched(lambda state: hash(state) % 2 == 0)
     half = plan_target(DATA, target, prices(), methods).mean_remaining
     assert free * (1 - 1e-9) <= half <= none * (1 + 1e-9)
+
+
+def test_the_short_recipe_of_a_given_normal_start_wipes_the_same_item_at_the_scouring_s_price():
+    """The short recipe (#1816) on the plan of a given Normal start (#2176): its start over is the plan's restart, one Orb of Scouring on the
+    item in hand, priced at the orb, said as that wipe and never as a new start item; and the recipe's world reads the real wipe's law
+    (`offer_action` through `PlanWorld.restarts_at`): legal on a Rare the Alchemy made, not on a corrupted one nor on the start itself."""
+    from crafting_system.cli._recipe_text import recipe_text
+    from crafting_system.planner import RECIPE_START_OVER, DraftStep, RecipeDraft, short_recipe
+    from crafting_system.planner._recipe_plan import plan_world
+
+    target = given_normal_start()
+    p = chance(target)
+    found = plan(target)
+    alchemy = next(priced.label for priced in found.offers if priced.label != RESTART)
+    recipe = short_recipe(found, RecipeDraft((DraftStep(0, alchemy, (), RECIPE_START_OVER),), 0))
+
+    assert recipe.mean == pytest.approx((ALCHEMY + (1 - p) * SCOURING) / p, rel=1e-9)  # the given start costs 0
+    assert recipe.restart_wipe == ("Orb of Scouring",) and recipe.restart_price == pytest.approx(SCOURING)
+    text = recipe_text(recipe)
+    assert "start over: Orb of Scouring on this item (0.050 c), back to the start item" in text
+    assert "new start item" not in text
+
+    world = plan_world(found)
+    rare = AlchemyOrb().outcomes(DATA, target.start_item).sample(random.Random(3))
+    ab = found.abstraction
+    assert world.restarts_at(ab.compress(rare))
+    assert not world.restarts_at(ab.compress(rare.changed(DATA, corrupted=True)))
+    assert not world.restarts_at(found.start)
+
+
+def test_a_bought_start_s_recipe_still_buys_a_new_start_item():
+    from crafting_system.cli._recipe_text import recipe_text
+    from crafting_system.planner import RECIPE_START_OVER, DraftStep, RecipeDraft, short_recipe
+
+    found = plan(dataclasses.replace(given_normal_start(), start=StartKind.BOUGHT), start_price=10.0)
+    alchemy = next(priced.label for priced in found.offers if priced.label != RESTART)
+    recipe = short_recipe(found, RecipeDraft((DraftStep(0, alchemy, (), RECIPE_START_OVER),), 0))
+
+    assert recipe.restart_wipe == () and recipe.restart_price == pytest.approx(10.0)
+    assert "start over with a new start item" in recipe_text(recipe)
