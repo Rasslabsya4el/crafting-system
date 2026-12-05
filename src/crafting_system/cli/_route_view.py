@@ -91,7 +91,7 @@ from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
 from crafting_system.targets import KOfN, Target, plain_base_names
-from crafting_system.planner import COMPLETED_READING, PROOF_PROVED, guide_plan, proof_words
+from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
 from crafting_system.planner import WipeToStart
@@ -5275,6 +5275,8 @@ class GuideBeside:
     recorded: bool = False  # the guide's cost is the route file's recorded figure (its rules do not finish), `given` priced them with a restart
     refused: str = ""
     figure: float | None = None  # with `refused`: the figure the route file records, or None
+    completed: bool = False  # `route` is the reference's completed route (the guide's steps with steps added where its words stop, `reading`
+    # COMPLETED_READING): the proof sentence marks its cost so, as it marks a recorded figure (#1677)
 
     def cost(self) -> tuple[float | None, bool]:
         """The guide's cost with the start item and whether it is the route file's recorded figure (`guide_figure`): the proof sentence says
@@ -5284,12 +5286,6 @@ class GuideBeside:
         if self.recorded:
             return self.route.recorded_cost, True
         return guide_figure(self.judged, self.given, self.route)
-
-    @property
-    def completed(self) -> bool:
-        """Whether the guide's cost (`cost`) is its steps priced with steps added where its words stop, the reference's completed route
-        (#1677): the proof sentence says so, as it says a recorded figure as recorded."""
-        return self.route is not None and not self.recorded and self.reading == COMPLETED_READING
 
 
 def judged_on(plan: Plan, labels: tuple[str, ...], data: GameData, target: Target, prices=None) -> Plan:

@@ -14,12 +14,14 @@ import os
 import re
 from html import unescape
 
+import yaml
+
 import pytest
 from cli_support import price_file
 from targets_support import DATA
 
 from crafting_system.cli import build_report, evaluate_route, make_plan, parse_route
-from crafting_system.cli import _page_main
+from crafting_system.cli import _main, _page_main
 from crafting_system.cli._page_main import page_main
 from crafting_system.cli._plan_file import save_plan
 from crafting_system.cli._report import policy_document, render_text
@@ -74,7 +76,7 @@ def _words(html: str) -> str:
 
 def test_the_page_the_text_and_the_json_mark_the_completed_figure_word_for_word(tiny):
     target, plan, route, given = tiny
-    beside = GuideBeside(plan, route, given, COMPLETED_READING)
+    beside = GuideBeside(plan, route, given, COMPLETED_READING, completed=True)
     guide, recorded = beside.cost()
     assert guide is not None and not recorded and beside.completed
 
@@ -93,13 +95,13 @@ def test_other_readings_of_the_guide_are_not_said_as_completed(tiny):
     _, plan, route, given = tiny
     assert not GuideBeside(plan, route, given).completed  # the guide's words as written, walked on the plan
     assert not GuideBeside(plan, route, given, RESTART_READING, recorded=True).completed  # a recorded figure, said as recorded
-    assert not GuideBeside(plan, None, None, COMPLETED_READING, refused="why", figure=10.0).completed  # not priced: the figure is the file's
+    assert not GuideBeside(plan, None, None, refused="why", figure=10.0).completed  # not priced: the figure is the file's
 
 
 def test_the_page_command_marks_a_completed_guide_in_the_proof_sentence(tiny, tmp_path, monkeypatch):
     """#1677's "Done when": through the page command, as a reference craft's page is built with no `--route`."""
     target, plan, route, given = tiny
-    beside = GuideBeside(plan, route, given, COMPLETED_READING)
+    beside = GuideBeside(plan, route, given, COMPLETED_READING, completed=True)
     monkeypatch.setattr(_page_main, "reference_beside", lambda *args, **kwargs: beside)
     saved = save_plan(tmp_path / "tiny.plan", plan, target, DATA, "tiny")
     out = tmp_path / "tiny.html"
@@ -107,3 +109,42 @@ def test_the_page_command_marks_a_completed_guide_in_the_proof_sentence(tiny, tm
 
     against = proof_words(plan, beside.cost()[0], completed=True).against.strip()
     assert MARK.strip() in against and against in _words(out.read_text(encoding="utf-8"))
+
+
+def _completed_beside(data, plan, target):
+    """A reference's guide priced as its completed route, on the plan the run made (stands in for `reference_beside` on a tiny target)."""
+    route = parse_route("rules:\n  - do: Chaos Orb\n", plan, data)
+    return GuideBeside(plan, route, evaluate_route(plan, route, data, divergences=False), COMPLETED_READING, completed=True)
+
+
+def test_the_plain_command_marks_it_in_the_text_the_json_and_the_page(tmp_path, monkeypatch, capsys):
+    from cli_support import run
+
+    made = []
+    monkeypatch.setattr(_main, "reference_beside", lambda data, plan, target: made.append(_completed_beside(data, plan, target)) or made[-1])
+    path = tmp_path / "tiny.yaml"
+    path.write_text(TINY, encoding="utf-8")
+    code, out = run(tmp_path, target=path, prices=price_file(start=None))
+    assert code == 0 and len(made) == 1
+
+    plan = made[0].judged
+    sentence = proof_words(plan, made[0].cost()[0], completed=True).sentence
+    assert MARK in sentence
+    assert f"Proof: {sentence}" in capsys.readouterr().out
+    assert json.loads(out.read_text(encoding="utf-8"))["proof"]["sentence"] == sentence
+
+
+def test_the_site_s_work_marks_it_in_the_json(monkeypatch):
+    from web_support import FixtureWorld
+
+    from crafting_system.config import load_config
+    from crafting_system.web import _work
+
+    made = []
+    monkeypatch.setattr(_work, "reference_beside", lambda data, plan, target: made.append(_completed_beside(data, plan, target)) or made[-1])
+    world = FixtureWorld(DATA, price_file(start=None), load_config({}))
+    route = _work.plan_request(world, {"target": yaml.safe_load(TINY)}, "poe1", lambda standing: None)
+
+    assert len(made) == 1
+    sentence = route["policy"]["proof"]["sentence"]
+    assert MARK in sentence and sentence == proof_words(made[0].judged, made[0].cost()[0], completed=True).sentence
