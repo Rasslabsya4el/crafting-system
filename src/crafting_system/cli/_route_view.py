@@ -3667,6 +3667,9 @@ class _View:
             held = [self._junk_types(state) for state in states]
             for side, field in (("prefix", "prefixes"), ("suffix", "suffixes")):
                 kinds = {kind for each in held for own, kind in each if own == side} - {kind for own, kind in others if own == side}
+                # the sign is what the row names: a mod its items hold that the row does not name is no sign (#1768: with only the rows below
+                # read, the last row's other unwanted mods are left too, and a card must not name them)
+                kinds = {kind for kind in kinds if (single := self._type_names(Side(side), {kind})) and all(name in words for name in single)}
                 if not kinds or not all(any((side, kind) in each for kind in kinds) for each in held):
                     continue
                 names = self._type_names(Side(side), kinds)
