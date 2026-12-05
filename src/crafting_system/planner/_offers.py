@@ -14,9 +14,8 @@ from dataclasses import dataclass, replace
 from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
-from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
+from crafting_system.actions import Action, Axis, ListingGap, item_tags, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
-from crafting_system.actions.pool import item_tags
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
 from crafting_system.prices import CHAOS_ORB, DIVINE_ORB, PriceFile, planned_price, standing_defaults
@@ -1038,16 +1037,18 @@ def _strand_kinds_absent(start_item: Item) -> frozenset[str]:
     return frozenset(entry.name for entry in kinds() if entry.needs_strands)
 
 
-def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str]) -> tuple[str, ...]:
+def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str], *, influenced: bool = True) -> tuple[str, ...]:
     """The labels of `labels` that no planner action of the catalog bears on the start item or on an empty item of its base at any rarity
     (`_probe_items`), sorted: the actions the model does not hold for this item, such as a deferred method (OR-37) or a misspelt label.
-    The kind name of Hinekora's Lock is left out: the plan offers it as a Peek (`_foresight`), not as an action of the catalog."""
+    The kind name of Hinekora's Lock is left out: the plan offers it as a Peek (`_foresight`), not as an action of the catalog. With
+    `influenced` (the run's methods, #2128) a label an item of the base with one more influence bears is known too; a guide's route is read
+    without it (`_entry.guide_plan`): its steps are evaluated on this item, which never bears that label, so it is 'not modelled' there."""
     asked = {label for label in labels if label != LOCK_KIND}
     if not asked:
         return ()
     usable = {entry.name for entry in kinds(planner_only=True)}
     known = {action.label(data) for probe in _probe_items(data, start_item) for action in catalog(data, probe, planner_only=True, names=usable)}
-    if asked - known:  # an action listed for an item's influences (a Harvest Reforge Influence) is one of the base's too (#2128 point 1)
+    if influenced and asked - known:  # an action listed for an item's influences (a Harvest Reforge Influence) is one of the base's too (#2128 point 1)
         for probe in _influenced(data, _probe_items(data, start_item)):
             try:
                 known |= {action.label(data) for action in catalog(data, probe, planner_only=True, names=usable)}

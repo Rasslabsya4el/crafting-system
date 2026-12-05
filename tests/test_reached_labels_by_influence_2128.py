@@ -58,3 +58,14 @@ def test_a_class_that_takes_no_influence_is_never_probed_with_one(base_id):
 
     assert not list(_influenced(data, [start]))
     assert unmodelled_labels(data, start, [INFLUENCE_REFORGE, "no such label"]) == (INFLUENCE_REFORGE, "no such label")
+
+
+def test_a_guide_s_route_reads_only_the_labels_its_start_item_bears():
+    """Checker on #2128: a guide's route is evaluated on its own start item, so a label only an influenced item bears stays 'not modelled' for
+    it (`_entry.guide_plan` reads `unmodelled_labels(..., influenced=False)`), while the run's methods know it."""
+    from crafting_system.planner._offers import unmodelled_labels
+
+    rare = item(roll(LIFE), base_id=BELT)
+
+    assert unmodelled_labels(PRICED_DATA, rare, [INFLUENCE_REFORGE], influenced=False) == (INFLUENCE_REFORGE,)
+    assert unmodelled_labels(PRICED_DATA, rare, [INFLUENCE_REFORGE]) == ()
