@@ -14,6 +14,7 @@ from test_cli_route_view import TWO_LEAVES, judged_plan
 from crafting_system.cli import main
 from crafting_system.cli._plan_file import PlanFileError, load_plan, save_plan
 from crafting_system.cli._report import build_report
+from crafting_system.cli._route_recipe import page_recipe
 from crafting_system.cli._route_view import route_page
 from crafting_system.config import load_config
 from crafting_system.prices import PriceEntry
@@ -28,10 +29,11 @@ def planned():
     return judged_plan(target, prices), target
 
 
-def _page(plan, target=None) -> str:
-    """The page of `plan`; with `target`, with the trade link of its bought start item, as the command draws it."""
+def _page(plan, target=None, recipe=None) -> str:
+    """The page of `plan`; with `target`, with the trade link of its bought start item, as the command draws it; with `recipe`, opened by
+    the short recipe the command asks the planner for (#2094)."""
     spec = None if target is None else buy_spec_of(DATA, target)
-    return route_page(build_report(plan, DATA), DATA, buy_spec=spec, cache_dir=load_config().cache_dir)
+    return route_page(build_report(plan, DATA), DATA, buy_spec=spec, cache_dir=load_config().cache_dir, recipe=recipe)
 
 
 def test_a_saved_plan_read_back_draws_the_same_page(planned, tmp_path: Path):
@@ -50,7 +52,7 @@ def test_the_page_command_writes_the_page_of_a_saved_plan(planned, tmp_path: Pat
     out = tmp_path / "again.html"
 
     assert main(["page", str(path), "--out", str(out)], data=DATA) == 0
-    assert out.read_text(encoding="utf-8") == _page(plan, target)
+    assert out.read_text(encoding="utf-8") == _page(plan, target, page_recipe(load_plan(path, DATA), DATA))
 
 
 def test_a_closure_is_saved_with_its_values(tmp_path: Path):

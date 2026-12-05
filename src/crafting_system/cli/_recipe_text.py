@@ -212,6 +212,8 @@ def _to(to, here: int, recipe: ShortRecipe | None = None) -> str:
     if to == RECIPE_AGAIN:
         return f"step {here} again"
     if to == RECIPE_START_OVER:
+        if recipe is not None and recipe.restart_wipe:  # a given start wiped back by its orb (#1691, #2176), never bought again
+            return f"start over: {' and '.join(recipe.restart_wipe)} on this item ({recipe.restart_price:,.3f} c), back to the start item"
         return "start over with a new start item"
     if to == RECIPE_WIPE:
         return "start over with this item"
@@ -566,7 +568,7 @@ def recipe_guide(recipe: ShortRecipe, saved, game) -> RecipeGuide | None:
             for _, f in recipe.finish:
                 ours.append(StepRow(len(ours) + 1, f.action, (), None, "", cost=f.cost, uses=f.uses))
             spent = sum(row.cost for row in ours)
-            if recipe.mean - spent > 0.005:  # the new start items a "start over with a new start item" line buys
+            if recipe.mean - spent > 0.005:  # what the "start over" lines spend: new start items, or the wipe of a given one
                 ours.append(StepRow(len(ours) + 1, "Restart", (), None, "", cost=recipe.mean - spent))
             block = against_guide(tuple(ours), theirs, (recipe.mean, cost), beside.reading)
             if block is not None and block.label == AGAINST_GUIDE:

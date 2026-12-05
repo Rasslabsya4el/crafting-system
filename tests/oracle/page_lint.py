@@ -426,6 +426,7 @@ _ESSENCE_NOTE = rf"(?:from the )?(?:(?:{_ESSENCE_TIERS}) essence|Essence of [A-Z
 _ESSENCE_SAID = re.compile(rf"^{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*$")
 _NOTE_OK = re.compile(
     rf"^(?:T\d+ or better|T\d+ to T\d+|(?:T\d+, )*T\d+ or T\d+|T\d+|crafted|{_ESSENCE_NOTE}(?: or {_ESSENCE_NOTE})*|essence only|any tier|grade \d[^,]*|a lower tier than asked)?"
+    r"(?:(?:^|, )(?:roll \d+ or more|a lower grade or roll than asked|unless an Eldritch implicit takes its place))*"  # an implicit's roll asked, how the items hold it (#1056)
     r"(?:,? ?(?:at least \d+ of \d+|in some))?"
     r"(?:,? ?shows [^,]+ at \d+% quality)?$"  # what the game shows of the mod under the catalyst quality the target asks (#1696)
 )

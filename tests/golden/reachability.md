@@ -20,8 +20,8 @@ What a plan can reach today, read from the planner's own code (ticket #414, audi
 | - the planner entry plans them | 16 |
 | - the planner entry refuses them | 2 |
 | - not measured, too slow | 0 |
-| Settings and flags the planner accepts | 47 |
-| - read by some code | 47 |
+| Settings and flags the planner accepts | 49 |
+| - read by some code | 49 |
 | - never read | 0 |
 | - read, and turned on they make `make_plan` refuse every plan | 2 |
 
@@ -154,7 +154,7 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `price_source` | [planner] | `both` | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `price_gap_percent` | [planner] | `20.0` | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
 | `time_limit_seconds` | [planner] | `600.0` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 21 more |
-| `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 12 more |
+| `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 13 more |
 | `second_time_limit_seconds` | [planner] | `14400.0` | read | planner/_entry.py: request_budget (compared; on the planning path); planner/_entry.py: request_budget (formatted into text; on the planning path); and 4 more |
 | `--budget` | command `plan` |  | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
 | `--catches` | command `plan` |  | read | planner/_recipe.py: _check_caps (compared; on the planning path); planner/_recipe.py: _check_caps (formatted into text; on the planning path); and 3 more |
@@ -177,6 +177,8 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--plan-of-older-code` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
 | `--price-source` | command `plan` |  | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `--progress` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
+| `--recipe` | command `plan` |  | read | cli/_page_main.py: _draft (passed to `Path` (outside src); on the planning path); cli/_page_main.py: _draft (used in an operation; on the planning path); and 3 more |
+| `--recipe-seconds` | command `plan` |  | read | cli/_page_main.py: page_main (compared; on the planning path); cli/_page_main.py: page_main (passed to `math.isfinite` (outside src); on the planning path); and 3 more |
 | `--refresh-stats` | command `trade` |  | read | prices/trade_pricing.py: _stats (decides a branch; on the planning path) |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
@@ -234,7 +236,7 @@ The fields of the `Target` a YAML file fills in, and the modules outside `target
 | `influences` | cli/_route_card.py, cli/_route_view.py, planner/_bought_starts.py, planner/_made_start.py |  |
 | `requirements` | abstraction/_goal.py, cli/_benchmark.py, cli/_route_card.py, planner/_bought_starts.py, planner/_plan.py, and 1 more |  |
 | `start_item` | cli/_benchmark_outcomes.py, cli/_route_card.py, planner/_bought_starts.py, planner/_entry.py, planner/_finish.py, and 9 more |  |
-| `start` | cli/_benchmark.py, cli/_main.py, cli/_trade.py, planner/_fractured_starts.py, planner/_made_start.py, and 2 more |  |
+| `start` | cli/_benchmark.py, cli/_trade.py, planner/_fractured_starts.py, planner/_made_start.py, planner/_plan.py, and 2 more |  |
 | `price_file` | cli/_benchmark.py, cli/_main.py |  |
 | `implicits` | abstraction/_goal.py, cli/_route_card.py, planner/_entry.py, planner/_implicit_finish.py, planner/_plan.py |  |
 | `quality` | abstraction/_goal.py, cli/_route_card.py, planner/_entry.py, planner/_plan.py, planner/_quality_finish.py |  |

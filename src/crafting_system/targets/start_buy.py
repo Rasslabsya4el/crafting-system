@@ -14,7 +14,10 @@ price is stored under; the trade query is `build_query` of the spec. Nothing is 
 * **The category** is `trade_category`: `TRADE_CATEGORY` of the base's item class (a cluster jewel's is its domain's).
 * **The item level window** runs from the target's level up to the highest level whose mod pool is the same (`floor.level_groups`): any mod
   gained anywhere in the pool changes the odds of the craft, so the whole-pool window is the exact one. A window that runs to the highest
-  item level has no maximum in the query.
+  item level has no maximum in the query. A catalyst quality the target asks for does not narrow it (#1301): the bought base holds none of
+  it, the catalysts are the plan's own last step (`planner._quality_finish`), counted there at the dearest level of this window, so any base
+  the search finds is the plan. (`floor.level_groups` makes every level its own group for such a target: that is the plans of the levels,
+  not the base a search buys.)
 * **The rarity** is the start item's, as the target states it. (R08 and R09 start rare with no mods; their committed prices are of a Normal
   base alone, which the keys and the tests mark as a price for another item, #494 point 2; the plan casts and pays the Alchemy, #1522, #1535.)
 * **The key** is the one place a price name of a start item is made (#471). It carries what tells two start items apart for buying: the base
@@ -32,6 +35,7 @@ price is stored under; the trade query is `build_query` of the spec. Nothing is 
 
 import re
 from collections.abc import Iterable
+from dataclasses import replace
 
 from crafting_system.data import BaseItem, GameData, Mod
 from crafting_system.items import Influence, Rarity
@@ -43,7 +47,7 @@ from crafting_system.prices.trade_query import BuyMod, BuySpec
 from crafting_system.prices.trade_stats import normalize_text
 
 from .floor import level_groups
-from .model import Target
+from .model import StartKind, Target
 
 __all__ = [
     "NO_TRADE_CATEGORY",
@@ -54,6 +58,7 @@ __all__ = [
     "base_line_name",
     "buy_spec_of",
     "ninja_line_name",
+    "page_buy_spec",
     "is_name_only_source",
     "plain_base_names",
     "item_level_window",
@@ -143,8 +148,11 @@ def same_name_bases(data: GameData, base_id: str) -> tuple[str, ...]:
 _ROLL = re.compile(r"\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)")  # a rolled range of a mod text, "(31-35)"
 
 def item_level_window(data: GameData, target: Target) -> tuple[int, int]:
-    """(the target's item level, the highest item level whose mod pool is the same): the levels one bought base can have."""
-    group = level_groups(data, target, target.item_level)[0]
+    """(the target's item level, the highest item level whose mod pool is the same): the levels one bought base can have.
+
+    The target's catalyst quality is left out (#1301): it is the plan's own work after the purchase, never a property of the base bought.
+    """
+    group = level_groups(data, replace(target, quality=None), target.item_level)[0]
     return group.lowest, group.highest
 
 
@@ -224,6 +232,25 @@ def buy_spec_of(data: GameData, target: Target, *, strands: int = 0) -> BuySpec:
         mods=(*(buy for buy, _ in mods), *_own_implicits(data, base)),
         memory_strands_min=strands or None,
     )
+
+
+UNSEARCHED = "the start item's listing cannot be written as a trade search"  # the words a buy step with no trade link says (#2221)
+
+
+def page_buy_spec(data: GameData, target: Target) -> tuple[BuySpec | None, str | None]:
+    """The buy spec of a route page's buy step, and the words why it has none: `(spec, None)` for a bought start the trade site can search,
+    `(None, words)` for one it cannot (`buy_spec_of` refuses it: a mod of several stats, a crafted mod, a class with no trade category), and
+    `(None, None)` for a start that is not bought.
+
+    The planner takes the same refusal where the run gives the start's price (`--start-price`), so a plan is made; its page then shows the
+    buy step with no trade link, and the command says why (#2221, OR-13), where a refusal here failed the whole command after the plan.
+    """
+    if target.start is not StartKind.BOUGHT:
+        return None, None
+    try:
+        return buy_spec_of(data, target), None
+    except StartBuyError as error:
+        return None, f"{UNSEARCHED}: {error}"
 
 
 def _key(

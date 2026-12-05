@@ -355,17 +355,19 @@ def test_searched_with_the_mods_a_quality_target_whose_run_leaves_the_catalysts_
     assert "Quality currency" not in _named_left_out(plan)  # a belt takes none
 
 
-def test_a_bought_start_is_priced_under_the_key_of_the_target_as_written_not_of_the_mods_alone():
+def test_a_bought_start_is_priced_under_the_key_of_the_target_and_the_quality_does_not_narrow_it():
     # #1267: the quality is a finish, so the mods are planned on the target without it; the start item is the same item, and its price is the
-    # one of the key the target computes. A catalyst quality narrows the window of item levels (the gain law reads the level): with it the key
-    # is `item level 84`, without it `84-100`. Only the first is priced here, at 3 Chaos: the plan buys at 3 and pays 13.35 catalysts at K.
+    # one of the key the target computes. #1301: the bought base holds no quality (the catalysts are the plan's last step), so the quality does
+    # not narrow the window of item levels: with it or without it the key is `item level 84-100`. The plan buys at 3 Chaos and, since the search
+    # may find a base of any level from 84 to 100, counts the catalysts at the dearest one: from item level 95 on `f` is held at 1, one catalyst
+    # adds exactly 1%, so 20 catalysts reach 20% (against 13.35 at item level 84).
     target = parse(LIGHTNING_HELD, start="bought", methods=("catalyst",))
-    key, mods_key = "Paua Amulet, item level 84, +(42-45)% to Lightning Resistance", "Paua Amulet, item level 84-100, +(42-45)% to Lightning Resistance"
-    assert start_price_key(D, target) == key and start_price_key(D, dataclasses.replace(target, quality=None)) == mods_key
+    key = "Paua Amulet, item level 84-100, +(42-45)% to Lightning Resistance"
+    assert start_price_key(D, target) == key == start_price_key(D, dataclasses.replace(target, quality=None))
     plan = plan_target(D, target, _prices(**{key: 3.0}), PlanSettings(recipe_starts=False, solver="envelope"))
     assert plan.start_price.bought and plan.start_price.name == key and plan.start_price.chaos == 3.0
     assert plan.mean_remaining == 0.0 and plan.quality_finish is not None
-    assert float(plan.quality_finish.uses) == pytest.approx(_mean(84), rel=1e-12)
-    # priced under the key of the mods alone, the item the target describes has no price: the run says so with the target's key
-    with pytest.raises(PlanError, match=r"no price for the start item 'Paua Amulet, item level 84, "):
-        plan_target(D, target, _prices(**{mods_key: 3.0}), PlanSettings(recipe_starts=False, solver="envelope"))
+    assert plan.quality_finish.uses == 20 and plan.quality_finish.counted_at == 95
+    assert plan.total_mean == pytest.approx(20 * K, rel=1e-12)
+    (said,) = [limit for limit in plan.limits if limit.kind == "quality-finish"]
+    assert "20.00 on average (counted at item level 95: the buy step finds a base of any level of its window" in said.why
