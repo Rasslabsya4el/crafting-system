@@ -66,7 +66,7 @@ class Donor:
 
     @property
     def base_priced(self) -> bool:
-        return self.second_base is not None and self.second_base.chaos is not None and self.second_base.chaos > 0
+        return is_priced(self.second_base)
 
     @property
     def share(self) -> float:
@@ -91,9 +91,16 @@ def donor_base(priced: Sequence[PricedOffer], action: Action) -> tuple[float, Se
     offer was priced (`_offers.second_base_price`, the rules of a bought base start), or `donor_base_cost` where the file has none (or the
     orb's offer names no base: an offer made by hand)."""
     found = next((p.second_base for p in priced if p.offer.action == action), None)
-    if found is not None and found.chaos is not None and found.chaos > 0:
+    if is_priced(found):
+        assert found is not None and found.chaos is not None
         return found.chaos, found
     return donor_base_cost(priced), found
+
+
+def is_priced(base: SecondBase | None) -> bool:
+    """Whether a donor's base is bought at the price file's price (a price above 0; at 0 its restart would be a cycle of no cost, and the
+    stand-in is taken and said, as for no price)."""
+    return base is not None and base.chaos is not None and base.chaos > 0
 
 
 def donor_abstraction(target_abstraction: Abstraction, action: Action) -> Abstraction:
@@ -135,7 +142,7 @@ def solve_donor(
     start = ab.compress(need.start)
     want = ab.donor_key(ab.compress(need.want), action)
     base, second = donor_base(priced, action)
-    bought = {second.name: 1} if second is not None and base == second.chaos else {}  # a stand-in buys no named good
+    bought = {second.name: 1} if is_priced(second) and second is not None else {}  # a stand-in buys no named good
     parts = tuple((name, 1, base, second.source) for name in bought if second is not None)
     restart = PricedOffer(Offer(RESTART, BuyStartItem(need.start), bought, shares=False), base, parts)
     offers = (*(p for p in priced if _applies_to_donors(p)), restart)

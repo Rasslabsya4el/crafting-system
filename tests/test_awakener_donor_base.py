@@ -120,3 +120,17 @@ def test_the_bases_names_are_the_receivers_base_at_its_level_and_above_86_the_ro
     assert second_base_names(DATA, ChaosOrb()) == ()
     assert second_base_price(_prices(50.0), (_base_name(90), _base_name()), "ninja").name == _base_name()
 
+
+
+def test_a_thin_markets_mark_on_the_base_goes_with_its_part():
+    """OR-8: a base priced from a thin trade market keeps its mark beside its part of the orb's cost (`fold`)."""
+    from crafting_system.planner._awakener import Donor, fold
+    from crafting_system.planner._offers import SecondBase
+
+    from test_awakener_search import priced
+
+    base = SecondBase(_base_name(), 50.0, "trade", "thin market: 2 listings")
+    donor = Donor(ORB, 60.0, 60.0, True, None, 3, 0.0, "", 50.0, base)
+    (orb,) = [p for p in fold(priced(), [donor]) if p.offer.action == ORB]
+    assert (_base_name(), "thin market: 2 listings") in orb.marks
+    assert [part[:3] for part in orb.parts[-2:]] == [(_base_name(), 1, 50.0), (DONOR_PART, 1, 10.0)]
