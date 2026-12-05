@@ -38,7 +38,7 @@ from crafting_system.prices import PriceFile
 from crafting_system.prices.price_source import DEFAULT_PRICE_SOURCE
 from crafting_system.actions.catalyst import gain_law
 from crafting_system.items import Item, ItemError
-from crafting_system.targets import QualityRequirement, StartBuyError, StartKind, Target
+from crafting_system.targets import QualityRequirement, StartKind, Target
 from crafting_system.targets.start_buy import item_level_window
 
 from . import _limits
@@ -224,11 +224,9 @@ def bought_levels(data: GameData, target: Target) -> tuple[Item, ...]:
     start = target.start_item
     if target.start is not StartKind.BOUGHT:
         return (start,)
-    try:  # the window of the start item's own level: a start option bought at another level than the target's (a base row of item level 84
-        # for a target of 86, `_starts`) is searched from its level, and a base row of one exact level is a window of that level alone
-        low, high = item_level_window(data, replace(target, item_level=start.item_level))
-    except (StartBuyError, ValueError):
-        return (start,)
+    # the window of the start item's own level: a start option bought at another level than the target's (a base row of item level 84 for a
+    # target of 86, `_starts`) is searched from its level, and a base row of one exact level is a window of that level alone
+    low, high = item_level_window(data, replace(target, item_level=start.item_level))
     found, laws = [start], {gain_law(start.item_level)}
     for level in range(low, high + 1):
         law = gain_law(level)
