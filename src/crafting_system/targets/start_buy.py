@@ -30,7 +30,9 @@ price is stored under; the trade query is `build_query` of the spec. Nothing is 
   2026-11-07 against `GET /api/trade/data/items`: one plain entry per base name, and `disc` only on legacy uniques), so the own implicit above is
   all the query can use.
 * **The start mods** are searched by their stat text, with the lowest roll of the mod's own stat range as the minimum (OR-3: the tier the
-  price is taken for is the mod the target names; its window starts there), and `fractured` as the target says.
+  price is taken for is the mod the target names; its window starts there), and `fractured` as the target says. A mod of two stats is
+  searched too (#2228, `mod_buy_lines`): an added-damage line ("Adds # to # ...") is one trade stat whose minimum is the average of its two
+  lowest rolls, and each line of a hybrid mod is a filter of its own. Its key writes the lines with " / " between them.
 """
 
 import re
@@ -44,7 +46,7 @@ from crafting_system.prices.poe_ninja import SOURCE as NINJA_SOURCE
 from crafting_system.prices.poe_watch import SOURCE as WATCH_SOURCE
 from crafting_system.prices.price_names import base_price_name, canonical_influences
 from crafting_system.prices.trade_query import BuyMod, BuySpec
-from crafting_system.prices.trade_stats import normalize_text
+from crafting_system.prices.trade_stats import normalize_text, recorded_trade_stats
 
 from .floor import level_groups
 from .model import StartKind, Target
@@ -62,6 +64,7 @@ __all__ = [
     "is_name_only_source",
     "plain_base_names",
     "item_level_window",
+    "mod_buy_lines",
     "same_name_bases",
     "shared_name_refusal",
     "start_price_key",
@@ -160,12 +163,88 @@ def _plain(text: str) -> str:
     return " ".join(_MARKUP.sub(r"\1", _MARKUP_LABEL.sub(r"\1", text)).split())
 
 
-def _minimum(mod: Mod) -> int | float:
-    """The lowest roll of the mod's one stat (the low end of its range in the data): the tier the price is taken for starts there."""
-    if len(mod.stats) != 1 or mod.text is None or "\n" in mod.text:
-        raise StartBuyError(f"the start mod {mod.id} has {len(mod.stats)} stat(s) or no single-line text: only a one-line, one-stat mod is searched")
-    stat = mod.stats[0]
-    return min(stat.min, stat.max)
+def _one_stat(mod: Mod) -> bool:
+    return len(mod.stats) == 1 and mod.text is not None and "\n" not in mod.text
+
+
+_LINE_ROLL = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")  # one rolled range of a line, its two ends as the text shows them
+
+
+def _line_stats(mod: Mod) -> list[list[int]]:
+    """For each line of the mod's text, the indexes of the stats its rolled ranges show, in the line's order.
+
+    A range is the stat whose two ends it shows (the text writes "reduced" and "-" outside the numbers, so the ends are compared without sign);
+    the ranges no stat shows so (a text that scales its stat: "Regenerate (5-7) Mana per second" for 300 to 420 a minute) take the rolled stats
+    left, in order. A text whose ranges and rolled stats do not pair so is refused.
+    """
+    if mod.text is None:
+        raise StartBuyError(f"the start mod {mod.id} has no text to search the trade site by")
+    lines = [_LINE_ROLL.findall(_plain(line)) for line in mod.text.split("\n")]
+    taken: set[int] = set()
+    found: list[list[int | None]] = []
+    for ranges in lines:
+        row: list[int | None] = []
+        for low, high in ranges:
+            shown = {abs(float(low)), abs(float(high))}
+            index = next((i for i, stat in enumerate(mod.stats) if i not in taken and {abs(stat.min), abs(stat.max)} == shown), None)
+            if index is not None:
+                taken.add(index)
+            row.append(index)
+        found.append(row)
+    left = [i for i, stat in enumerate(mod.stats) if i not in taken and stat.min != stat.max]
+    if sum(row.count(None) for row in found) != len(left):
+        raise StartBuyError(f"the start mod {mod.id}: the rolled numbers of its text ({mod.text!r}) do not pair with its stats, so no minimum can be written")
+    rest = iter(left)
+    return [[next(rest) if index is None else index for index in row] for row in found]
+
+
+def mod_buy_lines(mod: Mod, roll: tuple[int, ...] | None = None, *, fractured: bool = False) -> tuple[tuple[str, float | None], ...]:
+    """Each line of a start mod as the trade site searches it: the line's text and its filter's minimum, in the stat's units (#2228).
+
+    `roll` is the mod's value per stat (None: the lowest roll of each, the tier the price is taken for starts there, OR-3).
+
+    * A one-line, one-stat mod is one filter whose minimum is its stat's roll, as before.
+    * A line that shows one rolled number is one filter on that number (one line of a hybrid: "+(70-79) to maximum Life").
+    * A line that shows two ("Adds (1-3) to (33-34) Lightning Damage to Attacks") is one trade stat, "Adds # to # ...", and its minimum is the
+      AVERAGE of the two numbers. The trade site is taken to compare such a stat's min with the mean of its two rolls; the repo holds no
+      search of such a stat with a minimum that shows it (no saved trade answer filters one), so this is an open point (#2255): were the site
+      to compare the first number, the filter would ask too much and find nothing, never a cheaper item of a lower tier.
+    * A line that shows no rolled number has no minimum (the mod's other line names the tier: "25% of Physical Damage Converted to Fire Damage").
+    * A line of a hybrid is one filter each, so the search asks every line of the mod.
+
+    Every line must be a stat of the trade site's list (`prices.trade_stats.recorded_trade_stats`, the site's own list, recorded), in its
+    `explicit` or `fractured` group: a line that is not on it is refused, since a search without it would find items without the mod.
+    """
+    if mod.text is None:
+        raise StartBuyError(f"the start mod {mod.id} has no text to search the trade site by")
+    values = roll if roll is not None else tuple(min(stat.min, stat.max) for stat in mod.stats)
+    if len(values) != len(mod.stats):
+        raise StartBuyError(f"the start mod {mod.id} has {len(mod.stats)} stat(s), the roll gives {len(values)}")
+    if _one_stat(mod):
+        return ((_plain(mod.text), values[0]),)
+    stats = recorded_trade_stats()
+    group = "fractured" if fractured else "explicit"
+    found: list[tuple[str, float | None]] = []
+    for line, indexes in zip(mod.text.split("\n"), _line_stats(mod), strict=True):
+        text = _plain(line)
+        if not stats.ids_for(group, text):
+            raise StartBuyError(
+                f"the start mod {mod.id}: its line {text!r} is not a stat of the trade site's list ({group}), so the trade site cannot search the mod"
+            )
+        if len(indexes) > 2:
+            raise StartBuyError(f"the start mod {mod.id}: its line {text!r} shows {len(indexes)} rolled numbers; the trade site reads one or two")
+        rolled = [values[index] for index in indexes]
+        if len(rolled) == 2:
+            mean = sum(rolled) / 2
+            found.append((text, int(mean) if mean.is_integer() else mean))
+        else:
+            found.append((text, rolled[0] if rolled else None))
+    return tuple(found)
+
+
+def _mod_words(mod: Mod) -> str:
+    """The mod's text in a price key: its lines in one line, " / " between them."""
+    return " / ".join(_plain(line) for line in (mod.text or "").split("\n"))
 
 
 def _own_implicits(data: GameData, base: BaseItem) -> list[BuyMod]:
@@ -198,7 +277,7 @@ def buy_spec_of(data: GameData, target: Target, *, strands: int = 0) -> BuySpec:
     with the `memory_level` minimum and named by the plain key followed by ", `strands` or more Memory Strands".
 
     Raises `StartBuyError` when a part of the item cannot be searched: an item class with no trade category, a crafted start mod, a mod
-    of several stats.
+    with a line the trade site has no stat for (`mod_buy_lines`).
     """
     item = target.start_item
     base = data.base_items[target.base_id]
@@ -214,12 +293,13 @@ def buy_spec_of(data: GameData, target: Target, *, strands: int = 0) -> BuySpec:
         if entry.crafted:
             raise StartBuyError(f"the start mod {entry.mod_id} is crafted: a crafted mod is not bought on the trade site")
         mod = data.mods[entry.mod_id]
+        lines = mod_buy_lines(mod, fractured=entry.fractured)  # one filter per line of the mod, each with its minimum (#2228)
         if entry.mod_id in target.start_any_tier:  # bought at any tier of its family (#522): no minimum, and the key says so
-            _minimum(mod)  # the same one-stat check
-            mods.append((BuyMod(_plain(mod.text or ""), None, entry.fractured), f"{_ROLL.sub('#', _plain(mod.text or ''))} (any tier)"))
+            buys = tuple(BuyMod(text, None, entry.fractured) for text, _ in lines)
+            mods.append((buys, f"{_ROLL.sub('#', _mod_words(mod))} (any tier)"))
             continue
-        mods.append((BuyMod(_plain(mod.text or ""), _minimum(mod), entry.fractured), _plain(mod.text or "")))
-    name = _key(_base_label(data, base), rarity, low, high, influences, item.corrupted, [(buy.fractured, shown) for buy, shown in mods])
+        mods.append((tuple(BuyMod(text, minimum, entry.fractured) for text, minimum in lines), _mod_words(mod)))
+    name = _key(_base_label(data, base), rarity, low, high, influences, item.corrupted, [(buys[0].fractured, shown) for buys, shown in mods])
     return BuySpec(
         name=f"{name}, {strands} or more Memory Strands" if strands else name,
         base_type=base.name,
@@ -229,7 +309,7 @@ def buy_spec_of(data: GameData, target: Target, *, strands: int = 0) -> BuySpec:
         item_level_max=None if high >= MAX_ITEM_LEVEL else high,
         influences=tuple(name.lower() for name in influences),
         corrupted=item.corrupted,
-        mods=(*(buy for buy, _ in mods), *_own_implicits(data, base)),
+        mods=(*(buy for buys, _ in mods for buy in buys), *_own_implicits(data, base)),
         memory_strands_min=strands or None,
     )
 
