@@ -73,7 +73,8 @@ from ._offer_kinds import (
     SMALL_START,
     ShapeView,
     _Entry,
-    _kind_of,
+    erases,
+    floor_kind,
     _raised,
     beyond,
     declared_pbars,
@@ -125,11 +126,12 @@ class OfferFloors:
         self.stop = stop  # the net: asked between two offers of the kinds and before every raise of a floor, and inside the making of a kernel (`inside`); raises `FloorsStopped`
         data = abstraction.data
         goal = abstraction.goal
+        self.erasing = erases(data, priced)  # a lock changes what an offer does only when one erases the junk (THE LOCKS, #1243)
         kinds = []
         for index, offer in enumerate(priced):
             if index % 256 == 0:
                 self.ask()
-            kinds.append(_kind_of(data, item, offer))
+            kinds.append(floor_kind(data, item, offer, self.erasing))
         crafted = [bool(kind in NAMING and offer.offer.action.adds(data, item).crafted) for offer, (kind, _named) in zip(priced, kinds)]
         crafts = {(named, made) for (kind, named), made in zip(kinds, crafted) if kind in NAMING}  # the mods each craft or veiled choice may add, and whether crafted
         # A bought start the market sells unopened (ADR-0064) is a listing no reroll applies to: the floors are stated for the item it opens into,
@@ -153,6 +155,7 @@ class OfferFloors:
         with self.inside():
             through_listing(abstraction, start, shape, self.chosen, self.entries)  # a restart into an unopened listing is counted with its draw
         self.bare = replace(shape, slots=())
+        self._locks: dict[tuple, bool] = {}  # `locked`, by fractured mods and crafted slots
         self.shape = (shape.flags, shape.fractured)
         self.unimprinted = any(kind == REFUSED for kind, _named in kinds)  # restores set aside: a state that holds an imprint is of another shape (#1074)
         self.views = [ShapeView(abstraction, self.bare, item, self.chosen, (), {self.shape: 0})]  # the shapes the floors are stated for (THE SHAPES, #973)
@@ -189,7 +192,7 @@ class OfferFloors:
             self.views.append(ShapeView(ab, replace(state, slots=()), reached, self.chosen, (), known))
         if len(self.views) == 1:
             return
-        kinds = [[self._asked(position, _kind_of, data, view.item, offer) if index else None for position, offer in enumerate(priced)] for index, view in enumerate(self.views)]
+        kinds = [[self._asked(position, floor_kind, data, view.item, offer, self.erasing) if index else None for position, offer in enumerate(priced)] for index, view in enumerate(self.views)]
         kinds[0] = [(entry.kind, None) for entry in self.entries]
         reach = [[self._asked(position, self._rarities, view, offer.offer.action) for position, offer in enumerate(priced)] for view in self.views]
         restart = next((entry for entry in self.entries if isinstance(entry.priced.offer.action, BuyStartItem)), None)
@@ -339,13 +342,15 @@ class OfferFloors:
 
     # ---- the classes of states ------------------------------------------------------------------------------------------
 
-    def klass(self, flags, fractured, status: tuple, imprints: tuple) -> int:
-        """The class of a state with these flags, fractured mods, status and imprints: `UNOPENED` (a listing), `OUTSIDE` (outside `E`, the start's
-        shape), `INSIDE` (in `E`, the start's shape), `SHAPED + S` (outside `E`, of another known shape S, no dead leaf of S PASSING: THE SHAPES) or `OTHER`. When the restores are set aside (`_offer_kinds`, #1074), a state that holds an
-        imprint is not of the start's shape."""
+    def klass(self, flags, fractured, status: tuple, imprints: tuple, crafted) -> int:
+        """The class of a state with these flags, fractured mods, status, imprints and crafted slots (`crafted`: the state's slots, of which the
+        crafted ones are read): `UNOPENED` (a listing), `OUTSIDE` (outside `E`, the start's shape), `INSIDE` (in `E`, the start's shape),
+        `SHAPED + S` (outside `E`, of another known shape S, no dead leaf of S PASSING: THE SHAPES) or `OTHER`. When the restores are set aside
+        (`_offer_kinds`, #1074), a state that holds an imprint is not of the start's shape; a state that holds a lock is of no shape the floors
+        are stated for (`_offer_kinds`, THE LOCKS, #1243)."""
         if getattr(flags, "unopened", False):
             return UNOPENED
-        if not self.chosen or (imprints and self.unimprinted):
+        if not self.chosen or (imprints and self.unimprinted) or self.locked(fractured, crafted):
             return OTHER
         if (flags, fractured) != self.shape:
             # another shape the floors know (THE SHAPES): its claim C_S holds outside E where no leaf of its dead leaves D_S is PASSING
@@ -354,6 +359,19 @@ class OfferFloors:
                 return OTHER
             return SHAPED + index
         return INSIDE if all(status[index] is Status.PASSING for index in self.chosen) else OUTSIDE
+
+    def locked(self, fractured, slots) -> bool:
+        """Whether a state with these fractured mods and slots may hold a lock (Prefixes or Suffixes Cannot Be Changed: `Abstraction._holds_lock`,
+        read on its crafted slots and fractured mods alone) that changes what an offer does: False where no offer erases the junk (`erases`), and
+        where the abstraction models no metamod (no state holds one: `compress` refuses it)."""
+        if not (self.erasing and self.ab.models_metamods):
+            return False
+        held = tuple(slot for slot in slots if slot.crafted)
+        key = (fractured, tuple(slot.kind for slot in held))
+        found = self._locks.get(key)
+        if found is None:
+            found = self._locks[key] = self.ab._holds_lock(replace(self.bare, fractured=fractured, slots=held))
+        return found
 
     def at(self, klass: int) -> float:
         """The floor of `V*` at every state of the class `klass`: rho for `OUTSIDE`, rho_S for a class of another known shape S (THE SHAPES), 0
