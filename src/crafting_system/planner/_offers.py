@@ -9,7 +9,7 @@ missing price is dropped and reported (ADR-0007), never guessed.
 
 import random
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations, product
 
@@ -748,12 +748,51 @@ def offers_for(
     if unusable:
         limits += unusable_limits(data, ((told_apart(action), action) for action in unusable))
     if unreached:
-        limits += (unreached_limit(unreached, start_item),)
+        # the listing is by rarity, one item of each (`reached_items`): a label only an item of a reached rarity with another influence takes
+        # (an influence's Harvest reforge, an Awakener's Orb) is not proved out of reach; it is said as a listing gap, not as "no item takes it"
+        # (#2128 point 1; #1219 lists by influence too)
+        doubtful = taken_with_influence(data, start_item, kind_names, label_names, unreached)
+        if doubtful:
+            limits += (by_rarity_limit(doubtful),)
+        exact = tuple(label for label in unreached if label not in doubtful)
+        if exact:
+            limits += (unreached_limit(exact, start_item),)
     return OfferSet(tuple(offers), limits)
 
 
 UNREACHED_WHY = "the run's methods setting names it, but no item this start item can be turned into with the methods named takes it"
 FRACTURED_WHY = " (an item that holds a fractured mod is never Normal again, and an Orb of Scouring leaves it Magic at most)"
+
+
+BY_RARITY_WHY = (
+    "the run's methods setting names it, and no item this start item can be turned into takes it as the listing reads them (one item of each"
+    " rarity), but an item of one of those rarities with another influence does: the listing does not follow how an influence is added"
+)
+
+
+def taken_with_influence(
+    data: GameData, start_item: Item, kind_names: frozenset[str] | None, label_names: frozenset[str], labels: Iterable[str]
+) -> tuple[str, ...]:
+    """Of `labels` (named, and taken by no item `reached_items` lists), those an item of a reached rarity with one more influence takes
+    (#2128 point 1): the listing by rarity cannot say they are out of reach. Each reached item is asked with each influence it lacks added."""
+    wanted = frozenset(labels)
+    found: set[str] = set()
+    for probe in _influenced(data, reached_items(data, start_item, kind_names, label_names)):
+        found |= {action.label(data) for action in _listed_at(data, probe, frozenset(), wanted)} & wanted
+        if found >= wanted:
+            break
+    return tuple(sorted(found))
+
+
+def by_rarity_limit(labels: tuple[str, ...]) -> Limit:
+    """The limit of the named actions the listing by rarity leaves out though an influenced item of a reached rarity takes them (#2128)."""
+    return Limit(
+        _limits.LISTING_GAP,
+        "Not offered",
+        BY_RARITY_WHY,
+        "A plan that gives the item that influence and then uses one of them could be cheaper.",
+        labels,
+    )
 
 
 def unreached_limit(labels: tuple[str, ...], start_item: Item) -> Limit:
@@ -1004,7 +1043,21 @@ def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str]) -
         return ()
     usable = {entry.name for entry in kinds(planner_only=True)}
     known = {action.label(data) for probe in _probe_items(data, start_item) for action in catalog(data, probe, planner_only=True, names=usable)}
+    if asked - known:  # an action listed for an item's influences (a Harvest Reforge Influence) is one of the base's too (#2128 point 1)
+        known |= {action.label(data) for probe in _influenced(data, _probe_items(data, start_item)) for action in catalog(data, probe, planner_only=True, names=usable)}
     return tuple(sorted(asked - known))
+
+
+def _influenced(data: GameData, items: Iterable[Item]) -> Iterator[Item]:
+    """Each of `items` with each influence it lacks added, where the item model takes it."""
+    for each in items:
+        for influence in Influence:
+            if influence in each.influences:
+                continue
+            try:
+                yield each.changed(data, influences=each.influences | {influence})
+            except (ItemError, ValueError):  # an item that cannot hold this influence
+                continue
 
 
 def _split_names(data: GameData, start_item: Item, names: Collection[str] | None) -> tuple[frozenset[str] | None, frozenset[str]]:
