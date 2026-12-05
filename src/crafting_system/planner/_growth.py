@@ -26,7 +26,7 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   to the model, came last of the rounds after the growth. On a Redeemer sceptre that asks a Redeemer mod and a Shaper mod (#2208), no offer
   the table reads makes the Shaper mod (the pools of every shape the offers reach are Redeemer only), and the Awakener's Orb whose donor
   holds it is the one offer that brings it: with every method on, the 32 rounds before its own could make no plan and the run's time ended
-  before it (no plan in 600 s from a Normal start); in the seed, its first plan came at 266 s (278.21 c). It ranks nothing and cuts nothing
+  before it (no plan in 600 s from a Normal start); in the seed, a first plan at 270 s and 278.21 c by 567 s. It ranks nothing and cuts nothing
   (OR-12): it only says the offer is searched in the first round, where the plan can be made.
 * **The diagnosis of a plan in hand** (`Grower.next`). Its steps are its actions by their cost share (expected uses times price, read on the
   plan's lumped chain, `step_shares`); the dearest step `D` not diagnosed yet is read at the states where it acts: `W`, the wanted mods not
