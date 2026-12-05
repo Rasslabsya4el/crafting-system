@@ -1866,12 +1866,14 @@ class _View:
         """The mods of the family types `kinds` on `side`, each by its short name ("Accuracy Rating"), as a player reads them on the item."""
         domain = self.data.base_items[self.ab.base_id].domain
         found: list[str] = []
+        told = [kind for kind in kinds if kind.startswith("$")]  # mods the plan tells apart by themselves: named by their own texts
+        if told:
+            named = self._told_names(told)
+            if not named:
+                return []
+            found.extend(named)
         for kind in sorted(kinds):
-            if kind.startswith("$"):  # a mod the plan tells apart by itself (a Harvest swap's or a reroll's, `abstraction._kinds`): its own text
-                mod = self.data.mods.get(kind[1:])
-                if mod is None:
-                    return []
-                found.append(mod_text(mod))
+            if kind.startswith("$"):
                 continue
             kinds_of = getattr(self.ab, "_kinds", None)  # a family type ("~n") by its families; a family the plan tells apart by name by its own
             if kind.startswith("~") and kinds_of is None:
@@ -1896,6 +1898,46 @@ class _View:
             if not named:
                 return []
         return list(dict.fromkeys(found))
+
+    def _told_names(self, kinds: list[str]) -> list[str]:
+        """The texts of the mods the kinds `kinds` ("$" + mod id: a mod the plan tells apart by itself, a Harvest swap's or a reroll's, or the
+        first mod of a group of influence mods, `abstraction._kinds._influence_groups`, standing for every mod of the group) stand for, as the
+        item shows them (#1768). The tiers of one ladder that lie next to each other are one line with their whole span ("+(6-17)% to Fire
+        Resistance" for its first two tiers); tiers apart on the ladder stay apart, so no line spans a tier none of the kinds stands for."""
+        groups = self.ab._kinds._influence_groups() if getattr(self.ab, "_kinds", None) is not None else {}
+        held: list = []
+        for kind in kinds:
+            first = self.data.mods.get(kind[1:])
+            if first is None:
+                return []
+            members = [self.data.mods[mod_id] for mod_id, head in groups.items() if head == first.id and mod_id in self.data.mods] or [first]
+            held.extend(mod for mod in members if mod not in held)
+        shape = lambda mod: re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod))  # noqa: E731
+        spawning = getattr(self.reader, "tiers", None)
+        found: list[str] = []
+        for hashed in dict.fromkeys(shape(mod) for mod in held):
+            mine = [mod for mod in held if shape(mod) == hashed]
+            families = set().union(*(set(mod.families) for mod in mine))
+            # the ladder: every mod of the same text and family on that side, in the game's tier order (its required level)
+            ladder = sorted(
+                (
+                    mod for mod in self.data.mods.values()
+                    if mod.generation_type == mine[0].generation_type and families & set(mod.families) and shape(mod) == hashed
+                    and (mod in mine or spawning is None or mod.id in spawning)  # a mod this base rolls, as the "~" names read it (#2125)
+                ),
+                key=lambda mod: (mod.required_level, mod.id),
+            )
+            at = sorted(ladder.index(mod) for mod in mine if mod in ladder)
+            runs: list[list] = []
+            for n in at:
+                if runs and n == runs[-1][-1] + 1:
+                    runs[-1].append(n)
+                else:
+                    runs.append([n])
+            for run in runs:
+                texts = [mod_text(ladder[n]) for n in run]
+                found.append((_spanned(texts) if len(texts) > 1 else texts[0]) or hashed)
+        return found
 
     def _type_families(self, side: Side, kind: str) -> list[str]:
         """The families of the family type `kind` ("~n"): in the pool of an item without influence, else in the pool of the influences an

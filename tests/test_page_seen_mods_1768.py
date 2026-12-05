@@ -69,3 +69,36 @@ def test_at_most_one_unwanted_mod_holding_the_named_one_is_that_one():
     from crafting_system.cli._route_view import _joined_said
 
     assert _joined_said("at most one unwanted prefix", "an unwanted prefix that is A") == "at most one unwanted prefix, the unwanted prefix being A"
+
+
+def _told(data, kinds, groups=None, spawning=None):
+    from types import SimpleNamespace
+
+    fake = SimpleNamespace(
+        data=data,
+        ab=SimpleNamespace(_kinds=SimpleNamespace(_influence_groups=lambda: groups or {})),
+        reader=SimpleNamespace(tiers=spawning if spawning is not None else {f"FireResist{n}" for n in range(1, 9)}),
+    )
+    return _View._told_names(fake, kinds)
+
+
+@pytest.fixture(scope="module")
+def real():
+    from abstraction_support import real_game_data
+
+    return real_game_data()
+
+
+def test_tiers_told_apart_next_to_each_other_are_one_line_and_tiers_apart_stay_apart(real):
+    """Checker on #1768: each tier of a family the plan tells apart by mod is a "$" kind of its own; a row of eight tier texts read as
+    noise, and a span over a missing tier would name a mod no item of the row holds."""
+    assert _told(real, ["$FireResist1"]) == ["+(6-11)% to Fire Resistance"]
+    assert _told(real, ["$FireResist2", "$FireResist1"]) == ["+(6-17)% to Fire Resistance"]
+    assert _told(real, ["$FireResist1", "$FireResist3"]) == ["+(6-11)% to Fire Resistance", "+(18-23)% to Fire Resistance"]
+
+
+def test_a_group_of_influence_mods_is_named_by_every_mod_it_stands_for(real):
+    """Checker on #1768: the kind of a group of influence mods (`_influence_groups`) is "$" + its first mod's id; an item holding a higher
+    tier of the group showed another range than the row said (OR-15)."""
+    groups = {"FireResist1": "FireResist1", "FireResist2": "FireResist1", "FireResist3": "FireResist1"}
+    assert _told(real, ["$FireResist1"], groups) == ["+(6-23)% to Fire Resistance"]
