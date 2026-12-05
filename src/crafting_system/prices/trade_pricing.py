@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from ..data import Mod
+from .day_scale import carried_readings, on_file_scale
 from .price_file import (
     MAX_AGE_DAYS,
     DeepReading,
@@ -698,4 +699,4 @@ def merge_trade_prices(new: PriceFile, old: PriceFile | None) -> tuple[PriceFile
     }
     aged = stale_trade_warnings(replace(new, prices=kept), new.fetched_at.astimezone(UTC).date())
     merged = replace(new, prices={**new.prices, **kept}, markets={**new.markets, **markets}, deep={**deep, **new.deep})
-    return merged, [*warnings, *aged]
+    return on_file_scale(replace(merged, divine_readings=carried_readings(old, new))), [*warnings, *aged]  # a kept price of another day is measured (#2262)
