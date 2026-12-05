@@ -82,7 +82,7 @@ from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity, Side
+from crafting_system.items import ExplicitMod, Item, Rarity, Side
 from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
 from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
@@ -606,6 +606,13 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
 _TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
+# what the plan guarantees on every item a step is used on, where the action needs it (#1718: readers took R13's Fracturing Orb and R11's bench
+# craft for illegal steps, though no item the plan sends there breaks the rule)
+FRACTURING_ORB = "Fracturing Orb"
+FRACTURE_MIN_MODS = 4  # claim fracturing_orb.needs_four_mods, as the step's own words above say it (no concrete action is read outside `actions`)
+FRACTURE_MET = "Every item that comes here holds {held} mods (the orb needs at least {need}) and no fractured mod."
+BENCH_JOINED = "; every item that comes here has a free one."
+ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix for the mod it adds."
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
@@ -4054,11 +4061,39 @@ class _View:
         found = [[kind[0], kind[1], kind[2], part, math.fsum(landing.get(state, (0.0, None))[0] for state in part), kind[5]] for part in parts.values()]
         return sorted(found, key=lambda each: -each[4])
 
+    def finished_start(self) -> Item:
+        """The start item with the fractured mods every finished item holds and it does not: what the goal card ("What you are making") and the
+        finished card draw the target on. `card_of_target` marks a wanted mod "fractured" where the item it is given holds it fractured (its
+        fractured-start rule, #895); a mod the route fractures itself (R04's Pierce, by the Fracturing Orb) is held fractured by every finished
+        item, and the goal card drew it plain (#1800, t1718's read of R04). A fractured mod only some finished items hold is no fact of the
+        finished item and is not added; one the plan holds by a family type, not by its mod, has no text to add."""
+        if "_finished_start" in self.__dict__:
+            return self.__dict__["_finished_start"]
+        finished = [state for step in self.flow.steps for edge in step.edges if edge.kind == "goal" for state in edge.states]
+        start = self.start_item
+        common = set.intersection(*(set(state.fractured) for state in finished)) if finished else set()
+        held = {mod.mod_id for mod in start.fractured_mods}
+        added = []
+        leaves = self.ab.goal.leaves
+        for entry in sorted(common, key=lambda entry: (entry.mod_id, entry.contribution)):
+            mod = self.data.mods.get(entry.mod_id)
+            met = [i for i, status in enumerate(entry.contribution) if status is Status.PASSING]
+            # only a leaf that asks this one mod: a fractured mod of a family the plan holds by name keeps one id for the family (`_kinds`),
+            # which is no tier a player holds (R12's fractured Lightning Resistance T7 read as T8 by its first id), so it is not drawn
+            if mod is None or entry.mod_id in held or not met or any(leaves[i].mod_ids != frozenset({entry.mod_id}) for i in met):
+                continue
+            added.append(ExplicitMod(entry.mod_id, tuple(stat.max for stat in mod.stats), fractured=True))
+            held.add(entry.mod_id)
+        # an unopened listing holds no mod (#640): the card reads only the mods held fractured, never whether the item was opened
+        found = replace(start, mods=(*start.mods, *added), unopened=False) if added else start
+        self.__dict__["_finished_start"] = found
+        return found
+
     def finished_card(self) -> ItemCard:
         """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
         if "_finished_card" not in self.__dict__:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked)
+            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked)
         return self.__dict__["_finished_card"]
 
     def finished_or(self, card: ItemCard | None) -> ItemCard:
@@ -4134,7 +4169,8 @@ class _View:
             if adds.crafted and adds.named and len(adds.named) == 1:
                 mod_id = next(iter(adds.named))
                 side = self.data.mods[mod_id].generation_type if mod_id in self.data.mods else "slot"
-                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}.")
+                room = side in ("prefix", "suffix") and self._all_free(step, 0 if side == "prefix" else 1)
+                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}" + (BENCH_JOINED if room else "."))
         move = priced.offer.action.imprint_move() if priced.offer.action is not None else None
         if move is not None and self._one_imprint_held():  # one imprint held (#2119): the joined step and the restore say what the imprint is
             lines.append(IMPRINT_RESTORE_DOES if move.restore else IMPRINT_DOES)
@@ -4145,7 +4181,33 @@ class _View:
                     lines.append("On every item that comes here the suffixes are full, so it adds a prefix.")
                 elif all(slots[0] == 0 and slots[1] > 0 for slots in free):
                     lines.append("On every item that comes here the prefixes are full, so it adds a suffix.")
+                elif label != "Regal Orb" and all(sum(slots) > 0 for slots in free):  # the orb's need, met on every item (#1718: readers doubted it was)
+                    lines.append(ROOM_FOR_ONE)
+        lines += self.guaranteed_lines(step, priced)
         return lines
+
+    def guaranteed_lines(self, step: Step, priced) -> list[str]:
+        """What the plan guarantees on every item that comes to `step`, where the step's action needs it and a player may doubt it: the mods a
+        Fracturing Orb needs (at least 4, none fractured) by the count the items hold (#1718: readers called R13's and R04's Fracturing Orb
+        steps illegal as written, though the plan only sends items that meet the rule; a bench craft's free slot is said on its own line,
+        `BENCH_JOINED`, and an added mod's room by `ROOM_FOR_ONE`). Empty where the items are not known mod by mod or the rule does not hold
+        on all of them."""
+        states = list(step.states)
+        if not states or not self.reader.tracked:
+            return []
+        if priced.label == FRACTURING_ORB:
+            counts = [len(state.slots) + len(state.fractured) for state in states]
+            if min(counts) >= FRACTURE_MIN_MODS and not any(state.fractured for state in states):
+                low, high = min(counts), max(counts)
+                held = f"{low}" if low == high else f"{low} to {high}"
+                return [FRACTURE_MET.format(held=held, need=FRACTURE_MIN_MODS)]
+            return []
+        return []
+
+    def _all_free(self, step: Step, at: int) -> bool:
+        """Whether every item that comes to `step` has a free slot on side `at` (0 prefix, 1 suffix), known mod by mod (`_free_slots`)."""
+        free = [self._free_slots(state) for state in step.states]
+        return bool(free) and all(slots is not None and slots[at] > 0 for slots in free)
 
     def _leaf_mod_ids(self) -> list[frozenset[str]]:
         found = self.__dict__.get("_leaf_ids")
@@ -5041,7 +5103,7 @@ class _View:
             for title, group in grouped(limits)
         )
         asked = getattr(plan, "asked_target", plan.target)  # the target as asked, its quality and implicit wishes with it (#1234)
-        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
+        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
 
 
 def _leaf_count(node) -> int:

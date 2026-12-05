@@ -1261,10 +1261,11 @@ def _shared_rows(per_state: list[list[Slot]]) -> tuple[list[Slot], list[list[Slo
 SOME_FRACTURED = "fractured on some of these items"
 
 
-def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]]]:
+def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]], some_note: bool = True) -> tuple[list[Slot], list[list[Slot]]]:
     """`rows` and, per state, the `rest` it holds beside them, with a wanted mod every state holds, some fractured and some not, moved to
     `rows`: named with the marks all of them have and the note that some hold it fractured (#1955: R13 step 10's Result 1 drew the Life T1
-    every item there holds as "any mod", six holding it plain and three fractured, and a player may annul it as junk)."""
+    every item there holds as "any mod", six holding it plain and three fractured, and a player may annul it as junk). With `some_note`
+    False the note is left off: the card says which mods are fractured in one line of its own (`fractured_line`, #2149)."""
     def key(row: Slot) -> tuple:
         return (row.text, row.tone, row.note, tuple(mark for mark in row.marks if mark != "fractured"))
 
@@ -1283,7 +1284,7 @@ def _shared_whatever_marks(rows: list[Slot], rest: list[list[Slot]]) -> tuple[li
                 fractured += "fractured" in row.marks
                 each.remove(row)
             some = 0 < fractured < len(rest)
-            rows.append(Slot(text, tone, ((*marks, "fractured") if fractured == len(rest) else marks), _note(note, SOME_FRACTURED) if some else note))
+            rows.append(Slot(text, tone, ((*marks, "fractured") if fractured == len(rest) else marks), _note(note, SOME_FRACTURED) if some and some_note else note))
     return sorted(rows, key=_rank), rest
 
 
@@ -1312,13 +1313,21 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     reader = reader or _StateReader(abstraction)
     data, base_id = reader.data, abstraction.base_id
     read = [reader.read(state) for state in states]
+    # each item's fractured rows, one entry per fractured mod (two "an unwanted mod" are two): the Fracturing Orb leaves one, the model allows more
+    fractured = [tuple(sorted(row.text for side in SIDES for row in entry.rows[side] if "fractured" in row.marks)) for entry in read]
+    differ = len(set(fractured) - {()}) > 1  # the items' fractured mods are not one mod: said once by the card (#2149)
     only_normal = all(state.flags.rarity is Rarity.NORMAL for state in states)
     only_magic = all(state.flags.rarity is Rarity.MAGIC for state in states)  # a Magic item draws its own one prefix and one suffix (#962)
     sides: dict[Side, tuple[Slot, ...]] = {}
+    slotted: set[Side] = set()  # the sides whose items' differing fractured mods one "one of ... fractured" slot says (#2149)
     for side in SIDES:
         rows, rest = _shared_rows([entry.rows[side] for entry in read])
-        rows, rest = _shared_whatever_marks(rows, rest)
+        rows, rest = _shared_whatever_marks(rows, rest, some_note=not differ)
         limit = _capacity(data, base_id, side, Rarity.MAGIC if only_magic else Rarity.RARE)
+        if differ:
+            rows, rest, said = _fractured_one_of(rows, rest)
+            if said:
+                slotted.add(side)
         # a row only some states hold, wanted, crafted, fractured or not, is one of the "any mod" slots: the stage board's rule, a card is one
         # item and a player reads the mods that do not decide its way as a count; the Where field names the one that decides (#1675). Where
         # every state holds at least one of the wanted rows only some hold (with one tier note), that many slots read "one of A / B" with the
@@ -1346,10 +1355,106 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
             held = min(len(each) for each in lower)
             rows += _lower_slots([each[:held] for each in lower], [held] * len(lower), max(0, limit - len(rows)))
             sides[side] = _fill(rows, limit, EMPTY if only_normal else ANY_OR_EMPTY)
-    properties = _join_properties(states, abstraction.item_level)
+    # the card's line where its slots do not say the fractured mods: they lie on both sides, or some items hold none (#2149)
+    said_by_slots = bool(slotted) and all(len(kind) == 1 for kind in fractured) and {
+        side for entry in read for side in SIDES if any("fractured" in row.marks for row in entry.rows[side])} <= slotted
+    properties = _join_properties(states, abstraction.item_level) + (() if said_by_slots else fractured_line(fractured))
     if reader.tracked:
         properties += _count_property([sum(len(entry.rows[side]) + entry.junk[side] for side in SIDES) for entry in read], sides)
-    return ItemCard(data.base_items[base_id].name, properties, _implicits(data, base_id), (), sides[Side.PREFIX], sides[Side.SUFFIX])
+    return ItemCard(data.base_items[base_id].name, properties, _state_implicits(data, abstraction, states), (), sides[Side.PREFIX], sides[Side.SUFFIX])
+
+
+_ELDRITCH_ORDER = (EldritchSide.EXARCH, EldritchSide.EATER)  # the order of the Eldritch pair in `CompressedState.implicits`
+LOWER_GRADE_OR_ROLL = "a lower grade or roll than asked"
+SIDE_WORDS = {EldritchSide.EXARCH: "a Searing Exarch", EldritchSide.EATER: "an Eater of Worlds"}
+
+
+def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedState]) -> tuple[Slot, ...]:
+    """The implicits of the items a card stands for (#1056): the base's own as ranges, then, where the states keep the Eldritch pair (an
+    action reads it, or the target asks one), each side's implicit as the items hold it. A side every item holds a wanted implicit on is
+    that implicit, with the grade and roll asked; a side every item holds it on below what is asked says so; any other implicit there is
+    "a <side> implicit" with its grade (or "or none" where some items hold none). An Eldritch implicit takes the place of the base's: those
+    show only where no item holds one, and with the note "unless an Eldritch implicit takes its place" where some do. Before, every card
+    but the target's drew the base's implicit alone, and a player could not see the implicit an Ember step plays for (R03's 40% Avoid
+    being Shocked)."""
+    base = _implicits(data, abstraction.base_id)
+    if not states or any(len(state.implicits) < 2 for state in states):
+        return base
+    wishes = tuple(abstraction.goal.implicits)
+    held = [any(state.implicits[at].grade > 0 for at in range(2)) for state in states]
+    if not any(held):
+        return base
+    shown: list[Slot] = [] if all(held) else [replace(slot, note=_note(slot.note, "unless an Eldritch implicit takes its place")) for slot in base]
+    for at, side in enumerate(_ELDRITCH_ORDER):
+        grades = sorted({state.implicits[at].grade for state in states})
+        if grades == [0]:
+            continue
+        mark = (SIDE_NAMES[side],)
+        slot = None
+        for index, wish in enumerate(wishes):
+            if not any(mod_id in data.mods and eldritch_side(data.mods[mod_id]) is side for mod_id in wish.mod_ids):
+                continue
+            statuses = {state.implicits[at].contribution[index] for state in states}
+            if statuses == {Status.PASSING}:  # the grade the items hold, then the roll asked (OR-31: which grade an Ember gave)
+                wanted = _wanted_implicit(data, wish)
+                asked = ", ".join(part for part in wanted.note.split(", ") if not part.startswith("grade "))
+                slot = Slot(wanted.text, "wanted", mark, _note(_grades(grades), asked))
+            elif statuses == {Status.BELOW}:
+                slot = Slot(_wanted_implicit(data, wish).text, "wanted", mark, _note(_grades(grades), LOWER_GRADE_OR_ROLL))
+            if slot is not None:
+                break
+        if slot is None:
+            text = f"{SIDE_WORDS[side]} implicit" + (" or none" if 0 in grades else "")
+            slot = Slot(text, "any", mark, _grades([grade for grade in grades if grade]))
+        shown.append(slot)
+    return tuple(shown)
+
+
+def _grades(grades: Sequence[int]) -> str:
+    """The grades an Eldritch side holds, in words: "grade 3 (Grand)", "grade 2 or 3"."""
+    grades = sorted(set(grades))
+    if not grades:
+        return ""
+    if len(grades) == 1:
+        return f"grade {grades[0]} ({GRADE_NAMES[grades[0]]})"
+    return f"grade {', '.join(map(str, grades[:-1]))} or {grades[-1]}"
+
+
+def _fractured_one_of(rows: list[Slot], rest: list[list[Slot]]) -> tuple[list[Slot], list[list[Slot]], bool]:
+    """One side of a card whose items hold differing fractured mods (#2149): where every item holds exactly one fractured mod on this side,
+    each a wanted mod of one tier note, those rows leave the items' own rows for one slot "one of A / B" marked fractured (crafter on R13:
+    a line naming Cold or Fire as fractured over a side of three "any mod" slots hid which slot it is). Else unchanged, and False."""
+    own = [[row for row in each if "fractured" in row.marks] for each in rest]
+    if not rest or any(len(each) != 1 for each in own):
+        return rows, rest, False
+    named = [each[0] for each in own]
+    if len({row.text for row in named}) < 2 or any(row.tone != "wanted" for row in named) or len({row.note for row in named}) != 1:
+        return rows, rest, False
+    text, note = one_of_noted(sorted(dict.fromkeys(row.text for row in named)), named[0].note)
+    rest = [list(each) for each in rest]
+    for each, mine in zip(rest, named):
+        each.remove(mine)
+    return sorted([*rows, Slot(text, "wanted", ("fractured",), note)], key=_rank), rest, True
+
+
+def fractured_line(fractured: Sequence[tuple[str, ...]]) -> tuple[str, ...]:
+    """The line of a joined card whose items hold fractured mods that are not one mod (#2149), from each item's fractured mods (one entry per
+    mod): which mods those are, and that what an item holds fractured stays. A row of such a card is never marked "fractured on some of these
+    items": on R13's finished card the Life row read so while the fractured mod of other items was a resistance, and no single item looked
+    like the card. Empty where every item that holds a fractured mod holds the same ones (its row says it). An item fractured by a
+    Fracturing Orb holds one; the model allows more (ADR-0030's two fractures), said as "fractured mods"."""
+    kinds = set(fractured) - {()}
+    if len(kinds) < 2:
+        return ()
+    names = list(dict.fromkeys(text for kind in sorted(kinds) for text in kind))
+    said = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+    if all(len(kind) == 1 for kind in fractured):
+        head = f"one fractured mod on each item, which one differs: {said}"
+    elif all(len(kind) <= 1 for kind in fractured):
+        head = f"one fractured mod on some items, none on the others: {said}"
+    else:
+        head = f"fractured mods on the items, which differ: {said}"
+    return (f"{head}; a fractured mod stays on the item",)
 
 
 def _count_property(totals: Sequence[int], sides: dict) -> tuple[str, ...]:
