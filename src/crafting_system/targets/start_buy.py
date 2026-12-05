@@ -31,9 +31,10 @@ price is stored under; the trade query is `build_query` of the spec. Nothing is 
 """
 
 import re
+from collections.abc import Iterable
 
 from crafting_system.data import BaseItem, GameData, Mod
-from crafting_system.items import Rarity
+from crafting_system.items import Influence, Rarity
 from crafting_system.items.model import MAX_ITEM_LEVEL
 from crafting_system.prices.poe_ninja import SOURCE as NINJA_SOURCE
 from crafting_system.prices.poe_watch import SOURCE as WATCH_SOURCE
@@ -253,7 +254,13 @@ def base_line_name(data: GameData, target: Target) -> str:
     in its key: where the name is shared, the base id is in it (`Two-Toned Boots [BootsAtlas1] (ilvl 86)`), so a price of this name is the price of
     this base.
     """
-    return base_price_name(_base_label(data, data.base_items[target.base_id]), target.item_level, [each.value for each in target.influences])
+    return base_item_line_name(data, target.base_id, target.item_level, target.influences)
+
+
+def base_item_line_name(data: GameData, base_id: str, item_level: int, influences: Iterable[Influence]) -> str:
+    """`base_line_name` of a Normal base given by its id, item level and influences, with no target: the base an Awakener's Orb's second
+    item starts from (#1002)."""
+    return base_price_name(_base_label(data, data.base_items[base_id]), item_level, [each.value for each in influences])
 
 
 def ninja_line_name(data: GameData, target: Target) -> str:
