@@ -108,3 +108,22 @@ def test_the_plain_listings_floor_is_above_its_draw_and_never_above_the_exact_va
         for entry in floors.entries
         if not getattr(entry.priced.offer.action, "opens_listing", False) and not isinstance(entry.priced.offer.action, BuyStartItem)
     )
+
+
+def test_a_table_over_the_same_states_starts_from_the_last_one_and_gives_the_same_checked_figure():
+    """WARM START of the missing mods' table (#2207): a second table over the same states starts from the first's converged h and is checked
+    as any table is (h <= T h, no tolerance): the same figure at the listing, never above the exact value (the Rare listing toy of
+    `test_missing_mods`, whose abstraction keeps the junk slots the table needs)."""
+    from test_missing_mods import listing_plan
+
+    from crafting_system.planner import _missing_mods
+
+    _data, aim, _entries, plan = listing_plan("rare")
+    _missing_mods._WARM.clear()
+    cold_said, warm_said = [], []
+    cold = _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), say=cold_said.append)
+    warm = _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), say=warm_said.append)
+
+    assert cold.off is None and warm.off is None
+    assert "from the last table" not in cold_said[-1] and "from the last table" in warm_said[-1]
+    assert warm.start == pytest.approx(cold.start, rel=1e-9) and warm.start <= plan.solution.values[plan.start] * (1 + 1e-9)

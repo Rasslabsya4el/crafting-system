@@ -22,6 +22,12 @@ when the abstraction keeps no junk slots (the room is then not in the state), wh
 leaves (the states are 2^|U'| per room). An unopened listing start (ADR-0064) is no state of the model: it has a value of its own, THE
 LISTING below.
 
+WARM START (#2207): the iteration of a table starts from the converged h of the last table checked over the same states (the same leaves of
+U', shapes and rooms), from another round's offers, instead of h = 0. The theorem asks nothing of how h was found: the check h <= T h on this
+round's offers, with no tolerance, is what makes it a lower bound, and a fixed point of T passes it. So a warm start changes the time, never
+what is proved: a round that adds a group which moves h little needs a few passes, not hundreds (R10 with a bought fractured listing: 602
+passes, about 11 s, each round, past the table's share of 5 to 9 s).
+
 THE THEOREM
 -----------
 Let h be bounded, h(OFF) = 0, h = 0 when A = U', and suppose that for every item s with phi(s) != OFF and every offer a of the round that
@@ -382,7 +388,9 @@ def missing_mods_table(
         with budget.asking(net):
             build.prepare()
             build.solve()
+            converged = dict(build.h)
             shrink = build.check()
+            _remember(build.space, converged)
     except _Off as why:
         return off(str(why))
     except FloorsStopped as reached:
@@ -401,7 +409,7 @@ def missing_mods_table(
         reader.listing, reader.at_listing = build.listing, start
     said(
         f"missing mods' table: h(start) {start!r} at {'the listing' if build.listing is not None else build.xstart}, {len(build.states):,} states, "
-        f"{build.iterations} iterations, "
+        f"{build.iterations} iterations{' from the last table' if build.warm else ''}, "
         f"{build.raised:,} rerolls raised, {build.by_shape:,} offers refused by their shape, checked at a shrink of {shrink:g} ({seconds:.1f} s)"
     )
     return MissingModsTable(None, start, seconds, len(build.states), reader)
@@ -493,6 +501,15 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
     return out
 
 
+_WARM: dict[tuple, dict] = {}  # WARM START: the converged h of the last table checked over a state space (one entry, see `_remember`)
+
+
+def _remember(space: tuple, h: dict) -> None:
+    """Keep `h`, converged and checked, as the start of the next table over the same state space (WARM START)."""
+    _WARM.clear()
+    _WARM[space] = dict(h)
+
+
 class _Build:
     """The table's catalogue, laws and iteration (see the module text, THE LAWS)."""
 
@@ -551,7 +568,13 @@ class _Build:
             for s in range(self.S)
         ]  # fmt: skip
         self.states = [(s, A, *room) for s in range(self.S) for A in range(self.full + 1) for room in self.rk[s]]
-        self.h = {x: 0.0 for x in self.states}
+        self.space = (
+            id(data), tuple(self.U), tuple(tuple(sorted(self.info[leaf]["ok"])) for leaf in self.U), tuple(self.states),
+            tuple((view.item.base_id, view.item.rarity, tuple(sorted(m.mod_id for m in view.item.mods if m.fractured))) for view in self.views),
+        )  # fmt: skip
+        warm = _WARM.get(self.space)  # WARM START (#2207): the last checked table over the same states, from another round's offers
+        self.warm = warm is not None
+        self.h = dict(warm) if warm is not None else {x: 0.0 for x in self.states}
         self.raised = 0
         self.iterations = 0
         self._likely: dict = {}
