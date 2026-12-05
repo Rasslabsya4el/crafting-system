@@ -1567,7 +1567,7 @@ class _View:
                 text, sep, note = words.partition(" · ")
                 words = f"{text} ({implicit_side_name(key[1])}){sep}{note}"
             return words
-        if kind == "eldritch":  # any implicit of a side at the grades held ("an Eater of Worlds implicit · grade 4, 5 or 6"); none: no grades
+        if kind == "eldritch":  # any implicit of a side at the grades held ("an Eater of Worlds implicit · grade 4 to 6 (Exceptional to Perfect)"); none: no grades
             return implicit_row_words(self.data, None, key[1], "side", key[2])
         return key[1]  # a fractured mod's words, a rarity
 

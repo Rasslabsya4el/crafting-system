@@ -1433,7 +1433,7 @@ def implicit_side_name(at: int) -> str:
 def implicit_row_words(data: GameData, wish: ImplicitRequirement | None, at: int, held: str, grades: Sequence[int] = ()) -> str:
     """An Eldritch implicit as a row of a step's list says it, in the card's words (#1056): `held` "met", the wish with what it asks as the
     target's card says it ("#% chance to Avoid being Shocked · roll 40 or more"); "below", the wish with "a lower grade or roll than asked";
-    "side", any implicit of side `at` at `grades` ("an Eater of Worlds implicit · grade 4, 5 or 6", "... or none")."""
+    "side", any implicit of side `at` at `grades` ("an Eater of Worlds implicit · grade 4 to 6 (Exceptional to Perfect)", "... or none")."""
     if held == "side":
         text, note = _side_implicit(at, grades)
     else:
