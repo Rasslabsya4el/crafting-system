@@ -447,7 +447,9 @@ def test_a_group_beaten_before_the_last_round_is_not_carried_and_the_answer_does
         groups, tuple("abc"), c_refused, upper_of=lambda plan: 10.0, mean_of=lambda plan: plan.mean_remaining, ended=lambda plan: (_rounds.CLOSED, ""),
         left=lambda: None, clock_now=lambda: 0.0,
     )  # fmt: skip
-    assert [record.status for record in refused.records] == ["closed", "beaten", "refused"]  # a refused round: the proof is out of reach, no last round
+    # a refused round: the proof is out of reach, yet the queue ended with b set aside and time left, so one last round holds b with the base
+    # (#2141: b and c together were never searched); it is beaten, and the refused round keeps the proof over every method out of reach
+    assert [record.status for record in refused.records] == ["closed", "beaten", "refused", "beaten"] and not _rounds.all_closed(refused.records)
     out = _rounds.widen(
         groups, tuple("abc"), run, upper_of=lambda plan: 10.0, mean_of=lambda plan: plan.mean_remaining, ended=lambda plan: (_rounds.CLOSED, ""),
         left=iter([600.0, 300.0, 100.0, 0.0]).__next__, clock_now=lambda: 0.0,
