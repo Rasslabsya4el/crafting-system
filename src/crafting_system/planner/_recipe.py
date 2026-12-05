@@ -1723,7 +1723,7 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
     flags = sorted({f for x in looks for f in x["flags"]})
     plan = [[world.plan_action(s), world.plan_value(s)] for s in ids] if draft is None else None
     return ({"plan": plan, "peeks": peeks} if plan is not None else {}) | {
-        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
+        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price if math.isfinite(world.restart_price) else None, "plan_mean": world.plan_mean,
         "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in (_wanted_of(world, [x.action for x in draft.steps]) if draft is not None else world.wanted)],
         "price_day": world.price_day,
         "prices": {a: [vars(p) | {} for p in world.prices_of([a])] for a in actions + [f.action for f in world.finish]},
@@ -1751,7 +1751,7 @@ class RecordedWorld:
     def __init__(self, d: Mapping) -> None:
         self.start = int(d["start"])
         self.start_price = float(d["start_price"])
-        self.restart_price = float(d["restart_price"])
+        self.restart_price = math.inf if d["restart_price"] is None else float(d["restart_price"])  # None: no restart (strict JSON has no inf)
         self._restarts = d.get("restarts")  # where the restart can be used, by state number; None: everywhere (#2154)
         self.plan_mean = float(d["plan_mean"])
         self.finish = tuple(FinishLine(**f) for f in d["finish"])

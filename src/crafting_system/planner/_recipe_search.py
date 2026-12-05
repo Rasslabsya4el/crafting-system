@@ -58,7 +58,6 @@ from ._recipe import (
     _solve,
     _route,
     _Walk,
-    no_start_over,
     start_over_cost,
     _walk,
     candidate_signs,
@@ -143,8 +142,9 @@ def _seed_walk(world, start_step_of, cap: int) -> tuple[_Walk, dict[int, str]]:
                 k = node_index[("restart",)] = len(w.nodes)
                 w.nodes.append(_Node(j, "restart", [pair(first, world.start)], [1.0], [RESTART_LINE]))
             paid = start_over_cost(world, s)
-            if paid is None:
-                raise no_start_over(world)
+            if paid is None:  # the plan's own routing (its restart, or a state its policy does not hold) starts over an item it cannot
+                raise RecipeRefused("no start over", "the plan's own routing starts over an item that cannot be started over (the plan has no "
+                                    "restart there, or its policy does not hold that item)")
             w.node_of.append(k); w.cost.append(paid)
             continue
         got = world.use(s, actions[j])

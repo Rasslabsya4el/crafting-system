@@ -56,7 +56,7 @@ def test_a_recorded_world_keeps_where_the_restart_can_be_used_and_that_there_is_
     world.restarts_at = lambda state: state != "X"
     with pytest.raises(RecipeRefused, match="cannot be used on"):
         short_recipe(RecordedWorld(json.loads(json.dumps(record_world(world, roll_draft())))), over_draft())
-    none = RecordedWorld(json.loads(json.dumps(record_world(given_world(math.inf), roll_draft()))))
+    none = RecordedWorld(json.loads(json.dumps(record_world(given_world(math.inf), roll_draft()), allow_nan=False)))
     with pytest.raises(RecipeRefused, match="no way to start it over"):
         short_recipe(none, over_draft())
 
@@ -83,3 +83,20 @@ def test_the_plan_world_of_a_given_start_with_no_restart_has_no_start_over():
     world = PlanWorld(plan)
 
     assert plan.start_price.given and math.isinf(world.restart_price) and not world.restarts_at(plan.start)
+
+
+def test_the_search_on_a_world_with_no_start_over_finds_a_recipe_with_no_start_over_line():
+    """`twin_world` (`test_short_recipe_search`) with a given start and no restart: rolling again on both look-alikes, V = 1 + 9/10 V = 10."""
+    from test_short_recipe_search import twin_world
+
+    from crafting_system.planner import ShortRecipe, recipe_beside
+
+    world = twin_world()
+    world.start_price, world.restart_price, world.plan_mean = 0.0, math.inf, 6.0
+
+    r = recipe_beside(world, max_over=1.0)
+
+    assert isinstance(r, ShortRecipe) and math.isclose(r.mean, 10.0)
+    assert r.start_over is None
+    assert all(c.to != START_OVER for st in r.steps for c in st.catches)
+    assert all(st.otherwise is None or st.otherwise.to != START_OVER for st in r.steps)
