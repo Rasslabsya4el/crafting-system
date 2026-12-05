@@ -54,7 +54,7 @@ from . import _limits
 from ._made_start import made_start
 from ._start_types import MadeStart
 from ._limits import Limit, approximate_limits, rough_mean_limits, budget_limit, claim, kind_title, model_gap_limits, pruning_limits, risk_limits, twins_limit, unpriced_limits, with_limits
-from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
+from ._offers import RESTART, BuyStartItem, Offer, PricedOffer, restarts_at, wipe_offer, cheapest_per_class, eldritch_unreachable, free_action_cost, implicit_partners, listing_draw, offers_for, price_offers, same_craft_limit, split_usable, takes_inputs, unusable_limits
 from . import _packed
 from ._envelope import ACCEPT_BOUND, Beaten, Net, NoPolicy, Standing
 from ._envelope_plan import SEARCH_PER_BUILD, BoundError, EnvelopeInfo, build_stop, certified_upper, envelope_limits, envelope_result
@@ -131,8 +131,9 @@ GIVEN_SOURCE = "given: its cost is not counted, and the plan never buys another"
 class StartPrice:
     """What the start item costs to get, in Chaos, and where the number came from.
 
-    A bought start item (OR-6) has a price above 0 and a restart. A given one has `given` set, costs 0 by definition, and has no restart:
-    whether the item can be bought again is this flag, never the number (#505).
+    A bought start item (OR-6) has a price above 0 and a restart. A given one has `given` set, costs 0 by definition, and is never bought
+    again: whether the item can be bought again is this flag, never the number (#505). Its restart, where it has one, is the wipe of the same
+    item: one Orb of Scouring where that gives a Normal start with no mod back (`_offers.WipeToStart`, OR-42, #1691).
     """
 
     name: str | None
@@ -394,6 +395,8 @@ def offer_action(
     if isinstance(priced.offer.action, BuyStartItem):
         if start is None:
             raise ValueError("`restart` needs the start state")
+        if state != start and not restarts_at(abstraction, priced.offer.action, state, start):  # a wipe one Orb of Scouring cannot make (#1691)
+            raise NotApplicableError("one Orb of Scouring does not give the start item back here")
         return Action(priced.label, priced.cost, (Outcome(start, 1),))
     weights = integer_weights(abstraction.kernel(state, priced.offer.action))
     return Action(priced.label, priced.cost, tuple(Outcome(s, w) for s, w in weights.items()))
@@ -1123,6 +1126,12 @@ def _make_plan(
         parts = price_of_start.made.goods if price_of_start.made is not None else ((bought, 1, price_of_start.chaos, price_of_start.source),)
         marks = ((bought, price_of_start.mark),) if price_of_start.mark else ()
         priced = (*priced, PricedOffer(restart, price_of_start.chaos, parts, marks))
+    elif listing is None:  # a given start (OR-6) is never bought again: where one Orb of Scouring gives it back, that wipe is its restart (OR-42, #1691)
+        wipe = wipe_offer(data, target.start_item, prices, price_source)
+        if isinstance(wipe, str):  # the Orb of Scouring has no price: the plan has no restart, and says why (OR-13)
+            limits += unpriced_limits(((RESTART, (wipe,), "scouring-orb"),))
+        elif wipe is not None:
+            priced = (*priced, wipe)
     # a route judged against the plan: no price cut, since the route may name the offer it would leave out; a round of the rounds is cut, and its
     # cut keeps the route's offers (`route_actions`)
     judged = incumbent is not None or judges_route or (route_actions is not None and round_call is None)
@@ -1149,7 +1158,7 @@ def _make_plan(
             return widened_plan(
                 data, target, prices, groups, grouped, limits, aim=aim, rates=rates, strands=strands, price_of_start=price_of_start,
                 price_source=price_source, solver=solver, with_risk=with_risk, clock=clock, watch=watch, foresee=foresee, route_actions=route_actions,
-                grower=grower, wanted=wanted,
+                grower=grower, wanted=wanted, beaten_at=beaten_at,
             )  # fmt: skip
     if round_call is not None and round_call.upper is not None and price_cut_applies(data, target, priced, price_of_start, solve_it=solve_it, judged=judged):
         # cut against the plan in hand (`_rounds`); a judged route's offers are kept, since the route is read on the plan's offers (#1110)
@@ -1346,7 +1355,7 @@ def _make_plan(
                         abstraction, start, offered, prune_corrupting=PRUNE_CORRUPTING, incumbent=incumbent,
                         net=net, item=target.start_item if many else None, gap=gap,
                         gap_after=gap_after, watch=watch if round_call is None or round_call.watched else None,
-                        beaten_at=round_call.upper if round_call is not None else beaten_at,
+                        beaten_at=held_figure(round_call.upper if round_call is not None else None, beaten_at),
                     )  # fmt: skip
             except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
                 if round_call is None and clock is not None:  # a round's states are counted by the rounds (`_rounds.StatesMeter`)
@@ -1585,6 +1594,14 @@ def widened_plan(
         left=(lambda: None) if clock is None else clock.left, clock_now=time.perf_counter if clock is None else clock.elapsed, meter=meter,
         gap=0.0 if clock is None else clock.budget.gap, floor=floor, release=release_round, grow=grower, end_gap=lambda: end_gap(clock),
     )  # fmt: skip
+    beaten_at = kwargs.get("beaten_at")
+    if widened.plan is None and beaten_at is not None and beaten_by_caller(widened.records):
+        # every round showed that no plan of its offers costs less than the caller's figure (#2155: a start option's break-even, `_starts`):
+        # the run ends as the single search does, `Beaten`, not as "no plan"
+        lowers = [record.lower for record in widened.records if record.lower is not None]
+        beaten = Beaten(min(lowers) if lowers else beaten_at, next((record.within for record in widened.records if record.within is not None), None))
+        beaten.states = sum(record.states or 0 for record in widened.records)
+        raise beaten
     if widened.plan is None:
         said = _rounds.no_plan_words(widened.records)
         if said is not None:  # a net stopped a round, or left one untried: no plan found yet, never "no plan reaches the goal" (#1168, OR-33)
@@ -1638,6 +1655,24 @@ def widened_plan(
             foresight = replace(foresight, n_exact=False)  # N's gains read only the plan's own crafts after a peek: each is true, the largest unproved
         plan = replace(plan, foresight=foresight) if with_lock is None else replace(plan, foresight=foresight, solution=with_lock, packed=None)
     return add_risk(plan) if with_risk else plan
+
+
+def held_figure(upper: float | None, beaten_at: float | None) -> float | None:
+    """The figure a search stops at (`Search(beaten_at=)`): the lower of a round's plan in hand (`RoundCall.upper`) and the caller's own
+    (`make_plan(beaten_at=)`, #2155); None when neither is held. A round stopped at the caller's figure is recorded as beaten by the plan in
+    hand, so its proof words hold only for a plan that costs less than that figure: the one caller (`_starts.break_even`) reads no proof word
+    of a plan at or above it (it plans that start again at the lowest price)."""
+    held = [figure for figure in (upper, beaten_at) if figure is not None]
+    return min(held) if held else None
+
+
+def beaten_by_caller(records: Sequence[_rounds.RoundRecord]) -> bool:
+    """Whether the rounds, with no plan in hand, each ended showing that no plan of its offers costs less than the figure it was held to (a
+    round beaten, or one that proved no plan of its offers exists) and at least one was beaten: with no round's plan in hand, that figure was
+    the caller's (#2155)."""
+    return bool(records) and all(record.status in (_rounds.BEATEN, _rounds.NONE) for record in records) and any(
+        record.status == _rounds.BEATEN for record in records
+    )
 
 
 def states_meter(clock: Clock | None) -> _rounds.StatesMeter | None:

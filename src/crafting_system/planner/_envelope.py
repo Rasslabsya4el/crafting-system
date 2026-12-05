@@ -75,7 +75,9 @@ lowered by what the solver cannot certify.
 **The upper side (ticket #826).** `U` is the value of a policy that can be executed: the best policy of the *upper graph*, which holds the realized
 actions plus, at every state but the start, the restart (buy the start item again) when the start item is bought. A tip then restarts (its cost is
 the start price plus the start value, a fixed point of the same graph). A start that is given has no restart: a tip has no executable action, and
-`U` is infinite until some policy of the realized actions closes (reaches no tip). Every action of the upper graph is a real action with its exact
+`U` is infinite until some policy of the realized actions closes (reaches no tip). A given Normal start with no mod has the wipe of the same item
+as its restart (one Orb of Scouring, #1691), legal only where the Scouring gives the start back (`Problem.restarts_at`): a tip restarts there,
+and is a dead end elsewhere. Every action of the upper graph is a real action with its exact
 kernel, so its best policy is a policy of the real game and `U`, solved with a certified residual and taken `(1 + error)` higher, is at least that
 policy's exact mean, which is at least `V*(root)`. The upper graph only gains actions, so `U` only falls.
 
@@ -201,7 +203,9 @@ class Problem[S](Protocol):
     """What the search asks of a problem. States are hashable; positions are the offers' indexes."""
 
     start: S
-    restart: int | None  # the position of the offer that returns to `start` for its price, None when the start item is given
+    restart: int | None  # the position of the offer that returns to `start` for its price, None when the start item has no way back
+    # A problem whose restart is legal at some states only (the wipe of a given start, #1691) also has `restart_everywhere` False and
+    # `restarts_at(state)`, which says where it is; without them the restart is legal at every state but the start.
 
     def is_goal(self, state: S) -> bool: ...
 
@@ -669,6 +673,7 @@ class Search[S]:
         self.tags: np.ndarray | None = None  # the tag (offer position, or FAKE) of the action the last solve chose at each node, NO_ACTION where none
         self.n_solved = 0
         self.restart_kernel: int | None = None
+        self._restart_ok: dict[int, bool] = {}  # node -> whether the restart is legal there, where it is not everywhere (`_restarts`)
         # the rounds' tips realized ahead in forked workers (`_ahead`, #1340): the worker count is the machine's (`CRAFTING_WORKERS`, OR-40); none
         # where there is no fork (OR-57); `ahead_always` forks at every round, whatever the measures (the tests)
         count = 1 if self.counted else parallel.worker_count() if workers is None else workers  # a count forks no pool: the setting is not read
@@ -1095,10 +1100,22 @@ class Search[S]:
         if chosen is None:
             return self._by_la(i)
         chosen = list(chosen)
-        if self.p.restart is not None and i != 0:
+        if self._restarts(i):
             return chosen  # none the problem would take: the state is left to the restart of the upper graph (a tip of the first plan)
         taken = set(chosen)
         return itertools.chain(chosen, (position for position in self._by_la(i) if position not in taken))
+
+    def _restarts(self, i: int) -> bool:
+        """Whether the restart is legal at node `i`, so that it can stand in at a tip: never at the start; at every other node where the
+        problem's restart is legal everywhere (a re-buy); else where the problem says so (`restarts_at`: the wipe of a given start, #1691)."""
+        if self.p.restart is None or i == 0:
+            return False
+        if getattr(self.p, "restart_everywhere", True):
+            return True
+        found = self._restart_ok.get(i)
+        if found is None:
+            found = self._restart_ok[i] = bool(self.p.restarts_at(self.states[i]))
+        return found
 
     def _by_la(self, i: int) -> Iterator[int]:
         """The offers of node `i` by least `la`, each offer's `la` first raised by the problem's `tighten` against the next one's (#829), lazily: the
@@ -1133,6 +1150,8 @@ class Search[S]:
         n = len(self.states)
         lower = mode == "lower"
         upper = mode == "upper" and self.p.restart is not None
+        # where the restart is legal at some nodes only (the wipe of a given start, #1691), the nodes it is legal at; None where it is everywhere
+        ok = None if not upper or getattr(self.p, "restart_everywhere", True) else np.fromiter((self._restarts(i) for i in range(n)), dtype=bool, count=n)
         goal = np.frombuffer(bytes(self.goal), dtype=np.uint8).astype(bool)
         expanded = np.frombuffer(bytes(self.expanded), dtype=np.uint8).astype(bool)
         nodes = n + 1 if lower else n
@@ -1142,7 +1161,7 @@ class Search[S]:
         if lower:
             counts[:n][tip & np.isfinite(bound)] = 1
         if upper:
-            counts[:n][tip] = 1
+            counts[:n][tip if ok is None else tip & ok] = 1
             counts[0] = 0
         ids = np.fromiter(self.rows.keys(), dtype=np.int64, count=len(self.rows))
         ids.sort()
@@ -1172,7 +1191,7 @@ class Search[S]:
                         kernels.append(fake_kernel)
                         selves.append(0.0)
                         made += 1
-                elif upper and i != 0 and not any(position == restart for position, _, _, _ in rows):
+                elif upper and i != 0 and (ok is None or ok[i]) and not any(position == restart for position, _, _, _ in rows):
                     tags.append(restart)
                     costs.append(self.p.cost(restart))
                     kernels.append(self.restart_kernel)
@@ -1199,6 +1218,8 @@ class Search[S]:
             act_tag[at], act_cost[at], act_kernel[at] = FAKE, np.maximum(bound[tip_ids], FLOOR), fake_kernel
         elif upper:
             tip_ids = tip_ids[tip_ids != 0]
+            if ok is not None:
+                tip_ids = tip_ids[ok[tip_ids]]  # a tip the restart cannot leave is a dead end
             at = ptr[tip_ids]
             act_tag[at], act_cost[at], act_kernel[at] = restart, self.p.cost(restart), self.restart_kernel
         self.self_mass = act_self

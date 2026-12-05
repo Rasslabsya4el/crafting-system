@@ -82,13 +82,15 @@ def test_the_donor_search_gives_the_exact_mean_of_the_donors_graph(solved):
     graph.append(PatternOffer(RESTART, None, donor_base_cost(offers)))  # the donor's restart buys its normal base again
     exact = exact_values(_DonorGoal(dab, want), start, graph)[start]
     assert donor.exact and donor.stopped is None
-    assert donor.upper == pytest.approx(exact, rel=TOLERANCE)
+    assert donor.base == donor_base_cost(offers) and not donor.base_priced  # no price for the ring's Shaper base here: the stand-in (#1002)
+    assert donor.upper == pytest.approx(donor.base + exact, rel=TOLERANCE)  # the first base is bought too (#1002)
     assert donor.lower == donor.upper
     assert packed.info["envelope"].lower <= exact * (1 + TOLERANCE)
 
 
 def test_the_target_with_the_folded_orb_gives_the_exact_value_of_the_product(solved):
     ab, offers, donor, _ = solved
+    donor = dataclasses.replace(donor, lower=donor.lower - donor.base, upper=donor.upper - donor.base)  # the product's acquisition starts at the base
     start = ab.compress(START)
     product = solve_with_donors(ab, start, offers, reaches=ab.reaches_donor(ORB))
     assert product.solution.error_bound < TOLERANCE
@@ -176,7 +178,7 @@ def _exact_donor(offers, prices=PRICES) -> float:
     want = dab.donor_key(dab.compress(need.want), ORB)
     graph = [PatternOffer(label, action, cost) for label, (action, cost) in prices.items() if action is not ORB]
     graph.append(PatternOffer(RESTART, None, donor_base_cost(offers)))
-    return exact_values(_DonorGoal(dab, want), start, graph)[start]
+    return donor_base_cost(offers) + exact_values(_DonorGoal(dab, want), start, graph)[start]  # the first base is bought too (#1002)
 
 
 def test_a_donor_search_stopped_at_a_gap_keeps_a_bound_below_and_a_plan_above_the_exact_mean():

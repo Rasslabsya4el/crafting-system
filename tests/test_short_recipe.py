@@ -651,3 +651,75 @@ def test_a_finder_row_says_exactly_one_of_two_mods():
     assert rows[0].one_of and not rows[1].one_of
     r = short_recipe(roll_world(), roll_draft())
     assert _row_mods(r, rows[0]) == ["exactly one of: +(100-114) to maximum Life (T1); +(43-50) to Intelligence (T2)"]
+
+
+def loop_world(tie=False):
+    """A chain 'Craft 0' ... 'Craft 9' (1 c each) brings the start to A (no Life, 2 open prefixes); then a loop of three actions.
+    'Exalt' (1 c) on A: T1 (Life at its tier, 1 open prefix) 1/4, B (Life below its tier) 1/4, C (no Life, 1 open prefix) 1/2.
+    'Annul' (2 c) on B: A for certain (with `tie`: A 1/2 and C2, which looks like C, 1/2; 'Exalt' on C2 is as on A).
+    'Scour' (1 c) on C: A. 'Finish' (1 c) on T1: the target."""
+    n = 10
+    items = {i: (look([0], op=0), False) for i in range(n)}
+    items.update({"A": (look([0], op=2), False), "T1": (look([2], op=1), False), "B": (look([1], op=1), False), "C": (look([0], op=1), False),
+                  "C2": (look([0], op=1), False), "G": (look([2], op=0), True)})
+    acts = {(i, f"Craft {i}"): (1.0, [(i + 1 if i + 1 < n else "A", 1)]) for i in range(n)}
+    exalt = (1.0, [("T1", 1), ("B", 1), ("C", 2)])
+    acts.update({("A", "Exalt"): exalt, ("C2", "Exalt"): exalt, ("C", "Scour"): (1.0, [("A", 1)]), ("T1", "Finish"): (1.0, [("G", 1)]),
+                 ("B", "Annul"): (2.0, [("A", 1), ("C2", 1)] if tie else [("A", 1)])})
+    return Toy(items, acts, 0)
+
+
+def loop_draft():
+    chain = tuple(DraftStep(i, f"Craft {i}", (), i + 1) for i in range(10))
+    return RecipeDraft(chain + (
+        DraftStep(10, "Exalt", (DraftLine((LIFE_PASS,), 13), DraftLine((LIFE_ABSENT,), 12)), 11),
+        DraftStep(11, "Annul", (), 10),
+        DraftStep(12, "Scour", (), 10),
+        DraftStep(13, "Finish", (), None),
+    ), 0)
+
+
+def test_a_long_recipe_loop_is_written_as_one_table_at_the_recipe_price():
+    r = short_recipe(loop_world(), loop_draft())
+    # V_A = 1 + 1/4 (1) + 1/4 (2 + V_A) + 1/2 (1 + V_A) -> V_A = 9; the chain 10 c, the start 5 c
+    assert math.isclose(r.mean, 24.0)
+    (t,) = r.tables
+    by_action = {s.action: s.number for s in r.steps}
+    assert set(t.steps) == {by_action["Exalt"], by_action["Annul"], by_action["Scour"]} and t.entries == (by_action["Exalt"],)
+    w = loop_world()
+
+    def row(item):
+        return next(x for x in t.rows if all(g.holds(w.look(item)) for g in x.signs))
+    assert row("A").action == "Exalt" and row("B").action == "Annul" and row("C").action == "Scour"
+    assert row("T1").action == "" and row("T1").to == by_action["Finish"]
+    assert t.rows[-1].signs == () and all(len(x.signs) <= 2 for x in t.rows)
+    assert math.isclose(row("A").times, 4.0) and math.isclose(row("B").times, 1.0) and math.isclose(row("C").times, 2.0)
+    assert math.isclose(row("A").cost + row("B").cost + row("C").cost, 9.0 - 1.0)  # the loop's 9 c less the Finish
+    assert math.isclose(row("T1").times, 1.0)
+    text = recipe_text(r)
+    assert "take the FIRST row that fits" in text
+    assert f"-> phase {t.phase}: its table" in text  # the chain's last line leads into the table, not to a step of it
+    assert "Step {}: Annul".format(by_action["Annul"]) not in text and "Step {}: Finish".format(by_action["Finish"]) in text
+
+
+def test_a_loop_whose_same_look_goes_two_ways_stays_as_steps():
+    # C (after an Exalt) is scoured, C2 (after an Annul) looks the same and is exalted: the step it came from decides, so no table
+    # (C2 shares C's look on purpose: with a look of its own the loop would also stay as steps, for its 5 rows against 5 lines)
+    r = short_recipe(loop_world(tie=True), loop_draft())
+    assert r.tables == ()
+    assert "Step" in recipe_text(r) and "FIRST row" not in recipe_text(r)
+
+
+def test_a_loop_that_finishes_items_stays_as_steps():
+    # the goal item has no look in the walk, so a table could not tell it from an item that goes on: the loop ending in the target stays steps
+    w = loop_world()
+    w.acts[("T1", "Exalt")] = (1.0, [("G", 1)])
+    chain = tuple(DraftStep(i, f"Craft {i}", (), i + 1) for i in range(10))
+    draft = RecipeDraft(chain + (
+        DraftStep(10, "Exalt", (DraftLine((LIFE_ABSENT,), 12),), 11),
+        DraftStep(11, "Annul", (), 10),
+        DraftStep(12, "Scour", (), 10),
+    ), 0)
+    w.acts[("A", "Exalt")] = (1.0, [("G", 1), ("B", 1), ("C", 2)])
+    r = short_recipe(w, draft)
+    assert r.tables == ()
