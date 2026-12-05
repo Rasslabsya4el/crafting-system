@@ -40,6 +40,15 @@ workflow by hand: `gh workflow run ci.yml --ref main`.
   solved once, in one process. The groups are dealt out longest first by the seconds stored in
   `tests/shard_durations.json`; a test with no stored time counts as the median one. A job runs 4 slots at once
   (`.github/scripts/run_shard.py`), so 8 jobs x 4 slots = 32 slots per system.
+- **The slots' kill** (#2254). At its `--timeout` (25 minutes for a shard, 15 for the PoE2 job, under the job caps of 30
+  and 20) `run_shard.py` kills every slot still running, each with every process it started: a slot runs in a session of
+  its own on Linux (ended with `killpg`) and in a job object on Windows (ended with `TerminateJobObject`, and `taskkill /T`
+  first), since `Popen.kill` alone would end the pytest process and leave a planner run's pool workers running and
+  holding the runner's cores and memory. Before the kill it prints an `::error::` line per killed slot with the test it
+  was running and for how long (a plugin it loads into each slot, `.github/scripts/slot_plugin/slot_progress.py`, writes
+  the test into `slot-N/running.txt` as it starts), so a hang names itself in the log and in the run's annotations even
+  when the slot's own log is lost; it then waits at most 60 seconds per slot, so the step ends inside the job's cap. What
+  a finished slot leaves running is ended the same way.
 - **The summary check, `CI summary`**, is the one to wait for (`.github/scripts/ci_summary.py`). It is green only
   when every shard of every system that ran (8 on a PR push, 16 on a dispatch) left its results, no test failed, each
   shard ran exactly the tests it was given, the shards together hold exactly the tests collected, and no test skipped

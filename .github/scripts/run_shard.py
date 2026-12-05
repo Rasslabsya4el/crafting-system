@@ -10,11 +10,18 @@ once in one process. The logs of the slots are printed one after the other when 
 
 Exit 0 only when every slot finished and passed (a slot with no tests, pytest's exit code 5, counts as passed).
 Standard library only.
+
+At `--timeout` minutes the slots still running are killed, each with every process it started (ticket #2254): a slot
+runs in a session of its own on POSIX and in a job object on Windows, where `Popen.kill` would end the pytest process
+alone and leave the planner's pool workers running. Before the kill the shard prints, as an `::error::` line, the test
+each slot was running and for how long (`slot_plugin/slot_progress.py` writes it); the wait after the kill is bounded
+by `KILL_WAIT_SECONDS`, so the script returns even when a process does not end.
 """
 
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -23,6 +30,88 @@ from pathlib import Path
 
 SLOTS_VARIABLE = "CRAFTING_TEST_SLOTS"  # the pytest processes sharing this runner, read by tests/conftest.py
 NO_TESTS = 5  # pytest's exit code for "no tests were collected"
+PROGRESS_VARIABLE = "CRAFTING_SLOT_PROGRESS"  # the file a slot's plugin writes its running test into (slot_plugin/slot_progress.py)
+PLUGIN_FOLDER = Path(__file__).resolve().parent / "slot_plugin"
+KILL_WAIT_SECONDS = 60.0  # how long a killed slot is waited for before the shard goes on without it
+KILLED = -1  # the exit code recorded for a slot killed at the timeout
+
+if os.name == "nt":
+    import ctypes
+    from ctypes import wintypes
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    _kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    _kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+    _kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    _kernel32.TerminateJobObject.restype = wintypes.BOOL
+    _kernel32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+    _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+
+class Tree:
+    """One slot's pytest process and every process it starts, so that they can be ended together.
+
+    POSIX: the process leads a session (and process group) of its own, which its children join; `os.killpg` ends them all,
+    the ones left after the leader has gone included. Windows: the process is put in a job object at once, which its
+    children join as they are created (the planner's spawned pool workers among them); `TerminateJobObject` ends them all.
+    Should the job not be made, `taskkill /T` ends the tree by its parent links while the head is alive.
+    """
+
+    def __init__(self, command: list[str], *, stdout, env: dict[str, str]):
+        own_session = os.name != "nt"
+        self.process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.STDOUT, env=env, start_new_session=own_session
+        )
+        self.job = None
+        if os.name == "nt":
+            job = _kernel32.CreateJobObjectW(None, None)
+            if job and _kernel32.AssignProcessToJobObject(job, int(self.process._handle)):
+                self.job = job
+            elif job:
+                _kernel32.CloseHandle(job)
+
+    def kill(self) -> None:
+        """End the process and everything it started (it may still be alive)."""
+        if os.name == "nt":
+            if self.process.poll() is None:  # only while the head lives: its pid is not yet free for another process
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(self.process.pid)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=KILL_WAIT_SECONDS, check=False,
+                )  # fmt: skip
+            self.end_rest()
+            if self.process.poll() is None:
+                self.process.kill()
+        else:
+            self.end_rest()
+
+    def end_rest(self) -> None:
+        """End what is left of the tree: after a slot finished, a process one of its tests left behind."""
+        if os.name == "nt":
+            if self.job is not None:
+                _kernel32.TerminateJobObject(self.job, 1)
+        else:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):  # nothing left in the group
+                pass
+
+    def close(self) -> None:
+        if self.job is not None:
+            _kernel32.CloseHandle(self.job)
+            self.job = None
+
+
+def running_test(progress: Path, now: float) -> str:
+    """What a slot was running, from its plugin's file: the test and the seconds since it started."""
+    try:
+        started, nodeid = progress.read_text(encoding="utf-8").strip().split("\t", 1)
+        seconds = now - float(started)
+    except (OSError, ValueError):
+        return "no test started yet (collection or the session's start)"
+    return f"{nodeid.split('::')[0]} ({nodeid}), running for {seconds:.0f} s"
 
 
 def slot_numbers(shard: int, shards: int, procs: int) -> list[int]:
@@ -82,30 +171,51 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
 
     running = []
+    plugin_path = os.pathsep.join(filter(None, [str(PLUGIN_FOLDER), os.environ.get("PYTHONPATH")]))
     for slot in slots:
         folder = args.out / f"slot-{slot}"
         folder.mkdir(parents=True, exist_ok=True)
         command = [
-            sys.executable, "-m", "pytest", *extra, "--shard", f"{slot}/{total}",
+            sys.executable, "-m", "pytest", "-p", "slot_progress", *extra, "--shard", f"{slot}/{total}",
             "--junitxml", str(folder / "junit.xml"), "--shard-report", str(folder / "shard.json"),
             "--record-durations", str(folder / "durations.json"),
         ]  # fmt: skip
         log = (folder / "pytest.log").open("w", encoding="utf-8")
+        progress = (folder / "running.txt").resolve()  # absolute: a test may change the directory
+        progress.unlink(missing_ok=True)
         # each pytest process holds one slot of the runner, so a budgeted run in it takes its part of the memory net (tests/conftest.py)
-        env = {**os.environ, SLOTS_VARIABLE: str(args.procs)}
-        running.append((slot, folder, log, subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)))
+        env = {**os.environ, SLOTS_VARIABLE: str(args.procs), PROGRESS_VARIABLE: str(progress), "PYTHONPATH": plugin_path}
+        running.append((slot, folder, log, Tree(command, stdout=log, env=env)))
 
     deadline = time.monotonic() + args.timeout * 60
     codes = {}
-    for slot, _, _, process in running:
+    try:
+        for slot, _, _, tree in running:
+            tree.process.wait(timeout=max(1.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        now = time.time()
+        for slot, folder, _, tree in running:
+            if tree.process.poll() is None:
+                print(
+                    f"::error::slot {slot}/{total} killed at the {args.timeout:g}-minute timeout, with every process it started;"
+                    f" it was running {running_test((folder / 'running.txt').resolve(), now)}",
+                    flush=True,
+                )
+                codes[slot] = KILLED
+                tree.kill()
+    except BaseException:  # an interrupt: no slot outlives the shard
+        for _, _, _, tree in running:
+            tree.kill()
+        raise
+    for slot, _, log, tree in running:
         try:
-            codes[slot] = process.wait(timeout=max(1.0, deadline - time.monotonic()))
+            code = tree.process.wait(timeout=KILL_WAIT_SECONDS)
         except subprocess.TimeoutExpired:
-            for _, _, _, other in running:
-                other.kill()
-            codes[slot] = -1
-    for _, _, log, process in running:
-        process.wait()
+            print(f"::error::slot {slot}/{total} had not ended {KILL_WAIT_SECONDS:g} s after its kill; the shard goes on without it", flush=True)
+            code = KILLED
+        codes.setdefault(slot, code)
+        tree.end_rest()
+        tree.close()
         log.close()
 
     ok = True
