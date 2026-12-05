@@ -127,7 +127,7 @@ def test_count_words_and_two_named_mods_of_one_side():
     assert _junk_count_words("suffix", 3) == "three unwanted suffixes"
     pair = "an unwanted prefix that is A and another that is B"
     assert _joined_said("three unwanted prefixes", pair) == "three unwanted prefixes, two of the unwanted prefixes being A and B"
-    assert _joined_said("no free suffix", pair) == "no free suffix and an unwanted prefix that is A and another that is B"
+    assert _joined_said("no free suffix", pair) == "an unwanted prefix that is A and another that is B, and no free suffix"  # what it lacks last (#1800)
     assert _joined_said("", pair) == pair
 
 

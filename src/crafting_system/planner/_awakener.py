@@ -285,6 +285,8 @@ def donor_limits(donors: Sequence[Donor], stand_in: float) -> tuple[Limit, ...]:
                 "The plan costs at least what it says less the stand-ins, plus the price of each influenced Normal base it buys.",
             )
         )
+    if not donors:  # no orb is in the plan: the left-out orbs say why (`no_donor_limit`); no second item is made or left undrawn (#1005)
+        return tuple(found)
     found += [
         Limit(
             CONSUMES,

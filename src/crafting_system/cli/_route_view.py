@@ -82,7 +82,7 @@ from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity, Side
+from crafting_system.items import ExplicitMod, Item, Rarity, Side
 from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
 from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
@@ -252,6 +252,15 @@ def _group_letter(index: int) -> str:
 
 def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
+
+
+def has_then_lacks(parts: list[str]) -> str:
+    """A row's conditions joined as a player reads them: what the item has first, then what it lacks, each lack with its own "no" ("+(13-14)%
+    chance to Suppress Spell Damage · T1, all three prefixes full and no (25-30)% increased Movement Speed · T1"). A lack said first read as
+    the negation of the whole list, "no A, B and C" as "no A, no B and no C" (#1800, R24 step 6, a strict reader's NO)."""
+    lacks = [part for part in parts if part.startswith(("no ", "none of "))]
+    ordered = [part for part in parts if part not in lacks] + lacks
+    return _and(ordered)
 
 
 def loss_figures(step, edge) -> tuple[float, ...]:
@@ -599,6 +608,13 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
 _TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
+# what the plan guarantees on every item a step is used on, where the action needs it (#1718: readers took R13's Fracturing Orb and R11's bench
+# craft for illegal steps, though no item the plan sends there breaks the rule)
+FRACTURING_ORB = "Fracturing Orb"
+FRACTURE_MIN_MODS = 4  # claim fracturing_orb.needs_four_mods, as the step's own words above say it (no concrete action is read outside `actions`)
+FRACTURE_MET = "Every item that comes here holds {held} mods (the orb needs at least {need}) and no fractured mod."
+BENCH_JOINED = "; every item that comes here has a free one."
+ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix for the mod it adds."
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
@@ -616,6 +632,29 @@ def _uses_words(text: str) -> str:
         unit = "use" if lead and lead.group(0) == "≈ 1" else "uses"
         text = f"{lead.group(0)} {unit} on average{text[lead.end():]}" if lead else text
     return text
+
+
+# the item's imprint in a list's words (#2073 point 3: "an imprint of the item kept" stood on 86 lines of R17's page, defined nowhere); the
+# legend says once what it is and what restoring does (`_View.imprint_lines`)
+IMPRINT_SAVED = "an imprint saved"
+IMPRINT_HOLDS = "an imprint that holds "
+IMPRINT_LEGEND = (
+    "In the lists, \"an imprint saved\" means the item has an imprint: a copy of the item as it was at {made}. \"An imprint that "
+    "holds X\" names a wanted mod that copy holds; \"no imprint that holds X\" fits an item with no imprint and one whose imprint lacks X; "
+    "\"no imprint saved\" an item that has none. {restore} brings the item back to that copy, whatever happened to it since, and uses the "
+    "imprint up."
+)
+
+
+def _one_imprint(parts: list[str]) -> list[str]:
+    """A row's conditions with what the one imprint holds said once: "an imprint that holds A, B and C", never "an imprint that holds A, an
+    imprint that holds B and an imprint that holds C", which read as three imprints (#2073 point 3, crafter on R17)."""
+    held = [part.removeprefix(IMPRINT_HOLDS) for part in parts if part.startswith(IMPRINT_HOLDS)]
+    if len(held) < 2:
+        return parts
+    at = next(n for n, part in enumerate(parts) if part.startswith(IMPRINT_HOLDS))
+    rest = [part for part in parts if not part.startswith(IMPRINT_HOLDS)]
+    return [*rest[:at], IMPRINT_HOLDS + _and(held), *rest[at:]]
 
 
 def _steps_list(rows: list[int]) -> str:
@@ -901,10 +940,22 @@ def _player_source(words: str) -> str:
     return words
 
 
+_LACKS = re.compile(r"(?:^|, | and )(?=no |none of )")  # where a row's lacks begin: `has_then_lacks` says them last
+
+
 def _joined_said(said: str, named: str) -> str:
     """A row's words with what parts it (`_View._split_by_mods`): "... and an unwanted prefix that is A or B"; where the row already counts
     the unwanted mods of that side, the named one is one of them: "an unwanted prefix, the unwanted prefix being A", "two unwanted
-    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three)."""
+    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three). What the
+    row's items lack stays last, after what they have and the mod named (`has_then_lacks`): "no A and an unwanted prefix that is B" read as
+    two negations (#1800, checker)."""
+    lacks = _LACKS.search(said)
+    if lacks is not None and named:
+        has, lacked = said[: lacks.start()], said[lacks.end() :]
+        commas = [m.start() for m in re.finditer(", ", has) if has.count("(", 0, m.start()) == has.count(")", 0, m.start())]
+        if commas:  # what the item has, said alone: "A and B" (a comma inside a part's brackets is the part's own), the mod named then joined
+            has = f"{has[: commas[-1]]} and {has[commas[-1] + 2 :]}"
+        return f"{_joined_said(has, named)}, and {lacked}"
     if not said:
         return named
     pair = re.fullmatch(r"an unwanted (prefix|suffix) that is (.*) and another that is (.*)", named)
@@ -918,7 +969,7 @@ def _joined_said(said: str, named: str) -> str:
     side, names = found.group(1), found.group(2)
     wanted = named[: found.start()].removesuffix(" and ")
     head = f"{said} and {wanted}" if wanted else said
-    if re.search(rf"\b(?:an|exactly one) unwanted {side}\b", said):
+    if re.search(rf"\b(?:an|exactly one|at most one) unwanted {side}\b", said):  # "at most one" holding the named one holds it alone (#1768)
         return f"{head}, the unwanted {side} being {names}"
     if re.search(rf"\b(?:two|three|\d+) unwanted {side}es\b", said):
         return f"{head}, one of the unwanted {side}es being {names}"
@@ -1485,9 +1536,9 @@ class _View:
         if kind == "crafted":
             return f"{self._mod(key[1])} · crafted"
         if kind == "imprint":
-            return "an imprint of the item kept"
+            return IMPRINT_SAVED
         if kind == "imprinted":
-            return f"an imprint that holds {self.leaf_text(key[1])}"
+            return f"{IMPRINT_HOLDS}{self.leaf_text(key[1])}"
         if kind == "group":  # a k-of-n group of the target met (#1526): "one of Fire Resistance / Cold Resistance / Lightning Resistance · T2 or better"
             k, members = key[1]
             names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
@@ -1521,7 +1572,7 @@ class _View:
         for entry in state.fractured:
             traits[("fractured", self._fractured_text(entry))] = 1
         traits[("rarity", state.flags.rarity.value)] = 1
-        if self.plan_imprints:  # an imprint of the item kept: what a Restore brings back (R17, H63's key)
+        if self.plan_imprints:  # an imprint saved: what a Restore brings back (R17, H63's key)
             traits[("imprint", "")] = int(bool(state.imprints))
             for i in range(len(state.status)):  # what the imprint would bring back: a wanted mod it holds (a player knows what he imprinted)
                 traits[("imprinted", i)] = int(any(kept.status[i] is Status.PASSING for kept in state.imprints))
@@ -1713,7 +1764,8 @@ class _View:
         return {
             (slot.side.value, slot.kind.split("%")[0].split("@")[0])
             for slot in state.slots
-            if not slot.crafted and slot.kind and not slot.kind.startswith(("$", "^", "=")) and not self._veiled(slot.kind)
+            if not slot.crafted and slot.kind and not slot.kind.startswith(("^", "=")) and not self._veiled(slot.kind)
+            and (not slot.kind.startswith("$") or slot.kind.split("%")[0].split("@")[0][1:] in self.data.mods)
             and all(status is Status.ABSENT for status in slot.contribution)
         }
 
@@ -1872,7 +1924,15 @@ class _View:
         """The mods of the family types `kinds` on `side`, each by its short name ("Accuracy Rating"), as a player reads them on the item."""
         domain = self.data.base_items[self.ab.base_id].domain
         found: list[str] = []
+        told = [kind for kind in kinds if kind.startswith("$")]  # mods the plan tells apart by themselves: named by their own texts
+        if told:
+            named = self._told_names(told)
+            if not named:
+                return []
+            found.extend(named)
         for kind in sorted(kinds):
+            if kind.startswith("$"):
+                continue
             kinds_of = getattr(self.ab, "_kinds", None)  # a family type ("~n") by its families; a family the plan tells apart by name by its own
             if kind.startswith("~") and kinds_of is None:
                 return []
@@ -1896,6 +1956,46 @@ class _View:
             if not named:
                 return []
         return list(dict.fromkeys(found))
+
+    def _told_names(self, kinds: list[str]) -> list[str]:
+        """The texts of the mods the kinds `kinds` ("$" + mod id: a mod the plan tells apart by itself, a Harvest swap's or a reroll's, or the
+        first mod of a group of influence mods, `abstraction._kinds._influence_groups`, standing for every mod of the group) stand for, as the
+        item shows them (#1768). The tiers of one ladder that lie next to each other are one line with their whole span ("+(6-17)% to Fire
+        Resistance" for its first two tiers); tiers apart on the ladder stay apart, so no line spans a tier none of the kinds stands for."""
+        groups = self.ab._kinds._influence_groups() if getattr(self.ab, "_kinds", None) is not None else {}
+        held: list = []
+        for kind in kinds:
+            first = self.data.mods.get(kind[1:])
+            if first is None:
+                return []
+            members = [self.data.mods[mod_id] for mod_id, head in groups.items() if head == first.id and mod_id in self.data.mods] or [first]
+            held.extend(mod for mod in members if mod not in held)
+        shape = lambda mod: re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod))  # noqa: E731
+        spawning = getattr(self.reader, "tiers", None)
+        found: list[str] = []
+        for hashed in dict.fromkeys(shape(mod) for mod in held):
+            mine = [mod for mod in held if shape(mod) == hashed]
+            families = set().union(*(set(mod.families) for mod in mine))
+            # the ladder: every mod of the same text and family on that side, in the game's tier order (its required level)
+            ladder = sorted(
+                (
+                    mod for mod in self.data.mods.values()
+                    if mod.generation_type == mine[0].generation_type and families & set(mod.families) and shape(mod) == hashed
+                    and (mod in mine or spawning is None or mod.id in spawning)  # a mod this base rolls, as the "~" names read it (#2125)
+                ),
+                key=lambda mod: (mod.required_level, mod.id),
+            )
+            at = sorted(ladder.index(mod) for mod in mine if mod in ladder)
+            runs: list[list] = []
+            for n in at:
+                if runs and n == runs[-1][-1] + 1:
+                    runs[-1].append(n)
+                else:
+                    runs.append([n])
+            for run in runs:
+                texts = [mod_text(ladder[n]) for n in run]
+                found.append((_spanned(texts) if len(texts) > 1 else texts[0]) or hashed)
+        return found
 
     def _type_families(self, side: Side, kind: str) -> list[str]:
         """The families of the family type `kind` ("~n"): in the pool of an item without influence, else in the pool of the influences an
@@ -1955,7 +2055,7 @@ class _View:
         stages = []
         for key, share, rare, mask, split in found:
             words = self._stage_words([(units[u], v) for u, v in zip(varying, key)])
-            said = [self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split]
+            said = _one_imprint([self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split])
             # a stage none of whose items holds X fractured, where other stages of the step part on it, says so: R04 step 4's Group F
             # read "with Projectiles Pierce ..." and sent the item to the Fracturing Orb, while Groups B and E parted on the Pierce
             # fractured, so a player holding a fractured Pierce read "go to step 3" and was refused (#1955)
@@ -2090,9 +2190,9 @@ class _View:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
-        parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
+        parts = _one_imprint(list(dict.fromkeys(parts)))  # a condition said once (#1747: "a lower tier of Armour" twice)
         parts = self._lower_in_row(parts, states)
-        return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+        return has_then_lacks(parts)
 
     def _absent_said(self, index: int, states: list) -> bool:
         """Whether a row may say "no X mod of any roll" of leaf `index`: none of its items meets it at any roll, and the leaf is no member of a
@@ -3618,10 +3718,16 @@ class _View:
             twins = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other != at and theirs and each == card and place != where]
             if not twins:
                 continue
-            others = set().union(*(self._junk_types(state) for theirs in twins for state in theirs))
+            # the list is read from the top: an item a row above took is no twin of this row's sign (#1768: an amulet with both Fire and
+            # Cold Resistance goes by the Fire row, so the Cold row's card names Cold Resistance all the same)
+            below = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other > at and theirs and each == card and place != where]
+            others = set().union(*(self._junk_types(state) for theirs in below for state in theirs))
             held = [self._junk_types(state) for state in states]
             for side, field in (("prefix", "prefixes"), ("suffix", "suffixes")):
                 kinds = {kind for each in held for own, kind in each if own == side} - {kind for own, kind in others if own == side}
+                # the sign is what the row names: a mod its items hold that the row does not name is no sign (#1768: with only the rows below
+                # read, the last row's other unwanted mods are left too, and a card must not name them)
+                kinds = {kind for kind in kinds if (single := self._type_names(Side(side), {kind})) and all(name in words for name in single)}
                 if not kinds or not all(any((side, kind) in each for kind in kinds) for each in held):
                     continue
                 names = self._type_names(Side(side), kinds)
@@ -3763,6 +3869,25 @@ class _View:
             self.__dict__["_lower_lines"] = lines
         return self.__dict__["_lower_lines"]
 
+    def imprint_lines(self) -> list[str]:
+        """The legend's line on the item's imprint where the plan's lists read it (`plan_imprints`) and the item keeps one imprint: what "an
+        imprint saved" is, at which steps it is made, and what the restore does (#2073 point 3: R17's "an imprint of the item kept" stood on
+        86 lines, defined nowhere). Empty otherwise."""
+        if not self.plan_imprints:
+            return []
+        made, restore = [], []
+        for step in self.flow.steps:
+            if step.action is None or step.action.label in (RESTART, DRAW_LABEL):
+                continue
+            move = self.plan.offer_of(step.action).offer.action.imprint_move()
+            if move is not None:
+                (restore if move.restore else made).append(step.number + 1)
+        steps = lambda numbers: f" (step {numbers[0]})" if len(numbers) == 1 else f" (one of steps {_and([str(n) for n in numbers], 'or')})" if numbers else ""  # noqa: E731
+        line = IMPRINT_LEGEND.format(made=f"the imprint{steps(sorted(set(made)))}", restore=f"The restore{steps(sorted(set(restore)))}")
+        if not self._one_imprint_held():  # several imprints held: the steps' titles number them, and a restore brings back the one it names
+            line = line.replace("an imprint: a copy", "an imprint (or several, numbered by the steps that make them): a copy")
+        return [line]
+
     def tagged_mods(self) -> list[str]:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
         on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
@@ -3771,7 +3896,8 @@ class _View:
             return self.__dict__["_tagged_mods"]
         kinds = {slot.kind or "" for step in self.flow.steps for state in step.states for slot in state.slots}
         tags: set[str] = {tag for kind in kinds for tag in kind_tags(kind)}  # every step's: an attack mod in one and a caster mod in another (checker)
-        lines = self.__dict__["_tagged_mods"] = []
+        # the legend's line on the item's imprint, said once on the page (#2073 point 3); the legend reads these lines (`_route_player.player_top`)
+        lines = self.__dict__["_tagged_mods"] = self.imprint_lines()
         if not tags:
             return lines
         from crafting_system.actions import drawable_mod_ids
@@ -3937,11 +4063,39 @@ class _View:
         found = [[kind[0], kind[1], kind[2], part, math.fsum(landing.get(state, (0.0, None))[0] for state in part), kind[5]] for part in parts.values()]
         return sorted(found, key=lambda each: -each[4])
 
+    def finished_start(self) -> Item:
+        """The start item with the fractured mods every finished item holds and it does not: what the goal card ("What you are making") and the
+        finished card draw the target on. `card_of_target` marks a wanted mod "fractured" where the item it is given holds it fractured (its
+        fractured-start rule, #895); a mod the route fractures itself (R04's Pierce, by the Fracturing Orb) is held fractured by every finished
+        item, and the goal card drew it plain (#1800, t1718's read of R04). A fractured mod only some finished items hold is no fact of the
+        finished item and is not added; one the plan holds by a family type, not by its mod, has no text to add."""
+        if "_finished_start" in self.__dict__:
+            return self.__dict__["_finished_start"]
+        finished = [state for step in self.flow.steps for edge in step.edges if edge.kind == "goal" for state in edge.states]
+        start = self.start_item
+        common = set.intersection(*(set(state.fractured) for state in finished)) if finished else set()
+        held = {mod.mod_id for mod in start.fractured_mods}
+        added = []
+        leaves = self.ab.goal.leaves
+        for entry in sorted(common, key=lambda entry: (entry.mod_id, entry.contribution)):
+            mod = self.data.mods.get(entry.mod_id)
+            met = [i for i, status in enumerate(entry.contribution) if status is Status.PASSING]
+            # only a leaf that asks this one mod: a fractured mod of a family the plan holds by name keeps one id for the family (`_kinds`),
+            # which is no tier a player holds (R12's fractured Lightning Resistance T7 read as T8 by its first id), so it is not drawn
+            if mod is None or entry.mod_id in held or not met or any(leaves[i].mod_ids != frozenset({entry.mod_id}) for i in met):
+                continue
+            added.append(ExplicitMod(entry.mod_id, tuple(stat.max for stat in mod.stats), fractured=True))
+            held.add(entry.mod_id)
+        # an unopened listing holds no mod (#640): the card reads only the mods held fractured, never whether the item was opened
+        found = replace(start, mods=(*start.mods, *added), unopened=False) if added else start
+        self.__dict__["_finished_start"] = found
+        return found
+
     def finished_card(self) -> ItemCard:
         """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
         if "_finished_card" not in self.__dict__:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked)
+            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked)
         return self.__dict__["_finished_card"]
 
     def finished_or(self, card: ItemCard | None) -> ItemCard:
@@ -4017,7 +4171,8 @@ class _View:
             if adds.crafted and adds.named and len(adds.named) == 1:
                 mod_id = next(iter(adds.named))
                 side = self.data.mods[mod_id].generation_type if mod_id in self.data.mods else "slot"
-                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}.")
+                room = side in ("prefix", "suffix") and self._all_free(step, 0 if side == "prefix" else 1)
+                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}" + (BENCH_JOINED if room else "."))
         move = priced.offer.action.imprint_move() if priced.offer.action is not None else None
         if move is not None and self._one_imprint_held():  # one imprint held (#2119): the joined step and the restore say what the imprint is
             lines.append(IMPRINT_RESTORE_DOES if move.restore else IMPRINT_DOES)
@@ -4028,7 +4183,33 @@ class _View:
                     lines.append("On every item that comes here the suffixes are full, so it adds a prefix.")
                 elif all(slots[0] == 0 and slots[1] > 0 for slots in free):
                     lines.append("On every item that comes here the prefixes are full, so it adds a suffix.")
+                elif label != "Regal Orb" and all(sum(slots) > 0 for slots in free):  # the orb's need, met on every item (#1718: readers doubted it was)
+                    lines.append(ROOM_FOR_ONE)
+        lines += self.guaranteed_lines(step, priced)
         return lines
+
+    def guaranteed_lines(self, step: Step, priced) -> list[str]:
+        """What the plan guarantees on every item that comes to `step`, where the step's action needs it and a player may doubt it: the mods a
+        Fracturing Orb needs (at least 4, none fractured) by the count the items hold (#1718: readers called R13's and R04's Fracturing Orb
+        steps illegal as written, though the plan only sends items that meet the rule; a bench craft's free slot is said on its own line,
+        `BENCH_JOINED`, and an added mod's room by `ROOM_FOR_ONE`). Empty where the items are not known mod by mod or the rule does not hold
+        on all of them."""
+        states = list(step.states)
+        if not states or not self.reader.tracked:
+            return []
+        if priced.label == FRACTURING_ORB:
+            counts = [len(state.slots) + len(state.fractured) for state in states]
+            if min(counts) >= FRACTURE_MIN_MODS and not any(state.fractured for state in states):
+                low, high = min(counts), max(counts)
+                held = f"{low}" if low == high else f"{low} to {high}"
+                return [FRACTURE_MET.format(held=held, need=FRACTURE_MIN_MODS)]
+            return []
+        return []
+
+    def _all_free(self, step: Step, at: int) -> bool:
+        """Whether every item that comes to `step` has a free slot on side `at` (0 prefix, 1 suffix), known mod by mod (`_free_slots`)."""
+        free = [self._free_slots(state) for state in step.states]
+        return bool(free) and all(slots is not None and slots[at] > 0 for slots in free)
 
     def _leaf_mod_ids(self) -> list[frozenset[str]]:
         found = self.__dict__.get("_leaf_ids")
@@ -4924,7 +5105,7 @@ class _View:
             for title, group in grouped(limits)
         )
         asked = getattr(plan, "asked_target", plan.target)  # the target as asked, its quality and implicit wishes with it (#1234)
-        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
+        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
 
 
 def _leaf_count(node) -> int:
