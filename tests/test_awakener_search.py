@@ -366,3 +366,44 @@ def test_in_a_round_of_a_counted_run_the_donors_share_the_round_s_states_and_its
     donor_asks, (target_states, spent) = asked[:-1], asked[-1]
     assert donor_asks and all(states is not None and states <= share for states, _ in donor_asks)
     assert 0 < spent < share and target_states == share - spent  # the donors spent on the run's account, the round's search has the rest
+
+
+def test_an_orb_left_out_for_want_of_a_donor_plan_leaves_the_target_as_if_it_had_never_been_offered():
+    """#1005: on a Crusader ring that wants the curse suffix, the Shaper orb whose donor carries the Shaper curse (weight 0: no Chaos Orb rolls
+    it, and a Chaos Orb does nothing to the donor's Normal base) has no donor plan and is left out. Its plan is then the plan without the orb:
+    the same value, states that do not tell the influence mods apart (an orb left out reads nothing of them; kept, it multiplied the labels of
+    every draw and ran a generated Sceptre out of memory inside the first kernel), and only the limit that says why the orb is not offered."""
+    import datetime
+
+    from crafting_system.cli import make_plan
+    from crafting_system.prices.price_file import PriceEntry, PriceFile, Provenance
+    from crafting_system.targets import parse_target
+
+    from influence_support import INFLUENCE_DATA
+
+    data = dataclasses.replace(DATA, mods={**DATA.mods, **{k: m for k, m in INFLUENCE_DATA.mods.items() if m.domain == "crafted"}})
+    values = [min(stat.min, stat.max) for stat in data.mods[PLAIN_P1].stats]
+    text = (
+        f"base: {RING}\nitem_level: {LEVEL}\ninfluence: [crusader]\nrequirements:\n- family: ContractRingCurse\n  min_tier: any\n"
+        f"start_item:\n  rarity: rare\n  mods:\n    - mod: {PLAIN_P1}\n      values: {values}\nstart: bought\n"
+    )
+    entries = {
+        name: PriceEntry(cost, "poe.ninja", None, None, Provenance("ninja-exchange", "Test", "2026-11-16", 1.0)) for name, (_, cost) in PLANNER_PRICES.items()
+    }
+    prices = PriceFile("Test", datetime.datetime(2026, 11, 16, tzinfo=datetime.UTC), 300.0, entries)
+    plans = {
+        methods: make_plan(data, dataclasses.replace(parse_target(text, data, source="<ring>"), actions=methods), prices, start_price=RESTART_PRICE, with_risk=False)
+        for methods in (("awakeners-orb", "chaos-orb"), ("chaos-orb",))
+    }
+    with_orb, without = plans[("awakeners-orb", "chaos-orb")], plans[("chaos-orb",)]
+    assert [offer.label for offer in with_orb.offers] == [offer.label for offer in without.offers] == ["Chaos Orb", "restart"]
+    assert not with_orb.abstraction.tells_influenced and not without.abstraction.tells_influenced
+    assert with_orb.start == without.start
+    assert with_orb.solution.values[with_orb.start] == pytest.approx(without.solution.values[without.start], rel=TOLERANCE)
+    said = [limit.what for limit in with_orb.limits if "Awakener" in limit.what or "second item" in limit.what]
+    assert said == ["An Awakener's Orb is not offered"]
+
+
+def test_with_no_donor_kept_the_plan_says_nothing_of_second_items():
+    """`donor_limits` with no donor (#1005): no orb is in the plan, so no limit speaks of second items; the left-out orbs say why themselves."""
+    assert donor_limits((), 1.0) == ()
