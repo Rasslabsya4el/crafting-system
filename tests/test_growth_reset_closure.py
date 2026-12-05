@@ -99,7 +99,7 @@ def test_a_reroll_that_guarantees_a_tag_is_no_plain_reroll():
     table.start_rarity, table.rebuy = RARE, 40.0
     reforge = table.entries[0]
     declared = SimpleNamespace(named=frozenset(), crafted=False, draws=True, fractures=False, tag="life", veils=False)
-    action = SimpleNamespace(adds=lambda *_: declared, reads=lambda *_: SimpleNamespace(needs_veiled=False, needs_crafted=False, families=()), imprint_move=lambda: None)
+    action = SimpleNamespace(adds=lambda *_: declared, reads=lambda *_: SimpleNamespace(needs_veiled=False, needs_crafted=False, families=()), imprint_move=lambda: None, inputs=lambda *_: ())
     table.data = SimpleNamespace(mods={})
     table._read_declarations(reforge, SimpleNamespace(offer=SimpleNamespace(action=action)), None)
     assert reforge.forces and _names(table, table.plain_reroll()) == {"chaos"}
