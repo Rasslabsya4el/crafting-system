@@ -81,7 +81,12 @@ ROUTES = ROOT / "examples" / "routes"
 # R05 is played on its mods alone (#1289): its reference target asks the 20% Intrinsic quality of the guide's step 3 and its route applies the
 # catalysts, and the naive crafter judges no quality (`naive_crafter/world.py`). The frozen pair is the target without the quality block and the
 # route without the catalyst rule; `test_the_frozen_r05_route_is_the_examples_without_its_catalyst_rule` holds the route to the example's.
-MODS_ALONE = {"r05-strength-ring": (ROOT / "tests" / "real_targets" / "r05-strength-ring-mods.yaml", ROOT / "tests" / "real_routes" / "r05-strength-ring-mods.yaml")}
+# R13 likewise since its target asks the 16% Abrasive quality of the guide's picture (#1301): its route applies no catalyst, so only its target is
+# frozen, in a folder of its own under its own stem, by which the naive crafter finds its start's price key (`tests/reconcile/expected_keys.txt`).
+MODS_ALONE = {
+    "r05-strength-ring": (ROOT / "tests" / "real_targets" / "r05-strength-ring-mods.yaml", ROOT / "tests" / "real_routes" / "r05-strength-ring-mods.yaml"),
+    "r13-life-resist-belt": (ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml", ROUTES / "r13-life-resist-belt.yaml"),
+}
 
 
 def target_file(stem: str) -> Path:
@@ -98,6 +103,13 @@ def test_the_frozen_r05_route_is_the_examples_without_its_catalyst_rule():
     assert frozen == [rule for rule in example if not rule["do"].endswith("Catalyst")] and len(frozen) == len(example) - 1
     target = yaml.safe_load((TARGETS / "r05-strength-ring.yaml").read_text(encoding="utf-8"))
     assert {**target, "quality": None} == {**yaml.safe_load(target_file("r05-strength-ring").read_text(encoding="utf-8")), "quality": None}
+
+
+def test_the_frozen_r13_target_is_the_examples_without_its_quality():
+    example = yaml.safe_load((TARGETS / "r13-life-resist-belt.yaml").read_text(encoding="utf-8"))
+    frozen = yaml.safe_load(target_file("r13-life-resist-belt").read_text(encoding="utf-8"))
+    assert example["quality"] == {"type": "abrasive", "min_percent": 16} and "quality" not in frozen
+    assert {**example, "quality": None} == {**frozen, "quality": None}
 
 #            route id: (target and route file stem, plays in this file's run)
 COVERED = {
