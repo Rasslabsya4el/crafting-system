@@ -73,6 +73,7 @@ from ._limits import (
 from ._offers import (
     RESTART,
     BuyStartItem,
+    WipeToStart,
     DroppedOffer,
     Offer,
     OfferSet,
@@ -197,6 +198,7 @@ __all__ = [
     "stopped_figure",
     "Approximation",
     "BuyStartItem",
+    "WipeToStart",
     "ConsideredStart",
     "DroppedOffer",
     "Limit",

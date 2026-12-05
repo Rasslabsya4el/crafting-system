@@ -94,6 +94,7 @@ from crafting_system.targets import KOfN, Target, plain_base_names
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
+from crafting_system.planner import WipeToStart
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
 from ._interval import IntervalAnswer
@@ -170,6 +171,7 @@ REACHED_FROM = "Reached from"  # the rows that lead to a row the row above does 
 DOES, COST = "What it does", "Cost"  # the player's fields a start over in two orbs adds its second orb to (#1885)
 SECOND_ORB = ", the second orb of the start over of step "  # the title of the row of a start over's second orb, before its senders (#1885)
 START_OVER = "Start over on the same item"  # a wipe that takes the item back to the start (OR-42; the words of #1595, #1600)
+WIPE_WORDS = "Orb of Scouring, back to the start item"  # the restart of a given start, which wipes the same item (OR-42, #1691)
 
 # --- the model of the page -------------------------------------------------------------------------------
 
@@ -1355,6 +1357,8 @@ class _View:
                 return f"every mod asked, then {finish_title(self.finishing[0])}", False
             return "the target", False
         if edge.kind == "failure" and step.action is not None and step.action.label == RESTART:
+            if self.wiped():
+                return "the same item, back to the start item", False
             again = "made again at the vendor" if self.first is not None else "made again" if self.plan.start_price.made is not None else "bought again"
             return f"the start item {again}", False
         if edge.kind == "again":  # the item a use leaves in the step, told from those it sends on to another step (R14 step 9's Exalted Orb)
@@ -2354,8 +2358,17 @@ class _View:
                 lines.append(Line(text) if edge.kind in ("goal", "again") else self.link(text, edge.to + 1))
         return lines
 
+    def wiped(self) -> bool:
+        """Whether the plan's restart wipes the same item (one Orb of Scouring, the restart of a given start: OR-42, #1691), not a new one."""
+        found = self.__dict__.get("_wiped")
+        if found is None:
+            found = self.__dict__["_wiped"] = any(priced.label == RESTART and isinstance(priced.offer.action, WipeToStart) for priced in self.plan.offers)
+        return found
+
     def lost_item(self) -> str:
         """What a use that sends the item to the restart does to it, in a player's words: the item is given up and a new one bought (#1602)."""
+        if self.wiped():
+            return f"the item is started over: {WIPE_WORDS}"
         again = "made at the vendor" if self.first is not None else "made" if self.plan.start_price.made is not None else "bought"
         return f"the item is given up: a new one is {again}"
 
@@ -2671,6 +2684,8 @@ class _View:
         return tuple(found)
 
     def cost_lines(self, action: Action, uses: float | None = None) -> list[str]:
+        if action.label == RESTART and self.wiped():  # the wipe's Orb of Scouring (#1691)
+            return priced_lines(self.data, self.plan.offer_of(action), self.supply() if uses is not None else None, uses)
         if action.label == RESTART:
             mark = self.plan.start_price.mark
             return [money(self.plan.start_price.chaos), *([mark] if mark else [])]  # OR-8: a thin market's price carries its mark
@@ -2782,6 +2797,8 @@ class _View:
         if over is not None:
             return over[0]
         if action.label == RESTART:
+            if self.wiped():
+                return f"{START_OVER}: {WIPE_WORDS}"
             if self.first is not None:
                 return "Restart: make the start item at the vendor again"
             if self.plan.start_price.made is not None:
@@ -3504,6 +3521,8 @@ class _View:
         if to == step.number:
             return "use it again", None
         if self._restarts_to(to):
+            if self.wiped():  # the restart wipes the same item (#1691)
+                return f"start over on the same item: step {to + 1}", to + 1
             return f"give the item up and start again: step {to + 1}", to + 1
         return f"go to step {to + 1}", to + 1
 
