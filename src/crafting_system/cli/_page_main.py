@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -39,11 +40,16 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
     parser.add_argument("plan", help="the file --save-plan wrote")
     parser.add_argument("--route", metavar="ROUTE.yaml", help="also draw this given route (the guide's) below the plan, as the plain command's --route does; the proof sentence then gives the plan's cost against it, and the goal card where the two costs differ. A route that names actions the saved plan was not offered is priced on the guide's own plan of them, made on the target as its file states it, as the benchmark judges it. Without it, a reference craft's target is compared with the figure its guide's route file records")
     parser.add_argument("--out", metavar="PAGE.html", help="where to write the page (default: beside the plan, named after the target)")
-    parser.add_argument("--recipe", metavar="DRAFT.json", help="route the short recipe at the top of the page as this draft says (a recipe file, as the recipe command reads it); without it the recipe is searched for")
-    parser.add_argument("--recipe-seconds", type=float, default=None, metavar="S", help="the short recipe search's time budget in seconds (default: the planner's, a setting of the machine)")
+    parser.add_argument("--recipe", metavar="DRAFT.json", help="route the short recipe at the top of the page as this draft says (a recipe file, as the recipe command reads it): the planner prices it and checks its rules, and the page says the routing is this file's; without it the recipe is searched for")
+    parser.add_argument("--recipe-seconds", type=float, default=None, metavar="S", help="the short recipe search's time budget in seconds (default: the planner's, 900 s, a setting of the machine): the search can add that much to the page's time; ignored with --recipe, which searches nothing")
     args = parser.parse_args(list(argv))
-    if args.recipe_seconds is not None and args.recipe_seconds < 0:
-        parser.error("--recipe-seconds must be 0 or more")
+    if args.recipe_seconds is not None and not (math.isfinite(args.recipe_seconds) and args.recipe_seconds >= 0):
+        parser.error("--recipe-seconds must be a number of seconds, 0 or more")
+    try:
+        draft = _draft(args.recipe)
+    except (ValueError, KeyError, TypeError, IndexError) as error:  # a --recipe file that is not JSON, or JSON that is no draft
+        print(f"Error: {args.recipe} is not a recipe draft (steps with id, action, catches, else, refused): {error}", file=sys.stderr)
+        return 1
     try:
         config = load_config(env)
         game = data if data is not None else load_game_data(cache_dir=config.cache_dir)
@@ -61,18 +67,13 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
         # no guide's route given: a reference craft's guide priced on the plan's model (#1584), else its recorded figure (#1596)
         beside = reference_beside(game, saved.plan, saved.target) if route is None else None
         recorded = reference_guide(game, saved.target) if route is None and beside is None else None
-        try:
-            draft = RecipeDraft.from_dict(json.loads(Path(args.recipe).read_text(encoding="utf-8"))) if args.recipe else None
-        except RecipeRefused as refused:  # a draft that says a thing no sign says: the page says there is no short recipe, and why
-            draft = refused
-        except (KeyError, TypeError, IndexError) as error:  # a JSON file that is no draft at all: one error line, as for a plan file
-            raise ValueError(f"{args.recipe} is not a recipe draft (steps with id, action, catches, else, refused): {error!r}") from error
-        recipe = page_recipe(saved, game, draft, seconds=args.recipe_seconds, memory_mb=_memory_mb(config))
+        recipe = page_recipe(saved, game, draft, seconds=args.recipe_seconds, memory_mb=_memory_mb(config),
+                             draft_name=Path(args.recipe).name if args.recipe else "")
         page = write_route_page(
             out, report, game, route=route, given=given, given_on=judged, buy_spec=spec, cache_dir=config.cache_dir,
             guide=recorded, guide_recorded=recorded is not None, beside=beside, recipe=recipe,
         )  # fmt: skip
-    except (DataError, PlanFileError, RouteError, PlanError, OSError, ValueError) as error:  # RouteError: a --route file that cannot be read; PlanError: the guide's own plan; ValueError: a --recipe file that is not JSON
+    except (DataError, PlanFileError, RouteError, PlanError, OSError) as error:  # RouteError: a --route file that cannot be read; PlanError: the guide's own plan
         print(f"Error: {error}", file=sys.stderr)
         return 1
     print(f"Route view written to {page}")
@@ -85,3 +86,14 @@ def _memory_mb(config) -> float:
     from crafting_system.config import MEMORY_SHARE_SETTING
 
     return default_memory_mb() if config.memory_limit_mb == MEMORY_SHARE_SETTING else config.memory_limit_mb
+
+
+def _draft(path: str | None) -> RecipeDraft | RecipeRefused | None:
+    """The draft file of `--recipe` as the recipe command reads it, None with no file; a draft that says a thing no sign says is its
+    refusal, which the page says as "no short recipe" (`page_recipe`)."""
+    if not path:
+        return None
+    try:
+        return RecipeDraft.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+    except RecipeRefused as refused:
+        return refused

@@ -12,15 +12,17 @@ from pathlib import Path
 import pytest
 from cli_support import price_file
 from items_support import DATA
-from test_cli_route_view import TWO_LEAVES
+from catalog_lists_support import FIXTURE_WORLD
+from route_view_support import assert_golden
+from test_cli_route_view import TWO_LEAVES, counted_in_states, run_command, stats_cache  # noqa: F401  (fixtures of the stored R12 page)
 
 from crafting_system.cli import main
 from crafting_system.cli._plan_file import save_plan
 from crafting_system.cli._report import build_report
-from crafting_system.cli._route_recipe import FULL_PLAN_TITLE, NO_RECIPE_TITLE, TRADE_WORDS, WHERE_FULL
+from crafting_system.cli._route_recipe import FULL_PLAN_TITLE, NO_RECIPE_TITLE, TRADE_WORDS, WHERE_FULL, drafted_words, recipe_view
 from crafting_system.cli._route_view import route_page
 from crafting_system.config import load_config
-from crafting_system.planner import NoShortRecipe, ShortRecipe, plan_target, recipe_beside
+from crafting_system.planner import NoShortRecipe, RecipeDraft, ShortRecipe, plan_target, recipe_beside
 from crafting_system.prices import PriceEntry
 from crafting_system.targets import buy_spec_of, parse_target, start_price_key
 
@@ -107,7 +109,7 @@ def test_a_draft_that_breaks_a_rule_gives_the_sentence_not_an_error(planned, tmp
     page = _written(planned, tmp_path, "--recipe", str(draft))
 
     assert f"<h2>{NO_RECIPE_TITLE}</h2>" in page
-    assert "No short recipe for this plan: the draft breaks a rule of the short recipe" in page
+    assert "No short recipe for this plan: the file you gave (bad.json) breaks a rule of the short recipe" in page
 
 
 def test_a_page_given_no_recipe_is_the_page_as_before(planned):
@@ -126,3 +128,67 @@ def test_a_file_that_is_no_draft_is_one_error_line(planned, tmp_path: Path, caps
 
     assert main(["page", str(path), "--out", str(tmp_path / "p.html"), "--recipe", str(draft)], data=DATA) == 1
     assert "is not a recipe draft" in capsys.readouterr().err
+
+
+# the routing the planner finds on the invented amulet, written as a person would hand it in (`RecipeDraft.to_dict`)
+GIVEN = {"start_step": 1, "steps": [
+    {"id": 1, "action": "The bought item's own mods", "catches": [{"when": [{"sign": "mod", "leaf": 0, "state": "pass"}], "next": 4}],
+     "else": {"do": "go", "next": 2}, "refused": None},
+    {"id": 2, "action": "Harvest Reforge Lightning", "catches": [{"when": [{"sign": "mod", "leaf": 0, "state": "pass"}], "next": 3}],
+     "else": {"do": "again"}, "refused": None},
+    {"id": 3, "action": "Harvest Swap Resistance Fire to Lightning", "catches": [], "else": {"do": "none"}, "refused": {"go": 2}},
+    {"id": 4, "action": "Harvest Swap Resistance Cold to Lightning", "catches": [], "else": {"do": "none"}, "refused": {"go": 2}},
+]}
+
+
+def _text(page: str) -> str:
+    """The page's text form: its markup taken out, one element to a line, as a reader of the text sees it."""
+    return re.sub(r"\n+", "\n", re.sub(r"<[^>]+>", "\n", page))
+
+
+def test_a_recipe_routed_by_a_given_file_says_so_on_the_page_and_in_its_text(planned, tmp_path: Path):
+    import json
+
+    plan, _ = planned
+    draft = tmp_path / "my-routing.json"
+    draft.write_text(json.dumps(GIVEN), encoding="utf-8")
+    recipe = recipe_beside(plan, RecipeDraft.from_dict(GIVEN))
+    assert isinstance(recipe, ShortRecipe)  # the planner prices the given routing and its rules pass
+
+    page = _written(planned, tmp_path, "--recipe", str(draft))
+    text = _text(page)
+
+    said = drafted_words("my-routing.json")
+    assert said == "Routed by the file you gave (my-routing.json): the planner priced this routing and checked its rules; it did not find it."
+    assert said in page and said in text.split("\n")
+    assert page.index("<h2>Short recipe:") < page.index(said) < page.index(f"Price: {recipe.mean:,.2f} c a craft")
+    assert drafted_words("") not in _written(planned, tmp_path)  # a recipe the search found carries no such line
+
+
+def test_a_given_file_dearer_than_the_cap_is_said_as_the_files_not_the_searchs(planned):
+    plan, _ = planned
+    too_dear = recipe_beside(plan, RecipeDraft.from_dict(GIVEN), max_over=0.0)  # the planner's answer: dearer than the cap
+    assert isinstance(too_dear, NoShortRecipe) and "the shortest recipe found costs" in too_dear.reason
+
+    view = recipe_view(too_dear, drafted_by="my-routing.json")
+
+    assert not view.found
+    assert "No short recipe for this plan: the routing of the file you gave (my-routing.json) costs" in view.lines[0]
+    assert "the shortest recipe found" not in view.lines[0]
+
+
+def test_a_page_given_no_recipe_is_the_stored_page_of_before(tmp_path, stats_cache):  # noqa: F811
+    """The plain command still draws its page with no recipe (#2196): it equals the R12 page recorded before #2094, byte for byte."""
+    code, out = run_command(tmp_path, cache=stats_cache)
+
+    assert code == 0
+    assert_golden("r12_fixture", (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8"), without=FIXTURE_WORLD)
+
+
+@pytest.mark.parametrize("seconds", ["nan", "inf", "-1"])
+def test_a_search_time_that_is_no_number_of_seconds_is_refused(planned, tmp_path: Path, seconds):
+    plan, target = planned
+    path = save_plan(tmp_path / "two.plan", plan, target, DATA, "two.yaml")
+
+    with pytest.raises(SystemExit):
+        main(["page", str(path), "--out", str(tmp_path / "p.html"), "--recipe-seconds", seconds], data=DATA)

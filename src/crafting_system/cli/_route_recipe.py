@@ -36,22 +36,39 @@ class RecipeView:
     lines: tuple[str, ...]
     searched: tuple[str, ...] = ()
     buy_url: str = ""  # the trade search of the start item, as the full plan's buy step links it (set by the page, `route_page`)
+    drafted_by: str = ""  # the name of the draft file a person gave (`--recipe`): the planner priced and checked its routing, it did not find it
 
 
-def recipe_view(recipe: ShortRecipe | NoShortRecipe, guide=None, proof: str = "") -> RecipeView:
+def drafted_words(name: str) -> str:
+    """The line a recipe routed by a given file carries, so that it never reads as one the planner found (#2094, #2199)."""
+    return f"Routed by the file you gave ({name}): the planner priced this routing and checked its rules; it did not find it."
+
+
+def recipe_view(recipe: ShortRecipe | NoShortRecipe, guide=None, proof: str = "", drafted_by: str = "") -> RecipeView:
     """The page's block of a planner's answer: a `ShortRecipe` in the recipe text's lines; a `NoShortRecipe` as its first sentence, the
-    full plan then being the plan to follow (the owner's answer of 2026-12-04: "no short recipe: show the full plan with a note")."""
+    full plan then being the plan to follow (the owner's answer of 2026-12-04: "no short recipe: show the full plan with a note").
+    `drafted_by` names the draft file a person gave: the answer then says the routing is that file's, not the planner's find."""
     if isinstance(recipe, NoShortRecipe):
-        first = no_recipe_text(NoShortRecipe(recipe.reason, recipe.plan_mean, recipe.rule, recipe.over_plan)).strip()
-        return RecipeView(False, (first.replace("Follow the full plan", "The full plan below is the plan to follow"),), tuple(recipe.searched))
-    return RecipeView(True, tuple(recipe_text(recipe, guide, proof).rstrip("\n").split("\n")))
+        reason = recipe.reason
+        if drafted_by:  # the planner's words of a too-dear or refused draft are its own search's ("the shortest recipe found costs")
+            reason = reason.replace("the shortest recipe found costs", f"the routing of the file you gave ({drafted_by}) costs", 1)
+            reason = reason.replace("the draft breaks a rule", f"the file you gave ({drafted_by}) breaks a rule", 1)
+        first = no_recipe_text(NoShortRecipe(reason, recipe.plan_mean, recipe.rule, recipe.over_plan)).strip()
+        return RecipeView(False, (first.replace("Follow the full plan", "The full plan below is the plan to follow"),), tuple(recipe.searched),
+                          drafted_by=drafted_by)
+    lines = recipe_text(recipe, guide, proof).rstrip("\n").split("\n")
+    if drafted_by:  # said right under the recipe's first line, before its price
+        lines[1:1] = [drafted_words(drafted_by)]
+    return RecipeView(True, tuple(lines), drafted_by=drafted_by)
 
 
 def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *, seconds: float | None = None,
-                memory_mb: float | None = None) -> RecipeView:
+                memory_mb: float | None = None, draft_name: str = "") -> RecipeView:
     """Ask the planner for the short recipe beside the saved plan (`recipe_beside`) and word it for the page, with the guide's route of a
     reference craft and the plan's proof sentence as the `recipe` command says them. `saved` is a loaded plan file (its plan and target);
-    `draft` the recipe's routing, None to search, or the refusal of a draft file that could not be read as one."""
+    `draft` the recipe's routing, None to search, or the refusal of a draft file that could not be read as one; `draft_name` the name of
+    the file a person gave it in (the page then says the routing is that file's)."""
+    drafted_by = (draft_name or "a draft") if draft is not None else ""
     plan = saved.plan
     plan_mean = float(plan.craft_mean + plan.start_price.chaos)
     try:
@@ -61,13 +78,13 @@ def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *
     except RecipeRefused as refused:  # a draft that breaks a rule of the short recipe (the planner answers most refusals itself)
         recipe = NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", plan_mean, refused.rule)
     if isinstance(recipe, NoShortRecipe):
-        return recipe_view(recipe)
+        return recipe_view(recipe, drafted_by=drafted_by)
     guide = recipe_guide(recipe, saved, game)
     try:  # the plan's proof sentence as the page says it (OR-59)
         proof = proof_words(plan, guide.cost if guide is not None else None, recorded=bool(guide is not None and guide.recorded)).sentence
-    except Exception:  # noqa: BLE001  (a plan saved by older code whose search record cannot say it: the recipe stands without it)
+    except (AttributeError, KeyError, TypeError):  # a plan saved by older code whose search record lacks a field: the recipe stands without it
         proof = ""
-    return recipe_view(recipe, guide, proof)
+    return recipe_view(recipe, guide, proof, drafted_by)
 
 
 def _recipe_line(text: str) -> str:

@@ -177,8 +177,8 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--plan-of-older-code` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
 | `--price-source` | command `plan` |  | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `--progress` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
-| `--recipe` | command `plan` |  | read | cli/_page_main.py: page_main (decides a branch; on the planning path); cli/_page_main.py: page_main (formatted into text; on the planning path); and 1 more |
-| `--recipe-seconds` | command `plan` |  | read | cli/_page_main.py: page_main (compared; on the planning path); planner/_recipe.py: recipe_beside (compared; on the planning path); and 2 more |
+| `--recipe` | command `plan` |  | read | cli/_page_main.py: _draft (passed to `Path` (outside src); on the planning path); cli/_page_main.py: _draft (used in an operation; on the planning path); and 3 more |
+| `--recipe-seconds` | command `plan` |  | read | cli/_page_main.py: page_main (compared; on the planning path); cli/_page_main.py: page_main (passed to `math.isfinite` (outside src); on the planning path); and 3 more |
 | `--refresh-stats` | command `trade` |  | read | prices/trade_pricing.py: _stats (decides a branch; on the planning path) |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
