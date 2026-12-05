@@ -58,6 +58,8 @@ from ._recipe import (
     _solve,
     _route,
     _Walk,
+    no_start_over,
+    start_over_cost,
     _walk,
     candidate_signs,
     memory_full,
@@ -140,7 +142,10 @@ def _seed_walk(world, start_step_of, cap: int) -> tuple[_Walk, dict[int, str]]:
             if k is None:
                 k = node_index[("restart",)] = len(w.nodes)
                 w.nodes.append(_Node(j, "restart", [pair(first, world.start)], [1.0], [RESTART_LINE]))
-            w.node_of.append(k); w.cost.append(float(world.restart_price))
+            paid = start_over_cost(world, s)
+            if paid is None:
+                raise no_start_over(world)
+            w.node_of.append(k); w.cost.append(paid)
             continue
         got = world.use(s, actions[j])
         if got is None:
@@ -195,6 +200,8 @@ def _values(world, w: _Walk, solved, route) -> _Values:
         den[j] += n
     excess = {j: num[j] / den[j] for j in den}
     rv = float(world.restart_price) + float(solved.V[0])
+    if not math.isfinite(rv):  # no start over (#2154): never a line's choice
+        rv = _INF
     return _Values(w, solved.V, solved.Z, route, excess, rv)
 
 
@@ -238,7 +245,7 @@ class _Q:
         if to is None:
             return 0.0
         if to == START_OVER:
-            return self.vals.restart_value
+            return self.vals.restart_value if start_over_cost(self.world, o) is not None else _INF
         v = self.known(to, o)
         if v is not None:
             return v
@@ -261,8 +268,8 @@ class _Q:
         return (vp + self.vals.excess.get(d, 0.0)) if vp is not None else self._mean_at(d)
 
     def q(self, t, d) -> float:
-        if d == START_OVER:
-            return self.vals.restart_value
+        if d == START_OVER:  # where the item cannot be started over (#2154), never
+            return self.vals.restart_value if start_over_cost(self.world, t) is not None else _INF
         got = self.use(t, d)
         if got is _UNKNOWN:
             return _INF

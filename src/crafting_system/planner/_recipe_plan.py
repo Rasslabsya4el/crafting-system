@@ -4,6 +4,7 @@ and the prices in a player's words."""
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Hashable
 
@@ -60,8 +61,12 @@ class PlanWorld:
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
-        r = self.offers.get(RESTART)
-        self.restart_price = float(r.cost) if r is not None else self.start_price
+        # starting over is the plan's restart offer, at its price: a given start item has none (it is never bought again), and then no line
+        # starts over (#2154: the start price, 0 for a given item, made 'start over' free); where the offer is the wipe of a given start (one
+        # Orb of Scouring, #1691) it is used only where the plan's own kernel takes it (`restarts_at`)
+        r = self._restart = self.offers.get(RESTART)
+        self.restart_price = float(r.cost) if r is not None else math.inf
+        self._restarts: dict = {}
         self.finish = tuple(FinishLine(f.label, f.goal, float(f.uses), float(f.priced.cost), f.approximate) for f in plan.finish_steps)
         self.plan_mean = float(plan.craft_mean) + self.start_price
         self._caps = {}
@@ -73,6 +78,22 @@ class PlanWorld:
         self.price_day = plan.prices.fetched_at.date().isoformat()
         self.price_words = f"league {plan.prices.league}, fetched {self.price_day}"  # as the route page's "Prices" field says it
         self._notes = self._prices()
+
+    def restarts_at(self, state) -> bool:
+        """Whether the plan's restart can be used on `state` (`offer_action`: a re-buy everywhere, a wipe where one Orb of Scouring gives the
+        start back); False where the plan has none."""
+        r = self._restart
+        if r is None:
+            return False
+        found = self._restarts.get(state)
+        if found is None:
+            try:
+                offer_action(self.plan.abstraction, r, state, self.plan.start)
+                found = True
+            except (NotApplicableError, OutOfScopeError):
+                found = False
+            self._restarts[state] = found
+        return found
 
     # -- the kernel
     def _graph(self, state, action: str):
