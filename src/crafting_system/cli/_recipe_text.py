@@ -480,9 +480,12 @@ def _table_lines(recipe: ShortRecipe, t) -> list[str]:
                 L.append(line)
     # where the table is left for steps: from there the steps lead, even where the item would also fit a row of the table (#2170)
     exits = [(n, r.to) for n, r in enumerate(t.rows, 1) if not r.action and isinstance(r.to, int) and _table_of(recipe, r.to) is None]
-    for n, to in exits:
-        L.append(f"Row {letter}{n} leaves the table for step {to}: from there follow the steps' own lines, even where the item would also "
-                 "fit a row of this table.")
+    if exits:  # said once a table
+        rows = " and ".join(f"{letter}{n}" for n, _ in exits)
+        to = " and ".join(dict.fromkeys(f"step {k}" for _, k in exits))
+        verb = "leaves" if len(exits) == 1 else "leave"
+        L.append(f"Row{'s' if len(exits) > 1 else ''} {rows} {verb} the table for {to}; from there follow the steps' own lines, even where "
+                 "the item would also fit a row of this table.")
     return L
 
 

@@ -700,7 +700,8 @@ def test_a_long_recipe_loop_is_written_as_one_table_at_the_recipe_price():
     assert "take the FIRST row that fits" in text
     assert f"-> phase {t.phase}: its table" in text  # the chain's last line leads into the table, not to a step of it
     exit_row = next(n for n, x in enumerate(t.rows, 1) if x.to == by_action["Finish"])
-    assert f"leaves the table for step {by_action['Finish']}: from there follow the steps' own lines" in text and f"Row A{exit_row} " in text
+    assert f"Row A{exit_row} leaves the table for step {by_action['Finish']}; from there follow the steps' own lines" in text
+    assert text.count("leaves the table") + text.count("leave the table") == 1
     assert "Step {}: Annul".format(by_action["Annul"]) not in text and "Step {}: Finish".format(by_action["Finish"]) in text
 
 
@@ -755,18 +756,22 @@ def test_the_item_as_bought_is_the_first_row_of_its_table():
 
 
 def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it_lands_on():
-    # 'Craft 8' makes 9a or 9b (1/2 each); 'Polish' (1 c) takes 9a to A and is refused on 9b, whose refused line leads to 'Exalt';
-    # 9b is exalted as A is: its look is labelled by the step its refused line lands on, and the row that takes it is that step's
-    # (9b's look is chosen so that without that label the rows learned from the other looks would send it elsewhere).
+    """'Craft 8' makes 9a or 9b (1/2 each, alike to the eye: no mod, no open slot); 'Polish' (1 c) takes 9a to A and is refused on 9b,
+    whose refused line leads to 'Exalt'; 9b is exalted as A is. 'Annul' gives A or A2 (A with two open suffixes, exalted as A), a line each. Learned from
+    the other looks alone, the rows would send 9b to 'Scour' (it holds no Life, its prefixes are not open): the row that exalts it
+    exists only because its look is labelled by the step its refused line lands on."""
     w = loop_world()
-    w.items.update({"9a": (look([0], op=0, os_=0), False), "9b": (look([1], op=3, os_=1), False)})
+    w.items.update({"9a": (look([0], op=0, os_=0), False), "9b": (look([0], op=0, os_=0), False), "A2": (look([0], op=2, os_=2), False)})
     w.acts[(8, "Craft 8")] = (1.0, [("9a", 1), ("9b", 1)])
     w.acts[("9a", "Polish")] = (1.0, [("A", 1)])
     w.acts[("9b", "Exalt")] = w.acts[("A", "Exalt")]
-    d = loop_draft()
-    d = RecipeDraft(tuple(DraftStep(9, "Polish", (), 10, 10) if s.id == 9 else s for s in d.steps), 0)
+    w.acts[("A2", "Exalt")] = w.acts[("A", "Exalt")]
+    w.acts[("B", "Annul")] = (2.0, [("A", 1), ("A2", 1)])
+    two_open = Sign("open suffixes", op="=", n=2)
+    d = RecipeDraft(tuple(DraftStep(9, "Polish", (), 10, 10) if s.id == 9 else DraftStep(11, "Annul", (DraftLine((two_open,), 10),), 10)
+                          if s.id == 11 else s for s in loop_draft().steps), 0)
     r = short_recipe(w, d)
-    # the chain 9 c, then 1/2 (Polish 1 c + V_A 9) + 1/2 (refused, 0 c, + V_9b 9); the start 5
+    # the chain 9 c, then 1/2 (Polish 1 c + V_A 9) + 1/2 (refused, 0 c, + V_9b 9), A2 as A; the start 5
     assert math.isclose(r.mean, 5 + 9 + 0.5 * 10 + 0.5 * 9)
     (t,) = r.tables
     nine_b = w.look("9b")
@@ -776,8 +781,10 @@ def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it
 
 def test_a_long_recipe_of_one_phase_has_no_table():
     """'Roll' (1 c) on the start: item i (1 to 11, each of its own look) 1/11 each; 'Craft i' (1 c) on item i: the target 1/2, the start
-    1/2. Every step is in the one phase that starts at 'Roll', and the loop finishes items, so it cannot be a table (a table needs an exit
-    to another phase): no phase and no table is printed, the steps are."""
+    1/2. Every step is in the one phase that starts at 'Roll', and the loop finishes items: no phase and no table is printed, the steps
+    are. It covers the guard against a loop that finishes items, not the one-phase guard alone: a loop that finishes no item leaves by a
+    line to a later step every finished item passes, a road step, which is a phase of its own, so a one-phase long loop always finishes
+    items."""
     n = 11
     items = {0: (look([0], op=3, os_=3), False), 99: (look([2], op=3, os_=3), True)}
     items.update({i: (look([1], op=i % 4, os_=i // 4), False) for i in range(1, n + 1)})
