@@ -581,12 +581,9 @@ def widen(
         call = RoundCall(searches, best_upper, k == 0 and not grown, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
                          blind=blind, floor=least)  # fmt: skip
         share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
-        _say(f"group round {len(records) + 1}: {', '.join(group.kinds)}: {len(chosen)} offers"
-             + ("" if share is None else f", share {share:,.0f} {unit}") + f": {sorted({getattr(o, 'label', str(o)) for o in chosen})}")
         plan, status, reason, lower, upper, within, touched, failed, shown = attempt(chosen, call, give_way)
         over = overran(share, began)
         error, proof = error or failed, proof or shown
-        _say(f"group round {len(records) + 1}: {status}, plan {upper}, lower {lower}, best {best_mean} ({clock_now() - began:.1f} s)")
         if status == STOPPED and blind is not None and reason.startswith(YIELDED):
             gave_way.append((-1, group))  # (its record's place is set below)
         if plan is not None:
@@ -808,14 +805,6 @@ def _cheaper(mean: float, upper: float | None, best_mean: float, best_upper: flo
 
 READING_STAGE = "the reading of the methods the next round of the growth adds"  # `_read_step`'s stage, as a stop there is said (OR-13)
 READING_KEPT = "the growth ended there, and the plan in hand is kept"
-
-
-def _say(text: str) -> None:
-    """A line for a measuring script (`_packed.PROGRESS`, never set by the library): a round of the queue after the growth, named by its group."""
-    from . import _packed
-
-    if _packed.PROGRESS is not None:
-        _packed.PROGRESS(text)
 
 
 def _read_step(grow, ends: bool):
