@@ -699,6 +699,8 @@ def test_a_long_recipe_loop_is_written_as_one_table_at_the_recipe_price():
     text = recipe_text(r)
     assert "take the FIRST row that fits" in text
     assert f"-> phase {t.phase}: its table" in text  # the chain's last line leads into the table, not to a step of it
+    exit_row = next(n for n, x in enumerate(t.rows, 1) if x.to == by_action["Finish"])
+    assert f"leaves the table for step {by_action['Finish']}: from there follow the steps' own lines" in text and f"Row A{exit_row} " in text
     assert "Step {}: Annul".format(by_action["Annul"]) not in text and "Step {}: Finish".format(by_action["Finish"]) in text
 
 
@@ -754,9 +756,10 @@ def test_the_item_as_bought_is_the_first_row_of_its_table():
 
 def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it_lands_on():
     # 'Craft 8' makes 9a or 9b (1/2 each); 'Polish' (1 c) takes 9a to A and is refused on 9b, whose refused line leads to 'Exalt';
-    # 9b is exalted as A is: its look is labelled by the step its refused line lands on, and the row that takes it is that step's.
+    # 9b is exalted as A is: its look is labelled by the step its refused line lands on, and the row that takes it is that step's
+    # (9b's look is chosen so that without that label the rows learned from the other looks would send it elsewhere).
     w = loop_world()
-    w.items.update({"9a": (look([0], op=0, os_=0), False), "9b": (look([1], op=2, os_=0), False)})
+    w.items.update({"9a": (look([0], op=0, os_=0), False), "9b": (look([1], op=3, os_=1), False)})
     w.acts[(8, "Craft 8")] = (1.0, [("9a", 1), ("9b", 1)])
     w.acts[("9a", "Polish")] = (1.0, [("A", 1)])
     w.acts[("9b", "Exalt")] = w.acts[("A", "Exalt")]
@@ -773,7 +776,8 @@ def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it
 
 def test_a_long_recipe_of_one_phase_has_no_table():
     """'Roll' (1 c) on the start: item i (1 to 11, each of its own look) 1/11 each; 'Craft i' (1 c) on item i: the target 1/2, the start
-    1/2. Every step is in the one phase that starts at 'Roll': no phases are printed, so no table either; the steps are printed."""
+    1/2. Every step is in the one phase that starts at 'Roll', and the loop finishes items, so it cannot be a table (a table needs an exit
+    to another phase): no phase and no table is printed, the steps are."""
     n = 11
     items = {0: (look([0], op=3, os_=3), False), 99: (look([2], op=3, os_=3), True)}
     items.update({i: (look([1], op=i % 4, os_=i // 4), False) for i in range(1, n + 1)})
@@ -786,4 +790,39 @@ def test_a_long_recipe_of_one_phase_has_no_table():
     assert len(r.steps) > 10 and len(r.phases) == 1
     # each round: 1 (Roll) + 1 (a craft), the target 1/2 -> 4 c; + the start 5
     assert math.isclose(r.mean, 9.0)
-    assert r.tables == () and "FIRST row" not in recipe_text(r)
+    text = recipe_text(r)
+    assert r.tables == () and "FIRST row" not in text and "Phase" not in text
+
+
+def test_a_road_step_a_later_loop_sends_items_back_to_joins_its_table_and_its_phase_is_said_by_it():
+    """Chain 'Craft 0..8' (1 c) to item 9; 'Reroll' (1 c) on 9: A0 (2 open prefixes, no open suffix) 1/2, else 9 again; 'Bench' (1 c)
+    on A0 or A3 (the same look): A; the loop on A: 'Exalt' (1 c): T1 (Life at tier) 1/4, B 1/4, C 1/2; 'Annul' (2 c) B -> A; 'Scour'
+    (1 c) C -> A3, which goes back to 'Bench'; 'Finish' (1 c) T1 -> the target. 'Bench' is a road step (its own phase) that the loop's
+    table takes in: that phase is said by the table (#2170)."""
+    items = {i: (look([0], op=0), False) for i in range(9)}
+    items.update({9: (look([0], op=0, os_=0), False), "A": (look([0], op=2), False), "A3": (look([0], op=2, os_=0), False),
+                  "A0": (look([0], op=2, os_=0), False), "T1": (look([2], op=1), False), "B": (look([1], op=1), False),
+                  "C": (look([0], op=1), False), "G": (look([2], op=0), True)})
+    acts = {(i, f"Craft {i}"): (1.0, [(i + 1, 1)]) for i in range(9)}
+    acts.update({(9, "Reroll"): (1.0, [("A0", 1), (9, 1)]), ("A0", "Bench"): (1.0, [("A", 1)]), ("A3", "Bench"): (1.0, [("A", 1)]),
+                 ("A", "Exalt"): (1.0, [("T1", 1), ("B", 1), ("C", 2)]), ("C", "Scour"): (1.0, [("A3", 1)]), ("T1", "Finish"): (1.0, [("G", 1)]),
+                 ("B", "Annul"): (2.0, [("A", 1)])})
+    two = Sign("open prefixes", op="=", n=2)
+    draft = RecipeDraft(tuple(DraftStep(i, f"Craft {i}", (), i + 1) for i in range(9)) + (
+        DraftStep(9, "Reroll", (DraftLine((two,), 14),), AGAIN),
+        DraftStep(10, "Exalt", (DraftLine((LIFE_PASS,), 13), DraftLine((LIFE_ABSENT,), 12)), 11),
+        DraftStep(11, "Annul", (DraftLine((two,), 10),), 10),
+        DraftStep(12, "Scour", (DraftLine((two,), 14),), 14),
+        DraftStep(13, "Finish", (), None),
+        DraftStep(14, "Bench", (), 10),
+    ), 0)
+    r = short_recipe(Toy(items, acts, 0), draft)
+    # V_A = 1 + 1/4 (1) + 1/4 (2 + V_A) + 1/2 (1 + 1 + V_A) -> V_A = 11; the chain 9, Reroll 2 uses, Bench 1, the start 5
+    assert math.isclose(r.mean, 28.0)
+    (t,) = r.tables
+    bench = next(s.number for s in r.steps if s.action == "Bench")
+    alone = next(p for p in r.phases if p.steps == (bench,))
+    assert bench in t.steps and alone.number != t.phase
+    text = recipe_text(r)
+    assert f"Phase {alone.number} (Bench): " in text and f"its steps are rows of the table of phase {t.phase}" in text
+    assert f"Step {bench}: Bench" not in text

@@ -276,9 +276,8 @@ def _phase_line(recipe: ShortRecipe, phase) -> str:
         acts = ", ".join(dict.fromkeys(r.action for r in table.rows if r.action))
         return f"Phase {phase.number} (one table; {acts}): {head}; after every action look at the item again and take the row that fits"
     shown = [n for n in phase.steps if _table_of(recipe, n) is None]
-    # A guard with no test: every step of this phase taken into another phase's table. A step is taken in only when its every line
-    # leads back into that table, and the phase rule then already puts it in the table's own phase: the invented world built to reach
-    # this (a road step 'Bench' whose one line leads back to the loop's 'Exalt', #2170) came out with 'Bench' in the loop's phase.
+    # Every step of this phase taken into another phase's table: a road step (a phase of its own) that a later loop sends items back
+    # to, whose every line leads into that loop (test_a_road_step_a_later_loop_sends_items_back_to_joins_its_table_and_its_phase_is_said_by_it).
     if not shown:
         held = sorted({_table_of(recipe, n).phase for n in phase.steps})
         acts = ", ".join(dict.fromkeys(s.action for s in recipe.steps if s.number in phase.steps))
@@ -479,6 +478,11 @@ def _table_lines(recipe: ShortRecipe, t) -> list[str]:
         for line in _tag_lock_lines(recipe, s):
             if line not in L:
                 L.append(line)
+    # where the table is left for steps: from there the steps lead, even where the item would also fit a row of the table (#2170)
+    exits = [(n, r.to) for n, r in enumerate(t.rows, 1) if not r.action and isinstance(r.to, int) and _table_of(recipe, r.to) is None]
+    for n, to in exits:
+        L.append(f"Row {letter}{n} leaves the table for step {to}: from there follow the steps' own lines, even where the item would also "
+                 "fit a row of this table.")
     return L
 
 
