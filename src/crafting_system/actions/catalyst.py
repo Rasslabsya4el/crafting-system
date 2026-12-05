@@ -194,8 +194,9 @@ class ApplyCatalyst(Action):
         return StrandUse.untouched(CUT_FOLLOWS_SPEND_TABLE)
 
     def claims(self, data: GameData | None = None) -> frozenset[str]:
-        # exactly the claims this file cites: the helpers it imports (`finite`) hold none of their own
-        return CLAIMS
+        # exactly the claims this file cites: the helpers it imports (`finite`) hold none of their own; the side rule only of a Sinistral or
+        # a Dextral Catalyst (#1952: R06's Intrinsic Catalysts listed it, read against its boosted implicit)
+        return CLAIMS if self.catalyst in SIDE_OF else CLAIMS - {BY_SIDE.id}
 
     def reads(self, data: GameData) -> Reads:
         # The result depends on the quality (the same type adds, another restarts, 20% is refused) and on nothing of the mods,

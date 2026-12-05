@@ -36,6 +36,7 @@ from ._route import RESTART
 from ._route_card import _hashes, mod_text
 
 MOVED = 0.005  # a chance that moves by less than half a point is not said
+SURE_LOSS = 0.99  # a wanted mod lost on at least this share of a later step's uses without the craft, and never with it (`effects`)
 SAID_STATES = 0.99  # the states of a step read, by weight, at most `MOST_STATES` of them
 MOST_STATES = 300
 FAMILY_LEAD = "it is of one family with "  # the words of a crafted mod's blocked family (`blocks`)
@@ -193,10 +194,11 @@ def chances(ab, state: CompressedState, action) -> tuple[list[float], list[float
     return made, lost
 
 
-def effects(view, kind: str) -> tuple[list[str], set[str]]:
-    """For each step whose items hold `kind`: the wanted mod whose chance to be made, then to be lost, moves most with the mod on; and the
-    actions of those steps (what the craft is made before)."""
-    lines, used = [], set()
+def effects(view, kind: str) -> tuple[list[str], set[str], bool]:
+    """For each step whose items hold `kind`: the wanted mod whose chance to be made or lost moves most with the mod on; the actions of those
+    steps (what the craft is made before); and whether at one of them a wanted mod the craft always keeps would be lost on nearly every use
+    without it (`SURE_LOSS`): the other order then cannot keep it, so it is not said as a choice (#1518)."""
+    lines, used, sure = [], set(), False
     for step in view.flow.steps:
         action = step.action
         if action is None or action.label == RESTART or not step.states:
@@ -225,16 +227,32 @@ def effects(view, kind: str) -> tuple[list[str], set[str]]:
         if not whole:
             continue
         said = []
-        for name, verb in (("made", "is made"), ("lost", "is lost")):
+        for name in ("made", "lost"):
             moved = [(abs(a - b) / whole, i, a / whole, b / whole) for i, (a, b) in enumerate(sums[name])]
             gap, i, on, off = max(moved)
             if gap >= MOVED:
-                said.append((gap, f"{view.leaf_text(i)} {verb} on {_percent(on)} of uses with it, {_percent(off)} without"))
-        if said:
+                said.append((gap, _effect_words(view, i, name, on, off)))
+        if said:  # each effect in a player's words, the one that moves most first (#1518)
             share = math.fsum(w for _, w in held) / (math.fsum(weights) or 1.0)
             where = "" if share > 0.995 else f", on the items there that hold it ({_percent(share)} of its uses)"
             lines.append(f"step {step.number + 1} ({view.title_of(step.number + 1)}){where}: " + "; ".join(text for _, text in sorted(said, reverse=True)))
-    return lines, used
+            sure = sure or any(off >= SURE_LOSS and on == 0 for off, on in [(b / whole, a / whole) for a, b in sums["lost"]])
+    return lines, used, sure
+
+
+def _effect_words(view, i: int, name: str, on: float, off: float) -> str:
+    """What the craft changes at a later step for wanted mod `i`, in a player's words (#1518: "is lost on 0% of uses with it, 100% without"
+    read oddly): what the uses do with the craft on, then without it. A member of a k-of-n group is said as the group (one resistance of
+    the target's three named alone read as that one only)."""
+    group = view.leaf_group(i) if hasattr(view, "leaf_group") else None
+    mod = view.leaf_text(i) if group is None else view._group_text(tuple(group[1]))
+    if name == "lost":
+        if on == 0:
+            return f"with this craft on, {mod} stays on the item on every use; without it, {_percent(off)} of uses would take it off"
+        return f"with this craft on, {_percent(on)} of uses take off {mod}; without it, {_percent(off)} would"
+    if on == 0:
+        return f"with this craft on, no use adds {mod}; without it, {_percent(off)} of uses would"
+    return f"with this craft on, {_percent(on)} of uses add {mod}; without it, {_percent(off)} would"
 
 
 def _words():
@@ -331,7 +349,7 @@ def purpose_lines(view, step) -> list[str]:
     action = step.action
     if action is None or action.label == RESTART:
         return []
-    lines, against = [], set()
+    lines, against, kept = [], set(), False
     for kind in added_crafts(view, step):
         if below := below_target(view, kind):
             lines.append(below)
@@ -339,10 +357,11 @@ def purpose_lines(view, step) -> list[str]:
             lines.append(said)
         if filled := fills(view, step, kind):
             lines.append(filled)
-        made, used = effects(view, kind)
+        made, used, sure = effects(view, kind)
         lines += made
         against |= used
-    if lines:
+        kept |= sure
+    if lines and not kept:  # a lock the next step needs to keep a wanted mod at all is no order a player weighs (crafter on R24, #1518)
         lines += instead(view, step, against)
     return lines + freed(view, step)
 
@@ -364,13 +383,13 @@ def freed(view, step) -> list[str]:
         if landing and not any(holds(state, kind) for state in landing):
             makers = [other.number + 1 for other in view.flow.steps if other.action is not None and kind in added_crafts(view, other, unasked=False)]
             where = f", crafted in step {makers[0]}" if makers else ""
-            also.append(f"{_hashes(mod_text(view.data.mods[kind]))}{where}, a mod the target asks, on the items that hold it: it is crafted again after")
+            also.append(f"{mod_text(view.data.mods[kind])}{where}, a mod the target asks, on the items that hold it: it is crafted again after")
     for kind in sorted(held):
         if not landing or any(holds(state, kind) for state in landing):
             continue
         makers = [other.number + 1 for other in view.flow.steps if other.action is not None and kind in added_crafts(view, other)]
         where = f" (crafted in step {makers[0]})" if makers else ""
-        said = f"it takes off {_hashes(mod_text(view.data.mods[kind]))}{where}"
+        said = f"it takes off {mod_text(view.data.mods[kind])}{where}"
         if (blocked := blocks(view.data, view.ab.base_id, view.ab.item_level, kind)) and blocked.startswith(FAMILY_LEAD):
             said += f": {blocked.removeprefix(FAMILY_LEAD).split(':')[0]} can be added again"
         lines.append(said)

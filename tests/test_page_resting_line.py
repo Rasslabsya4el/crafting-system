@@ -13,7 +13,7 @@ from crafting_system.cli._route_view import _View
 from crafting_system.prices.price_marks import PriceMark
 
 RECIPE = PriceMark("recipe", "priced from the vendor recipe: one third of Deafening Essence of Spite; Deafening Essence of Spite: price on 7,672 units")
-STAND_IN = PriceMark("stand-in", "a stand-in price with no market behind it")
+STAND_IN = PriceMark("stand-in", "a stand-in price, read from no listing")
 
 
 def view(start: str = "Pig-Faced Bascinet"):
@@ -50,4 +50,4 @@ def test_a_count_past_the_market_seen_is_said_and_small_parts_are_not():
 
 
 def test_the_beasts_stand_in_names_its_source_and_date():
-    assert player_text("a fixed price the planner sets: no price list holds them").startswith("a set price, as the cheapest red beasts")
+    assert player_text("a fixed price the planner sets: no price list holds them").startswith("a set price of about what the cheapest red beasts")

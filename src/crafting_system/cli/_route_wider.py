@@ -9,8 +9,9 @@ plan's level cannot have, mods that join the pool above it) and the base (bases 
 
 from __future__ import annotations
 
-from crafting_system.actions import drawable_mod_ids
+from crafting_system.actions import drawable_mod_ids, item_tags
 from crafting_system.data import GameData
+from crafting_system.items import spawn_weight
 from crafting_system.items.model import MAX_ITEM_LEVEL, MIN_ITEM_LEVEL, Item
 from crafting_system.prices import BuySpec
 
@@ -29,6 +30,28 @@ def _mods(count: int) -> str:
 def _wanted(mods: frozenset[str], wanted: frozenset[str]) -> str:
     count = len(mods & wanted)
     return "none of them a wanted mod" if not count else f"{count} of them a tier of a wanted mod"
+
+
+NAMED_BASES = 8  # the bases of another pool a line names, the rest counted
+
+
+def _direction(data: GameData, start: Item, pool: frozenset[str], gained: frozenset[str], wanted: frozenset[str]) -> str:
+    """Which way the mods a higher item level adds move the plan's chances, where the data tells it (#2124): none of them wanted, so a
+    wanted mod of each side they join rolls less often, by the share of that side's weight they hold. "" where a gained mod is wanted (the
+    way is then the plan's to work out) or no wanted mod shares their side."""
+    if gained & wanted:
+        return ""
+    tags = item_tags(data, start)
+    said = []
+    for side in ("prefix", "suffix"):
+        have = [data.mods[mod] for mod in pool if mod in data.mods and data.mods[mod].generation_type == side]
+        new = [data.mods[mod] for mod in gained if mod in data.mods and data.mods[mod].generation_type == side]
+        if not new or not any(mod.id in wanted for mod in have):
+            continue
+        old_weight, new_weight = sum(spawn_weight(mod, tags) for mod in have), sum(spawn_weight(mod, tags) for mod in new)
+        if old_weight and new_weight:
+            said.append(f"a wanted {side} rolls less often (the added {side}es hold ≈{100 * new_weight / (old_weight + new_weight):.0f}% of the {side}es' weight)")
+    return f": on such an item {' and '.join(said)}, so the plan's chances are a little high for it" if said else ""
 
 
 def wider_changes(data: GameData, start: Item, spec: BuySpec, planned: str | None = None, wanted: frozenset[str] = frozenset()) -> str:
@@ -59,6 +82,7 @@ def wider_changes(data: GameData, start: Item, spec: BuySpec, planned: str | Non
             first = min(data.mods[mod].required_level for mod in gained if mod in data.mods)
             parts.append(
                 f"at item level {first} or more the pool gains up to {_mods(len(gained))} ({_wanted(gained, wanted)}), which the plan's chances do not count"
+                + _direction(data, start, pool, gained, wanted)
             )
     if spec.base_type is None:
         own = data.base_items[start.base_id]
@@ -67,11 +91,13 @@ def wider_changes(data: GameData, start: Item, spec: BuySpec, planned: str | Non
             for base in data.base_items.values()
             if base.id != own.id and base.item_class == own.item_class and base.domain == own.domain
         ]
-        apart = sum(1 for base_id in others if _pool(data, start, level, base_id) != pool)
+        apart = [base_id for base_id in others if _pool(data, start, level, base_id) != pool]
         if not others:
             parts.append("any base: the game data holds no other base of the kind")
-        elif apart:
-            parts.append(f"any base: another base has its own implicit, and {apart} of the {len(others)} other bases have another mod pool")
+        elif apart:  # named, so a player can leave them out of his search (#2124: "3 of the 48 other bases" named none)
+            names = sorted({data.base_items[base_id].name for base_id in apart})
+            said = ", ".join(names[:NAMED_BASES]) + (f" and {len(names) - NAMED_BASES} more" if len(names) > NAMED_BASES else "")
+            parts.append(f"any base: another base has its own implicit, and these have another mod pool, so buy none of them: {said}")
         else:
             parts.append("any base: another base has its own implicit and the same mod pool")
     head = "what the wider item changes" + (f" against the item the plan is worked out on, {planned}" if planned else "") + ": "

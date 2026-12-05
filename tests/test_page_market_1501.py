@@ -16,7 +16,7 @@ def use(name, chaos, uses, depth=None, supply=None, marks=(), paid_as=None):
     return PriceUse(name, chaos, "invented", depth, uses, tuple(marks), supply=supply, paid_as=paid_as)
 
 
-MARK = PriceMark("a stand-in price with no market behind it", "invented")
+MARK = PriceMark("a stand-in price, read from no listing", "invented")
 
 
 def view():

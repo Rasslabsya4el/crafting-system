@@ -303,14 +303,15 @@ class PlanWorld:
 
     def _note(self, mid: str) -> str:
         """The note of a mod line in the one format of the route page (OR-15, OR-47): `T1`, `crafted`, and for a mod an essence of the
-        plan forces `T2 or from the Shrieking essence` (the same mod rolled with no essence keeps its tier; a recipe step can be reached
+        plan forces `T2` (the same mod rolled with no essence keeps its tier; a recipe step can be reached
         both ways), the essence alone for a mod with no tier; "" where none applies."""
         if "Master" in mid:
             return "crafted"
         t = self._tier(mid)
         essence = self._route_essences().get(mid)
         if t:
-            return f"T{t} or {essence}" if essence else f"T{t}"
+            # its tier alone: the same mod rolled with no essence keeps its tier (OR-47; #2106: "T1 or from the Deafening essence" read as two mods)
+            return f"T{t}"
         if essence:
             return essence
         found = sorted((e.level, e.name) for e in self.data.essences.values() if forced_mod_id(self.data, e, self.base_id) == mid)
@@ -340,8 +341,7 @@ class PlanWorld:
             note = self._note(ok[0]) if ok else ""
             return WantedMod(f"{lines[0]} · {note}" if lines and note else (lines[0] if lines else generic), generic, side)
         if len(known) == 1:
-            essence = next((self._route_essences()[mid] for _, mid in tiers if mid in self._route_essences()), None)
-            return WantedMod(f"{lines[0]} · T{known[0]}" + (f" or {essence}" if essence else ""), generic, side)
+            return WantedMod(f"{lines[0]} · T{known[0]}", generic, side)  # its tier alone (OR-47, #2106)
         by_tier = sorted((t, line) for (t, _), line in zip(tiers, lines) if t is not None)
         if len(by_tier) <= 3:  # each accepted roll with its tier (exact tiers, the owner's reading rule)
             return WantedMod(" or ".join(f"{line} · T{t}" for t, line in by_tier), generic, side)

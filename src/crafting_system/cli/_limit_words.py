@@ -40,7 +40,7 @@ GROUP_TITLES = {  # the planner's group title -> the page's
 
 _PHRASES = (  # (planner's words, page's words), in this order: the longer phrases before the words they hold
     ("kinds that are offered only when the run's methods setting names them", "left out of a run unless it is set to use them"),
-    ("kinds the run's methods setting names single actions of: only the actions it names are offered", "this run was set to use only the actions of them its settings name"),
+    ("kinds the run's methods setting names single actions of: only the actions it names are offered", "this run was set to use only some actions of them: those its settings name"),
     ("kinds the run's methods setting does not name", "this run was set not to use them"),
     ("the run's methods setting", "the run's settings"),
     ("Among the kinds offered", "Among the methods offered"),
@@ -61,6 +61,17 @@ _ROUNDS_LOOKED = re.compile(r", after [\d,]+ rounds? and ([\d,]+) states looked 
 _CALCULATION = re.compile(r"stopped [\d,]+ steps of the calculation past it")  # `risk._regen.figures_words`: a count of the planner's own (#1528)
 _REACH = re.compile(r"the plan has ([\d,]+) states that can be left and come back to, and the calculation takes at most ([\d,]+)")  # `_reach.reach_limit`
 _GROUPS = re.compile(r"passes through ([\d,]+) states and the tree shows ([\d,]+) groups")
+# the note of a plan the search walked to (`_envelope_plan.reached_limits`): its counts and a stage's share of the time are the search's own,
+# not the run's (#1953: "(1 steps built this way)", "for 6 rounds", "the time limit of 23.4776 seconds was reached" beside the run's 10 minutes;
+# #2069: "the count of the best possible cost", "anywhere near the best possible cost", "the methods this search held")
+_REACHED = (
+    (re.compile(r" \([\d,]+ steps? built this way\)"), ""),
+    (re.compile(r"the search then looked for cheaper steps for [\d,]+ rounds? until it was stopped \([^()]*\)"), "the search then looked for cheaper steps until its time ran out"),
+    (re.compile(r"the search was stopped before it looked for cheaper steps \([^()]*\)"), "its time ran out before it looked for cheaper steps"),
+    (re.compile(r"the count of the best possible cost was stopped before it could order the steps"), "its time ran out before it could weigh the steps by their cost"),
+    (re.compile(r"Not proved: that it is anywhere near the best possible cost\."), "Not proved: that it is near the cheapest plan."),
+    (re.compile(r"no plan made of the methods this search held \(when the methods were searched in rounds, those of this plan's round\)"), "no plan made of the methods it searched with"),
+)
 
 
 def player_words(text: str) -> str:
@@ -69,6 +80,8 @@ def player_words(text: str) -> str:
         text = text.replace(planner, page)
     text = _MODEL.sub(lambda match: f"{match.group(1)}he planner", text)
     text = _LOOKED.sub(lambda m: f"it weighed the actions on {m.group(1)} of the {m.group(2)} items it met along the way and built {m.group(3)} of the {m.group(4)} actions offered there", text)
+    for pattern, said in _REACHED:
+        text = pattern.sub(said, text)
     text = _ROUNDS_LOOKED.sub("", text)  # a count of the search's own items tells a player nothing (crafter on #2014's page, #2053)
     text = _CALCULATION.sub("stopped soon after", text)
     text = _REACH.sub("the route comes back to its steps too many ways for that chance to be worked out", text)
@@ -115,6 +128,7 @@ def state_line_text(limit: Limit) -> str | None:
     return None
 
 
+STAGE_OPENINGS = ("It searched for ", "It found this plan in its first ")  # the openings of the run's time note (`stage_words`)
 _STAGE_LIMITS = re.compile(r"first time limit of (?P<first>[\d,]+ (?:minutes|seconds))\b.*?second limit of (?P<second>[\d,]+ (?:minutes|seconds))")
 _STAGE_COSTS = re.compile(r"(?P<after>[\d,]+\.\d+) Chaos, (?:against|no less than the) (?P<before>[\d,]+\.\d+) Chaos")
 _STAGE_TOOK = re.compile(r"(?P<took>[\d,]+ (?:minutes|seconds)) in all$")
@@ -179,4 +193,4 @@ def page_limits(limits: tuple[Limit, ...], target) -> tuple[Limit, ...]:
     return tuple(found)
 
 
-__all__ = ["display_text", "fossil_name", "group_words", "page_limits", "player_words", "state_line_text"]
+__all__ = ["STAGE_OPENINGS", "display_text", "fossil_name", "group_words", "page_limits", "player_words", "state_line_text"]
