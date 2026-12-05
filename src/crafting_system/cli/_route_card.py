@@ -1380,7 +1380,7 @@ def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedSta
     base = _implicits(data, abstraction.base_id)
     if not states or any(len(state.implicits) < 2 for state in states):
         return base
-    wishes = tuple(abstraction.goal.implicits)
+    asked = eldritch_wishes(data, abstraction)
     held = [any(state.implicits[at].grade > 0 for at in range(2)) for state in states]
     if not any(held):
         return base
@@ -1391,9 +1391,7 @@ def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedSta
             continue
         mark = (SIDE_NAMES[side],)
         slot = None
-        for index, wish in enumerate(wishes):
-            if not any(mod_id in data.mods and eldritch_side(data.mods[mod_id]) is side for mod_id in wish.mod_ids):
-                continue
+        for index, wish in (each[1:] for each in asked if each[0] == at):
             statuses = {state.implicits[at].contribution[index] for state in states}
             if statuses == {Status.PASSING}:  # the grade the items hold, then the roll asked (OR-31: which grade an Ember gave)
                 wanted = _wanted_implicit(data, wish)
@@ -1404,10 +1402,39 @@ def _state_implicits(data: GameData, abstraction, states: Sequence[CompressedSta
             if slot is not None:
                 break
         if slot is None:
-            text = f"{SIDE_WORDS[side]} implicit" + (" or none" if 0 in grades else "")
-            slot = Slot(text, "any", mark, _grades([grade for grade in grades if grade]))
+            text, note = _side_implicit(at, grades)
+            slot = Slot(text, "any", mark, note)
         shown.append(slot)
     return tuple(shown)
+
+
+def eldritch_wishes(data: GameData, abstraction) -> tuple[tuple[int, int, ImplicitRequirement], ...]:
+    """The implicits the target asks of an Eldritch side, as (the side's place in `CompressedState.implicits`, the wish's index in
+    `Goal.implicits`, the wish): the card's and the rows' one reading of which side a wish is on (#1056)."""
+    return tuple(
+        (at, index, wish)
+        for index, wish in enumerate(abstraction.goal.implicits)
+        for at, side in enumerate(_ELDRITCH_ORDER)
+        if any(mod_id in data.mods and eldritch_side(data.mods[mod_id]) is side for mod_id in wish.mod_ids)
+    )
+
+
+def _side_implicit(at: int, grades: Sequence[int]) -> tuple[str, str]:
+    """Any implicit of an Eldritch side at the grades its items hold, as a card says it: "a Searing Exarch implicit or none", "grade 2 or 3"."""
+    text = f"{SIDE_WORDS[_ELDRITCH_ORDER[at]]} implicit" + (" or none" if 0 in grades else "")
+    return text, _grades([grade for grade in grades if grade])
+
+
+def implicit_row_words(data: GameData, wish: ImplicitRequirement | None, at: int, held: str, grades: Sequence[int] = ()) -> str:
+    """An Eldritch implicit as a row of a step's list says it, in the card's words (#1056): `held` "met", the wish with what it asks as the
+    target's card says it ("#% chance to Avoid being Shocked · roll 40 or more"); "below", the wish with "a lower grade or roll than asked";
+    "side", any implicit of side `at` at `grades` ("an Eater of Worlds implicit · grade 4, 5 or 6", "... or none")."""
+    if held == "side":
+        text, note = _side_implicit(at, grades)
+    else:
+        wanted = _wanted_implicit(data, wish)
+        text, note = wanted.text, wanted.note if held == "met" else LOWER_GRADE_OR_ROLL
+    return f"{text} · {note}" if note else text
 
 
 def _grades(grades: Sequence[int]) -> str:
