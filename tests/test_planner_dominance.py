@@ -140,6 +140,12 @@ start: bought
 """
 
 
+def _write(tmp_path, text: str, mods):
+    path = tmp_path / "tier-one.yaml"
+    path.write_text(text.format(mods="\n".join(f"    - mod: {mod_id}\n      values: {list(values)}" for mod_id, values in mods)), encoding="utf-8")
+    return path
+
+
 def test_a_tier_one_leaf_is_met_by_the_elevated_version_dominance_makes_at_6d_plus_7s_over_2(tmp_path):
     """#1225 (ADR-0030): a tier leaf accepts the Elevated version of each mod it accepts. The goal is tier 1 of the Shaper prefix (P3, or the
     Elevated P3) and tier 1 of the Shaper suffix (S2, or the Elevated S2); the start holds P3, S1 and the Elder suffix and prefix (each top
@@ -150,11 +156,11 @@ def test_a_tier_one_leaf_is_met_by_the_elevated_version_dominance_makes_at_6d_pl
     So W1 = d + (5/6)R (below R at these prices) and V = d + (1/3)W1 + (1/2)R = (4/3)d + (7/9)(S + V): V = 6d + (7/2)S, 235 at d = 10, S = 50.
     With the Elevated P3 refused (before #1225) an upgrade of P3 loses the goal: V = d + (1/6)W1 + (2/3)R, V = 6d + (29/7)S, about 267.14."""
     mods = ((P3, _low(P3)), (ELDER_P, _low(ELDER_P)), (S1, _low(S1)), (ELDER_S, _low(ELDER_S)))
-    path = tmp_path / "tier-one.yaml"
-    path.write_text(TIER_ONE.format(mods="\n".join(f"    - mod: {mod_id}\n      values: {list(values)}" for mod_id, values in mods)), encoding="utf-8")
-    target = dataclasses.replace(load_target(path, DATA), actions=METHODS)
+    target = dataclasses.replace(load_target(_write(tmp_path, TIER_ONE, mods), DATA), actions=METHODS)
     prefix, suffix = target.requirements
     assert prefix.tier_ok == {P3, P3_MAVEN} and suffix.tier_ok == {S2, S2_MAVEN}  # the one tier rule, with the Elevated versions
+    named = (load_target(_write(tmp_path, TIER_ONE.replace("    min_tier: 1\n", f"    mod: {P3}\n    min_tier: 1\n", 1), mods), DATA))
+    assert named.requirements[0].mod_ids == named.requirements[0].tier_ok == {P3}  # `mod:` names one mod (OR-2), with a tier too
     seen: list = []
     plan = _plan(target, _prices(10.0), seen)
     assert plan.mean_remaining == pytest.approx(6 * 10.0 + 3.5 * S, rel=1e-9)

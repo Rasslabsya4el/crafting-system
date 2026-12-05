@@ -198,11 +198,11 @@ class _Ladder:
             self._read = True
         return self._table
 
-    def accepted(self, mod_ids: frozenset[str], min_tier: int | str | None) -> frozenset[str]:
+    def accepted(self, mod_ids: frozenset[str], min_tier: int | str | None, *, named: bool = False) -> frozenset[str]:
         """The mods a tier leaf accepts (`items.accepted_by_tier`): those of `mod_ids` whose natural tier the leaf accepts, and the Elevated
         version of each (#1225), which joins the leaf's mods also where its selector does not name it (a stat text: the Elevated mod's text
-        often has a line more)."""
-        widened = mod_ids | elevated_versions(self.data, mod_ids)
+        often has a line more). A leaf whose `mod:` names its one mod (`named`) is never widened (OR-2)."""
+        widened = mod_ids if named else mod_ids | elevated_versions(self.data, mod_ids)
         return accepted_by_tier(self.data, self.base_id, self.item_level, widened, min_tier, self.tiers())
 
 
@@ -502,7 +502,7 @@ class _Reader:
         `min_roll` is a roll with no tier (OR-4), and a stat text that states its value (no `#`) is the guide's wording.
         """
         if min_tier is not None:
-            return self.ladder.accepted(mod_ids, min_tier)
+            return self.ladder.accepted(mod_ids, min_tier, named="mod" in entry)
         if any_tier:
             return None if "mod" in entry else self.ladder.accepted(mod_ids, ANY_TIER)
         if "mod" in entry or min_roll is not None:

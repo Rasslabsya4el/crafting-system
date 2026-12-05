@@ -24,7 +24,7 @@ _Avoid_: group (Path of Building's `group` is a mod type)
 One level-gated version of a mod within its family on a given item class; tier 1 is the best.
 
 **Natural tier**:
-The tier a mod has on the ladder of a draw: it is a prefix or a suffix of the base's own domain, not essence-only, and it can spawn on the base, and its number is `tier_table` (with the influence tags for an influenced item). A bench craft, an essence-only mod, a veiled mod, an Elevated mod and an aspect have none. A requirement with a tier (`min_tier`, or the unstated tier) judges a mod by its natural tier and never by the number stored on the item; a mod with none meets it only when `mod:` names it (`docs/owner-rules.md`, OR-1, OR-2; ticket #457). The one judgement is `status_of` (`abstraction/_state.py`), used by `Requirement` and by the planner's states.
+The tier a mod has on the ladder of a draw: it is a prefix or a suffix of the base's own domain, not essence-only, and it can spawn on the base, and its number is `tier_table` (with the influence tags for an influenced item). A bench craft, an essence-only mod, a veiled mod, an Elevated mod and an aspect have none. A requirement with a tier (`min_tier`, or the unstated tier) judges a mod by its natural tier and never by the number stored on the item; a mod with none meets it only when `mod:` names it, except the Elevated version of a mod the requirement accepts, which it accepts too (#1225, ADR-0030) (`docs/owner-rules.md`, OR-1, OR-2; ticket #457). The one judgement is `status_of` (`abstraction/_state.py`), used by `Requirement` and by the planner's states.
 _Avoid_: default tier, stored tier
 
 **Roll**:
