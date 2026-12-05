@@ -186,9 +186,9 @@ SAY_SECONDS = 60.0
 # (`Search._after_mb`), so a walk stops while the stages after it still fit under the net, and not before them only. Measured on a walk stopped
 # at its net (the probe of #2243, `.claude/scratch/t2243/logs`): the pricing took 247 MB on 669,816 states and 1,176,858 actions, 515 MB on
 # 1,293,790 and 1,804,138 (the merge 17 and 45 MB more); a stop on 4,868,873 states and about 8.9 million actions (the actions realized at its
-# last round and one a tip walked since, not logged) took 2,832 MB (15,135 MB against a net of 12,288). These figures give 390 MB, 700 MB and
-# 3,420 MB: some 1.6 times the measure on the probes' graphs of about a million states, 1.2 times on the largest, so the room is loose on a
-# small graph and close on a large one. A stop the figure misjudges is still asked again before its pricing (`Search._roomless`).
+# last round and one a tip walked since, not logged) took 2,832 MB (15,135 MB against a net of 12,288). These figures give about 463, 833 and
+# 3,417 MB (the actions counted as the realized ones and one a state): 1.9 and 1.6 times the measure on the probes' graphs, 1.2 times on the
+# largest, so the room is loose on a small graph and close on a large one. A stop the figure misjudges is still asked again before its pricing (`Search._roomless`).
 AFTER_STATE_BYTES = 480
 AFTER_ACTION_BYTES = 140
 # the walk keeps this share more free than the pricing asks for at the stop (`Search._roomless`): what the process grows between two questions of

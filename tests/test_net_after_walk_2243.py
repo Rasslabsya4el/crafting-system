@@ -14,11 +14,14 @@ the graph past its net.
 import pytest
 from coarse_support import abstraction
 from test_packed_walk_light import START_ITEM, make_offers
+from test_planner_blocking_crafts import S, _prices, data, target  # noqa: F401  (the belt world and its fixtures)
 
-from crafting_system.budget import MEMORY, Budget
+from crafting_system.budget import MEMORY, NO_PLAN, Budget
 from crafting_system.planner import _envelope
 from crafting_system.planner._envelope import Net, Search
 from crafting_system.planner._envelope_plan import envelope_limits, envelope_result
+from crafting_system.planner import PlanSettings, _offers, plan_target
+from crafting_system.planner._limits import BUDGET
 from crafting_system.planner._plan import bind_search
 
 
@@ -107,3 +110,20 @@ def test_a_stop_s_pricing_that_would_pass_the_net_gives_way_to_the_plan_priced_b
     assert info.held_why == "memory" and info.memory_kept is None  # the process itself was past the net: its peak names it
     (stopped,) = [limit for limit in envelope_limits(info) if limit.what == "The search was stopped"]
     assert "working out the cost of the last plan it had would have passed the memory limit, so the plan shown is the one before it" in stopped.why
+
+
+def test_through_the_planner_s_entry_a_run_whose_search_the_room_stopped_names_the_memory_limit(data, target, monkeypatch):  # noqa: F811
+    """The belt of `test_planner_blocking_crafts` through `plan_target`, its process said to hold 1,000 MB of a 1,001 MB net, the room per state
+    set so that the search of its plan stops at it: the answer is a plan, and the run's limits name the memory limit with the room kept, not
+    the time limit the run did not reach (the rounds' stop, `_plan`, reads the clock, which sees the process under the net)."""
+    monkeypatch.setattr(_offers, "BLOCKING_CRAFTS", True)
+    monkeypatch.setattr(_envelope, "POLL_SECONDS", 0.0)
+    monkeypatch.setattr(_envelope, "resident_mb", lambda under=None: 1_000.0)
+    monkeypatch.setattr(_envelope, "AFTER_STATE_BYTES", 2**20 / 3, raising=False)  # 1.1 MB on four states: the plan's search stops at it
+    monkeypatch.setattr(_envelope, "AFTER_ACTION_BYTES", 0, raising=False)
+    settings = PlanSettings(recipe_starts=False, start_price=S, solver="envelope", budget=Budget(seconds=10_000.0, memory_mb=1_001.0))
+    plan = plan_target(data, target, _prices(), settings)
+    stops = [limit for limit in plan.limits if limit.kind == BUDGET]
+    assert plan.search is not None and plan.search.memory_kept is not None  # the plan's own search was stopped by the room
+    assert len(stops) == 1 and any("memory limit of 1,001 MB" in name and "kept free" in name for name in stops[0].names)
+    assert not any(NO_PLAN in name for name in stops[0].names)
