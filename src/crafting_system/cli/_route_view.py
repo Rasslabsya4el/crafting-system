@@ -253,6 +253,15 @@ def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
 
 
+def has_then_lacks(parts: list[str]) -> str:
+    """A row's conditions joined as a player reads them: what the item has first, then what it lacks, each lack with its own "no" ("+(13-14)%
+    chance to Suppress Spell Damage · T1, all three prefixes full and no (25-30)% increased Movement Speed · T1"). A lack said first read as
+    the negation of the whole list, "no A, B and C" as "no A, no B and no C" (#1800, R24 step 6, a strict reader's NO)."""
+    lacks = [part for part in parts if part.startswith(("no ", "none of "))]
+    ordered = [part for part in parts if part not in lacks] + lacks
+    return _and(ordered)
+
+
 def loss_figures(step, edge) -> tuple[float, ...]:
     """The shares a loss line prints (`_View.loss_share`): its own, and where uses that lose no wanted mod go to the same step too, those and
     the sum ("in all"). One source for the line's words and for `_View.failure_tied`, which ties the line to the list by any of them (#2007)."""
@@ -2085,7 +2094,7 @@ class _View:
                 parts.append(text)
         parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
         parts = self._lower_in_row(parts, states)
-        return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+        return has_then_lacks(parts)
 
     def _absent_said(self, index: int, states: list) -> bool:
         """Whether a row may say "no X mod of any roll" of leaf `index`: none of its items meets it at any roll, and the leaf is no member of a
