@@ -61,6 +61,7 @@ from ._recipe import (
     start_over_cost,
     _walk,
     candidate_signs,
+    MemoryPace,
     memory_full,
     too_large,
     known_after,
@@ -335,6 +336,7 @@ def _gather(j: int, vals: _Values, Q: _Q, flow_of: dict, dests: list, deadline: 
     taken = np.zeros((len(looks), len(dests)))
     refused: list = []
     per_look = max(1, min(LOOK_STATES, STEP_ASKS // max(1, len(looks) * len(dests))))
+    pace = MemoryPace()  # inside a look its kernel asks build kernels: the net is asked by count and by time there too (#2274)
     for a, lk in enumerate(looks):
         items = sorted(by_look[lk], key=lambda x: -x[0])
         top = items[:per_look]
@@ -347,6 +349,10 @@ def _gather(j: int, vals: _Values, Q: _Q, flow_of: dict, dests: list, deadline: 
             known = 0.0  # the flow of the sampled items whose fate at d is known (`_UNKNOWN`: only a new kernel could say)
             unknown = []
             for f, t in top:
+                if d != START_OVER and pace.due() and memory_full():
+                    from .. import parallel
+
+                    raise too_large(parallel.active_memory_net())
                 got = None if d == START_OVER else Q.use(t, d)
                 if d != START_OVER and got is None:
                     ref.append((scale * f, t))

@@ -16,7 +16,7 @@ from ..items.words import base_words, mod_words_of
 from ..prices.price_marks import price_marks
 from ._offers import RESTART, WipeToStart, restarts_at
 from ._plan import Plan, offer_action
-from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
+from ._recipe import FinishLine, Guarantee, Look, MemoryPace, PriceNote, RecipeRefused, StartItem, WantedMod
 
 UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
 LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
@@ -58,6 +58,7 @@ class PlanWorld:
         self._laws: dict = {}
         self._built = 0  # kernels `peek` built since the last `let_go`
         self._builds = 0  # kernels built beyond the walked graph in all
+        self._pace = MemoryPace()  # when `peek`'s builds ask the memory net: every 200, and by time (a large craft's kernel takes ~0.5 s, #2274)
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
@@ -141,7 +142,7 @@ class PlanWorld:
             return got
         if self._built >= peek_builds():
             return UNKNOWN
-        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: an essence's kernel is large
+        if self._pace.due() and self._over_share():  # a memory net, not only a count: an essence's kernel is large
             self._built = peek_builds()
             return UNKNOWN
         self._built += 1
