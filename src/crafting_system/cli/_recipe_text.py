@@ -372,6 +372,8 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
             ties_said = ", ".join(([_numbers(ties)] if ties else []) + list(dict.fromkeys(_to(k, -1, recipe) for k in r.ties if _table_of(recipe, k) is not None)))
             tie = f"; an item that also fits {ties_said}: the step it came from decides" if r.ties else ""
             L.append(f"- step {r.step} ({r.action}): {'; '.join(said)}; comes from {came}{tie}")
+        for t in recipe.tables:  # a table is its own finder: one line says where its items are
+            L.append(f"- any other item of phase {t.phase} (the item between its rows' actions): phase {t.phase}: its table")
     rare_steps = [s for s in recipe.steps if s.uses < RARE_STEP and s.number not in in_tables]
     phase_of = {ph.number: ph for ph in recipe.phases}
     shown_phase = None

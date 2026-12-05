@@ -536,6 +536,7 @@ class PhaseTable:
     steps: tuple[int, ...]  # the step numbers the table stands for
     rows: tuple[TableRow, ...]
     entries: tuple[int, ...] = ()  # the steps the table is entered at (the lines that lead to them now lead to the table)
+    members: frozenset = frozenset()  # the draft's step ids it stands for
 
 
 @dataclass(frozen=True)
@@ -1609,7 +1610,8 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
     for ph, g in zip(phases, played):
         # a long recipe's looping phase of three steps or more (where its steps send the item back and forth: a graph, #2137) is
         # written as a table when that takes fewer rows than its steps have lines
-        if len(out_steps) + len(world.finish) > LONG and ph.loops and len(g) >= 3:
+        taken = {j for tb in tables for j in tb.members}
+        if len(phases) > 1 and len(out_steps) + len(world.finish) > LONG and ph.loops and len(g) >= 3 and not taken & set(g):
             grown = list(g)
             tb = _phase_table(ph.number, grown, steps, w, solved, to_of, num)
             # a step the table leaves to whose every line leads back into the table (or to a start over) is one more row of it, not a
@@ -1618,7 +1620,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             while tb is not None:
                 for r in tb.rows:
                     k = id_of.get(r.to) if isinstance(r.to, int) else None
-                    if k is None or k in grown:
+                    if k is None or k in grown or k in taken:
                         continue
                     tos = [_resolve(x, k) for x in _lines_of(steps[k]) if x is not None]
                     if tos and all(t in grown or t == k or t == START_OVER or t in folded for t in tos):
@@ -1668,8 +1670,9 @@ def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved
         return label.setdefault(lk, lab) == lab
 
     j0, s0 = w.pairs[0]
-    if j0 in members and not put(w.looks[s0], ("do", steps[j0].action)):
-        return None
+    for kk, t in w.pairs:  # every item a step of the phase meets, however it came there (a line, a refused line, the start)
+        if isinstance(kk, int) and kk in members and not put(w.looks[t], ("do", steps[kk].action)):
+            return None
     for k, nd in enumerate(w.nodes):
         j = nd.step
         if not isinstance(j, int):
@@ -1679,6 +1682,8 @@ def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved
         if nd.kind != "use":
             continue
         z = float(solved.Z[k])
+        if j in members and bool((nd.dst < 0).any()):  # a goal item has no look in the walk: a phase that finishes items stays as steps
+            return None
         for d, p in zip(nd.dst.tolist(), nd.p.tolist()):
             if d < 0:
                 continue
@@ -1756,7 +1761,7 @@ def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved
                     entries.add(num[int(pstep[d])])
     if j0 in members:
         entries.add(num[j0])
-    return PhaseTable(number, tuple(sorted(num[j] for j in g)), rows, tuple(sorted(entries)))
+    return PhaseTable(number, tuple(sorted(num[j] for j in g)), rows, tuple(sorted(entries)), frozenset(g))
 
 
 def _wanted_of(world, actions) -> tuple[WantedMod, ...]:

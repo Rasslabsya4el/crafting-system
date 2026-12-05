@@ -704,6 +704,22 @@ def test_a_long_recipe_loop_is_written_as_one_table_at_the_recipe_price():
 
 def test_a_loop_whose_same_look_goes_two_ways_stays_as_steps():
     # C (after an Exalt) is scoured, C2 (after an Annul) looks the same and is exalted: the step it came from decides, so no table
+    # (C2 shares C's look on purpose: with a look of its own the loop would also stay as steps, for its 5 rows against 5 lines)
     r = short_recipe(loop_world(tie=True), loop_draft())
     assert r.tables == ()
     assert "Step" in recipe_text(r) and "FIRST row" not in recipe_text(r)
+
+
+def test_a_loop_that_finishes_items_stays_as_steps():
+    # the goal item has no look in the walk, so a table could not tell it from an item that goes on: the loop ending in the target stays steps
+    w = loop_world()
+    w.acts[("T1", "Exalt")] = (1.0, [("G", 1)])
+    chain = tuple(DraftStep(i, f"Craft {i}", (), i + 1) for i in range(10))
+    draft = RecipeDraft(chain + (
+        DraftStep(10, "Exalt", (DraftLine((LIFE_ABSENT,), 12),), 11),
+        DraftStep(11, "Annul", (), 10),
+        DraftStep(12, "Scour", (), 10),
+    ), 0)
+    w.acts[("A", "Exalt")] = (1.0, [("G", 1), ("B", 1), ("C", 2)])
+    r = short_recipe(w, draft)
+    assert r.tables == ()
