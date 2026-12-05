@@ -118,6 +118,7 @@ def with_start_row(view: RecipeView, section) -> RecipeView:
         return view
     lines = list(view.lines)
     row = section.rows[0]
+    start_name = ""  # the start item as the page names it, where row 1 buys it
     if row.number == 1 and row.title.startswith("Buy "):
         bought = _field(row, "Buy")
         price = _field(row, "Price")
@@ -129,7 +130,7 @@ def with_start_row(view: RecipeView, section) -> RecipeView:
             i = next((k for k, text in enumerate(lines) if text.startswith(BUY_HEAD)), None)
             if i is not None:
                 lines[i : i + 1] = [head, *under]
-            name = row.title.removeprefix("Buy ")
+            name = start_name = row.title.removeprefix("Buy ")
             k = next((k for k, text in enumerate(lines) if text.startswith(START_PRICE_HEAD)), None)
             if k is not None and "): " in lines[k]:  # the price list's start line names the same item, its price's lines said once, under Buy
                 said = lines[k][len(START_PRICE_HEAD):].split("): ", 1)[1]
@@ -150,8 +151,8 @@ def with_start_row(view: RecipeView, section) -> RecipeView:
         market = next((text for text in top.short if text.startswith(MARKET_HEAD)), "")
         k = next((k for k, text in enumerate(lines) if text.startswith(STOCK_HEAD)), None)
         if market and k is not None:  # the full plan's warning that it buys past what the market showed, or goods no market count backs
-            lines.insert(k + 1, f"Of the full plan's purchases: {market}")
-        goods = {note.name for note in recipe.prices} | {g for g, _ in recipe.stock}
+            lines.insert(k + 1, f"The full plan's own warning (its counts, not this recipe's): {market}")
+        goods = {note.name for note in recipe.prices} | {g for g, _ in recipe.stock} | ({start_name} if start_name else set())
         stale = [said for label, texts in top.facts if label == ESTIMATES for text in texts if text.startswith(STALE_HEAD)
                  if (said := _only_goods(text, goods))]
         if stale:
