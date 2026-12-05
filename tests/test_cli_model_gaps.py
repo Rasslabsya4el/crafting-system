@@ -138,6 +138,7 @@ CLAUSES: list[tuple[str, str, tuple[str, ...], str, str]] = [
     ("planner/_offers.py", "_gives_quality_wanted", ("OutOfScopeError",), GAP, "a quality action the model cannot read is kept: nothing is left out on a doubt (#159)"),
     ("planner/_offers.py", "_told_families", ("ItemError", "NotApplicableError", "OutOfScopeError"), EITHER, "a probe item whose pool cannot be built (an influence the base refuses, a model gap) gives no draw, so no family to tell apart there (#886)"),
     ("planner/_offers.py", "reached_by", ("ItemError", "NotApplicableError", "OutOfScopeError", "ValueError"), EITHER, "an action that leaves nothing at an item (the game refuses it, no rule covers it, the data cannot build it: a missing mod or bench option) is no way to another rarity there; at plan time it is refused at that item too (#973)"),
+    ("planner/_recipe_plan.py", "PlanWorld.restarts_at", ("NotApplicableError", "OutOfScopeError"), EITHER, "the plan's restart refused on an item (the wipe of a given start where the Scouring does not give it back, or no rule covers it): a short recipe may not start that item over (#2154)"),
     ("planner/_offers.py", "donor_wants", ("OutOfScopeError", "NotApplicableError"), EITHER, "an Awakener's Orb whose donor cannot be read (#832) is kept, so that its donor's search (`_awakener.solve_donors`) leaves it out and says why"),
     ("planner/_packed.py", "walk", ("NotApplicableError",), RECORDS, "a game refusal: silent"),
     ("planner/_packed.py", "walk", ("OutOfScopeError",), RECORDS, "a model gap: written"),
