@@ -175,8 +175,8 @@ from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Item, Metamod, Rarity, Side
 from crafting_system.solver import linear_solve
 
-from ._offer_kinds import ADD, CRAFT, FINISHING, REFUSED, REROLL, RESTART_KIND, _kind_of, finishes
 from ._awakener import donor_abstraction
+from ._offer_kinds import ADD, CRAFT, FINISHING, REFUSED, REROLL, RESTART_KIND, _kind_of, finishes
 from ._offers import BuyStartItem, PricedOffer, reached_by, takes_inputs
 
 GROWS = True  # every run grows its rounds from the plan in hand; the tests of the widening rounds' own mechanism set it off (`_plan.rounds_grower`)
@@ -249,11 +249,13 @@ class OfferTable:
     rebuy: float | None = None  # what buying the start item again costs; None when it is not bought (no reset closure)
     _reset: dict[frozenset[int], frozenset[int]] | None = None  # `reset_closure`, read once for each set of offers held back
     _fills: dict | None = None  # `_filled`, read once per item
+    _brought: frozenset[int] | None = None  # `brought`, read once
+    ask: Callable[[], None] | None = None  # the run's net, asked while a table is read (`growth_table`: the planner's checkpoint)
 
     def __init__(self, data: GameData, abstraction: Abstraction, start: CompressedState, item: Item, priced: Sequence[PricedOffer],
                  ask: Callable[[], None] | None = None, locking: Callable[[], Abstraction] | None = None, rebuy: float | None = None) -> None:  # fmt: skip
         self.data, self.goal, self.rebuy = data, abstraction.goal, rebuy
-        self.abstraction, self.priced, self.item = abstraction, tuple(priced), item  # (the donors' tables of the bringers, `brought`)
+        self.abstraction, self.priced, self.item, self.ask = abstraction, tuple(priced), item, ask  # (the donors' tables of the bringers, `brought`)
         self.views, self.actions, self.locking, self.under = {}, [p.offer.action for p in priced], locking, {}
         self.named_ids = set()
         shape = abstraction.compress(item) if getattr(start.flags, "unopened", False) else start
@@ -478,13 +480,16 @@ class OfferTable:
         chosen: set[int] = set()
         for leaf in self.open:
             chosen.update(self._best(leaf, lambda entry: True, per_role))
-        chosen |= self.brought()
+        chosen |= self.brought() - self.held_back  # (a method that fans out a donor's seed ranks waits for the later group, as everywhere)
         return chosen | self.rerolls_back(chosen, per_role)
 
     def brought(self) -> set[int]:
         """The offers that name in what one use consumes a wanted mod not passing at the start that no offer of the table makes (no offer has a
         finite cost over chance on it at any shape the offers reach): every such offer, whatever its price (module text, the seed; #2208). A
-        mod some offer of the table makes brings none: the roles rank its makers. Read on the passing mods of the wanted mod (its tiers)."""
+        mod some offer of the table makes brings none: the roles rank its makers. Read on the passing mods of the wanted mod (its tiers), once
+        (`growth_table` reads it where the run's net is asked, so its donors' tables are read under the net as the table is)."""
+        if self._brought is not None:
+            return set(self._brought)
         found: set[int] = set()
         for leaf in self.open:
             if any(math.isfinite(entry.ratio(leaf)[0]) for entry in self.entries):
@@ -494,14 +499,15 @@ class OfferTable:
             for entry in self.entries:
                 if entry.brings & wanted and entry.position not in found:
                     found |= {entry.position, *self.donor_seed(entry.position)}
+        self._brought = frozenset(found)
         return found
 
     def donor_seed(self, position: int) -> set[int]:
         """What a bringer needs (module text, the seed): the seed of the table of each item one use consumes, read on that item's own search
         (`_awakener.donor_abstraction`: the item's base and level, the goal 'holds the mods its want holds') from where it starts (`Need.start`),
         over the offers a donor is offered (no restart, no listing's opening, no offer that consumes an item), with the moves from that start to
-        the shape where each of them acts (`moves`). Its second item must be made
-        by the round's offers too (`_awakener.solve_donor` offers it the round's), and the target's own seed is read at the target's shapes: on
+        the shape where each of them acts (`moves`). Its second item must be
+        made by the round's offers too (`_awakener.solve_donor` offers it the round's), and the target's own seed is read at the target's shapes: on
         a ring that asks a Crusader prefix and the Shaper suffix from a rare start, the seed held the Chaos Orb and the orb, and the Shaper donor,
         a Normal base, had no offer of the round that acts on it. Empty when the action names no one such item (it says so where it is searched)."""
         if not hasattr(self, "abstraction"):  # a table read with no model (a hand-made one): no donor to read
@@ -517,7 +523,7 @@ class OfferTable:
         chosen: set[int] = set()
         for need in needs:
             try:
-                table = OfferTable(self.data, donor, donor.compress(need.start), need.start, [self.priced[i] for i in kept])
+                table = OfferTable(self.data, donor, donor.compress(need.start), need.start, [self.priced[i] for i in kept], self.ask)
             except (NotApplicableError, OutOfScopeError, ValueError):
                 continue
             seeded = table.seed()
@@ -1207,7 +1213,9 @@ def growth_table(data: GameData, goal, target, priced: Sequence[PricedOffer], li
             ))  # fmt: skip
         return made[0]
 
-    return OfferTable(data, abstraction, start, target.start_item, priced, ask, locking, rebuy)
+    table = OfferTable(data, abstraction, start, target.start_item, priced, ask, locking, rebuy)
+    table.brought()  # read here, under the run's net (`ask`) and the caller's refusals, not first at the seed (#2208)
+    return table
 
 
 __all__ = ["Grower", "OfferTable", "PER_ROLE", "growth_table", "pending_at", "read_step", "step_shares"]

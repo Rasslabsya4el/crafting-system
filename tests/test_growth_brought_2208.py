@@ -93,3 +93,13 @@ def test_through_the_planner_the_seed_round_holds_the_orb_and_what_its_donor_nee
     first = without.search.widening[0]
     assert first.growth == SEED and not any(label.startswith("Awakener's Orb") for label in first.kinds) and first.status == "no plan"
     assert without.mean_remaining == pytest.approx(plan.mean_remaining, rel=1e-9)  # the same plan, from the orb's round at the end
+
+
+def test_a_bringer_held_back_for_the_later_group_waits_for_it_as_any_offer_held_back():
+    """An offer the table holds back (a method that fans out, waiting for its later group) is not put in the seed by the rule either: it is
+    named for the later group, as the roles' choices of such offers are (`Grower._named_later`)."""
+    orb = _entry("Orb", 3.0, kind="terminal", brings=frozenset({"B1"}))
+    chaos = _entry("Chaos", 1.0, kind="reroll", chance={0: Fraction(1, 4)})
+    table = _table(orb, chaos)
+    table.held_back = frozenset({0})
+    assert _names(table, table.brought()) == {"Orb"} and _names(table, table.seed()) == {"Chaos"}
