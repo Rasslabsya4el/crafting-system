@@ -527,7 +527,7 @@ def linked(number: int, title: str, label: str, *lines: tuple[str, int | None], 
 PATH_TAIL = ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 PICKED = "any of +(55-60) to maximum Life: none is a mod the target asks and none blocks one; taken on ≈65% of unveils; where the item goes then is under "
 DRAW = linked(2, "Check the mods the bought item came with", "Then", ("whatever mods it came with, go on with Chaos Orb", None), caption="After it → step 3")
-LOOP = linked(3, "Chaos Orb", "After each use", ("1. it has +(130-144) to maximum Life · T1: done (≈3.1% of uses)", None), ("2. anything else: go to step 2 (≈97%)", 2))
+LOOP = linked(3, "Chaos Orb", "After each use", ("Row 1. it has +(130-144) to maximum Life · T1: done (≈3.1% of uses)", None), ("Row 2. anything else: go to step 2 (≈97%)", 2))
 fixtures(
     pl.check_in_page_references,
     counter={
@@ -650,7 +650,7 @@ def test_the_lint_reads_the_text_and_the_structure_of_the_v01_page():
     (only,) = read.routes
     assert [s.title for s in only.steps] == ["Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe", "Orb of Augmentation", "Regal Orb", "Restart: make the start item at the vendor again"]
     regal_step = only.steps[2]
-    assert "1. it has +(130-144) to maximum Life · T1: done (≈0.93% of uses)" in [line.text for line in regal_step.lines("After each use")]  # the player's list (#1709)
+    assert "Row 1. it has +(130-144) to maximum Life · T1: done (≈0.93% of uses)" in [line.text for line in regal_step.lines("After each use")]  # the player's list (#1709)
     assert regal_step.after.rarity == "Rare" and len(regal_step.branches) == 2  # its miss as two cards of three mods each (#1885)
     assert only.leaves_out and only.has_leaves_out_heading
     assert [slot_.note for slot_ in only.target.slots[:2]] == ["T2", "T1"]

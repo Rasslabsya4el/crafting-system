@@ -587,7 +587,7 @@ def test_the_block_against_the_guide_gives_both_costs_and_the_three_kinds_of_ste
         "the guide's route spends 900 c (45 uses) on Fossil; this plan does not use it",
         "this plan spends 100 c (50 uses) on Essence; the guide's route does not use it",
         "the guide's route spends 50 c (1 use) on Exalt; this plan does not use it",
-        "the other kind of step that differs (the start item (row 1 and every restart)): this plan 30 c, the guide's route 10 c",
+        "the other kind of step that differs (the start item (step 1 and every restart)): this plan 30 c, the guide's route 10 c",
     ]
 
 
@@ -644,7 +644,7 @@ def test_a_step_whose_branch_ends_in_the_target_draws_that_branch_as_the_target_
 
     last = html[html.rindex('<div class="ar">') :]
     assert last.count('class="cd tg"') == 1  # the card of the result that ends in the target, its caption inside it (#1709 rule 7)
-    assert last.index('class="cd tg"') < last.index("Result 1 (41%)") < last.index("Result 2 (59%)")
+    assert last.index('class="cd tg"') < last.index("Result of row 1 (41%)") < last.index("Result of row 2 (59%)")
 
 
 def test_the_block_goes_right_under_the_proof_sentence(two_leaf_plan):
@@ -774,7 +774,7 @@ def test_a_step_with_several_branches_draws_the_card_of_each_whose_items_differ_
     assert all(branch.card != essence.after for branch in essence.branches)
     html = render_page(Page("x", (section,)))
     assert [(outcome.place, chance_text(outcome.chance)) for outcome in essence.outcomes] == [("done", "≈84%"), ("go to step 3", "≈16%")]
-    assert html.count("Result 1 (≈84%)") == 1 and html.count("Result 2 (≈16%): anything else → step 3") == 1
+    assert html.count("Result of row 1 (≈84%)") == 1 and html.count("Result of row 2 (≈16%): anything else → step 3") == 1
     assert not build_section(INPUTS["bench"](), DATA).rows[1].branches  # one outcome: one card
 
 
