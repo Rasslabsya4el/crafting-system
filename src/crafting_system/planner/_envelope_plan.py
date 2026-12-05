@@ -530,6 +530,8 @@ class EnvelopeInfo:
     bound_pieces: int = 0  # a run counted in states (#1101): the pieces of work the bound's build did (`_pattern_bound.PatternBound.pieces`)
     bound_share: int | None = None  # and the pieces it was given; None for a build on the clock
     reached: int = 0  # actions built walking toward the goal because the first plan's chain reached none (`Search._reach`, #1142)
+    memory_kept: tuple[float, float] | None = None  # `SearchStats.memory_kept` (#2243): the net stopped the search to keep room for the stop's pricing
+    held_why: str | None = None  # `SearchStats.held_why`: why the plan shown is an earlier one (`held`)
     offered: int = 0  # the actions offered over every round (#1576: "N of the M actions open to this craft"); 0 for one search, whose plan's offers are all of them
 
 
@@ -670,7 +672,7 @@ def _envelope_run(
         problem.keys_missing, incumbent is not None, stats.first_upper, bound.model.stats.keys, bound.build_seconds + bound.solve_seconds,
         time.perf_counter() - began, stats.peak_mb, bound.stopped, expanded, len(bound.positions), stats.tightened,
         result.within, result.restarts, stats.seeded, stats.upper_refused, stats.upper_seconds, result.held, float(packed.solution.error_bound),
-        None if result.exact else result.upper, bound.rounds, (), bound.pieces, bound.share, stats.reached,
+        None if result.exact else result.upper, bound.rounds, (), bound.pieces, bound.share, stats.reached, memory_kept=stats.memory_kept, held_why=stats.held_why,
     )  # fmt: skip
     return packed
 
@@ -759,12 +761,19 @@ def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
             "The search was stopped",
             f"{info.stopped}, after {info.rounds:,} rounds and {info.expanded:,} states looked at"
             + ("; the plan restarts from the start item wherever the search had not looked and the restart can be used" if info.restarts else "")
-            + ("; the cost of the last plan it had could not be worked out to a certified figure, so the plan shown is the one before it" if info.held else ""),
+            + (f"; {HELD_WHY.get(info.held_why, HELD_WHY['certified'])}, so the plan shown is the one before it" if info.held else ""),
             f"The plan is not shown to be the best: it costs {info.upper:,.2f} Chaos on average after the start item, the average of the plan shown itself. "
             + mean_error_text(info)
             + certificate_text(info),
         ),
     )
+
+
+HELD_WHY = {  # why the plan shown is an earlier one than the plan the search held at its stop (`EnvelopeInfo.held_why`)
+    "certified": "the cost of the last plan it had could not be worked out to a certified figure",
+    "time": "the cost of the last plan it had could not be worked out within the time limit",
+    "memory": "working out the cost of the last plan it had would have passed the memory limit",
+}
 
 
 def reached_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
