@@ -218,3 +218,19 @@ def test_the_plain_command_saves_the_recipe_with_the_plan(tmp_path: Path, stats_
     out = tmp_path / "r12.html"
     assert main(["page", str(saved), "--out", str(out)], data=DATA) == 0
     assert RECIPE_NOT_KEPT not in out.read_text(encoding="utf-8")
+
+
+def test_a_recipe_search_that_fails_keeps_the_plan_and_says_the_fault(monkeypatch):
+    from crafting_system.planner import _recipe
+
+    def broken(*args, **kwargs):
+        raise KeyError("a mod the world does not know")
+
+    monkeypatch.setattr(_recipe, "recipe_beside", broken)
+    target, prices = _inputs()
+
+    plan = plan_target(DATA, target, prices, PlanSettings(recipe_share=RECIPE_TIME_SHARE))
+
+    assert isinstance(plan.recipe, NoShortRecipe)
+    assert plan.recipe.reason.startswith("the search stopped on a fault of this code (KeyError(")
+    assert math.isfinite(plan.craft_mean)  # the plan the run made is the answer all the same

@@ -298,19 +298,30 @@ def recipe_seconds(budget: Budget | None, share: float) -> float:
     return share * float(budget.seconds)
 
 
+RECIPE_APPROXIMATE = "none is built for an approximate answer"  # `_with_recipe`: an approximate plan's recipe is not searched
+RECIPE_FAULT = "the search stopped on a fault of this code"  # `_with_recipe`: the search raised; the plan is kept and the fault said
+
+
 def _with_recipe(plan: Plan, share: float | None, budget: Budget | None) -> Plan:
     """`plan` with its short recipe searched and kept (`Plan.recipe`), under the run's limits (`recipe_seconds`, the run's memory net); the
-    plan itself as it is where no share is set or the answer is approximate (no recipe is built for one, as no route page is)."""
-    if share is None or plan.approximation is not None:
+    plan itself as it is where no share is set. An approximate answer keeps `RECIPE_APPROXIMATE` (no recipe is built for one, as no route
+    page is), and a search that raises keeps `RECIPE_FAULT` with the error: the plan the run made is never lost to its recipe."""
+    if share is None:
         return plan
-    from ._recipe import recipe_beside
+    from ._recipe import NoShortRecipe, recipe_beside
 
+    plan_mean = float(plan.craft_mean + plan.start_price.chaos)
+    if plan.approximation is not None:
+        return replace(plan, recipe=NoShortRecipe(RECIPE_APPROXIMATE, plan_mean))
     say = progress()
     seconds = recipe_seconds(budget, share)
     if say is not None:
         say(f"short recipe: searching, within {seconds:,.0f} s")
     began = time.perf_counter()
-    recipe = recipe_beside(plan, seconds=seconds, memory_mb=budget.memory_mb if budget is not None else None)
+    try:
+        recipe = recipe_beside(plan, seconds=seconds, memory_mb=budget.memory_mb if budget is not None else None)
+    except Exception as error:  # noqa: BLE001  (the recipe is beside the plan: a fault of its search never loses the plan the run made)
+        recipe = NoShortRecipe(f"{RECIPE_FAULT} ({error!r:.200})", plan_mean)
     if say is not None:
         found = "found" if not hasattr(recipe, "reason") else f"none ({recipe.reason})"
         say(f"short recipe: {found}, in {time.perf_counter() - began:,.1f} s")
