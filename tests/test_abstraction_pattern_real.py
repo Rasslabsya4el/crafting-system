@@ -36,7 +36,7 @@ CLASSIC_OFFERS = True  # tests/conftest.py: this module plans with `cli_support.
 # (target, tags): R13 with the key the route calls for and without the tags, R05 (72 offers, no action reads the junk: a state keeps none of it) with the key it calls for.
 # R05 is the ring as it was read before #895 ("at least 1 of Life and the three resistances"): its walk has 78 states; the benchmark's R05 has 6 since #895.
 # R13 without its 16% Abrasive quality: the research model plans no finish, and the walk is of the mods (the example asks it since #1301)
-R13_MODS = ROOT / "tests" / "real_targets" / "r13-life-resist-belt-mods.yaml"
+R13_MODS = ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"
 CASES = [
     pytest.param(R13_MODS, None, id="r13-auto"),
     pytest.param(R13_MODS, False, id="r13-no-tags"),

@@ -81,10 +81,11 @@ ROUTES = ROOT / "examples" / "routes"
 # R05 is played on its mods alone (#1289): its reference target asks the 20% Intrinsic quality of the guide's step 3 and its route applies the
 # catalysts, and the naive crafter judges no quality (`naive_crafter/world.py`). The frozen pair is the target without the quality block and the
 # route without the catalyst rule; `test_the_frozen_r05_route_is_the_examples_without_its_catalyst_rule` holds the route to the example's.
-# R13 likewise since its target asks the 16% Abrasive quality of the guide's picture (#1301): its route applies no catalyst, so only its target is frozen.
+# R13 likewise since its target asks the 16% Abrasive quality of the guide's picture (#1301): its route applies no catalyst, so only its target is
+# frozen, in a folder of its own under its own stem, by which the naive crafter finds its start's price key (`tests/reconcile/expected_keys.txt`).
 MODS_ALONE = {
     "r05-strength-ring": (ROOT / "tests" / "real_targets" / "r05-strength-ring-mods.yaml", ROOT / "tests" / "real_routes" / "r05-strength-ring-mods.yaml"),
-    "r13-life-resist-belt": (ROOT / "tests" / "real_targets" / "r13-life-resist-belt-mods.yaml", ROUTES / "r13-life-resist-belt.yaml"),
+    "r13-life-resist-belt": (ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml", ROUTES / "r13-life-resist-belt.yaml"),
 }
 
 

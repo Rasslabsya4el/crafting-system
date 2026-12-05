@@ -1,5 +1,6 @@
 # R13's target without its quality, for the naive crafter, which judges no quality (`naive_crafter/world.py`): the example
 # (examples/targets/r13-life-resist-belt.yaml) without its `quality:` block. `test_naive_crafter_routes` holds the two equal but for it.
+# Also read by the tests of the mods search on R13. It keeps the example's stem, by which the naive crafter finds the start's price key.
 #
 # Target for benchmark route R13: an alt-regal belt with tier-1 life, two tier-1 resistances and the multimod with
 # two crafted damage modifiers.

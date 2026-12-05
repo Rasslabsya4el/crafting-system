@@ -48,7 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRICES = ROOT / "tests" / "fixtures" / "prices" / "routes-allflame-2026-11-10.json"
 # R13 without its 16% Abrasive quality (the example asks it since #1301): these are tests of the mods search, the suite reads R13 with its
 # former methods, which name no catalyst (`former_keys`), and this price file holds no catalyst price
-TARGET = ROOT / "tests" / "real_targets" / "r13-life-resist-belt-mods.yaml"
+TARGET = ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"
 ROUTE = ROOT / "examples" / "routes" / "r13-life-resist-belt.yaml"
 RUNS = 8  # a simulated craft is about 50,000 orb uses and takes 10 s or more here, so --verify gets eight runs
 BELT = "Leather Belt, magic, item level 86-100"

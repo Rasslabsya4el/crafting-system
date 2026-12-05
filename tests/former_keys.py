@@ -41,7 +41,7 @@ FORMER_KEYS: dict[str, tuple[str, ...]] = {
     'examples/targets/v01-minion-helmet.yaml': ('transmutation-orb', 'alteration-orb', 'augmentation-orb', 'regal-orb'),
     'tests/real_targets/r08-energy-shield-boots-top-tier.yaml': ('fossil-set', 'bench-craft'),
     'tests/real_targets/r09-life-boots-top-tier.yaml': ('fossil-set', 'bench-craft'),
-    'tests/real_targets/r13-life-resist-belt-mods.yaml': ('alteration-orb', 'augmentation-orb', 'regal-orb', 'bench-craft', 'remove-crafted-mods'),  # R13's, without its quality (the naive crafter's)
+    'tests/real_targets/mods_alone/r13-life-resist-belt.yaml': ('alteration-orb', 'augmentation-orb', 'regal-orb', 'bench-craft', 'remove-crafted-mods'),  # R13's, without its quality (the naive crafter's)
 }
 
 
