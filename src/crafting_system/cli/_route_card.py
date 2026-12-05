@@ -1313,7 +1313,8 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     reader = reader or _StateReader(abstraction)
     data, base_id = reader.data, abstraction.base_id
     read = [reader.read(state) for state in states]
-    fractured = [tuple(sorted(dict.fromkeys(row.text for side in SIDES for row in entry.rows[side] if "fractured" in row.marks))) for entry in read]
+    # each item's fractured rows, one entry per fractured mod (two "an unwanted mod" are two): the Fracturing Orb leaves one, the model allows more
+    fractured = [tuple(sorted(row.text for side in SIDES for row in entry.rows[side] if "fractured" in row.marks)) for entry in read]
     differ = len(set(fractured) - {()}) > 1  # the items' fractured mods are not one mod: said once by the card (#2149)
     only_normal = all(state.flags.rarity is Rarity.NORMAL for state in states)
     only_magic = all(state.flags.rarity is Rarity.MAGIC for state in states)  # a Magic item draws its own one prefix and one suffix (#962)
@@ -1356,18 +1357,23 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
 
 
 def fractured_line(fractured: Sequence[tuple[str, ...]]) -> tuple[str, ...]:
-    """The line of a joined card whose items hold fractured mods that are not one mod (#2149), from each item's fractured mods: which mods
-    those are, and that the one an item holds is the one it keeps. A row of such a card is never marked "fractured on some of these items":
-    on R13's finished card the Life row read so while the fractured mod of other items was a resistance, and no single item looked like the
-    card. Empty where every item that holds a fractured mod holds the same one (its row says it)."""
+    """The line of a joined card whose items hold fractured mods that are not one mod (#2149), from each item's fractured mods (one entry per
+    mod): which mods those are, and that what an item holds fractured stays. A row of such a card is never marked "fractured on some of these
+    items": on R13's finished card the Life row read so while the fractured mod of other items was a resistance, and no single item looked
+    like the card. Empty where every item that holds a fractured mod holds the same ones (its row says it). An item fractured by a
+    Fracturing Orb holds one; the model allows more (ADR-0030's two fractures), said as "fractured mods"."""
     kinds = set(fractured) - {()}
     if len(kinds) < 2:
         return ()
     names = list(dict.fromkeys(text for kind in sorted(kinds) for text in kind))
     said = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
-    one = all(len(kind) == 1 for kind in kinds)
-    head = "each item holds one fractured mod" if all(fractured) and one else "some items hold a fractured mod" if one else "the items hold fractured mods"
-    return (f"{head}, not the same on every item: {said}; it stays on the item, whichever it is",)
+    if all(len(kind) == 1 for kind in fractured):
+        head = "each item holds one fractured mod, not the same one on every item"
+    elif all(len(kind) <= 1 for kind in fractured):
+        head = "some items hold a fractured mod, and not the same one"
+    else:
+        head = "the items hold fractured mods, not the same ones on every item"
+    return (f"{head}: {said}; what an item holds fractured stays on it",)
 
 
 def _count_property(totals: Sequence[int], sides: dict) -> tuple[str, ...]:
