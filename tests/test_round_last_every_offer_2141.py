@@ -170,3 +170,23 @@ def test_a_round_stopped_after_lowering_the_plan_is_held_by_the_last_round_only_
 
     widened = _widen(spent, GROUPS, tuple("mgh"), left=lambda: clock[0])
     assert seen == [("m",), ("m", "g"), ("m", "h")] and widened.plan.mean_remaining == 8.0 and len(widened.records) == 3
+
+
+def test_a_last_round_that_misses_a_group_a_refusal_set_aside_does_not_count_the_set_aside_groups_closed():
+    # b is refused, and c after it: b leaves the base (#1080). d is beaten with the plan in hand and set aside; e, the queue's last, is beaten
+    # and joins the base. The last round holds d with the base (a, c, e) but not b: it closes, yet a plan joining d with b was in no round,
+    # so d stays set aside, named with its figure
+    groups = tuple(_rounds.Group((i,), (kind,), frozenset({"junk", kind})) for i, kind in enumerate("abcde"))
+    seen = []
+
+    def run(chosen, call):
+        seen.append(chosen)
+        if "b" in chosen:
+            raise ValueError("the policy is improper")
+        if chosen == ("a",):
+            return _plan(10.0)
+        raise _rounds.Beaten(10.0, None)
+
+    widened = _widen(run, groups, tuple("abcde"))
+    assert seen[-1] == ("a", "c", "d", "e") and widened.records[-1].status == _rounds.BEATEN
+    assert not widened.records[3].carried and not widened.records[3].closed and not _rounds.all_closed(widened.records)

@@ -78,9 +78,10 @@ def test_when_the_last_round_does_not_close_the_stopped_round_stays_open_and_is_
     assert line.endswith("(with the methods of the rounds before it; the rounds after it did not hold them)")
 
 
-def test_a_stopped_round_that_lowered_the_plan_is_not_set_aside_and_no_last_round_is_due():
+def test_a_stopped_round_that_lowered_the_plan_is_not_set_aside_and_a_last_round_holds_it_with_every_offer():
     # its plan of 6 is cheaper than the 10 in hand: kept, and the round is neither set aside nor in the base, as before #1500, so the proof
-    # over every method stays out of reach (`_all_ended`)
+    # over every method stays out of reach (`_all_ended`). Since #2141 the queue's end with time left (no net here) still runs one last round
+    # that holds its group with the base and the groups after it: a plan joining them was in no round
     search, seen = _world(None, stopped_plan=SimpleNamespace(search=SimpleNamespace(lower=2.0, touched=None), mean_remaining=6.0))
     widened = _rounds.widen(
         GROUPS, tuple(range(len(GROUPS))), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
@@ -88,15 +89,16 @@ def test_a_stopped_round_that_lowered_the_plan_is_not_set_aside_and_no_last_roun
         clock_now=lambda: 0.0,
     )  # fmt: skip
     assert widened.plan.mean_remaining == 6.0
-    assert (0, 1, 2) not in seen
+    assert seen[-1] == (0, 1, 2) and len(widened.records) == 4
     assert widened.records[1].carried and not widened.records[1].closed
     assert not _rounds.all_closed(widened.records)
 
 
-def test_a_stopped_round_with_no_plan_in_hand_still_keeps_the_last_round_from_being_due():
+def test_a_stopped_round_with_no_plan_in_hand_keeps_the_proof_out_of_reach_and_the_last_round_still_runs():
     # four groups: the base's round stops with no plan in hand (it is the base all the same, and not set aside); offer 1 makes the plan of 10;
-    # offer 2 is beaten before the last round and set aside; offer 3 is beaten in the last. The stopped round proved nothing and no plan was
-    # in hand to set it aside against, so no round of every offer is added, as before #1500
+    # offer 2 is beaten before the last round and set aside; offer 3 is beaten in the last. The stopped round proved nothing, so the proof over
+    # every method is out of reach, as before #1500; since #2141 one round of every offer still runs once the queue ends with time left, since
+    # offers 2 and 3 were never searched together
     groups = (*GROUPS[:2], _rounds.Group((2,), ("swap",), frozenset({"junk"})), _rounds.Group((3,), ("fossil",), frozenset({"junk"})))
     seen = []
 
@@ -112,9 +114,9 @@ def test_a_stopped_round_with_no_plan_in_hand_still_keeps_the_last_round_from_be
         groups, tuple(range(len(groups))), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
         ended=lambda plan: (_rounds.CLOSED, ""), left=lambda: None, clock_now=lambda: 0.0,
     )  # fmt: skip
-    assert seen == [(0,), (0, 1), (0, 1, 2), (0, 1, 3)]
+    assert seen == [(0,), (0, 1), (0, 1, 2), (0, 1, 3), (0, 1, 2, 3)]
     assert widened.records[0].status == _rounds.STOPPED and widened.records[0].carried and not widened.records[0].closed
-    assert not widened.records[2].carried
+    assert widened.records[2].carried and widened.records[-1].status == _rounds.BEATEN  # the last round, with every offer, closed: it holds 2 again
     assert not _rounds.all_closed(widened.records)
 
 

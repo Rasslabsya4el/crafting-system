@@ -83,8 +83,10 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   until #2141 no round held the set-aside groups together again: the plan then hung on the minute a plan appeared (one craft, one code,
   27,612 c or 82,892 c in one hour: a middling plan found sooner set a group aside, and the seven groups after it, each searched without
   it, ended at once, the run stopping at minute 45 of 60). So once the queue ends with a plan in hand, offers the base does not hold and
-  time or states left, one last round holds every offer with the time left after the queue (no share of a round before it is kept for it);
-  it proves no more than a round, and a net that stops it (the memory net, on a round of every offer) leaves the plan in hand. A round its share stopped while a plan was in hand, that did not lower it, is set aside the same
+  time or states left, one last round holds the set-aside groups, and those a share stopped after they lowered the plan, with the base, in
+  the time left after the queue (no share of a round before it is kept for it), unless a round already held all its offers. It proves no
+  more than a round: the set-aside groups count as closed only when it closes holding every group's offers (a group a refusal set aside is
+  not in it). A net that stops it (the memory net, on a round of nearly every offer) leaves the plan in hand. A round its share stopped while a plan was in hand, that did not lower it, is set aside the same
   way (#1500): it proved nothing, so the answer counts it closed only once that last round, which holds its offers with every other, closes.
   Before, it joined no later round and kept the last round from ever being due, so no round held every offer: R12's Harvest likelihood
   round stopped at its share and its 9,297 offers were never searched together, though the missing mods' table of that last round reaches the
@@ -428,6 +430,8 @@ def widen(
     closing: int | None = None  # the place in the queue of the last round that holds the set-aside groups again, once it is added
     gave_way: list[tuple[int, Group]] = []  # the rounds with no plan in hand that gave way on a bound not complete (#1268): record's place, group
     again: set[int] = set()  # the places in the queue of the rounds that run them again (no plan in hand once the queue ended)
+    searched: list[frozenset[int]] = []  # the offers each round of the queue held (#2141: a last round that holds no more shows nothing more)
+    lowered: list[Group] = []  # the groups whose round lowered the plan in hand but did not join the base (its share stopped it, #2141)
     over = 0.0  # the seconds the round before ran over its share, on the clock (`NEXT_KEEPS`, #1944)
 
     def floor_of(time_left: float | None, searches: int) -> float | None:
@@ -563,6 +567,7 @@ def widen(
             break
         positions = sorted({*base, *group.positions})
         chosen = tuple(offers[i] for i in positions)
+        searched.append(frozenset(positions))
         began = clock_now()
         counted = began if meter is None else measure()
         # a plan in hand when the round began; the round's own plan became it. A plan a stopped search walked to (#1142) is executable but proved
@@ -625,6 +630,8 @@ def widen(
             # widen that plan (R11: the essence round gave way at 52 s, its plan 597.28 c, on 2 of 9 runners, and the Exalted round, without
             # the essences, reached no plan: the answer kept 617.28 c where essences then an Exalted Orb cost 188.03 c)
             base = positions
+        if improved and not set(group.positions) <= set(base):
+            lowered.append(group)  # it lowered the plan and its share stopped it: no later round holds it (the last round below will)
         if improved and first and gave_way:
             # the first plan is in hand, and rounds before it gave way with no plan on a bound not complete (#1268): each runs again after the
             # rounds left, with the base the first plan's round closed into and its share of the time, as every round with a plan in hand has.
@@ -644,17 +651,18 @@ def widen(
             queue.append(Group(tuple(sorted({i for _, g in set_aside for i in g.positions})), tuple(sorted({kind for _, g in set_aside for kind in g.kinds})),
                                frozenset().union(*(g.features for _, g in set_aside))))  # fmt: skip
             closing = len(queue) - 1
-        elif k == len(queue) - 1 and closing is None and best is not None and (missing := sorted(set(range(len(offers))) - set(base))) and not (
-            (still := left()) is not None and still <= 0.0
-        ):
-            # the queue ended with a plan in hand, offers the base does not hold (groups set aside, or stopped after lowering the plan), a round
-            # that did not close (so the round above is not due), and time or states left (#2141): one last round holds every offer, with the
-            # time left after the queue (no round before it had a share kept for it). Without it the plan depended on the minute a plan appeared:
-            # a group set aside against a middling plan found sooner never met the later group a plan three times cheaper needs with it (the
-            # module text's G and H), and the run ended with a quarter of its net unused. It claims nothing more: its group counts as closed only
-            # if it closes, and the plan is proved over every method only when every round closed (`all_closed`). A net that stops it (the memory
-            # net on a round of every offer, #1091) leaves the plan in hand, which it replaces only with a cheaper one
-            named = [g for g in queue[: k + 1] if set(g.positions) & set(missing)]  # the groups its offers came in: they name it
+        elif k == len(queue) - 1 and closing is None and best is not None and (
+            missing := sorted(({i for _, g in set_aside for i in g.positions} | {i for g in lowered for i in g.positions}) - set(base))
+        ) and not any({*base, *missing} <= held for held in searched) and not ((still := left()) is not None and still <= 0.0):
+            # the queue ended with a plan in hand, groups the base does not hold (set aside, or stopped after lowering the plan), a round that
+            # did not close (so the round above is not due), and time or states left (#2141): one last round holds those groups with the base,
+            # with the time left after the queue (no round before it had a share kept for it). Without it the plan hung on the minute a plan
+            # appeared: a group set aside against a middling plan found sooner never met the later group that a plan three times cheaper needs
+            # with it (the module text's G and H), and the run ended with a quarter of its net unused. It claims nothing more: the set-aside
+            # groups count as closed only when it closes holding every group's offers, and the plan is proved over every method only when every
+            # round closed (`all_closed`). A net that stops it (the memory net, on a round of nearly every offer, #1091) leaves the plan in hand,
+            # which it replaces only with a cheaper one. Not run when a round already held all its offers: it would show nothing more
+            named = [*(g for _, g in set_aside), *lowered]  # the groups its offers came in: they name it
             queue.append(Group(tuple(missing), tuple(sorted({kind for g in named for kind in g.kinds})), frozenset().union(*(g.features for g in named))))
             closing = len(queue) - 1
         if k == len(queue) - 1 and best is None and gave_way and not ((still := left()) is not None and still <= 0.0):
@@ -665,7 +673,8 @@ def widen(
                 again.add(len(queue) - 1)
                 records[aside] = replace(records[aside], reason=records[aside].reason + "; the rounds after it made no plan, so it ran again after the last")
             gave_way = []
-        if k == closing and records[place].closed:
+        if k == closing and records[place].closed and set().union(*(g.positions for g in queue)) <= set(positions):
+            # (it held every group's offers: a round that left one out, refused or stopped, proves nothing of plans joining it, #2141)
             for aside, _ in set_aside:
                 records[aside] = replace(records[aside], carried=True, held_again=records[aside].status == STOPPED,
                                          reason=records[aside].reason + "; the last round held them again, with every method")  # fmt: skip
