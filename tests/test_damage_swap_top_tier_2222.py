@@ -23,6 +23,7 @@ import pytest
 from abstraction_support import real_game_data
 
 import crafting_system.cli  # noqa: F401  (names the presenter a finished plan needs, #882)
+from crafting_system.items import ExplicitMod
 from crafting_system.planner import PlanError, PlanSettings, plan_target
 from crafting_system.planner._no_plan import no_plan_answer
 from crafting_system.prices import PriceEntry, PriceFile
@@ -70,9 +71,14 @@ def test_the_tenth_fire_tier_is_swapped_into_the_tenth_cold_tier_in_one_certain_
 
 def test_the_eleventh_fire_tier_has_no_row_and_its_refusal_names_the_mod_and_the_game_s_table(data):
     assert not any("LocalAddedFireDamage11" in row for row in data.mod_equivalences)
-    target = None
+    # Since #2256 a target file can no longer hold this item (its mod rolls on no Sceptre, so `parse_target` refuses it on the mod's line,
+    # `tests/test_start_mod_sources_2256.py`); the item is built directly, so the planner's own refusal stays under test.
+    target = parse_target(TARGET.format(mod="LocalAddedFireDamage10_", values="[100, 200]"), data, source="sceptre.yaml")
+    start = target.start_item.changed(data, mods=(ExplicitMod("LocalAddedFireDamage11", (120, 225)),))
+    target = dataclasses.replace(target, start_item=start)
+    settings = PlanSettings(methods=("harvest-damage-swap",), start_price=START, recipe_starts=False)
     with pytest.raises(PlanError) as refused:
-        target, _ = _plan(data, "LocalAddedFireDamage11", "[120, 225]")
+        plan_target(data, target, _prices(), settings)
     words = str(refused.value)
     assert "The start item takes none of the offered methods" in words
     assert (

@@ -91,7 +91,7 @@ from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats, re
 from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
-from crafting_system.targets import KOfN, Target, plain_base_names
+from crafting_system.targets import KOfN, Target, plain_base_names, start_mod_notes
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
@@ -5132,6 +5132,7 @@ class _View:
             _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
+            _plain("Start item mods", *start_mod_notes(self.data, plan.target.start_item), tone="warn"),  # a start mod of one source only (#2256)
             self.unpriced_field(),
             _plain("Mean", mean),
             _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,

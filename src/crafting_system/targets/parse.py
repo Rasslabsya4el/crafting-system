@@ -70,6 +70,7 @@ from .model import (
     Target,
 )
 from .resolve import Resolver, Unresolved, close_matches, normalise_stat_text, quoted
+from .start_mods import start_mod_words
 
 TOP_KEYS = (
     "base",
@@ -1114,7 +1115,7 @@ class _Reader:
         try:
             # an item carries every implicit of its base, at the low end, but those a listed implicit took (#484, #449, #528)
             held = implicits if base is None else with_base_implicits(self.data, base, implicits)
-            return Item.build(
+            built = Item.build(
                 self.data,
                 base_id=base_id,
                 item_level=item_level,
@@ -1149,6 +1150,17 @@ class _Reader:
                 if index is not None:
                     self.fail(implicit_lines[index], f"start_item.implicits[{index}]", message)
             self.fail(line, "start_item", message)
+        self.check_start_mods(built, mods, mod_lines)
+        return built
+
+    def check_start_mods(self, item: Item, mods: tuple[ExplicitMod, ...], mod_lines: list[int]) -> None:
+        """Refuse a start mod the item cannot hold by the game data (#2256, OR-13), on the mod's own line of the file (`mods` is in the
+        file's order). A mod that comes from one source only is read; its note is said with the plan (`start_mod_notes`)."""
+        written = [entry.mod_id for entry in mods]
+        refused = sorted((written.index(word.mod_id), word.refusal) for word in start_mod_words(self.data, item) if word.refusal is not None)
+        if refused:  # the first in the file's order
+            index, refusal = refused[0]
+            self.fail(mod_lines[index], f"start_item.mods[{index}]", refusal)
 
     def read_rarity(self, start: LineMap, line: int) -> Rarity:
         allowed = [rarity.value for rarity in Rarity]
