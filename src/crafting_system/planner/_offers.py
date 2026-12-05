@@ -8,6 +8,7 @@ missing price is dropped and reported (ADR-0007), never guessed.
 """
 
 import random
+import weakref
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -451,6 +452,68 @@ class BuyStartItem(Action):
 
     def sample(self, rng: random.Random) -> Item:
         return self.item
+
+
+SCOURING_KIND = "scouring-orb"  # the catalog kind whose one action the wipe uses (no module outside `actions` names it, #108)
+SCOURING = "Orb of Scouring"  # its price-file name
+
+
+@dataclass(frozen=True)
+class WipeToStart(BuyStartItem):
+    """Start over by wiping the item in hand with one Orb of Scouring (OR-42, #1691): the restart of a given start (OR-6) that is a Normal
+    item with no mod, which is never bought again. Its label is the restart's, so every reader of a plan takes it as the way back to the start;
+    it differs from buying the start again in two things: its price is the Orb of Scouring's, and it is legal only where one Orb of Scouring
+    takes the item exactly back to the start (`restarts_at`).
+
+    That law is read at each state by the model's own Scouring (`scour`), never per craft: the wipe is refused on a corrupted item (the orb
+    takes none), on an item with a fractured mod or a side a metamod locks (the Scouring keeps them), and where the item's influences, implicits,
+    quality, unveil offer, Memory Strands or imprints differ from the start's (the Scouring keeps them, so it does not land on the start). At a
+    state holding an imprint the Scouring lands on the start with that imprint, a state the wipe does not go to: the wipe is left out there,
+    which can make a plan dearer and never cheaper than the game (the Orb of Scouring offered as a method, where the run names it, still lands
+    where it does).
+    """
+
+    scour: Action = None  # type: ignore[assignment]  # the Orb of Scouring of the catalog (`SCOURING_KIND`)
+
+
+_WIPE_BACK: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()  # abstraction -> {(start, state): whether the wipe lands on the start}
+
+
+def restarts_at(abstraction, action: Action, state, start) -> bool:
+    """Whether the restart `action` (a `BuyStartItem`) can be used at `state` to go back to `start`: never at the start itself; a re-buy at
+    every other state; a wipe (`WipeToStart`) only where one Orb of Scouring of the model takes the item exactly to `start`. Read once a state."""
+    if state == start:
+        return False
+    if not isinstance(action, WipeToStart):
+        return True
+    memo = _WIPE_BACK.get(abstraction)
+    if memo is None:
+        memo = _WIPE_BACK[abstraction] = {}
+    found = memo.get((start, state))
+    if found is None:
+        try:
+            kernel = abstraction.kernel(state, action.scour)
+        except (NotApplicableError, OutOfScopeError):
+            kernel = {}
+        found = memo[(start, state)] = len(kernel) == 1 and next(iter(kernel)) == start
+    return found
+
+
+def wipe_offer(data: GameData, start_item: Item, prices: PriceFile, price_source: str) -> "PricedOffer | str | None":
+    """The restart of a given start item (OR-6, OR-42, #1691) as a priced offer: one Orb of Scouring wipes the item in hand back to the start
+    (`WipeToStart`). None where one Orb of Scouring cannot give the start back: a start that is not Normal, holds a mod, is corrupted or is an
+    unopened listing. The name of the missing price, a string, where the Orb of Scouring has none: the plan says so (OR-13)."""
+    if start_item.rarity is not Rarity.NORMAL or start_item.mods or start_item.corrupted or start_item.unopened:
+        return None
+    scour = next(iter(next(entry for entry in kinds() if entry.name == SCOURING_KIND).members(data, start_item)), None)
+    if scour is None:
+        return None
+    paid = planned_price(prices, SCOURING, price_source)
+    if paid is None:
+        return SCOURING
+    action = WipeToStart(start_item, scour=scour)
+    marks = ((SCOURING, paid.mark),) if paid.mark is not None else ()  # a thin market's price carries its mark (OR-8)
+    return PricedOffer(Offer(RESTART, action, {SCOURING: 1}, shares=False), float(paid.chaos), ((SCOURING, 1, float(paid.chaos), paid.source),), marks)
 
 
 def _allowing(data: GameData, start_item: Item, action: Action) -> Action:
