@@ -1369,7 +1369,7 @@ def _make_plan(
             except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
                 if round_call is None and clock is not None:  # a round's states are counted by the rounds (`_rounds.StatesMeter`)
                     clock.spend(getattr(error, "states", 0))
-                raise PlanError(envelope_refusal(solver, error)) from error
+                raise PlanError(envelope_refusal(solver, error) + start_refusals(abstraction, start, offered, error)) from error
             except Beaten as beaten:  # the caller's `beaten_at` (a round's `Beaten` is the rounds', counted there): the states it knew are spent
                 if round_call is None and clock is not None:
                     clock.spend(getattr(beaten, "states", 0))
@@ -1854,7 +1854,8 @@ def reading_search(
         except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
             if clock is not None:
                 clock.spend(getattr(error, "states", 0))
-            raise PlanError(envelope_refusal(solver, error)) from error
+            said = start_refusals(model, state, priced, error) if first else ""  # (a reading searched from another state says the search's words)
+            raise PlanError(envelope_refusal(solver, error) + said) from error
         info = found.info["envelope"]
         bind_search(clock, info, None if net is None else net.states)
         if clock is not None:
@@ -1996,6 +1997,43 @@ def envelope_refusal(solver: str, error: Exception) -> str:
         return f"no policy of the offered actions reaches the goal from the start item ({error})"
     cause = getattr(error, "player", None) or str(error)
     return f"the search for the cheapest route could not give an answer: {cause}"  # (no advice to walk: the full walk is retired, #1380)
+
+
+REFUSALS_SHOWN = 6  # the most refusals of the start item one answer names (the rest are counted)
+
+
+def start_refusals(abstraction: Abstraction, start: CompressedState, offered: Sequence[PricedOffer], error: Exception) -> str:
+    """Why no plan exists, when the reason is at the start item itself (#2222, OR-13): a search that proved no plan of the offers reaches the
+    goal (a `NoPolicy` no net stopped) while the game refuses every offered method at the start item says each method and the game's reason,
+    so a user reads "the top Fire tier has no Cold equivalent in the game's table" and not only "no policy reaches the goal". Empty when an
+    offered method can be used at the start (the reason is further on, and the search's words stand), when one cannot be told (a model gap),
+    and for any other error. The restart is no method: it is left out."""
+    if not isinstance(error, NoPolicy) or isinstance(error.__cause__, ConvergenceError):
+        return ""
+    chain: BaseException | None = error
+    while isinstance(chain, NoPolicy):
+        if chain.stopped is not None:  # a net stopped it: no plan found yet, which proves nothing of the start
+            return ""
+        chain = chain.__cause__
+    said: dict[str, list[str]] = {}
+    for each in offered:
+        action = each.offer.action
+        if isinstance(action, BuyStartItem):
+            continue
+        try:
+            abstraction.kernel_key(start, action)  # the search's own refusal of the offer at the start, cheaper than its kernel
+        except NotApplicableError as refusal:
+            said.setdefault(str(refusal), []).append(each.label)
+            continue
+        except (OutOfScopeError, ValueError):
+            return ""
+        return ""  # this method can be used at the start item
+    if not said:
+        return ""
+    lines = [f"{', '.join(sorted(labels))}: {reason}" for reason, labels in sorted(said.items(), key=lambda pair: sorted(pair[1]))]
+    more = len(lines) - REFUSALS_SHOWN
+    shown = lines[:REFUSALS_SHOWN] + ([f"and {more} more"] if more > 0 else [])
+    return ". The start item takes none of the offered methods: " + "; ".join(shown)
 
 
 def finished(plan: Plan) -> Plan:
