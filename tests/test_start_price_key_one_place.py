@@ -29,7 +29,7 @@ TARGETS = ROOT / "examples" / "targets"
 NAME_BUILDERS = {
     "targets/start_buy.py::buy_spec_of": "the one place: the buy spec of a start item, named by its key",
     "targets/start_buy.py::_key": "the one place: the price key of a start item, made from the target's buy spec",
-    "targets/start_buy.py::base_line_name": "the one place: the price name of the Normal base a vendor recipe buys",
+    "targets/start_buy.py::base_item_line_name": "the one place: the price name of a Normal base, the one a vendor recipe buys (`base_line_name`) and an Awakener's Orb's second item (#1002)",
     "targets/start_buy.py::ninja_line_name": "the one place: the name a poe.ninja line of that base has, to refuse it where the bases of its name differ",
     "prices/price_names.py::canonical_price_name": "the format of the poe.ninja-style base name: its canonical form",
     "prices/ninja_items.py::_stash_line": "names a poe.ninja stash line by the line's own name, level and variant (no target is involved)",
@@ -45,7 +45,7 @@ NAME_BUILDERS = {
 BUILDERS = {
     "targets/start_buy.py::_key": "the one place: the price key of a start item is made here, from the target's buy spec",
     "targets/start_buy.py::buy_spec_of": "the one place: the buy spec of a start item, and the key as its name",
-    "targets/start_buy.py::base_line_name": "the one place: the price name of the Normal base a vendor recipe buys",
+    "targets/start_buy.py::base_item_line_name": "the one place: the price name of a Normal base, the one a vendor recipe buys (`base_line_name`) and an Awakener's Orb's second item (#1002)",
     "targets/start_buy.py::ninja_line_name": "the one place: the name a poe.ninja line of that base has, to refuse it where the bases of its name differ",
     "prices/price_names.py::canonical_price_name": "the format of the poe.ninja-style base name: its canonical form",
     "prices/ninja_items.py::<ninja_items_function>": "names a poe.ninja stash line by the line's own name, level and variant (no target is involved)",

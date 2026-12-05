@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
-from crafting_system.actions import Action, AwakenersOrb, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
+from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
@@ -110,7 +110,7 @@ def offer_of(action: Action, label: str, data: GameData | None = None, item: Ite
     adds = action.adds(data, item)
     inputs = action.inputs(data, item) if data is not None else ()
     axes = action.rule_axes(data) if data is not None else ()
-    bases = second_base_names(data, action) if data is not None else ()
+    bases = second_base_names(data, action) if data is not None and kind == AWAKENER_KIND else ()
     return Offer(
         label, action, dict(action.resources(data)), tag=adds.tag, shares=adds.single_draw if shares is None else shares, inputs=inputs, axes=axes,
         kind=kind, second_bases=bases,
@@ -118,19 +118,21 @@ def offer_of(action: Action, label: str, data: GameData | None = None, item: Ite
 
 
 def second_base_names(data: GameData, action: Action) -> tuple[str, ...]:
-    """The price names of the Normal base an Awakener's Orb's second item is bought as (#1002), empty for any other action.
+    """The price names of the Normal base an Awakener's Orb's second item is bought as (#1002), empty for an action that names no one second
+    item (`donor_wants`).
 
-    The second item is a Normal base of the receiver's base and item level and of the donor's one influence (`AwakenersOrb.inputs`), named as
+    The second item is a Normal base of the receiver's base and item level and of the donor's one influence (the orb's `inputs`), named as
     every bought base is (`targets.base_item_line_name`: "Leather Belt (ilvl 86, Shaper)"). A base row goes no higher than `TOP_ROW_LEVEL`, the
     highest level a drawn mod needs (`_bought_starts`), so above it the row of that level is read next: its pool is the same."""
-    if not isinstance(action, AwakenersOrb):
+    found = donor_wants(data, action)
+    if found is None:
         return ()
     from ._bought_starts import TOP_ROW_LEVEL  # here: `_bought_starts` reads the planner's start options, which read this module
 
-    influences = (action.donor_influence,)
-    levels = (action.donor_level,) if action.donor_level <= TOP_ROW_LEVEL else (action.donor_level, TOP_ROW_LEVEL)
+    bare = found[0].start
+    levels = (bare.item_level,) if bare.item_level <= TOP_ROW_LEVEL else (bare.item_level, TOP_ROW_LEVEL)
     try:
-        return tuple(base_item_line_name(data, action.donor_base, level, influences) for level in levels)
+        return tuple(base_item_line_name(data, bare.base_id, level, bare.influences) for level in levels)
     except KeyError:  # a base the data does not hold: its orb says so where its donor is searched (`_awakener.solve_donors`)
         return ()
 
