@@ -129,22 +129,60 @@ def test_a_table_over_the_same_states_starts_from_the_last_one_and_gives_the_sam
     assert warm.start == pytest.approx(cold.start, rel=1e-9) and warm.start <= plan.solution.values[plan.start] * (1 + 1e-9)
 
 
-def test_a_warm_table_from_a_round_of_fewer_offers_is_never_off_where_a_cold_one_is_on():
-    """Checker round 2: the h of a round without the Orb of Alteration lies above the fixed point of the round with it; its descent stops
-    short and the check fails, so the table starts again from 0 (the magic amulet of `test_missing_mods`): on, and at most the exact value."""
+def test_a_start_that_is_no_listing_builds_every_table_from_zero_whatever_was_built_before(monkeypatch):
+    """The warm start is for an unopened bought listing only (#2207, dispatcher): on any other start the bound's build and the search give the
+    same table figure and the same plan to the last digit with and without a round of other offers built before them in the process (the
+    magic amulet of `test_missing_mods`, its offers' floors on; the round before holds no Orb of Alteration: a warm start from it failed its
+    check, checker round 2), and nothing is kept for a later table."""
     from test_missing_mods import imprinted, no_imprints
-    from pattern_support import exact_values
+
+    from crafting_system.planner import _missing_mods, _pattern_bound
+    from crafting_system.planner._envelope_plan import envelope_result
+    from crafting_system.planner._pattern_bound import pattern_lower_bound
+
+    monkeypatch.setattr(_pattern_bound, "MIN_OFFERS", 1)
+    monkeypatch.setattr(_missing_mods, "ITERATIONS", 200)
+    ab, first, offers = no_imprints()
+    fewer = [offer for offer in offers if offer.label != "Orb of Alteration"]
+
+    def run():
+        bound = pattern_lower_bound(ab, first, offers, item=imprinted.START)
+        result = envelope_result(ab, first, offers, item=imprinted.START, bound=bound)
+        return bound.table.off, bound.table.start, result.solution.values[first]
+
+    _missing_mods._WARM.clear()
+    alone = run()
+    pattern_lower_bound(ab, first, fewer, item=imprinted.START)
+    after = run()
+
+    assert alone[0] is None and after == alone  # exactly equal: no figure depends on the round built before
+    assert not _missing_mods._WARM
+
+
+def test_a_warm_table_at_a_listing_whose_check_fails_starts_again_from_zero():
+    """Checker round 2: a warm h above this round's fixed point (as from a round of fewer offers) can stop short of it and fail the check;
+    the table then starts again from 0 and is on, at the cold table's figure (the Rare listing toy of `test_missing_mods`)."""
+    from test_missing_mods import listing_plan
 
     from crafting_system.planner import _missing_mods
 
-    ab, first, offers = no_imprints()
-    fewer = [offer for offer in offers if offer.label != "Orb of Alteration"]
-    _missing_mods._WARM.clear()
-    _missing_mods.missing_mods_table(OfferFloors(ab, first, fewer, imprinted.START))
-    assert _missing_mods._WARM  # the round of fewer offers left its h
-    table = _missing_mods.missing_mods_table(OfferFloors(ab, first, offers, imprinted.START))
-    exact = exact_values(ab, first, imprinted.pattern_offers(None))
+    _data, aim, _entries, plan = listing_plan("rare")
 
-    assert table.off is None
-    assert all(table.lower(state) <= value * (1 + 1e-9) for state, value in exact.items())
+    def table(said=None):
+        return _missing_mods.missing_mods_table(OfferFloors(plan.abstraction, plan.start, plan.offers, aim.start_item), say=said)
+
     _missing_mods._WARM.clear()
+    cold = table()
+    ((space, h),) = _missing_mods._WARM.items()
+    _missing_mods._WARM[space] = {x: 10.0 * value + 1.0 for x, value in h.items()}  # far above the fixed point
+    monkey_cap = _missing_mods.ITERATIONS
+    try:
+        _missing_mods.ITERATIONS = 1  # the descent stops after one pass: the check fails
+        said = []
+        again = table(said.append)
+    finally:
+        _missing_mods.ITERATIONS = monkey_cap
+    _missing_mods._WARM.clear()
+
+    assert cold.off is None and again.off is None
+    assert again.start <= plan.solution.values[plan.start] * (1 + 1e-9)

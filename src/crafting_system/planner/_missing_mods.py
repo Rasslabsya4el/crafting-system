@@ -22,13 +22,15 @@ when the abstraction keeps no junk slots (the room is then not in the state), wh
 leaves (the states are 2^|U'| per room). An unopened listing start (ADR-0064) is no state of the model: it has a value of its own, THE
 LISTING below.
 
-WARM START (#2207): the iteration of a table starts from the h of the last table over the same states (the same leaves of U', shapes and
-rooms), from another round's offers, instead of h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
+WARM START (#2207), for a round whose start is an unopened bought listing (THE LISTING) and no other: the iteration of a table starts
+from the h of the last table over the same states (the same leaves of U', shapes and rooms), from another round's offers, instead of
+h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
 round's offers, with no tolerance, is what makes it a lower bound, and a fixed point of T passes it. So a warm start changes the time, never
 what is proved: a round that adds a group which moves h little needs a few passes, not hundreds (R10 with a bought fractured listing: 602
 passes, about 11 s, each round, past the table's share of 5 to 9 s). A warm h from a round of fewer offers lies above this round's fixed
 point and is iterated down; where that stops short and the check fails, the table starts again from 0 before it is off. A carried value
-that is not finite starts at 0. The figures of a table so depend, in their last digits, on the rounds the process built before (a table
+that is not finite starts at 0. Any other start builds every table from 0, as before #2207, so its figures do not depend on the rounds
+before it. At a listing start the figures of a table depend, in their last digits, on the rounds the process built before (a table
 started from 0 stops at the cap below the least fixed point, a warm one may stop nearer it): they stay lower bounds either way.
 
 THE THEOREM
@@ -404,12 +406,12 @@ def missing_mods_table(
                 build.solve()
                 converged = dict(build.h)
                 shrink = build.check()
-            _remember(build.space, converged)
+            _remember(build, converged)
     except _Off as why:
         return off(str(why))
     except (FloorsStopped, budget.NetReached) as reached:
         if build is not None and build.iterations > 1:  # WARM START: the passes done are carried to the next table over these states
-            _remember(build.space, build.h)
+            _remember(build, build.h)
         return off(f"the net was reached: {reached.reason}")
     except Exception as error:  # noqa: BLE001  (a fault in the table turns it off; the round goes on with its floors)
         return off(repr(error))
@@ -518,8 +520,12 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
 _WARM: dict[tuple, dict] = {}  # WARM START: the converged h of the last table checked over a state space (one entry, see `_remember`)
 
 
-def _remember(space: tuple, h: dict) -> None:
-    """Keep `h` (converged, or as far as a net let it go) as the start of the next table over the same state space (WARM START)."""
+def _remember(build: "_Build", h: dict) -> None:
+    """Keep `h` (converged, or as far as a net let it go) as the start of the next table over the same state space (WARM START), for a
+    round whose start is an unopened listing only."""
+    if build.listing is None:
+        return
+    space = build.space
     _WARM.clear()
     _WARM[space] = dict(h)
 
@@ -586,7 +592,8 @@ class _Build:
             id(data), tuple(self.U), tuple(tuple(sorted(self.info[leaf]["ok"])) for leaf in self.U), tuple(self.states),
             tuple((view.item.base_id, view.item.rarity, tuple(sorted(m.mod_id for m in view.item.mods if m.fractured))) for view in self.views),
         )  # fmt: skip
-        warm = _WARM.get(self.space)  # WARM START (#2207): the last checked table over the same states, from another round's offers
+        # WARM START (#2207), only where the start is an unopened bought listing: every other target builds its tables from 0, as before
+        warm = _WARM.get(self.space) if self.listing is not None else None
         self.warm = warm is not None
         self.h = {x: (v if math.isfinite(v) else 0.0) for x, v in warm.items()} if warm is not None else {x: 0.0 for x in self.states}  # a carried inf could trap T at inf
         self.raised = 0
