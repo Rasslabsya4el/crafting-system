@@ -16,6 +16,7 @@ from coarse_support import abstraction
 from test_packed_walk_light import START_ITEM, make_offers
 from test_planner_blocking_crafts import S, _prices, data, target  # noqa: F401  (the belt world and its fixtures)
 
+from crafting_system import budget, parallel
 from crafting_system.budget import MEMORY, NO_PLAN, Budget
 from crafting_system.planner import _envelope
 from crafting_system.planner._envelope import Net, Search
@@ -23,6 +24,14 @@ from crafting_system.planner._envelope_plan import envelope_limits, envelope_res
 from crafting_system.planner import PlanSettings, _offers, plan_target
 from crafting_system.planner._limits import BUDGET
 from crafting_system.planner._plan import bind_search
+
+
+def held(monkeypatch, mb: float) -> None:
+    """Every reading of the memory says `mb`: the search's (`_envelope.resident_mb`), the bound's build's (`parallel.held_mb`) and the run's
+    clock's (`budget.process_mb`), so the test reads nothing of the process it runs in (a CI shard holds more than these nets)."""
+    monkeypatch.setattr(_envelope, "resident_mb", lambda under=None: mb)
+    monkeypatch.setattr(parallel, "held_mb", lambda under=None, paced=True: mb)
+    monkeypatch.setattr(budget, "process_mb", lambda pid=None: mb)
 
 
 @pytest.fixture
@@ -37,7 +46,7 @@ def test_the_walk_keeps_room_for_the_pricing_after_its_stop_and_says_so(polled, 
     start = ab.compress(START_ITEM)
     free = envelope_result(ab, start, make_offers())
     assert free.info["envelope"].exact and free.info["envelope"].touched > 100  # with no net the search goes past the room it is given below
-    monkeypatch.setattr(_envelope, "resident_mb", lambda under=None: 1_000.0)
+    held(monkeypatch, 1_000.0)
     monkeypatch.setattr(_envelope, "AFTER_STATE_BYTES", 2**20 / 95, raising=False)  # (not raising: on the code before #2243 the search runs on)
     monkeypatch.setattr(_envelope, "AFTER_ACTION_BYTES", 0, raising=False)
     found = envelope_result(ab, start, make_offers(), net=Net(memory_mb=1_001.0))
@@ -118,7 +127,7 @@ def test_through_the_planner_s_entry_a_run_whose_search_the_room_stopped_names_t
     the time limit the run did not reach (the rounds' stop, `_plan`, reads the clock, which sees the process under the net)."""
     monkeypatch.setattr(_offers, "BLOCKING_CRAFTS", True)
     monkeypatch.setattr(_envelope, "POLL_SECONDS", 0.0)
-    monkeypatch.setattr(_envelope, "resident_mb", lambda under=None: 1_000.0)
+    held(monkeypatch, 1_000.0)
     monkeypatch.setattr(_envelope, "AFTER_STATE_BYTES", 2**20 / 3, raising=False)  # 1.1 MB on four states: the plan's search stops at it
     monkeypatch.setattr(_envelope, "AFTER_ACTION_BYTES", 0, raising=False)
     settings = PlanSettings(recipe_starts=False, start_price=S, solver="envelope", budget=Budget(seconds=10_000.0, memory_mb=1_001.0))
