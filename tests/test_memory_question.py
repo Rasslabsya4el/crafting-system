@@ -155,7 +155,8 @@ def test_the_searchs_questions_pass_their_limit(monkeypatch):
     envelope_result(ab, ab.compress(START_ITEM), make_offers(), net=Net(memory_mb=5_000.0))
     limits = [under for under in asked if under is not None]
     assert len(limits) > 100
-    assert set(limits) == {5_000.0}  # the net's limit
+    # the net's limit, less the room the pricing of the plan after a stop takes on the graph as it stands (#2243: a few hundred bytes a state here)
+    assert all(4_999.0 < limit <= 5_000.0 for limit in limits) and min(limits) < 5_000.0
     assert asked.count(None) < len(limits) / 10
 
 
