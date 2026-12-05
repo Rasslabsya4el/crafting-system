@@ -127,3 +127,24 @@ def test_a_table_over_the_same_states_starts_from_the_last_one_and_gives_the_sam
     assert cold.off is None and warm.off is None
     assert "from the last table" not in cold_said[-1] and "from the last table" in warm_said[-1]
     assert warm.start == pytest.approx(cold.start, rel=1e-9) and warm.start <= plan.solution.values[plan.start] * (1 + 1e-9)
+
+
+def test_a_warm_table_from_a_round_of_fewer_offers_is_never_off_where_a_cold_one_is_on():
+    """Checker round 2: the h of a round without the Orb of Alteration lies above the fixed point of the round with it; its descent stops
+    short and the check fails, so the table starts again from 0 (the magic amulet of `test_missing_mods`): on, and at most the exact value."""
+    from test_missing_mods import imprinted, no_imprints
+    from pattern_support import exact_values
+
+    from crafting_system.planner import _missing_mods
+
+    ab, first, offers = no_imprints()
+    fewer = [offer for offer in offers if offer.label != "Orb of Alteration"]
+    _missing_mods._WARM.clear()
+    _missing_mods.missing_mods_table(OfferFloors(ab, first, fewer, imprinted.START))
+    assert _missing_mods._WARM  # the round of fewer offers left its h
+    table = _missing_mods.missing_mods_table(OfferFloors(ab, first, offers, imprinted.START))
+    exact = exact_values(ab, first, imprinted.pattern_offers(None))
+
+    assert table.off is None
+    assert all(table.lower(state) <= value * (1 + 1e-9) for state, value in exact.items())
+    _missing_mods._WARM.clear()

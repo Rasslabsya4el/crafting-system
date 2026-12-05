@@ -26,7 +26,10 @@ WARM START (#2207): the iteration of a table starts from the h of the last table
 rooms), from another round's offers, instead of h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
 round's offers, with no tolerance, is what makes it a lower bound, and a fixed point of T passes it. So a warm start changes the time, never
 what is proved: a round that adds a group which moves h little needs a few passes, not hundreds (R10 with a bought fractured listing: 602
-passes, about 11 s, each round, past the table's share of 5 to 9 s).
+passes, about 11 s, each round, past the table's share of 5 to 9 s). A warm h from a round of fewer offers lies above this round's fixed
+point and is iterated down; where that stops short and the check fails, the table starts again from 0 before it is off. A carried value
+that is not finite starts at 0. The figures of a table so depend, in their last digits, on the rounds the process built before (a table
+started from 0 stops at the cap below the least fixed point, a warm one may stop nearer it): they stay lower bounds either way.
 
 THE THEOREM
 -----------
@@ -390,7 +393,17 @@ def missing_mods_table(
             build.prepare()
             build.solve()
             converged = dict(build.h)
-            shrink = build.check()
+            try:
+                shrink = build.check()
+            except _Off:
+                if not build.warm:
+                    raise
+                # a warm start from a round of fewer offers lies above this round's fixed point, and its descent can stop short of it (the
+                # cap, CONVERGED): the check then fails where a start from 0, which rises to the least fixed point, passes. Start again from 0
+                build.warm, build.h = False, {x: 0.0 for x in build.states}
+                build.solve()
+                converged = dict(build.h)
+                shrink = build.check()
             _remember(build.space, converged)
     except _Off as why:
         return off(str(why))
@@ -575,7 +588,7 @@ class _Build:
         )  # fmt: skip
         warm = _WARM.get(self.space)  # WARM START (#2207): the last checked table over the same states, from another round's offers
         self.warm = warm is not None
-        self.h = dict(warm) if warm is not None else {x: 0.0 for x in self.states}
+        self.h = {x: (v if math.isfinite(v) else 0.0) for x, v in warm.items()} if warm is not None else {x: 0.0 for x in self.states}  # a carried inf could trap T at inf
         self.raised = 0
         self.iterations = 0
         self._likely: dict = {}
