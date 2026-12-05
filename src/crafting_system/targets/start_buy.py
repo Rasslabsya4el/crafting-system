@@ -43,7 +43,7 @@ from crafting_system.prices.trade_query import BuyMod, BuySpec
 from crafting_system.prices.trade_stats import normalize_text
 
 from .floor import level_groups
-from .model import Target
+from .model import StartKind, Target
 
 __all__ = [
     "NO_TRADE_CATEGORY",
@@ -54,6 +54,7 @@ __all__ = [
     "base_line_name",
     "buy_spec_of",
     "ninja_line_name",
+    "page_buy_spec",
     "is_name_only_source",
     "plain_base_names",
     "item_level_window",
@@ -224,6 +225,25 @@ def buy_spec_of(data: GameData, target: Target, *, strands: int = 0) -> BuySpec:
         mods=(*(buy for buy, _ in mods), *_own_implicits(data, base)),
         memory_strands_min=strands or None,
     )
+
+
+UNSEARCHED = "the start item's listing cannot be written as a trade search"  # the words a buy step with no trade link says (#2221)
+
+
+def page_buy_spec(data: GameData, target: Target) -> tuple[BuySpec | None, str | None]:
+    """The buy spec of a route page's buy step, and the words why it has none: `(spec, None)` for a bought start the trade site can search,
+    `(None, words)` for one it cannot (`buy_spec_of` refuses it: a mod of several stats, a crafted mod, a class with no trade category), and
+    `(None, None)` for a start that is not bought.
+
+    The planner takes the same refusal where the run gives the start's price (`--start-price`), so a plan is made; its page then shows the
+    buy step with no trade link, and the command says why (#2221, OR-13), where a refusal here failed the whole command after the plan.
+    """
+    if target.start is not StartKind.BOUGHT:
+        return None, None
+    try:
+        return buy_spec_of(data, target), None
+    except StartBuyError as error:
+        return None, f"{UNSEARCHED}: {error}"
 
 
 def _key(
