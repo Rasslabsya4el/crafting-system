@@ -55,6 +55,7 @@ what `_route_card` already reads.
 """
 
 import dataclasses
+import functools
 import json
 import math
 import re
@@ -108,7 +109,7 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, Slot, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import _below_text, _spanned, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
+from ._route_card import _below_text, _spanned, eldritch_wishes, implicit_row_words, implicit_side_name, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
@@ -582,8 +583,11 @@ REROLLING_KINDS = frozenset({"fossil-set", "chaos-orb", "alteration-orb", *HARVE
 # --- telling the branches of a step apart by the item (#1442) ---------------------------------------------------
 
 # the order of the conditions on an item: wanted mods first, a wanted family at too low a tier last
-_ORDER = {"leaf": 0, "group": 0, "blocks": 1, "crafted": 1, "imprint": 1, "imprinted": 1, "fractured": 1, "rarity": 2, "junk": 3, "tag": 3, "veiled": 3, "open": 4, "below": 5}
-_BINARY = ("leaf", "group", "blocks", "imprint", "imprinted", "below", "fractured", "crafted", "rarity")
+_ORDER = {
+    "leaf": 0, "group": 0, "implicit": 0, "blocks": 1, "crafted": 1, "imprint": 1, "imprinted": 1, "fractured": 1, "rarity": 2, "eldritch": 2,
+    "junk": 3, "tag": 3, "veiled": 3, "open": 4, "below": 5, "implicit-below": 5,
+}
+_BINARY = ("leaf", "group", "blocks", "imprint", "imprinted", "below", "fractured", "crafted", "rarity", "implicit", "implicit-below")
 _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Exalted Orb": "Adds one random mod.",
     "Chaos Orb": "Rerolls every mod of a rare item (a fractured mod stays).",
@@ -819,6 +823,14 @@ def _conditions(key: tuple, values: np.ndarray, noun):
         words = noun(key)
         yield "with", words, values == 1
         yield "without", re.sub(r"^one of(:?) ", r"any of\1 ", words, count=1) if kind == "group" else words, values == 0
+        return
+    if kind == "eldritch":  # the grade of an Eldritch side's implicit, 0 for none (#1056): each grade found, then the ranges, by the grades held
+        found = sorted(set(values.tolist()))
+        held = [(values == grade, [grade]) for grade in found]
+        held += [(values >= grade, [g for g in found if g >= grade]) for grade in found[1:]]
+        held += [(values <= grade, [g for g in found if g <= grade]) for grade in found[:-1] if grade]
+        for test, grades in held:
+            yield ("without", noun((kind, key[1], ())), test) if grades == [0] else ("with", noun((kind, key[1], tuple(grades))), test)
         return
     side = key[1]
     what = f"open {side}" if kind == "open" else f"unwanted {side}" if kind == "junk" else f"veiled {side}" if kind == "veiled" else f"unwanted {side} mod"
@@ -1549,7 +1561,19 @@ class _View:
                 why = f"of the family of the crafted {short} asked: the bench will not craft that while this one is on the item"
                 return f"{key[2]} ({why})" if key[2] else f"a {short} mod of another tier than asked ({why})"
             return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
+        if kind in ("implicit", "implicit-below"):  # a wanted Eldritch implicit, held as asked or below it (#1056): the card's words
+            words = implicit_row_words(self.data, self.ab.goal.implicits[key[2]], key[1], "met" if kind == "implicit" else "below")
+            if sum(index == key[2] for _, index, _ in self._eldritch_wishes) > 1:  # a wish of mods on both sides: which side holds it (checker)
+                text, sep, note = words.partition(" · ")
+                words = f"{text} ({implicit_side_name(key[1])}){sep}{note}"
+            return words
+        if kind == "eldritch":  # any implicit of a side at the grades held ("an Eater of Worlds implicit · grade 4 to 6 (Exceptional to Perfect)"); none: no grades
+            return implicit_row_words(self.data, None, key[1], "side", key[2])
         return key[1]  # a fractured mod's words, a rarity
+
+    @functools.cached_property
+    def _eldritch_wishes(self) -> tuple:
+        return eldritch_wishes(self.data, self.ab)
 
     def crafted_leaf(self, index: int) -> bool:
         """Whether the target asks wanted mod `index` as a bench craft (its line's note is "crafted")."""
@@ -1570,6 +1594,12 @@ class _View:
         for entry in state.fractured:
             traits[("fractured", self._fractured_text(entry))] = 1
         traits[("rarity", state.flags.rarity.value)] = 1
+        if len(state.implicits) >= 2:  # the Eldritch pair the state keeps (#1056): each side's grade, and each implicit asked of it as held
+            for at in range(2):
+                traits[("eldritch", at)] = state.implicits[at].grade
+            for at, index, _ in self._eldritch_wishes:
+                traits[("implicit", at, index)] = int(state.implicits[at].contribution[index] is Status.PASSING)
+                traits[("implicit-below", at, index)] = int(state.implicits[at].contribution[index] is Status.BELOW)
         if self.plan_imprints:  # an imprint saved: what a Restore brings back (R17, H63's key)
             traits[("imprint", "")] = int(bool(state.imprints))
             for i in range(len(state.status)):  # what the imprint would bring back: a wanted mod it holds (a player knows what he imprinted)
@@ -2310,6 +2340,10 @@ class _View:
         if kind == "crafted":
             text = column.noun.removesuffix(" · crafted")
             return f"the crafted {text}" if column.sign == "with" else f"no crafted {text}"
+        if kind in ("implicit", "implicit-below") and column.sign == "without" and states:
+            at, index = column.key[1], column.key[2]
+            if all(state.implicits[at].contribution[index] is Status.ABSENT for state in states):  # another implicit, or none (#1056)
+                return f"no {column.noun.partition(' · ')[0]} implicit of any grade or roll"  # the side named where both may hold it
         if kind == "fractured" and column.sign == "without":  # "no X · fractured" was read as "X gone" (readers on R04)
             text = column.noun.removesuffix(" · fractured")
             # "X not fractured (or not there)" was read as "has not X" (#1758, R13): said by what the row's items hold, when they agree

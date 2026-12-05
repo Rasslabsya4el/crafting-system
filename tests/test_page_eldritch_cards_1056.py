@@ -86,9 +86,12 @@ def test_the_implicit_of_each_side_is_said_by_what_every_item_holds(data):
     below = _state_implicits(data, ab, [_state((3, 0), Status.BELOW)])
     assert below[0].note == "grade 3 (Grand), a lower grade or roll than asked"
     mixed = _state_implicits(data, ab, [_state((3, 0), Status.PASSING), _state((0, 0), Status.ABSENT), _state((2, 0), Status.ABSENT)])
-    assert [(slot.text, slot.note) for slot in mixed] == [("a Searing Exarch implicit or none", "grade 2 or 3")]
+    assert [(slot.text, slot.note) for slot in mixed] == [("a Searing Exarch implicit or none", "grade 2 or 3 (Greater or Grand)")]
     assert _state_implicits(data, ab, [_state((0, 0), Status.ABSENT)]) == ()  # Velour Boots have no implicit of their own
     assert _grades([4]) == "grade 4 (Exceptional)"
+    assert _grades([2, 3]) == "grade 2 or 3 (Greater or Grand)"
+    assert _grades([4, 5, 6]) == "grade 4 to 6 (Exceptional to Perfect)"
+    assert _grades([2, 4, 6]) == "grade 2 or 4 or 6 (Greater or Exceptional or Perfect)"
     eater = _state_implicits(data, ab, [_state((0, 2), Status.ABSENT), _state((0, 0), Status.ABSENT)])
     assert [(slot.text, slot.marks, slot.note) for slot in eater] == [("an Eater of Worlds implicit or none", ("eater of worlds",), "grade 2 (Greater)")]
 
