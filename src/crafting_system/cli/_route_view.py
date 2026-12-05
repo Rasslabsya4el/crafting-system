@@ -915,8 +915,9 @@ def _joined_said(said: str, named: str) -> str:
     lacks = _LACKS.search(said)
     if lacks is not None and named:
         has, lacked = said[: lacks.start()], said[lacks.end() :]
-        head, comma, last = has.rpartition(", ")
-        has = f"{head} and {last}" if comma else has  # what the item has, said alone: "A and B", the mod named then joined to it
+        commas = [m.start() for m in re.finditer(", ", has) if has.count("(", 0, m.start()) == has.count(")", 0, m.start())]
+        if commas:  # what the item has, said alone: "A and B" (a comma inside a part's brackets is the part's own), the mod named then joined
+            has = f"{has[: commas[-1]]} and {has[commas[-1] + 2 :]}"
         return f"{_joined_said(has, named)}, and {lacked}"
     if not said:
         return named

@@ -100,3 +100,8 @@ def test_a_mod_that_parts_a_row_is_named_before_what_the_row_lacks():
     )
     assert _joined_said("no A and no B", "an unwanted prefix that is C") == "an unwanted prefix that is C, and no A and no B"
     assert _joined_said("exactly one unwanted prefix", "an unwanted prefix that is A") == "exactly one unwanted prefix, the unwanted prefix being A"
+
+
+def test_a_comma_inside_a_parts_brackets_is_left_as_it_is():
+    said = "A, B (if there, not fractured) and no X"
+    assert _joined_said(said, "an unwanted prefix that is N") == "A and B (if there, not fractured) and an unwanted prefix that is N, and no X"
