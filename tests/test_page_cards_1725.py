@@ -249,6 +249,6 @@ def test_an_unveil_only_mod_says_only_the_unveil_gives_it_and_elsewhere_that_the
     assert "already had it from the Unveil (step 9) or the item the route starts from" in _View.unveiled_note(view, annul, holding)
     view.flow = SimpleNamespace(steps=())  # no Unveil step
     said = _View.unveiled_note(view, annul, holding)
-    assert said.endswith("already had it from the item the route starts from: this step never adds it, no step of this plan adds it") and "Unveil" not in said
+    assert said.endswith("already had it from the item the route starts from: no step of this plan adds it") and "Unveil" not in said
     view.plan.start = lacks
     assert _View.unveiled_note(view, annul, holding) is None  # no Unveil and a start without it: no source to name

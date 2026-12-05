@@ -3120,10 +3120,11 @@ class _View:
         if not held or all(state.status[i] is Status.PASSING for state in (*step.states, *landing) for i in held):
             return None  # every item comes here holding it and leaves holding it: on this plan the step neither adds nor removes it
         names = " and ".join(self.leaf_text(i) for i in held)
-        sources = [f"the Unveil (step {unveils[0]})" if unveils else "", "the item the route starts from" if any(self.plan.start.status[i] is Status.PASSING for i in held) else ""]
-        source = " or ".join(part for part in sources if part)
-        only = "only the Unveil does" if unveils else "no step of this plan adds it"
-        return f"an item here that holds {names} already had it from {source}: this step never adds it, {only}"
+        started = all(self.plan.start.status[i] is Status.PASSING for i in held)  # the start item holds every one named (checker: not one of two)
+        source = " or ".join(part for part in (f"the Unveil (step {unveils[0]})" if unveils else "", "the item the route starts from" if started else "") if part)
+        if not unveils:
+            return f"an item here that holds {names} already had it from {source}: no step of this plan adds it"
+        return f"an item here that holds {names} already had it from {source}: this step never adds it, only the Unveil does"
 
     def bench_not_matron_note(self, action: Action, step: Step) -> str | None:
         """At a bench craft of a metamod the Wild Bristle Matron could add (#1743, rule 3): why the plan pays the bench here."""
