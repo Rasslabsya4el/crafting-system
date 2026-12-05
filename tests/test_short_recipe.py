@@ -757,7 +757,8 @@ def test_the_item_as_bought_is_the_first_row_of_its_table():
 
 def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it_lands_on():
     """'Craft 8' makes 9a or 9b (1/2 each, alike to the eye: no mod, no open slot); 'Polish' (1 c) takes 9a to A and is refused on 9b,
-    whose refused line leads to 'Exalt'; 9b is exalted as A is. 'Annul' gives A or A2 (A with two open suffixes, exalted as A), a line each. Learned from
+    whose refused line leads to 'Exalt'; 9b is exalted as A is. 'Annul' gives A or A2 (A with two open suffixes, exalted as A), a line each: the line it
+    adds is what lets the table hold the extra row 9b needs (a table takes fewer rows than its steps have lines). Learned from
     the other looks alone, the rows would send 9b to 'Scour' (it holds no Life, its prefixes are not open): the row that exalts it
     exists only because its look is labelled by the step its refused line lands on."""
     w = loop_world()
@@ -782,9 +783,9 @@ def test_an_item_a_refused_line_brings_into_the_table_is_labelled_by_the_step_it
 def test_a_long_recipe_of_one_phase_has_no_table():
     """'Roll' (1 c) on the start: item i (1 to 11, each of its own look) 1/11 each; 'Craft i' (1 c) on item i: the target 1/2, the start
     1/2. Every step is in the one phase that starts at 'Roll', and the loop finishes items: no phase and no table is printed, the steps
-    are. It covers the guard against a loop that finishes items, not the one-phase guard alone: a loop that finishes no item leaves by a
-    line to a later step every finished item passes, a road step, which is a phase of its own, so a one-phase long loop always finishes
-    items."""
+    are. It fails only without both the one-phase guard and the guard against a loop that finishes items (the latter alone is pinned by
+    test_a_loop_that_finishes_items_stays_as_steps): a loop that finishes no item leaves by a line to a later step every finished item
+    passes, a road step, which is a phase of its own, so a one-phase long loop always finishes items."""
     n = 11
     items = {0: (look([0], op=3, os_=3), False), 99: (look([2], op=3, os_=3), True)}
     items.update({i: (look([1], op=i % 4, os_=i // 4), False) for i in range(1, n + 1)})
