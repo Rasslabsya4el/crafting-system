@@ -659,7 +659,7 @@ class OfferTable:
     def role_pieces(self, waits: set[int], risks: set[int], shapes: frozenset[Rarity], fractured: bool, held: frozenset[int], current: frozenset[int],
                     pending: set[int] | None = None, more: Callable[[set[int]], set[int]] | None = None) -> list[tuple[str, set[int]]]:  # fmt: skip
         """The roles of a step cut into pieces, each searched in a round of its own (module text, the pieces; #2259), in their order, each
-        with the words that name its role: the first adders (the cheapest of each waited mod, with their moves, the cleaner and the undo of
+        with the words that name its role: the first adders (the cheapest of each waited mod among those acting where the step acts, else the cheapest, with their moves, the cleaner and the undo of
         a miss they need), each protector of a mod at risk alone (cheapest first), the further adders, and the narrowers with the crafted
         roles they bring, held with the first adders whose draws they narrow. `more(named)`, when given, are narrowers read elsewhere (the
         states' of the plan, `Grower.state_narrowers`) given every offer the step names; they go in the narrowers' piece. Empty pieces are

@@ -9,7 +9,8 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   support, the run's named offers and one piece of the roles the plan's dearest step names (`_growth.Grower`, #2259), never the union of
   the rounds before it. A growth round has half the time left (`GROWTH_SHARES`: it, and everything after it), its build the whole of that
   share once a plan is in hand; one that does not finish within it ends the growth once the other pieces of its step were tried, and says
-  so, its plan kept only when cheaper. Each growth round's proof
+  so, its plan kept only when cheaper. A round that began with no plan and ends with one, on a bound whose build did not complete, read no
+  step and ends nothing: the growth reads its plan. Each growth round's proof
   covers its own offers only (`RoundRecord.growth`), so the claim over every method rests on the rounds below alone (`all_closed`), which then
   begin with the growth's plan in hand and its support as their base (each group less the offers the base holds).
 * **Groups.** An offer adds to the model the features beyond the target's own that a model of that offer alone has (`Abstraction.features`).
@@ -514,6 +515,7 @@ def widen(
             call = RoundCall(searches, best_upper, best is None, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
                              blind=GROWTH_SHARES if best is None else None, floor=least)  # fmt: skip
             share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
+            blind = best is None  # the round began with no plan in hand
             plan, status, reason, lower, upper, within, touched, failed, shown = attempt(chosen, call, give_way)
             over = overran(share, began)
             error, proof = error or failed, proof or shown
@@ -528,8 +530,11 @@ def widen(
             # a round whose bound's build did not complete in its share, or that a net stopped before any plan, ends the growth (#1414, OR-12,
             # OR-40): the sets the plan names are past what its share builds, and no size of set says so beforehand. Its plan is kept when
             # cheaper, and the rounds of the remaining groups have the time left. A round whose build completed and whose search its share cut
-            # has a plan read on a whole bound: the growth goes on from it
-            ends = status not in (CLOSED, WITHIN, BEATEN, NONE, REFUSED) and not built
+            # has a plan read on a whole bound: the growth goes on from it. A round that began with no plan in hand and ended with one on a bound
+            # not complete ends nothing either (#2259): it read no step, so no step's sets are past its share; its plan is read like any plan in
+            # hand, from its dearest step's first piece. Ended so, a veiled seed whose build a loaded machine did not complete in its quarter
+            # left the run at its plan of 1,934.84 c where the next round's first piece gives 1,262.33 c
+            ends = status not in (CLOSED, WITHIN, BEATEN, NONE, REFUSED) and not built and not (blind and plan is not None)
             if ends:
                 # a lock group that did not finish ends nothing: the growth reads on, with the next lock group or the later group (`_growth.Grower.stop`, #1420)
                 what = "the growth reads on with the next lock group or the later group" if getattr(grow, "lock_round", False) else "the growth of the methods ended here" + (
