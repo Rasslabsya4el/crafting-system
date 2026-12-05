@@ -4,24 +4,30 @@ A change to the route page is then checked on a heavy craft's plan in minutes in
 read against the game data of the settings (`_plan_file`); the page is the one the plain command writes, the given route left out. With no `--route`, a target that is a reference craft's still has its
 guide's route priced on the plan's model, or its recorded figure, said in the proof sentence and the block against the guide
 (`_reference_guide`, #1596, #1584).
+
+The page opens with the plan's short recipe and the full plan closed below it, or with the sentence that the plan has none above the open
+plan (#2094, the owner's «Короткий + полный», OR-62): the planner routes the recipe by `--recipe DRAFT.json` when given, else searches for one
+within the recipe finder's time budget (`--recipe-seconds`, default the planner's) and the memory limit of the settings (`_route_recipe`).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from crafting_system.config import load_config
 from crafting_system.data import DataError, GameData, load_game_data
-from crafting_system.planner import PlanError
+from crafting_system.planner import PlanError, RecipeDraft, RecipeRefused
 from crafting_system.targets import StartKind, buy_spec_of
 
 from ._plan_file import PlanFileError, load_plan
 from ._reference_guide import reference_beside, reference_guide
 from ._report import build_report
 from ._route import RouteError, evaluate_route, load_route, route_actions
+from ._route_recipe import page_recipe
 from ._route_view import judged_on, write_route_page
 
 COMMAND = "python -m crafting_system.cli page"
@@ -33,6 +39,8 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
     parser.add_argument("plan", help="the file --save-plan wrote")
     parser.add_argument("--route", metavar="ROUTE.yaml", help="also draw this given route (the guide's) below the plan, as the plain command's --route does; the proof sentence then gives the plan's cost against it, and the goal card where the two costs differ. A route that names actions the saved plan was not offered is priced on the guide's own plan of them, made on the target as its file states it, as the benchmark judges it. Without it, a reference craft's target is compared with the figure its guide's route file records")
     parser.add_argument("--out", metavar="PAGE.html", help="where to write the page (default: beside the plan, named after the target)")
+    parser.add_argument("--recipe", metavar="DRAFT.json", help="route the short recipe at the top of the page as this draft says (a recipe file, as the recipe command reads it); without it the recipe is searched for")
+    parser.add_argument("--recipe-seconds", type=float, default=None, metavar="S", help="the short recipe search's time budget in seconds (default: the planner's, a setting of the machine)")
     args = parser.parse_args(list(argv))
     try:
         config = load_config(env)
@@ -51,12 +59,25 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
         # no guide's route given: a reference craft's guide priced on the plan's model (#1584), else its recorded figure (#1596)
         beside = reference_beside(game, saved.plan, saved.target) if route is None else None
         recorded = reference_guide(game, saved.target) if route is None and beside is None else None
+        try:
+            draft = RecipeDraft.from_dict(json.loads(Path(args.recipe).read_text(encoding="utf-8"))) if args.recipe else None
+        except RecipeRefused as refused:  # a draft that says a thing no sign says: the page says there is no short recipe, and why
+            draft = refused
+        recipe = page_recipe(saved, game, draft, seconds=args.recipe_seconds, memory_mb=_memory_mb(config))
         page = write_route_page(
             out, report, game, route=route, given=given, given_on=judged, buy_spec=spec, cache_dir=config.cache_dir,
-            guide=recorded, guide_recorded=recorded is not None, beside=beside,
+            guide=recorded, guide_recorded=recorded is not None, beside=beside, recipe=recipe,
         )  # fmt: skip
-    except (DataError, PlanFileError, RouteError, PlanError, OSError) as error:  # RouteError: a --route file that cannot be read; PlanError: the guide's own plan
+    except (DataError, PlanFileError, RouteError, PlanError, OSError, ValueError) as error:  # RouteError: a --route file that cannot be read; PlanError: the guide's own plan; ValueError: a --recipe file that is not JSON
         print(f"Error: {error}", file=sys.stderr)
         return 1
     print(f"Route view written to {page}")
     return 0
+
+
+def _memory_mb(config) -> float:
+    """The memory limit of the settings in MB, as the recipe command takes it (a share of the machine said as one)."""
+    from crafting_system.budget import default_memory_mb
+    from crafting_system.config import MEMORY_SHARE_SETTING
+
+    return default_memory_mb() if config.memory_limit_mb == MEMORY_SHARE_SETTING else config.memory_limit_mb

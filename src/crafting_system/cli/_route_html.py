@@ -53,6 +53,7 @@ a{color:var(--text-link)}
 details{margin:6px 0}summary{cursor:pointer;color:var(--text-link)}
 .cards{display:flex;flex-direction:column;gap:8px}
 """
+RECIPE_CSS = ".rc h2{margin:0 0 8px}.rc h3{font-size:14px;font-weight:500;margin:10px 0 4px}.rp{margin:0 0 10px}.ri{padding-left:12px;text-indent:-12px}\n"  # only on a page with a recipe (#2094)
 
 _TONES = {"wanted": "w", "mod": "m", "crafted": "c", "any": "a", "empty": "e", "implicit": "i"}
 
@@ -336,9 +337,18 @@ def render_page(page) -> str:
     if several:
         nav = "<nav>" + "".join(_link(f"#{section.anchor}", section.title) for section in page.sections) + "</nav>"
     body = "".join(_player_section(section, several) if getattr(section, "top", None) is not None else _section(section, several) for section in page.sections)
+    recipe = getattr(page, "recipe", None)
+    css = CSS if recipe is None else CSS + RECIPE_CSS
+    if recipe is not None:  # the short recipe first, the full plan closed below it; no recipe: the sentence above the open plan (#2094, OR-62)
+        from ._route_recipe import FULL_NUMBERS, FULL_PLAN_TITLE, recipe_html
+
+        top = getattr(page.sections[0], "top", None) if page.sections else None
+        head = recipe_html(recipe, tuple(top.not_covered) if top is not None and recipe.found else ())
+        body = head + (f'<details id="full-plan"><summary>{escape(FULL_PLAN_TITLE)}</summary><div class="sd">{escape(FULL_NUMBERS)}</div>{nav}{body}</details>' if recipe.found else body)
+        nav = "" if recipe.found else nav
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{escape(document_title(page.title))}</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n<main>\n"
+        f"<title>{escape(document_title(page.title))}</title>\n<style>\n{css}</style>\n</head>\n<body>\n<main>\n"
         f"<h1>{escape(page.title)}</h1>\n{nav}\n{body}\n</main>\n</body>\n</html>\n"
     )

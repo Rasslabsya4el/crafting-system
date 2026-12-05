@@ -113,6 +113,7 @@ from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
 from ._route_html import render_page
+from ._route_recipe import RecipeView
 from ._limit_words import display_text, fossil_name, group_words, page_limits, player_words, state_line_text
 from ._route_proof import PROOF, Proof, group_title, page_line, page_words, proof_of
 from ._route_tiers import TierLine, tier_lines
@@ -351,6 +352,7 @@ class RouteSection:
 class Page:
     title: str
     sections: tuple[RouteSection, ...]
+    recipe: RecipeView | None = None  # the short recipe above the plan, or the sentence that there is none (#2094); None: the page as before
 
 
 # --- what is drawn -----------------------------------------------------------------------------------------
@@ -5507,10 +5509,12 @@ def write_route_page(
     given_on: Plan | None = None,
     guide_recorded: bool = False,
     beside: GuideBeside | None = None,
+    recipe: RecipeView | None = None,
 ) -> Path:
     """Write the route view of `report`'s plan to `path` (and of the given route, stacked below) and return `path` (`route_page`)."""
     page = route_page(
-        report, data, route=route, given=given, buy_spec=buy_spec, cache_dir=cache_dir, guide=guide, given_on=given_on, guide_recorded=guide_recorded, beside=beside
+        report, data, route=route, given=given, buy_spec=buy_spec, cache_dir=cache_dir, guide=guide, given_on=given_on, guide_recorded=guide_recorded, beside=beside,
+        recipe=recipe,
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8", newline="\n")
@@ -5529,6 +5533,7 @@ def route_page(
     given_on: Plan | None = None,
     guide_recorded: bool = False,
     beside: GuideBeside | None = None,
+    recipe: RecipeView | None = None,
 ) -> str:
     """The route view of `report`'s plan (and of the given route, stacked below) as one self-contained HTML page: the page
     `write_route_page` writes and the website serves (#961).
@@ -5540,7 +5545,9 @@ def route_page(
     plan the given route was evaluated on when it is not `report.plan` (the guide's own plan of its actions, `guide_plan`, #1305). `beside`
     is the guide's route of a reference craft priced on the plan's model when no given route is drawn (`reference_beside`): its cost takes
     the place of `guide`. Either way the goal card says the plan's cost against the guide's and the steps where the two part, right under the
-    proof sentence (`against_guide`, #1584); with no guide (a site user's own target) it says nothing of a guide.
+    proof sentence (`against_guide`, #1584); with no guide (a site user's own target) it says nothing of a guide. `recipe` is the short recipe
+    the planner gave beside the plan (`_route_recipe.page_recipe`, #2094): the page opens with it and the full plan sits closed below it, or
+    with the sentence that there is none above the open plan; None draws the page as before.
     """
     ask(fresh=True)  # the report's memory net, read at the page's start (#1381)
     plan = report.plan
@@ -5582,7 +5589,9 @@ def route_page(
     if route is not None and given is not None and drawn is not None:
         sections = merge_sections(policy, drawn, route.name or Path(route.source).name)
     wider = any_base_words(buy) if plan.start_price.searched is not None else None
-    return render_page(Page(page_title(data, plan.asked_target, wider), sections))
+    if recipe is not None and buy is not None:  # the recipe's buy line links the same trade search as the full plan's buy step
+        recipe = replace(recipe, buy_url=buy.url)
+    return render_page(Page(page_title(data, plan.asked_target, wider), sections, recipe))
 
 
 def given_cost(plan: Plan, given: RouteResult | None) -> float | None:
