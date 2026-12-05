@@ -1952,7 +1952,14 @@ class _View:
                 if table.columns[c].key[0] != "fractured" or any(chosen in (c, opposite) for chosen, _ in split) or tests[c][mask].any() or not tests[c].any():
                     continue
                 noun = self._player_noun(table.columns[opposite], [states[i] for i in np.flatnonzero(mask)])
-                if not noun.startswith("no "):  # the items hold the mod, not fractured (a stage that lacks it says so already)
+                if noun.startswith("no "):  # the items lack it: the head says so already
+                    continue
+                leaf = self._fractured_leaf(table.columns[c].noun.removesuffix(" · fractured"))
+                name = self._stage_name(leaf) if leaf is not None and noun.endswith(" (not fractured)") else ""
+                has, sep, rest = words.partition(";")
+                if name and has.startswith("with ") and name in has:  # the head names it already: marked there, never named twice (checker, #1758)
+                    words = has.replace(name, f"{name} (not fractured)", 1) + sep + rest
+                else:
                     said.append(noun)
             stages.append(Stage(words + ("; " + _and(said) if said else ""), share, rare, mask))
         return rows, stages
@@ -4155,7 +4162,7 @@ class _View:
         """For a step whose uses take a random mod off (`TAKES_OFF_KINDS`) and on which no use loses a wanted mod: why it has no "On
         failure" (#1562 point 3: R06 step 4's beast removes a random prefix, and its items hold no wanted prefix, which the page did not
         say). None for any other step."""
-        if step.action is None or self._kind(step.action) not in TAKES_OFF_KINDS or self.losing_share(step) != 0.0:
+        if step.action is None or not step.states or self._kind(step.action) not in TAKES_OFF_KINDS or self.losing_share(step) != 0.0:
             return None
         return "No item that comes here holds a wanted mod this step can take off, so no use loses one."
 

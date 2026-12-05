@@ -232,11 +232,10 @@ def effects(view, kind: str) -> tuple[list[str], set[str], bool]:
             gap, i, on, off = max(moved)
             if gap >= MOVED:
                 said.append((gap, _effect_words(view, i, name, on, off)))
-        if said:  # the one effect that moves most: R24 step 5 named a resistance "made on 0% of uses with it, ≈3.6% without" beside
-            # the Avoid Shock the lock keeps, and read as two claims of one craft (#1518)
+        if said:  # each effect in a player's words, the one that moves most first (#1518)
             share = math.fsum(w for _, w in held) / (math.fsum(weights) or 1.0)
             where = "" if share > 0.995 else f", on the items there that hold it ({_percent(share)} of its uses)"
-            lines.append(f"step {step.number + 1} ({view.title_of(step.number + 1)}){where}: {max(said)[1]}")
+            lines.append(f"step {step.number + 1} ({view.title_of(step.number + 1)}){where}: " + "; ".join(text for _, text in sorted(said, reverse=True)))
             sure = sure or any(off >= SURE_LOSS and on == 0 for off, on in [(b / whole, a / whole) for a, b in sums["lost"]])
     return lines, used, sure
 

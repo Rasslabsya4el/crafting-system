@@ -410,9 +410,10 @@ def _tag_lock_lines(recipe: ShortRecipe, s) -> list[str]:
     out = []
     for tag, example in _TAG_LOCKS.items():
         if any(words.startswith(f"Cannot roll {tag} Modifiers") for words in held):
+            named = any(example in mod.name for mod in recipe.wanted)  # the example only where the target asks such a mod (checker)
             out.append(
-                f"Cannot roll {tag} Modifiers is on the item here: while it is on, the {s.action} removes none of the item's {tag.lower()} mods "
-                f"(its {example} stays), only its other mods."
+                f"Cannot roll {tag} Modifiers is on the item here: while it is on, the {s.action} removes none of the item's {tag.lower()} mods"
+                + (f" (its {example} stays)" if named else "") + ", only its other mods."
             )
     return out
 

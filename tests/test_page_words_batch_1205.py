@@ -211,6 +211,14 @@ def test_a_claim_no_item_reads_is_not_listed():
     assert unread_claims(plan, [(plain, "matron"), (plain, "divine")], data) == {ODDS, CRAFTED_REROLL_CLAIM, HYBRID_REROLL_CLAIM}
     crafted = SimpleNamespace(name="two rooms", slots=(SimpleNamespace(crafted=True, kind="x"),), fractured=(), status=())
     assert unread_claims(plan, [(crafted, "matron"), (crafted, "divine")], data) == {HYBRID_REROLL_CLAIM}
+    # a wanted hybrid held at the tier asked or below it: the Divine Orb rerolls it, so the hybrid rule is read (checker)
+    data.mods["Hyb"] = SimpleNamespace(stats=(1, 2))
+    plan.abstraction.goal = SimpleNamespace(leaves=(SimpleNamespace(mod_ids=("Hyb",)),))
+    for status in (Status.PASSING, Status.BELOW):
+        held = SimpleNamespace(name="one room", slots=(), fractured=(), status=(status,))
+        assert HYBRID_REROLL_CLAIM not in unread_claims(plan, [(held, "divine")], data)
+    absent = SimpleNamespace(name="one room", slots=(), fractured=(), status=(Status.ABSENT,))
+    assert HYBRID_REROLL_CLAIM in unread_claims(plan, [(absent, "divine")], data)
 
 
 def test_a_catalysts_side_rule_is_cited_only_by_a_side_catalyst():
@@ -234,12 +242,12 @@ def test_the_methods_a_finished_batch_searched_are_named():
         flow=SimpleNamespace(steps=(SimpleNamespace(action=SimpleNamespace(label="Exalted Orb")),)),
         plan_kinds=lambda: {"exalted-orb", "pick"},
     )
-    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(record(FINISHED[0], ("Veiled Exalted Orb", "Pick 1", "Exalted Orb")), record(STOPPED, ("Chaos Orb",))))
-    assert searched_kinds(view) == {"Veiled Exalted Orb"}
+    view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=(record(FINISHED[0], ("Veiled Exalted Orb", "Exalted Orb")), record(STOPPED, ("Chaos Orb",))))
+    assert searched_kinds(view) == {"Veiled Exalted Orb"}  # by method; the plan's own Exalted Orb is not another way
     view.proof = SimpleNamespace(how=STOPPED_SEARCH, rounds=())
     assert searched_kinds(view) == set()  # a single search that stopped proves none searched to the end
     view.proof = SimpleNamespace(how=EXACT, rounds=())
-    assert searched_kinds(view) == {"Veiled Exalted Orb", "Chaos Orb"}
+    assert searched_kinds(view) == {"Veiled Exalted Orb", "Chaos Orb", "Pick from the unveil offer"}
     view.proof = None
     assert searched_kinds(view) == set()
 
@@ -249,12 +257,13 @@ def test_the_methods_a_finished_batch_searched_are_named():
 
 def test_a_step_that_takes_a_mod_off_and_loses_none_says_why():
     view = SimpleNamespace(_kind=lambda action: action, losing_share=lambda step: 0.0)
-    step = SimpleNamespace(action="beast-side-swap")
+    step = SimpleNamespace(action="beast-side-swap", states=("an item",))
     assert _View.nothing_taken_note(view, step) == "No item that comes here holds a wanted mod this step can take off, so no use loses one."
     view.losing_share = lambda step: 0.01
     assert _View.nothing_taken_note(view, step) is None
     view.losing_share = lambda step: 0.0
-    assert _View.nothing_taken_note(view, SimpleNamespace(action="exalted-orb")) is None
+    assert _View.nothing_taken_note(view, SimpleNamespace(action="exalted-orb", states=("an item",))) is None
+    assert _View.nothing_taken_note(view, SimpleNamespace(action="beast-side-swap", states=())) is None  # no item read: nothing said
 
 
 # --- #2136 ----------------------------------------------------------------------------------------------------------------------------
@@ -262,7 +271,7 @@ def test_a_step_that_takes_a_mod_off_and_loses_none_says_why():
 
 def test_the_recipe_says_why_an_annulment_under_the_attack_lock_keeps_the_attack_speed():
     names = {"crafted:ItemGenerationCannotRollAttackAffixes": "Cannot roll Attack Modifiers · crafted"}
-    recipe = SimpleNamespace(flag_name=lambda flag: names.get(flag, flag))
+    recipe = SimpleNamespace(flag_name=lambda flag: names.get(flag, flag), wanted=(SimpleNamespace(name="(17-19)% increased Attack Speed · T1"),))
     lock = Sign("flag", value="crafted:ItemGenerationCannotRollAttackAffixes")
     step = SimpleNamespace(action="Orb of Annulment", entering=(lock,))
     assert _tag_lock_lines(recipe, step) == [
@@ -270,6 +279,8 @@ def test_the_recipe_says_why_an_annulment_under_the_attack_lock_keeps_the_attack
         "(its Attack Speed stays), only its other mods."
     ]
     assert _tag_lock_lines(recipe, SimpleNamespace(action="Exalted Orb", entering=(lock,))) == []
+    plain = SimpleNamespace(flag_name=recipe.flag_name, wanted=(SimpleNamespace(name="+(130-144) to maximum Life · T1"),))
+    assert "Attack Speed" not in _tag_lock_lines(plain, step)[0]  # no Attack Speed asked: none named
     assert _tag_lock_lines(recipe, SimpleNamespace(action="Orb of Annulment", entering=())) == []
 
 

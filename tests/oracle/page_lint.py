@@ -711,6 +711,8 @@ def check_approximate_marked(page: Page) -> list[Fault]:
     faults = []
     for route in page.routes:
         for line in route.goal_lines("Approximate inputs"):
+            if line.text.startswith(RULES_ABOVE):  # the rules are listed once, with their steps, under "Rules taken on trust" (#1952)
+                continue
             statement, found, rest = line.text.partition(" Source: ")
             source = rest.partition(" Spread: ")[0].rstrip(".")
             if len(statement.split()) < 4:
@@ -726,6 +728,7 @@ def check_approximate_marked(page: Page) -> list[Fault]:
     return faults
 
 
+RULES_ABOVE = "The rules the plan takes on trust are under"  # the goal card's pointer to the facts card's list (`_route_view.RULES_ABOVE`)
 _SOURCES = ("poe.ninja exchange", "poe.ninja daily rows", "poe.ninja stash overview", "poe.ninja, previous league", "poe.ninja, Standard", "poe.watch", "trade site, instant buyout", "hand price", "default price", "vendor upgrade recipe", "the unit every price is in", "the price file's Divine rate", "set by hand from trade listings", "a fixed price the planner sets")  # the unit and the rate: the Chaos Orb and a Divine Orb with no row of its own (#983); "vendor upgrade recipe": a lower essence tier priced as a third of the tier above (#885); always marked approximate; "set by hand from trade listings": the tests' price file sets the number by hand (#483)
 _COST_LINE = re.compile(r"^\d+ × (?P<name>.+?) (?:≈ )?[\d.,]+ c(?:\s|$)")
 _PLAIN_CURRENCY = ("Chaos Orb", "Divine Orb")

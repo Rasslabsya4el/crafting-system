@@ -600,12 +600,7 @@ def searched_kinds(view) -> set[str]:
         return set()
     kind_of = {offer.label: getattr(offer.offer, "kind", "") for offer in view.plan.offers}
     own = {step.action.label for step in view.flow.steps if step.action is not None}
-    plan_kinds = view.plan_kinds()
-    return {
-        method_name(label)
-        for label in labels
-        if label not in own and not (kind_of.get(label, label) == "pick" and "pick" in plan_kinds)
-    }
+    return {method_name(kind_of.get(label) or label) for label in labels if label not in own}
 
 
 def not_covered(view) -> list[str]:
@@ -641,6 +636,8 @@ def not_covered(view) -> list[str]:
     lines = []
     # every other method offered was searched to the end: named, so a player sees what was considered (OR-59; #1521: R24's Veiled Exalted
     # Orb, offered, was in neither list); the plan's own methods are its steps
+    # by method, as the other lists name them: a method also among those not fully checked is not said searched (checker: R13's beast
+    # crafts and R24's picks were in both lists)
     said = {name.removesuffix(" (other uses than this plan's own)") for name in tried} | set(untried) | used
     searched = sorted(searched_kinds(view) - said)
     if searched:

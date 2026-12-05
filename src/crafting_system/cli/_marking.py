@@ -265,7 +265,7 @@ def unread_claims(plan: Plan, taken, data: GameData) -> set[str]:
 
 def _holds_hybrid(plan: Plan, state: CompressedState, data: GameData) -> bool:
     """Whether an item of `state` may hold a mod of two or more stats (a hybrid): a mod it names, a fractured one, or a wanted mod it holds
-    whose mods include one. A mod held only as a count (one the target does not ask) is not read: its values decide nothing."""
+    whose mods include one, at the tier asked or below it (a Divine Orb rerolls either). A mod held only as a count (one the target does not ask) is not read: its values decide nothing."""
     def hybrid(mod_id: str) -> bool:
         mod = data.mods.get(mod_id)
         return mod is not None and len(mod.stats) > 1
@@ -279,7 +279,7 @@ def _holds_hybrid(plan: Plan, state: CompressedState, data: GameData) -> bool:
     def rolls_here(mod_id: str) -> bool:  # a hybrid of the leaf's family that this base can roll (R06's belt rolls no Armour hybrid)
         return hybrid(mod_id) and (base is None or spawn_weight(data.mods[mod_id], tags) > 0)
 
-    return any(status is Status.PASSING and any(rolls_here(mod_id) for mod_id in (getattr(leaves[i], "mod_ids", None) or ())) for i, status in enumerate(state.status))
+    return any(status in (Status.PASSING, Status.BELOW) and any(rolls_here(mod_id) for mod_id in (getattr(leaves[i], "mod_ids", None) or ())) for i, status in enumerate(state.status))
 
 
 def _one_result(plan: Plan, state: CompressedState, craft) -> bool:
