@@ -216,12 +216,12 @@ def _place_short(outcome) -> str:
 
 def _look_cards(at: int, caption: str, looks, chance_text) -> str:
     """The cards of one result whose items are of several kinds (`_route_view.Look`): its caption once, then a card per kind under its own
-    caption ("Result 24, kind 1 of 4 (≈4.7% of uses)"), the kinds under 5% of the result in one closed element."""
+    caption ("Result of row 24, kind 1 of 4 (≈4.7% of uses)"), the kinds under 5% of the result in one closed element."""
     n = len(looks)
     cards = []
     for k, look in enumerate(looks, 1):
         where = f" → step {look.to}" if look.to is not None else f" → {look.place}" if look.place else ""
-        cards.append((look.folded, _item(look.card, caption=f"Result {at}, kind {k} of {n} ({chance_text(look.chance)}){where}")))
+        cards.append((look.folded, _item(look.card, caption=f"Result of row {at}, kind {k} of {n} ({chance_text(look.chance)}){where}")))
     head = f'<div class="cd"><div class="cap">{escape(caption)}: {n} kinds of item, each its card below</div></div>'
     shown = "".join(card for folded, card in cards if not folded)
     rest = [card for folded, card in cards if folded]
@@ -231,13 +231,13 @@ def _look_cards(at: int, caption: str, looks, chance_text) -> str:
 
 
 def _outcome_cards(row) -> str:
-    """Each result of a step as its own card, its caption inside it ("Result 2 (≈66%): ... → step 3"); a result with no card is a one-line
+    """Each result of a step as its own card, its caption inside it ("Result of row 2 (≈66%): ... → step 3"); a result with no card is a one-line
     box (#1709 rule 7). The rarer middle results sit in one closed element, as the step's list folds them."""
     from ._route_view import chance_text  # the page's one chance format
 
     drawn = []
     for at, outcome in enumerate(row.outcomes, 1):
-        caption = f"Result {at} ({chance_text(outcome.chance)}): {outcome.words or 'anything else'} → {_place_short(outcome)}"
+        caption = f"Result of row {at} ({chance_text(outcome.chance)}): {outcome.words or 'anything else'} → {_place_short(outcome)}"
         if outcome.card is None:
             drawn.append(f'<div class="cd"><div class="cap">{escape(caption)} (no card)</div></div>')
         elif outcome.looks:  # items the plan goes on with differently: a card per kind (#1725), the rarer kinds closed
