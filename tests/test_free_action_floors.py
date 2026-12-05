@@ -162,7 +162,7 @@ def assert_floors_below_exact_q(ab, start_item, priced, pattern) -> set[int]:
             floors._raise(entry, 2)  # the exact chance, the tightest floor
     seen = set()
     for state, value in exact.items():
-        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints)
+        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints, state.slots)
         seen.add(klass)
         if ab.is_goal(state):
             continue
@@ -215,8 +215,8 @@ def test_a_state_that_holds_an_imprint_is_of_another_shape_when_the_restores_are
     (held,) = ab.kernel(first, imprint)
 
     assert held.imprints and (held.flags, held.fractured, held.status) == (first.flags, first.fractured, first.status)
-    assert floors.klass(first.flags, first.fractured, first.status, first.imprints) == OUTSIDE
-    assert floors.klass(held.flags, held.fractured, held.status, held.imprints) == OTHER
+    assert floors.klass(first.flags, first.fractured, first.status, first.imprints, first.slots) == OUTSIDE
+    assert floors.klass(held.flags, held.fractured, held.status, held.imprints, held.slots) == OTHER
 
 
 def test_the_imprint_floors_are_below_the_exact_q_at_every_state():
