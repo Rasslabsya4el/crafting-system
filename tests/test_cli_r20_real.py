@@ -109,14 +109,19 @@ def helmet(data, *mod_ids: str) -> Item:
     return Item.build(data, base_id=HELMET, item_level=86, rarity=Rarity.RARE, influences=frozenset({Influence.SHAPER, Influence.ELDER}), mods=mods)
 
 
-def chance_of(outcomes, top: str) -> tuple[float, float]:
-    """The chance the outcome adds a tier of the support of `top` (any tier) and the chance it adds `top`.
+# The rollable tiers of each support, listed by id (#814): a stem match on the last digit missed `AreaDamageSupportedUber2_`, whose id ends
+# in an underscore, and counted two tiers of Concentrated Effect out of three; the family of Burning Damage, `HelmetAilmentUber`, also
+# holds the other ailment supports, which are not the guide's mod, so the tiers cannot be counted by group either.
+TIERS = {
+    BURNING: ("IncreasedBurningDamageSupportedUber1", "IncreasedBurningDamageSupportedUber2", "IncreasedBurningDamageSupportedUber3"),
+    CONCENTRATED: ("AreaDamageSupportedUber1", "AreaDamageSupportedUber2_", "AreaDamageSupportedUber3"),
+}
 
-    The tiers are the ids that differ from `top` in the last digit only (`...Uber1` to `...Uber3`): the family of Burning Damage,
-    `HelmetAilmentUber`, also holds the other ailment supports, which are not the guide's mod.
-    """
-    stem = top.rstrip("0123456789")
-    shown = outcomes.distribution(lambda mod: mod.id if mod.id.rstrip("0123456789") == stem else None)
+
+def chance_of(outcomes, top: str) -> tuple[float, float]:
+    """The chance the outcome adds a tier of the support of `top` (any tier, the ids of `TIERS[top]`) and the chance it adds `top`."""
+    tiers = TIERS[top]
+    shown = outcomes.distribution(lambda mod: mod.id if mod.id in tiers else None)
     any_tier = sum((chance for outcome, chance in shown.items() if any(label is not None for label, _ in outcome)), Fraction(0))
     top_tier = sum((chance for outcome, chance in shown.items() if any(label == top for label, _ in outcome)), Fraction(0))
     return float(any_tier), float(top_tier)
@@ -125,9 +130,11 @@ def chance_of(outcomes, top: str) -> tuple[float, float]:
 def test_the_guides_two_harvest_steps_beside_ours(data):
     """Step 4 on the guide's item (the two suffixes and the lock), step 5 on the three suffixes and the lock.
 
-    Ours for step 4 agrees with the guide (17.3% and 5.8% against 16% and 5%); ours for step 5 is 9.9% against the guide's 15%
-    (#814 holds the check against Craft of Exile).
+    Ours agrees with the guide on both: step 4 is 17.3% and 5.8% against 16% and 5%; step 5 is 14.9% (5.0% a tier) against the guide's
+    15%, and Craft of Exile's emulator gave 147 of 1000 on the same item (#814).
     """
+    for top, tiers in TIERS.items():
+        assert top in tiers and all(tier in data.mods for tier in tiers)
     step_4 = HarvestReforge("fire").outcomes(data, helmet(data, ESSENCE, TRAP_MINE, LOCK))
     step_5 = HarvestReforgeInfluence().outcomes(data, helmet(data, ESSENCE, TRAP_MINE, BURNING, LOCK))
     ours = {
@@ -139,5 +146,6 @@ def test_the_guides_two_harvest_steps_beside_ours(data):
         print(f"R20 {step}: guide {guide_any:.0%} any tier{'' if guide_top is None else f', {guide_top:.0%} top tier'}; ours {any_tier:.1%} any tier, {top_tier:.1%} top tier")
 
     assert ours["step 4, Burning Damage"] == pytest.approx((0.1730, 0.0577), abs=5e-4)
-    assert ours["step 5, Concentrated Effect"] == pytest.approx((0.0994, 0.0497), abs=5e-4)
+    assert ours["step 5, Concentrated Effect"] == pytest.approx((0.1492, 0.0497), abs=5e-4)
     assert ours["step 4, Burning Damage"] == pytest.approx(GUIDE["step 4, Burning Damage"], abs=0.015)
+    assert ours["step 5, Concentrated Effect"][0] == pytest.approx(GUIDE["step 5, Concentrated Effect"][0], abs=0.015)
