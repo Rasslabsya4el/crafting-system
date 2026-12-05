@@ -8,8 +8,9 @@ target's search (and, for a check, the full walk) sees an ordinary action with a
 * **The donor's search.** `solve_donor` runs `_envelope_plan.envelope_result` on an abstraction of the donor's own: the target's base and
   item level, the offered actions (the Awakener's Orb enabled, so the states tell influence mods apart, `Reads.influenced`, but not offered),
   and the goal "holds `donor_mod`". Its goal states are the states with the want's key (`goal=`), so a donor that holds the mod and another
-  influence mod goes on (the bound's goal keys are tips there, `CraftingProblem`). The donor starts as the normal base of its influence
-  (`AwakenersOrb.inputs`) and its restart buys that base again (`donor_base_cost`).
+  influence mod goes on (the bound's goal keys are tips there, `CraftingProblem`). The donor starts as the Normal base of its influence
+  (`AwakenersOrb.inputs`), bought, and its restart buys that base again, each at the price file's price of that base (`donor_base`, #1002).
+  The donor's `lower` and `upper` count the first base too: a donor is a bought base and the mean of its run from that base.
 * **Its bound.** The donor's `lower` is the bound of that search with its error taken off: the goal "holds `donor_mod`" holds every state with
   the want's key, so the least cost to reach it is at most the least cost to reach the want (fewer goal states never cost less). Its `upper` is
   the exact mean of the executable donor plan the search returns (`PackedResult.solution.values[start]`).
@@ -43,7 +44,7 @@ from crafting_system.abstraction import Abstraction, Goal, Wanted
 from crafting_system.actions import Action, OutOfScopeError
 
 from ._limits import CONSUMES, DISPLAY, Limit, claim
-from ._offers import AWAKENER_KIND, DRAW_COST_SHARE, RESTART, BuyStartItem, Offer, PricedOffer, donor_wants, takes_inputs
+from ._offers import AWAKENER_KIND, DRAW_COST_SHARE, RESTART, BuyStartItem, Offer, PricedOffer, SecondBase, donor_wants, takes_inputs
 
 DONOR_PART = "second item"  # the part of a folded offer that is its donor's run
 
@@ -60,6 +61,12 @@ class Donor:
     states: int  # the states of the donor plan's reach
     seconds: float
     mod: str = ""  # the donor's mod, as the plan names it
+    base: float = 0.0  # what each Normal base the donor is bought as costs (`donor_base`); `lower` and `upper` count the first one
+    second_base: SecondBase | None = None  # its price, `chaos` None when the price file has none (the stand-in `base` is then charged)
+
+    @property
+    def base_priced(self) -> bool:
+        return self.second_base is not None and self.second_base.chaos is not None and self.second_base.chaos > 0
 
     @property
     def share(self) -> float:
@@ -72,10 +79,21 @@ def awakener_offers(priced: Sequence[PricedOffer]) -> tuple[PricedOffer, ...]:
 
 
 def donor_base_cost(priced: Sequence[PricedOffer]) -> float:
-    """What the donor's restart is charged: the base it buys again is not priced (`donor_base_limit`), and a restart that is free would lie on a
-    cycle of no cost, which the solvers cannot certify; it takes the share of the cheapest paid offer that the draw of a bought listing takes."""
+    """The stand-in a donor's base is charged where the price file has no price for it (`donor_base`, said by `donor_limits`): a base that is
+    free would put the restart on a cycle of no cost, which the solvers cannot certify; it takes the share of the cheapest paid offer that the
+    draw of a bought listing takes."""
     paid = [p.cost for p in priced if p.cost > 0 and p.offer.resources]
     return DRAW_COST_SHARE * min(paid) if paid else 1.0
+
+
+def donor_base(priced: Sequence[PricedOffer], action: Action) -> tuple[float, SecondBase | None]:
+    """What each Normal base the donor of `action` is bought as costs, and its price: the price file's price of that base, read when the orb's
+    offer was priced (`_offers.second_base_price`, the rules of a bought base start), or `donor_base_cost` where the file has none (or the
+    orb's offer names no base: an offer made by hand)."""
+    found = next((p.second_base for p in priced if p.offer.action == action), None)
+    if found is not None and found.chaos is not None and found.chaos > 0:
+        return found.chaos, found
+    return donor_base_cost(priced), found
 
 
 def donor_abstraction(target_abstraction: Abstraction, action: Action) -> Abstraction:
@@ -116,17 +134,22 @@ def solve_donor(
     (need,) = action.inputs(ab.data)
     start = ab.compress(need.start)
     want = ab.donor_key(ab.compress(need.want), action)
-    restart = PricedOffer(Offer(RESTART, BuyStartItem(need.start), {}, shares=False), donor_base_cost(priced), ())
+    base, second = donor_base(priced, action)
+    bought = {second.name: 1} if second is not None and base == second.chaos else {}  # a stand-in buys no named good
+    parts = tuple((name, 1, base, second.source) for name in bought if second is not None)
+    restart = PricedOffer(Offer(RESTART, BuyStartItem(need.start), bought, shares=False), base, parts)
     offers = (*(p for p in priced if _applies_to_donors(p)), restart)
     packed = envelope_result(
         ab, start, offers, net=net, tolerance=tolerance, progress=progress, gap=gap, gap_after=gap_after,
         goal=lambda state: ab.donor_key(state, action) == want,
     )  # fmt: skip
     info = packed.info["envelope"]
-    upper = float(packed.solution.values[start])
-    lower = upper if info.exact else min(float(info.lower), upper)  # the search's certified bound, as the target's is read (`_plan`)
+    run = float(packed.solution.values[start])  # from the bought base: the first base is bought before it (#1002)
+    lower = run if info.exact else min(float(info.lower), run)  # the search's certified bound, as the target's is read (`_plan`)
     mod = ", ".join(sorted(m.mod_id for m in need.want.mods))
-    donor = Donor(action, lower, upper, bool(info.exact), info.stopped, len(packed.solution.policy), time.perf_counter() - began, mod)
+    donor = Donor(
+        action, base + lower, base + run, bool(info.exact), info.stopped, len(packed.solution.policy), time.perf_counter() - began, mod, base, second
+    )  # fmt: skip
     return donor, packed
 
 
@@ -178,7 +201,9 @@ def _applies_to_donors(priced: PricedOffer) -> bool:
 
 
 def fold(priced: Sequence[PricedOffer], donors: Sequence[Donor]) -> tuple[PricedOffer, ...]:
-    """The offers with each Awakener's Orb priced at its orb and its donor's mean (`Donor.upper`), the donor a part of its own."""
+    """The offers with each Awakener's Orb priced at its orb and its donor's mean (`Donor.upper`), the donor a part of its own. A donor whose
+    base has a price shows that base as a part beside its run (with its OR-8 mark); a stand-in base stays inside the donor's part, as the
+    plan's limit says (`donor_limits`)."""
     by_action = {donor.action: donor for donor in donors}
     out = []
     for p in priced:
@@ -186,8 +211,15 @@ def fold(priced: Sequence[PricedOffer], donors: Sequence[Donor]) -> tuple[Priced
         if donor is None:
             out.append(p)
             continue
-        part = (DONOR_PART, 1, donor.upper, "made by its own plan")
-        out.append(dataclasses.replace(p, cost=p.cost + donor.upper, parts=(*p.parts, part)))
+        parts, marks = list(p.parts), list(p.marks)
+        run = donor.upper
+        if donor.base_priced:
+            assert donor.second_base is not None
+            parts.append((donor.second_base.name, 1, donor.base, donor.second_base.source))
+            marks += [(donor.second_base.name, donor.second_base.mark)] if donor.second_base.mark else []
+            run -= donor.base
+        parts.append((DONOR_PART, 1, run, "made by its own plan"))
+        out.append(dataclasses.replace(p, cost=p.cost + donor.upper, parts=tuple(parts), marks=tuple(marks)))
     return tuple(out)
 
 
@@ -230,17 +262,23 @@ def no_donor_limit(label: str, why: str) -> Limit:
 
 
 def donor_limits(donors: Sequence[Donor], stand_in: float) -> tuple[Limit, ...]:
-    """What a plan with Awakener's Orbs says (OR-13): the donor's base has a stand-in price (`stand_in`, `donor_base_cost`), the donors are the
-    target's own mods, how a donor is made is not drawn, and a donor whose search a net stopped carries its gap into the plan's."""
-    found = [
-        Limit(
-            CONSUMES,
-            "A second item's base is a stand-in price",
-            "each Awakener's Orb takes a second item of another influence, made from a Normal base of that influence; the planner has no price for "
-            f"that base: the first one is not counted and each one bought again is counted at a stand-in of {stand_in:,.2f} Chaos (a tenth of the "
-            "cheapest paid action)",
-            "The plan costs at least what it says less the stand-ins, plus the price of each influenced Normal base it buys.",
-        ),
+    """What a plan with Awakener's Orbs says (OR-13): a donor's base the price file has no price for is counted at a stand-in (`stand_in`,
+    `donor_base_cost`), the donors are the target's own mods, how a donor is made is not drawn, and a donor whose search a net stopped carries
+    its gap into the plan's. A base with a price is a part of its orb's cost (`fold`) and needs no limit."""
+    unpriced = sorted({d.second_base.name if d.second_base is not None else f"the Normal base of {d.mod}" for d in donors if not d.base_priced})
+    found = []
+    if unpriced:
+        found.append(
+            Limit(
+                CONSUMES,
+                "A second item's base is a stand-in price",
+                "each Awakener's Orb takes a second item of another influence, made from a Normal base of that influence; the price file has no "
+                f"price for {', '.join(unpriced)}: each one bought, the first included, is counted at a stand-in of {stand_in:,.2f} Chaos (a "
+                "tenth of the cheapest paid action)",
+                "The plan costs at least what it says less the stand-ins, plus the price of each influenced Normal base it buys.",
+            )
+        )
+    found += [
         Limit(
             CONSUMES,
             "Awakener's Orbs only with second items of wanted mods",

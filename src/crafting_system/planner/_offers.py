@@ -14,12 +14,13 @@ from dataclasses import dataclass, replace
 from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
-from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
+from crafting_system.actions import Action, AwakenersOrb, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
 from crafting_system.prices import CHAOS_ORB, DIVINE_ORB, PriceFile, planned_price, standing_defaults
 from crafting_system.prices.price_source import DEFAULT_PRICE_SOURCE
+from crafting_system.targets import base_item_line_name
 
 from . import _limits
 from ._limits import Limit, claim, kind_title
@@ -61,6 +62,20 @@ class Offer:
     axes: tuple[Axis, ...] = ()
     kind: str = ""  # the name of the catalog kind that lists the action ("" for an offer made by hand); the unpriced limit groups by it (#487)
     blocks: Hashable | None = None  # a craft offered by `blocking_crafts`: its class, of which only the cheapest is kept once priced (`cheapest_per_class`)
+    # the price names of the Normal base one use's second item is bought as, in the order they are read (`second_base_names`: an Awakener's
+    # Orb's donor, #1002); empty for every other action. Not a resource: a base with no price leaves the offer standing (`SecondBase`)
+    second_bases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SecondBase:
+    """The price of the Normal base an offer's second item is bought as (#1002): `chaos` None when the price file has none under any of its
+    names, `name` then its first name; `mark` the OR-8 mark of a thin market's price."""
+
+    name: str
+    chaos: float | None
+    source: str = ""
+    mark: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +86,7 @@ class PricedOffer:
     cost: float
     parts: tuple[tuple[str, int, float, str], ...]  # (resource, count, chaos for all of them, source)
     marks: tuple[tuple[str, str], ...] = ()  # (resource, mark) of the parts whose price is a thin market's (OR-8); empty when none is marked
+    second_base: SecondBase | None = None  # the price of the base its second item is bought as (`Offer.second_bases`), not in `cost`
 
     @property
     def label(self) -> str:
@@ -94,7 +110,43 @@ def offer_of(action: Action, label: str, data: GameData | None = None, item: Ite
     adds = action.adds(data, item)
     inputs = action.inputs(data, item) if data is not None else ()
     axes = action.rule_axes(data) if data is not None else ()
-    return Offer(label, action, dict(action.resources(data)), tag=adds.tag, shares=adds.single_draw if shares is None else shares, inputs=inputs, axes=axes, kind=kind)
+    bases = second_base_names(data, action) if data is not None else ()
+    return Offer(
+        label, action, dict(action.resources(data)), tag=adds.tag, shares=adds.single_draw if shares is None else shares, inputs=inputs, axes=axes,
+        kind=kind, second_bases=bases,
+    )  # fmt: skip
+
+
+def second_base_names(data: GameData, action: Action) -> tuple[str, ...]:
+    """The price names of the Normal base an Awakener's Orb's second item is bought as (#1002), empty for any other action.
+
+    The second item is a Normal base of the receiver's base and item level and of the donor's one influence (`AwakenersOrb.inputs`), named as
+    every bought base is (`targets.base_item_line_name`: "Leather Belt (ilvl 86, Shaper)"). A base row goes no higher than `TOP_ROW_LEVEL`, the
+    highest level a drawn mod needs (`_bought_starts`), so above it the row of that level is read next: its pool is the same."""
+    if not isinstance(action, AwakenersOrb):
+        return ()
+    from ._bought_starts import TOP_ROW_LEVEL  # here: `_bought_starts` reads the planner's start options, which read this module
+
+    influences = (action.donor_influence,)
+    levels = (action.donor_level,) if action.donor_level <= TOP_ROW_LEVEL else (action.donor_level, TOP_ROW_LEVEL)
+    try:
+        return tuple(base_item_line_name(data, action.donor_base, level, influences) for level in levels)
+    except KeyError:  # a base the data does not hold: its orb says so where its donor is searched (`_awakener.solve_donors`)
+        return ()
+
+
+def second_base_price(prices: PriceFile, names: Sequence[str], price_source: str = DEFAULT_PRICE_SOURCE) -> SecondBase:
+    """The price of a second item's Normal base under the first of `names` the price file prices, by the rules of a bought base start
+    (`_bought_starts`): a poe.ninja row on fewer than `MIN_COUNT` recorded observations is not a row (ADR-0061), and the price is read by
+    `planned_price` under the profile's `price_source` (OR-8: a thin market is priced, with its mark). None of them priced: `chaos` None."""
+    from ._bought_starts import _without_thin_row  # here: see `second_base_names`
+
+    for name in names:
+        view, _, _ = _without_thin_row(prices, name)
+        planned = planned_price(view, name, price_source)
+        if planned is not None:
+            return SecondBase(name, planned.chaos, planned.source, planned.mark)
+    return SecondBase(names[0], None)
 
 
 RECOMBINATOR_KIND = "recombinator"
@@ -370,7 +422,8 @@ def price_offers(
         if missing:
             dropped.append(DroppedOffer(offer.label, tuple(sorted(missing)), offer.kind))
         else:
-            priced.append(PricedOffer(offer, sum(part[2] for part in parts), tuple(parts), tuple(marks)))
+            base = second_base_price(prices, offer.second_bases, price_source) if offer.second_bases else None
+            priced.append(PricedOffer(offer, sum(part[2] for part in parts), tuple(parts), tuple(marks), base))
     if any(_costs_nothing(entry) for entry in priced):
         paid = [entry.cost for entry in priced if entry.cost > 0]
         free_cost = FREE_ACTION_SHARE * min(paid) if paid else FREE_ACTION_SHARE
