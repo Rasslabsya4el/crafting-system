@@ -154,7 +154,7 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `price_source` | [planner] | `both` | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `price_gap_percent` | [planner] | `20.0` | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
 | `time_limit_seconds` | [planner] | `600.0` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 23 more |
-| `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 13 more |
+| `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 15 more |
 | `second_time_limit_seconds` | [planner] | `14400.0` | read | planner/_entry.py: request_budget (compared; on the planning path); planner/_entry.py: request_budget (formatted into text; on the planning path); and 4 more |
 | `recipe_time_share` | [planner] | `0.25` | read | planner/_entry.py: _with_recipe (compared; on the planning path); planner/_entry.py: check_recipe_share (compared; on the planning path); and 4 more |
 | `--budget` | command `plan` |  | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
@@ -167,7 +167,7 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--k` | command `trade` |  | read | prices/day_scale.py: _scaled (an attribute or method of it is used; on the planning path); prices/day_scale.py: _scaled (compared; on the planning path); and 19 more |
 | `--max-over` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
 | `--max-requests` | command `trade` |  | read | prices/trade_http.py: RequestBudget.__init__ (compared; on the planning path); prices/trade_http.py: RequestBudget.remaining (used in an operation; not on the planning path); and 2 more |
-| `--memory-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 11 more |
+| `--memory-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 13 more |
 | `--memory-mb` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (compared; on the planning path); planner/_recipe.py: recipe_beside (compared; on the planning path) |
 | `--methods` | command `plan` |  | read | planner/_hint.py: check_hint (compared; on the planning path); planner/_hint.py: check_hint (passed to `set` (outside src); on the planning path); and 9 more |
 | `--min-listings` | command `trade` |  | read | prices/trade_market.py: classify (compared; on the planning path); prices/trade_pricing.py: market_of_listings (compared; on the planning path); and 1 more |
