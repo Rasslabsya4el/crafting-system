@@ -148,3 +148,20 @@ def test_a_draft_the_time_budget_ended_before_is_not_named_as_a_broken_rule(monk
     assert isinstance(r, NoShortRecipe)
     assert "the last draft broke this rule: reach too large: the recipe's reach grew the process" in r.reason
     assert "not priced" not in r.reason
+
+
+def test_a_walk_stops_at_the_search_time_budget(monkeypatch):
+    """A walk freed of the kernel count can run for minutes on a large craft (R14: 1,288,216 pairs in about 420 s), past the search's
+    budget, which was read only between two prices. The walk now reads the budget at the pace of its memory questions and stops there: the
+    draft is not priced and named as no broken rule. The clock here is the kernels built: one second a kernel, a budget of 1,000 s."""
+    from crafting_system.planner import _recipe_search
+
+    world = Ladder()
+    held_by_kernels(monkeypatch, world, 0.0)
+    monkeypatch.setattr(_recipe_search.time, "monotonic", lambda: float(world.kernels))
+
+    r = recipe_beside(world, catches=3, memory_mb=NET, seconds=1000.0)
+
+    assert isinstance(r, NoShortRecipe)
+    assert world.kernels <= 1000 + 1  # no kernel built past the budget's end (one pair asks at most one)
+    assert "not priced" not in r.reason and any("time budget" in line for line in r.searched)

@@ -40,6 +40,7 @@ from ._recipe import (
     CATCHES,
     MEMORY_RULE,
     RecipeTooLarge,
+    TIME_RULE,
     MAX_OVER,
     REACH_CAP,
     SIGNS,
@@ -621,10 +622,12 @@ class _Tried:
     steps: tuple = ()  # a draft that never finishes: every step an item is stuck at
 
 
-def _price(world, draft: RecipeDraft, catches: int, signs: int, reach_cap: int) -> _Tried:
+def _price(world, draft: RecipeDraft, catches: int, signs: int, reach_cap: int, deadline: float | None = None) -> _Tried:
     try:
-        r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap)
+        r = short_recipe(world, draft, catches=catches, signs=signs, reach_cap=reach_cap, deadline=deadline)
     except RecipeRefused as refused:
+        if refused.rule == TIME_RULE:  # the budget ended in its walk: no price, no rule broken
+            return _Tried(_INF, None, NOT_PRICED)
         return _Tried(_INF, None, f"{refused.rule}: {refused.words}", refused.rule, refused.step, getattr(refused, "steps", ()))
     except (RuntimeError, MemoryError) as failed:  # a factor that could not be made: no answer for this draft (never a price)
         return _Tried(_INF, None, f"no exact price: {failed}")
@@ -650,7 +653,7 @@ def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, star
         if time.monotonic() > deadline:
             break
         draft = _draft_of(cand, actions, start)
-        tried = _price(world, draft, catches, signs, reach_cap)
+        tried = _price(world, draft, catches, signs, reach_cap, deadline)
         solves += 1
         j = tried.step
         if tried.recipe is not None or tried.rule not in (STAY, NEVER):
@@ -661,7 +664,13 @@ def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, star
                 break
             view, dests = views[j]
             say(f"draft mended at step '{actions[j]}' ({tried.rule})")
-            arr = _entering_looks(_walk(world, draft, reach_cap), start).get(j, set())
+            try:
+                arr = _entering_looks(_walk(world, draft, reach_cap, deadline=deadline), start).get(j, set())
+            except RecipeRefused as refused:  # the time budget ended in this walk (the draft itself walked: no other rule here)
+                if refused.rule != TIME_RULE:
+                    raise
+                tried = _Tried(_INF, None, NOT_PRICED)
+                break
             entering[j] = entering.get(j, set()) | arr
             view = replace(view, entering=np.array([lk in entering[j] for lk in view.looks], bool))
             cand[j] = (_choose(view, signs, catches, dests.index(j), own_free.get(j, 0)), dests, cand[j][2])
@@ -712,9 +721,11 @@ def _convert(world, lists: dict, views: dict, actions, start, wish, signs, catch
                 trial = dict(out); trial[j] = (alt, dests, lists[j][2])
                 solves += 1
                 try:
-                    w = _walk(world, _draft_of(trial, actions, start), reach_cap, by_item=rest)
+                    w = _walk(world, _draft_of(trial, actions, start), reach_cap, by_item=rest, deadline=deadline)
                     mean = _solve(w).mean
                 except (RecipeRefused, RuntimeError, MemoryError) as failed:
+                    if getattr(failed, "rule", None) == TIME_RULE:
+                        break  # the time budget ended in the walk: the loop above stops at its next reading of the clock
                     stuck = getattr(failed, "looks", {})
                     say(f"step '{actions[j]}', a list of {len(alt.catches)} catches: {failed}")
                     nv = _forbid(v, alt, stuck)

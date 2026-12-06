@@ -78,6 +78,7 @@ class RecipeRefused(ValueError):
         self.rule, self.words, self.step = rule, words, step
 
 
+TIME_RULE = "time budget"  # `RecipeRefused.rule` of a walk the search's time budget ended: the draft is not priced, it broke no rule
 MEMORY_RULE = "memory limit"  # `RecipeRefused.rule` of a draft or a search stopped by the run's memory limit
 MEMORY_SHARE_FULL = 0.85  # a walk or a weighing stops once the process holds this share of the run's memory net
 
@@ -751,8 +752,9 @@ def _route_code(step: DraftStep, look: Look) -> tuple[Target | None, int]:
     return _resolve(step.otherwise, step.id), OTHERWISE_LINE
 
 
-def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None) -> _Walk:
-    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs."""
+def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None, deadline: float | None = None) -> _Walk:
+    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs.
+    `deadline` (the search's): past it the walk stops, `RecipeRefused` of `TIME_RULE` (no price, no rule broken)."""
     steps = {s.id: s for s in draft.steps}
     by_item = by_item or {}
     w = _Walk([], {}, [], [], [], {})
@@ -798,6 +800,8 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
                 from .. import parallel
 
                 raise too_large(parallel.active_memory_net())
+            if deadline is not None and time.monotonic() > deadline:  # a walk freed of the kernel count can run for minutes (#2199)
+                raise RecipeRefused(TIME_RULE, f"the search's time budget ended while the recipe's reach was walked ({len(w.pairs):,} pairs)")
             held = _held_mb() if ceiling is not None else None
             if held is not None and held > ceiling:
                 raise RecipeRefused("reach too large", f"the recipe's reach grew the process from {held0:,.0f} to {held:,.0f} MB in {len(w.pairs):,} "
@@ -1233,9 +1237,11 @@ def _check_stay(draft: RecipeDraft, w: _Walk, world_use) -> None:
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- entry
-def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP) -> ShortRecipe:
+def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP,
+                 deadline: float | None = None) -> ShortRecipe:
     """The short recipe `draft` describes, run in `world`, priced exactly on its own reach; raises `RecipeRefused` for a draft that breaks
-    a rule (see the module text)."""
+    a rule (see the module text). `deadline` (a `time.monotonic` reading, the search's use) ends a walk still running past it: the draft
+    gets no price (`TIME_RULE`), it breaks no rule."""
     if hasattr(world, "abstraction") and hasattr(world, "offers"):  # a finished Plan
         from ._recipe_plan import plan_world
 
@@ -1245,12 +1251,12 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
         raise RecipeRefused("step twice", "the draft names one step id twice")
     if any(st.id < 0 for st in draft.steps):
         raise RecipeRefused("step id", "a step id is a number from 0 up")
-    w = _walk(world, draft, reach_cap)
+    w = _walk(world, draft, reach_cap, deadline=deadline)
     _check_overlap(draft, w)
     first = _solve(w)
     before = first.mean
     draft = _drop_unused(draft, w)
-    w = _walk(world, draft, reach_cap)  # the line keys of the walk count the catches that are left
+    w = _walk(world, draft, reach_cap, deadline=deadline)  # the line keys of the walk count the catches that are left
     cache: dict = {}
 
     def use(s, a):
@@ -1268,9 +1274,9 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
             break
         notes += got
         draft = new
-        w = _walk(world, draft, reach_cap)
+        w = _walk(world, draft, reach_cap, deadline=deadline)
         draft = _drop_unused(draft, w)
-    w = _walk(world, draft, reach_cap)
+    w = _walk(world, draft, reach_cap, deadline=deadline)
     # the same routing walks to the same pairs and nodes in the same order: without a change of rule 10, the first solve stands
     solved = first if not notes and len(w.pairs) == len(first.V) else _solve(w)
     exact = len(w.nodes) <= DIRECT_NODES  # an iterated solve is good to about 1e-9 of its residual, not to the last digit
