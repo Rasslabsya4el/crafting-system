@@ -57,9 +57,11 @@ from ._report_net import report_net
 from ._route import evaluate_route, load_route, route_actions
 from ._route_report import render_route_text, route_document
 from ._reference_guide import reference_beside, reference_guide
+from ._route_recipe import page_recipe
 from ._route_view import guide_figure, write_route_page
 from ._page_main import page_main
-from ._plan_file import save_plan
+from ._plan_file import SavedPlan, save_plan
+from ._recipe_text import RECKON
 from ._trade import trade_main
 from ._verify import DEFAULT_RUNS, DEFAULT_SEED, verify
 
@@ -153,6 +155,25 @@ def show_plan_found(plan, out: Path, name: str, seconds: float) -> None:
         "and the search goes on.",
         flush=True,
     )
+
+
+RECIPE_NOT_DRAWN = "Short recipe not drawn on the route view"
+
+
+def _page_recipe(plan, target, name: str, game, beside):
+    """The page's block of the short recipe the plan holds (#2196, OR-62), searching nothing; None (the page is the full plan alone) where
+    the plan holds none (the setting `recipe_time_share = "none"`) or where wording it fails on a fault of this code, which is said on stderr:
+    the page of a finished plan is never lost to its recipe, as the plan never is (`planner._entry.RECIPE_FAULT`). The memory net stops it as
+    it stops the page (`BudgetExceeded`)."""
+    if getattr(plan, "recipe", None) is None:
+        return None
+    try:
+        return page_recipe(SavedPlan(plan, target, name), game, beside=beside)
+    except (BudgetExceeded, MemoryError):
+        raise
+    except Exception as error:  # noqa: BLE001  (the recipe is beside the plan: a fault of its wording never loses the plan's page)
+        print(f"{RECIPE_NOT_DRAWN}: {error!r:.200}", file=sys.stderr)
+        return None
 
 
 def main(
@@ -262,9 +283,9 @@ def main(
             strands=args.strands or config.memory_strands, solver=args.solver, judges_route=bool(args.route),
             route_actions=route_actions(Path(args.route)) if args.route else None,  # they lead the first round of the offers (#1110)
             methods=args.methods, second_limit_seconds=second_limit(config, args.time_limit, args.second_time_limit),
-            # the plan's short recipe, searched once in this run and kept with the plan it saves (#2261, OR-62); this command's own page
-            # does not draw it yet (#2196), so a run that keeps no plan file searches none
-            recipe_share=config.recipe_time_share if args.save_plan else None,
+            # the plan's short recipe, searched once in this run, kept with the plan it saves (#2261) and drawn at the top of its page
+            # (#2196, OR-62); the setting's "none" searches none and the page is the full plan alone
+            recipe_share=config.recipe_time_share,
             found=lambda held: show_plan_found(held, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name, time.perf_counter() - began),
         )  # fmt: skip
         planning = True  # a refusal from here to the plan is the planner's: it is answered in a player's words (#1760)
@@ -323,10 +344,13 @@ def main(
                     print("Route view not written: it is not built for an approximate answer yet.")
                 else:
                     spec, unsearched = page_buy_spec(game, target)  # computed from the target: the buy step's link and filter
+                    # the short recipe the plan holds, searched in this run (#2196, OR-62): nothing is searched here; a plan whose setting
+                    # searched none (`recipe_time_share = "none"`) draws the full plan alone
+                    recipe = _page_recipe(plan, target, name, game, beside if route is None else RECKON)
                     page = write_route_page(
                         page_path, report, game, route=route, given=given,
                         buy_spec=spec, cache_dir=config.cache_dir, guide=guide if route is None and beside is None else None, guide_recorded=recorded,
-                        beside=beside,
+                        beside=beside, recipe=recipe,
                     )  # fmt: skip
                     print(f"Route view written to {page}")
                     if unsearched is not None:  # the buy step is drawn with no trade link: what it cannot spell out is said (#2221, OR-13)

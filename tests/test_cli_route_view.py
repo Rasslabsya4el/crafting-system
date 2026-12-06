@@ -362,7 +362,7 @@ def test_golden_r12_with_a_given_route_that_is_the_same_draws_one_section(tmp_pa
     assert code == 0
     html = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
     assert_golden("r12_fixture_given_route", html, without=FIXTURE_WORLD)
-    assert html.count("<h2>") == html.count("<h2>What this plan does not cover</h2>") and "<nav>" not in html  # no section heading
+    assert html.count("<h2>") == html.count("<h2>What this plan does not cover</h2>") + html.count("<h2>Short recipe") and "<nav>" not in html  # no section heading (the short recipe's own heading above it, #2196)
     ids = re.findall(r' id="([^"]+)"', html)
     assert len(ids) == len(set(ids))
     assert set(re.findall(r'href="#([^"]+)"', html)) <= set(ids)
@@ -516,7 +516,7 @@ def test_the_command_with_a_route_the_same_as_the_policy_draws_it_once_and_says_
     code, out = run_command(tmp_path, "--route", str(ROUTE))
 
     html = (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8")
-    assert code == 0 and html.count("<section") == 1
+    assert code == 0 and html.count("<section") == 2 and '<section id="recipe">' in html  # the plan's own section under its short recipe (#2196)
     assert html.count("Same as the guide&#x27;s route (PoE Vault guide)") == 1 and "R12, " not in html  # no reference id on the page (#1885)
 
 
