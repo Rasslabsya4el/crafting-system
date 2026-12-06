@@ -1,5 +1,13 @@
 {
   "chaos_per_divine": 176.6,
+  "divine_readings": [
+    {
+      "chaos_per_divine": 516.2,
+      "date": "2026-11-10",
+      "league": "Allflame",
+      "note": "the Divine Orb on poe.ninja's Allflame exchange on 2026-11-10 (tests/fixtures/prices/routes-allflame-2026-11-10.json, its chaos_per_divine and its Divine Orb row): the measure that brings every price read on that day to this file's day (#2262)"
+    }
+  ],
   "fetched_at": "2026-07-31T00:00:00Z",
   "league": "Allflame",
   "prices": {

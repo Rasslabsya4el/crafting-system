@@ -93,7 +93,7 @@ def test_a_price_of_the_file_s_own_day_a_day_with_no_reading_and_a_stand_in_alre
 
 
 def test_a_file_with_no_readings_is_read_as_before(tmp_path):
-    """The shipped reference file has no `divine_readings` block yet (the data PR adds it): every price stays as read."""
+    """A file with no `divine_readings` block (the shipped week-one files had none before #2262's data PR): every price stays as read."""
     loaded = _load(tmp_path, None)
 
     assert loaded.prices["Sorcerer Boots, item level 86-100"].chaos == 43.8 and loaded.divine_readings == ()
