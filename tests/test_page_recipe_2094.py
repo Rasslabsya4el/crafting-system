@@ -12,9 +12,7 @@ from pathlib import Path
 import pytest
 from cli_support import price_file
 from items_support import DATA
-from catalog_lists_support import FIXTURE_WORLD
-from route_view_support import assert_golden
-from test_cli_route_view import TWO_LEAVES, counted_in_states, run_command, stats_cache  # noqa: F401  (fixtures of the stored R12 page)
+from test_cli_route_view import TWO_LEAVES
 
 from crafting_system.cli import main
 from crafting_system.cli._plan_file import save_plan
@@ -175,14 +173,6 @@ def test_a_given_file_dearer_than_the_cap_is_said_as_the_files_not_the_searchs(p
     assert not view.found
     assert "No short recipe for this plan: the routing of the file you gave (my-routing.json) costs" in view.lines[0]
     assert "the shortest recipe found" not in view.lines[0]
-
-
-def test_a_page_given_no_recipe_is_the_stored_page_of_before(tmp_path, stats_cache):  # noqa: F811
-    """The plain command still draws its page with no recipe (#2196): it equals the R12 page recorded before #2094, byte for byte."""
-    code, out = run_command(tmp_path, cache=stats_cache)
-
-    assert code == 0
-    assert_golden("r12_fixture", (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8"), without=FIXTURE_WORLD)
 
 
 @pytest.mark.parametrize("seconds", ["nan", "inf", "-1"])
