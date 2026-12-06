@@ -54,13 +54,16 @@ WALK_SHARE = 0.5  # one walk may grow the process by at most this share of the r
 WALK_FULL = 0.8
 
 
-def walk_ceiling(held0: float) -> float:
-    """The MB a walk that starts with the process holding `held0` may fill before its draft is refused (`WALK_SHARE`, `WALK_FULL`); never
-    under `held0`: memory the process kept from an earlier walk is reused, not refused (the net's own stop is `memory_full`)."""
+def walk_ceiling(held0: float) -> float | None:
+    """The MB a walk that starts with the process holding `held0` may fill before its draft is refused (`WALK_SHARE`, `WALK_FULL`), or None
+    where the process already holds `WALK_FULL` of the net as the walk starts: then the net's own stop (`memory_full`) is the walk's, and
+    no draft is refused for memory the process kept from an earlier walk."""
     from ._recipe_plan import net_mb
 
     net = net_mb()
-    return max(held0, min(held0 + WALK_SHARE * net, WALK_FULL * net))
+    if held0 >= WALK_FULL * net:
+        return None
+    return min(held0 + WALK_SHARE * net, WALK_FULL * net)
 
 
 LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
@@ -91,11 +94,12 @@ def memory_full() -> bool:
     return held is not None and held >= MEMORY_SHARE_FULL * net
 
 
-def _held_mb(under: float | None = None) -> float | None:
-    """The memory this process holds now, in MB (`parallel.own_mb`), None where it cannot be read (then no walk is refused by it)."""
+def _held_mb() -> float | None:
+    """The memory this process holds now, in MB: its resident size, read in microseconds (`parallel.own_mb` under no limit), the same
+    measure at a walk's start and during it; None where it cannot be read (then no walk is refused by it)."""
     from .. import parallel
 
-    return parallel.own_mb(under)
+    return parallel.own_mb(math.inf)
 
 
 MEMORY_ASK_SECONDS = 0.25  # a walk or a weighing asks the memory net at least this often, besides every 200 pairs or looks (#2274: on a
@@ -794,7 +798,7 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
                 from .. import parallel
 
                 raise too_large(parallel.active_memory_net())
-            held = _held_mb(ceiling) if ceiling is not None else None
+            held = _held_mb() if ceiling is not None else None
             if held is not None and held > ceiling:
                 raise RecipeRefused("reach too large", f"the recipe's reach grew the process from {held0:,.0f} to {held:,.0f} MB in {len(w.pairs):,} "
                                     f"pairs, past the {ceiling:,.0f} MB one walk may fill (a memory guard of the machine: a walk takes at most half "

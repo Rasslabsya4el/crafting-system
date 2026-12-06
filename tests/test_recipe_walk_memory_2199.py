@@ -8,7 +8,8 @@ or filled it to `WALK_FULL` of the net, below the share where the search ends (`
 
 The world is a ladder: 'Step' (1 c) takes rung i to rung i + 1, the target is rung 400, every rung looks the same. The plan and the only
 recipe: one step, 'Step', otherwise again: 400 c, 405 c with the start item. The world counts the kernels it builds beyond the plan's graph
-(`built`, as a finished plan's world does: here every kernel), so the old count applied to it; the memory each kernel adds is patched.
+(`built`, which #1967's count read from a finished plan's world; nothing reads it now: it is kept so that the first test shows the old
+count refusing this ladder), and the memory each kernel adds is patched.
 """
 
 from __future__ import annotations
@@ -90,6 +91,25 @@ def test_a_walk_leaves_a_fifth_of_the_net_free_and_the_search_goes_on(monkeypatc
     assert isinstance(r, NoShortRecipe) and r.rule == "reach too large"
     assert "past the 80 MB one walk may fill" in r.reason
     assert 50.0 + world.kernels == WALK_FULL * NET + 1 < MEMORY_SHARE_FULL * NET
+
+
+def test_a_process_already_near_its_net_leaves_the_stop_to_the_net(monkeypatch):
+    """The process holds 82 MB, past `WALK_FULL` (80 MB), as the walk starts, and its kernels add little (memory kept from an earlier walk
+    is reused): the draft is priced, not refused for memory the walk never grew; the net's own stop at 85 MB stays the guard."""
+    world = Ladder()
+    held_by_kernels(monkeypatch, world, 0.001, base=82.0)  # 400 kernels a walk: 0.4 MB, under the 85 MB stop
+
+    r = recipe_beside(world, ladder_draft(), catches=3, memory_mb=NET)
+
+    assert isinstance(r, ShortRecipe), getattr(r, "reason", r)
+
+
+def test_memory_that_cannot_be_read_refuses_no_walk(monkeypatch):
+    world = Ladder()
+    monkeypatch.setattr(_recipe, "MEMORY_ASK_SECONDS", 0.0)
+    monkeypatch.setattr(parallel, "own_mb", lambda under=None: None)
+
+    assert isinstance(recipe_beside(world, ladder_draft(), catches=3, memory_mb=NET), ShortRecipe)
 
 
 @pytest.mark.parametrize("per_kernel", [0.0, 0.05])
