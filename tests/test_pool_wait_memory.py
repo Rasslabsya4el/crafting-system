@@ -63,7 +63,7 @@ def test_the_pools_wait_asks_its_nets_limit_unpaced(monkeypatch):
     asked = []
     monkeypatch.setattr(parallel, "fork_room", lambda workers, kind=None: workers)  # the fork's own question (#1813) left out: the memory passes the net after it
     monkeypatch.setattr(parallel, "held_mb", lambda under=None, paced=True: asked.append((under, paced)) or 12_500.0)
-    monkeypatch.setattr(parallel, "_growth_figure", lambda: 12_500.0)  # memory that holds still: the limit asked is the net's own (#2289)
+    monkeypatch.setattr(parallel, "_growth_figure", lambda: ("group", 12_500.0))  # memory that holds still: the limit asked is the net's own (#2289)
     with parallel.memory_net(10_000.0):
         with WorkerPool(make_base, (0,), workers=2) as pool:
             with pytest.raises(parallel.MemoryNetReached, match="12,500 MB.*10,000 MB"):

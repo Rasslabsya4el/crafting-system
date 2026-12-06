@@ -466,12 +466,16 @@ def _pickle_mapping_proxy(proxy: MappingProxyType) -> tuple:
     return _read_only, (dict(proxy),)
 
 
-def _growth_figure() -> float | None:
-    """A figure of this process's and its live workers' memory whose growth between two looks of a wait is their growth (`_Pace`, #2289): the
-    group's figure (`_group_sum`: each anonymous page counted once, so a worker's copy of its parent's page shows), else the resident sum (a
-    worker's new pages show, its copies of shared ones do not), else None."""
+def _growth_figure() -> tuple[str, float] | None:
+    """A figure of this process's and its live workers' memory whose growth between two looks of a wait is their growth (`_Pace`, #2289), with
+    its source: the group's figure (`_group_sum`: each anonymous page counted once, so a worker's copy of its parent's page shows), else the
+    resident sum (a worker's new pages show, its copies of shared ones do not), else None. The two are not compared with each other: the
+    resident sum counts each worker's shared pages in full, gigabytes above the group's figure."""
     group = _group_sum()
-    return group if group is not None else _resident_sum()
+    if group is not None:
+        return "group", group
+    resident = _resident_sum()
+    return None if resident is None else ("resident", resident)
 
 
 class _Pace:
@@ -479,11 +483,15 @@ class _Pace:
 
     The wait reads the memory every `LOOK_SECONDS`, and a reading costs time of its own (the proportional sizes: up to seconds near a 12 GB net
     with six workers), so its stop came as late as one look's growth past the net: R06's first plan's chain, 6 workers beside a 4.4 GB parent,
-    each making label distributions of up to six mods drawn, stopped at 14,096 MB against a 12,288 MB net, its scope at 15,974 MiB of 16 GB
+    each making label distributions, stopped at 14,096 MB against a 12,288 MB net, its scope at 15,974 MiB of 16 GB
     (`.claude/scratch/t2289`). The workers' growth is the pace of their work, and the next look comes no sooner than this one came after the last
-    (the wait's step, the reading, a result the executor's thread was unpacking): so the memory may grow by as much again before it. `ahead` is
-    that growth, the last look's growth stretched to the time since it when a look came early; the wait stops once the memory plus it reaches the
-    net (`WorkerPool._wait`), before it is passed. A figure that shrank, or the first look, forecasts no growth."""
+    (the wait's step, the reading, a result the executor's thread was unpacking): so the memory may grow by as much again before it. `look`
+    gives that growth, the last interval's; the wait stops once the memory plus it reaches the net (`WorkerPool._wait`), before it is
+    passed. A figure that shrank, the first look, a look with no figure, and a look whose figure has
+    another source than the last (the group's figure unread once, a worker ending) forecast no growth.
+
+    The trade: one jump of the memory (a large result unpacked, the end of a fork's copy) that lands within its own size of the net stops the
+    workers though the memory would then hold still; such a stop costs speed (the caller goes on alone), never a result."""
 
     def __init__(self) -> None:
         self.at, self.figure = _now(), _growth_figure()
@@ -492,8 +500,8 @@ class _Pace:
     def look(self) -> float:
         """Note a look now; the growth in MB forecast before the next one."""
         now, figure = _now(), _growth_figure()
-        if figure is not None and self.figure is not None:
-            self.grew, self.seconds = max(figure - self.figure, 0.0), max(now - self.at, 0.0)
+        if figure is not None and self.figure is not None and figure[0] == self.figure[0]:
+            self.grew, self.seconds = max(figure[1] - self.figure[1], 0.0), max(now - self.at, 0.0)
         else:
             self.grew, self.seconds = 0.0, max(now - self.at, 0.0)
         self.at, self.figure = now, figure
@@ -671,7 +679,7 @@ class WorkerPool:
         waiting = futures
         limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
         pace = _Pace() if _memory_net is not None else None  # the memory net's look by time and its growth before the next look (#2289)
-        every = LOOK_SECONDS if limits else WATCH_SECONDS
+        every = LOOK_SECONDS if pace is not None else WATCH_SECONDS
         asked = time.monotonic()  # the caller's `stop` is asked every `WATCH_SECONDS`, whatever the pace of the memory's looks
         while waiting:
             left = None if deadline is None else max(0.0, deadline - time.monotonic())

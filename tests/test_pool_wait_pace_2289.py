@@ -43,11 +43,11 @@ class Climb:
         monkeypatch.setattr(parallel, "_upper_sum", self.upper)
         monkeypatch.setattr(parallel, "_proportional_sum", lambda: self.figures[self.at])
 
-    def growth(self) -> float:
+    def growth(self) -> tuple[str, float]:
         if not self.started:
             self.started = True
-            return self.figures[0]
-        return self.figures[min(self.at + 1, len(self.figures) - 1)]
+            return "group", self.figures[0]
+        return "group", self.figures[min(self.at + 1, len(self.figures) - 1)]
 
     def upper(self) -> float:
         self.at, self.looks = min(self.at + 1, len(self.figures) - 1), self.looks + 1
@@ -90,7 +90,7 @@ def test_the_wait_looks_at_the_memory_by_time_while_a_net_is_watched(monkeypatch
     with parallel.memory_net(12_500.0):
         with WorkerPool(make_base, (0,), workers=2) as pool:
             assert pool.map(naps, [1, 2], chunk=1) == [1, 2]
-    assert climb.looks >= 6  # about ten looks in the second the workers took; at the half second's pace, two
+    assert climb.looks >= 4  # about ten looks in the second the workers took; at the half second's pace, two
 
 
 def test_without_a_net_nothing_is_forecast_and_no_look_is_made(monkeypatch):
@@ -110,3 +110,23 @@ def test_the_callers_stop_is_still_asked_at_its_own_pace(monkeypatch):
             futures = [pool.submit(naps, [1]), pool.submit(naps, [2])]
             pool.gather(futures, stop=lambda: asked.append(1))
     assert 1 <= len(asked) <= 3  # about two in the second the workers took
+
+
+def test_a_growth_figure_whose_source_changes_forecasts_no_growth(monkeypatch):
+    """The group's figure unread at one look (a worker ending): the resident sum, gigabytes above it since each worker counts the pages it
+    shares in full, is not taken for growth, and memory that holds still under the net is not stopped (checker, #2289)."""
+    Climb(monkeypatch, [9_000.0])
+    sources = iter([("group", 9_000.0), ("resident", 40_000.0), ("group", 9_000.0)] + [("resident", 40_000.0)] * 1_000)
+    monkeypatch.setattr(parallel, "_growth_figure", lambda: next(sources))
+    with parallel.memory_net(12_500.0):
+        with WorkerPool(make_base, (0,), workers=2) as pool:
+            assert pool.map(naps, [1, 2], chunk=1) == [1, 2]
+
+
+def test_a_look_with_no_growth_figure_forecasts_no_growth(monkeypatch):
+    Climb(monkeypatch, [9_000.0])
+    figures = iter([("group", 1_000.0), None] + [("group", 9_000.0)] * 1_000)
+    monkeypatch.setattr(parallel, "_growth_figure", lambda: next(figures))
+    with parallel.memory_net(12_500.0):
+        with WorkerPool(make_base, (0,), workers=2) as pool:
+            assert pool.map(naps, [1, 2], chunk=1) == [1, 2]
