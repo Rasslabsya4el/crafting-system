@@ -116,35 +116,53 @@ def integer_weights(kernel: Mapping[CompressedState, Fraction]) -> dict[Compress
     Each weight is the common denominator of every outcome over its own, so a kernel of many outcomes whose chances have large coprime
     denominators gives one very large integer per outcome: a draw kernel's weights took a process from 4.3 to 8 GB in about 30 s, past its
     6,144 MB net, with no question of the net between (#2312: the kernel's kill took the plan in hand with it). Under a net on the clock
-    (`budget.asking`) the making asks it as it scales and divides the outcomes, one piece of work per kilobyte of each integer made
-    (`PIECE_BITS`; `budget.Allowance.tick`: at most every `budget.ASK_EVERY` pieces and `budget.ASK_SECONDS`), so at most about a megabyte
-    a question for each kind of integer made, so the kernel is left unmade at the net
-    (`budget.NetReached`) and the search stops there with its plan in hand. Nothing is asked outside a net, nor counted in a count."""
+    (`budget.asking`) the making asks it as it folds the common denominator in, one distinct denominator at a time (one `math.lcm` over every
+    outcome's was about 25 s with no question possible, #2318), as it makes each distinct denominator's quotient once, and as it scales and
+    divides the outcomes (in place: the scaled and the divided weights are never held both), one piece of work per kilobyte of each integer
+    made (`PIECE_BITS`; `budget.Allowance.tick`: at most every `budget.ASK_EVERY` pieces and `budget.ASK_SECONDS`), so at most about a megabyte
+    a question for each kind of integer made, and the kernel is left unmade at the net (`budget.NetReached`) and the search stops there with
+    its plan in hand. The weights are the same exact integers with a net or without. Nothing is asked outside a net, nor counted in a count."""
     if not kernel:
         return {}
     allowance = budget.allowed()
     tick = allowance.tick if allowance is not None and allowance.ask is not None else None
     chances = [(state, chance.numerator, chance.denominator) for state, chance in kernel.items()]
-    common = math.lcm(*(denominator for _, _, denominator in chances))
+    # each distinct denominator once (#2318): the outcomes of a draw share few of them, and the common one and its quotients are made once each
+    denominators = {denominator for _, _, denominator in chances}
     if tick is None:
-        scaled = {state: numerator * (common // denominator) for state, numerator, denominator in chances}
-        divisor = reduce(math.gcd, scaled.values())
-        return {state: weight // divisor for state, weight in scaled.items()}
-    # one piece of work per `PIECE_BITS` of an integer made: a weight is about as large as the common denominator, so 1,024 outcomes between
-    # two questions could be gigabytes; counted by size, the questions come about every `budget.ASK_EVERY` such slices whatever the size
-    pieces = 1 + common.bit_length() // PIECE_BITS
-    scaled = {}
-    divisor = 0
-    for state, numerator, denominator in chances:
-        weight = scaled[state] = numerator * (common // denominator)
-        divisor = math.gcd(divisor, weight)
-        tick(pieces)
-    pieces = 1 + (common // divisor).bit_length() // PIECE_BITS
-    out = {}
-    for state, weight in scaled.items():
-        out[state] = weight // divisor
-        tick(pieces)
-    return out
+        common = math.lcm(*denominators)
+        factors = {denominator: common // denominator for denominator in denominators}
+        weights = {state: numerator * factors[denominator] for state, numerator, denominator in chances}
+        divisor = reduce(math.gcd, weights.values())
+    else:
+        # one piece of work per `PIECE_BITS` of an integer made: a weight is about as large as the common denominator, so 1,024 outcomes between
+        # two questions could be gigabytes; counted by size, the questions come about every `budget.ASK_EVERY` such slices whatever the size.
+        # The common denominator is folded one denominator at a time, so its making asks too: one call of `math.lcm` over every outcome's
+        # denominator was about 25 s with no question (#2318)
+        common = 1
+        for denominator in denominators:
+            common = math.lcm(common, denominator)
+            tick(1 + common.bit_length() // PIECE_BITS)
+        pieces = 1 + common.bit_length() // PIECE_BITS
+        factors = {}
+        for denominator in denominators:
+            factors[denominator] = common // denominator
+            tick(pieces)
+        weights = {}
+        divisor = 0
+        for state, numerator, denominator in chances:
+            weight = weights[state] = numerator * factors[denominator]
+            if divisor != 1:
+                divisor = math.gcd(divisor, weight)
+            tick(pieces)
+        del factors
+    if divisor != 1:  # divided in place: the scaled weights and the divided ones are never held both (#2318)
+        pieces = 1 + (common // divisor).bit_length() // PIECE_BITS
+        for state, weight in weights.items():
+            weights[state] = weight // divisor
+            if tick is not None:
+                tick(pieces)
+    return weights
 
 
 def _low_values(mod: Mod) -> tuple[int, ...]:
