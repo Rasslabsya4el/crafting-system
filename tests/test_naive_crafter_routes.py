@@ -53,6 +53,7 @@ with every method on, a real route gives no plan within CI's time and memory, an
 
 import json
 import os
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,10 +67,10 @@ from naive_crafter.play import Gap, Judge, Player, lacking, read_route
 from naive_crafter.world import load_world
 from naive_planner_side import data_pin, inputs_of
 
-from crafting_system.actions import DRAW_LABEL
+from crafting_system.actions import DRAW_LABEL, unopened_listing
 from crafting_system.cli import evaluate_route, load_route, make_plan
 from crafting_system.prices import load_price_file
-from crafting_system.targets import load_target
+from crafting_system.targets import StartKind, load_target
 
 CLASSIC_OFFERS = True  # tests/conftest.py: this module plans with `cli_support.CLASSIC_KINDS` (#886)
 
@@ -198,6 +199,11 @@ def played(request) -> Played:
     stem, plays = COVERED[route_id]
     data = real_game_data()
     target = load_target(target_file(stem), data)
+    if target.start_item.mods and unopened_listing(data, target.start_item) is not None:
+        # a bought Rare whose every mod is fractured (R05, R10, R11, R12) is a listing whose other mods the planner draws first since #656 (OR-43);
+        # the naive crafter holds it as the file writes it (`World.opened_start` opens only a bought Magic item with no mod, #2308), so the exact
+        # side plans it given (OR-6), the item as written, and both sides are of one process, as before #656
+        target = dataclasses.replace(target, start=StartKind.GIVEN)
     plan = make_plan(data, target, load_price_file(PRICES), solve_it=False)
     result = evaluate_route(plan, load_route(route_file(stem), plan, data), data)
     assert result.gaps == () and result.risk.success_probability.value == pytest.approx(1.0), route_id

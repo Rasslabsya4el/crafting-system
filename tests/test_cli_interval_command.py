@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from fractions import Fraction
 
 import pytest
-from cli_support import R12, R12_KINDS, TODAY, price_file
+from cli_support import R12, R12_KINDS, TODAY, given, given_file, price_file
 from items_support import DATA, roll
 
 from crafting_system.actions import Action, Adds, Axis, Finite, Kind, NotApplicableError, OutOfScopeError, Reading, Reads, registered
@@ -70,7 +70,6 @@ def _members(data: GameData, item: Item) -> Iterator[Action]:
 
 LUCKY_KIND = Kind("toy-lucky-craft", _members, order=903)
 MEANS = {Fraction(1, 5): PRICE * 5, Fraction(1, 2): PRICE * 2, Fraction(4, 5): PRICE * 5 / 4}  # a geometric number of uses, each PRICE
-START = 4.0  # the start amulet's price in `price_file`
 
 
 def r12(*extra: str):
@@ -78,6 +77,12 @@ def r12(*extra: str):
     solved at every reading in every round, which held 3.5 GB and 48 s a test on CI; a test here reads the interval, not the rounds). Loaded
     once the toy kinds are registered."""
     return dataclasses.replace(load_target(R12, DATA), actions=("chaos-orb", "harvest-reforge", LUCKY_KIND.name, *extra))
+
+
+def r12_given(*extra: str):
+    """`r12` with its start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are
+    drawn first (OR-43); a test of the axis reads the craft's loop from the item, so its route is the craft alone and its costs `MEANS`."""
+    return given(r12(*extra))
 
 
 def route_labels(plan) -> set[str]:
@@ -93,7 +98,7 @@ def lucky(monkeypatch):
 
 
 def test_a_plan_that_reads_an_axis_is_solved_at_every_reading_not_refused(lucky):
-    plan = make_plan(DATA, r12(), lucky)
+    plan = make_plan(DATA, r12_given(), lucky)
 
     assert plan.readings is not None
     assert route_labels(plan) == {LUCKY}
@@ -103,12 +108,12 @@ def test_a_plan_that_reads_an_axis_is_solved_at_every_reading_not_refused(lucky)
 
 
 def test_the_report_carries_the_interval_of_the_plan_over_the_grid(lucky):
-    report = build_report(make_plan(DATA, r12(), lucky), DATA)
+    report = build_report(make_plan(DATA, r12_given(), lucky), DATA)
 
     assert report.interval is not None and report.interval.axes == (LUCK.name,)
     assert report.interval.plan_reading == "luck = 0.5"
-    assert report.interval.best.value == pytest.approx(START + MEANS[Fraction(4, 5)])
-    assert report.interval.worst.value == pytest.approx(START + MEANS[Fraction(1, 5)])
+    assert report.interval.best.value == pytest.approx(MEANS[Fraction(4, 5)])  # the start item included: given, it costs 0 (OR-6)
+    assert report.interval.worst.value == pytest.approx(MEANS[Fraction(1, 5)])
     assert report.interval.worst_reading == "luck = 0.2"
 
 
@@ -119,7 +124,8 @@ def test_the_command_shows_the_interval_in_the_text_the_json_and_the_page(lucky,
     monkeypatch.setattr(_main, "run_budget", lambda *args, **kwargs: Budget.in_states(100_000))
     out = tmp_path / "policy.json"
     # R12 planned with the methods of `r12`, given as the run's setting (#405)
-    code = main([str(R12), "--json", str(out), "--methods", ",".join(r12().actions)], data=DATA, prices=lucky, env={}, today=TODAY)
+    # its start given (OR-6): the craft's loop from the item, no draw of a bought listing first (#656)
+    code = main([str(given_file(tmp_path)), "--json", str(out), "--methods", ",".join(r12().actions)], data=DATA, prices=lucky, env={}, today=TODAY)
 
     shown = capsys.readouterr().out
     assert code == 0, shown
@@ -129,7 +135,7 @@ def test_the_command_shows_the_interval_in_the_text_the_json_and_the_page(lucky,
     assert [row["reading"] for row in document["interval"]["readings"]] == ["luck = 0.2", "luck = 0.5", "luck = 0.8"]
     page = (tmp_path / f"{R12.stem}.route.html").read_text(encoding="utf-8")
     assert "the chance of the toy craft" in page
-    assert f"{START + MEANS[Fraction(4, 5)]:,.2f} to {START + MEANS[Fraction(1, 5)]:,.2f} Chaos over the grid" in page
+    assert f"{MEANS[Fraction(4, 5)]:,.2f} to {MEANS[Fraction(1, 5)]:,.2f} Chaos over the grid" in page  # the given start costs 0 (OR-6)
 
 
 def test_a_solver_that_takes_no_reading_is_refused_with_the_rule_in_words(lucky):
@@ -139,7 +145,7 @@ def test_a_solver_that_takes_no_reading_is_refused_with_the_rule_in_words(lucky)
 
 def test_the_envelope_search_plans_every_reading_as_the_whole_walk_does(lucky):
     # each reading is searched by the envelope search (#1111): the same plan and the same costs at every reading as the walk of every item
-    searched, walked = make_plan(DATA, r12(), lucky, solver="envelope"), make_plan(DATA, r12(), lucky, solver="object")
+    searched, walked = make_plan(DATA, r12_given(), lucky, solver="envelope"), make_plan(DATA, r12_given(), lucky, solver="object")
 
     assert searched.search is not None and walked.search is None
     for plan in (searched, walked):
@@ -188,7 +194,7 @@ def test_a_dear_craft_that_reads_an_axis_is_cut_before_any_reading_is_searched(l
 
 
 def test_a_cheap_craft_that_reads_an_axis_is_searched_once_per_reading(lucky):
-    plan = plan_target(DATA, r12_named_and_lucky(), lucky, PlanSettings(recipe_starts=False, budget=Budget.in_states(NAMED_STATES)))
+    plan = plan_target(DATA, given(r12_named_and_lucky()), lucky, PlanSettings(recipe_starts=False, budget=Budget.in_states(NAMED_STATES)))
 
     assert plan.readings is not None and route_labels(plan) == {LUCKY}
     assert plan.search is not None and plan.search.exact

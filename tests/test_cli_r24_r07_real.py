@@ -124,7 +124,9 @@ def boots(data, *mods: ExplicitMod, **fields) -> Item:
 
 
 def rule_of(plan, data, when: str):
-    return parse_route(f"rules:\n  - when: {when}\n    do: Unveil\n", plan, data).rules[0].when
+    # the written rule, the last: since #656 R24's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn
+    # first (OR-43), and the route reads that draw as its first rule (ADR-0064)
+    return parse_route(f"rules:\n  - when: {when}\n    do: Unveil\n", plan, data).rules[-1].when
 
 
 def test_veil_tells_the_side_of_the_placeholder(r24, data):

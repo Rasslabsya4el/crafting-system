@@ -285,11 +285,12 @@ def test_a_restart_of_a_real_page_that_buys_a_fractured_rare_item_passes_and_fai
     assert len(restarts) == 1 and "fractured" in restarts[0].title and restarts[0].after.rarity == "Rare"
     assert any("fractured" in slot_.marks for slot_ in restarts[0].after.slots)  # the fractured mod is on the restart card
     assert pl.check_bought_item_not_empty(read) == []
-    head, tail = html.split("3. Restart", 1)
+    # the restart is step 4: since #656 the bought fractured amulet is drawn first (OR-43), step 2 checks the mods it came with
+    head, tail = html.split("4. Restart", 1)
     emptied = tail.replace('<div class="s a">any mod or empty</div>', '<div class="s e">empty</div>')
     assert emptied != tail
-    faults = pl.check_bought_item_not_empty(pl.read_page(head + "3. Restart" + emptied))
-    assert [fault.where for fault in faults] == [f"step 3 ({restarts[0].title})"]  # the restart, and not the first card, which is still drawn right
+    faults = pl.check_bought_item_not_empty(pl.read_page(head + "4. Restart" + emptied))
+    assert [fault.where for fault in faults] == [f"step 4 ({restarts[0].title})"]  # the restart, and not the first card, which is still drawn right
 
 regal = ("Regal Orb", ("Goal", "+(130-144) to maximum Life · T1"), ("Accepts", "other mods: any"))
 fixtures(
@@ -666,8 +667,10 @@ WHY = {ISSUE_UNPRICED: f"the fixture price file prices no Harvest good but Prima
 # is dropped, and the limit says so. The three real pages (R05, R10, R11) price those goods from the snapshot of 2026-11-10, whose evidence is poe.ninja and the trade site's offers.
 KNOWN: dict[tuple[str, str], int] = {  # (golden page, check) -> the issue that holds the fault; a strict xfail names it (OR-29)
     **{(name, "check_no_dropped_for_price"): ISSUE_UNPRICED for name in ("given_route_differs", "r12_fixture", "r12_fixture_given_route")},
-    # R11's page, re-recorded at today's code in #2262 after standing at 2026-11-23's (its test is skipped, #1309): two faults of the page itself
-    **{("real_r11", check): 2303 for check in ("check_mod_format", "check_route_not_twice")},
+    # R11's page, re-recorded at today's code in #2262 after standing at 2026-11-23's (its test is skipped, #1309): a fault of the page itself;
+    # check_route_not_twice passes on the page of #656: the plan's section checks the drawn helmet's mods first and the guide's does not, and
+    # no step of the guide's section repeats one of the plan's (the step of #2303's point 2 now differs)
+    ("real_r11", "check_mod_format"): 2303,
 }
 JUDGES = pl.CHECKS  # check_no_internal_names is one of them since #553: no golden page is a known fault of it
 

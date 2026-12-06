@@ -15,7 +15,7 @@ from fractions import Fraction
 
 import pytest
 from abstraction_support import real_game_data
-from cli_support import R12, geometric_p90_clicks, price_file, read_json
+from cli_support import R12, geometric_p90_clicks, given_file, price_file, read_json
 from cli_support import run as run_command
 
 from crafting_system.actions import HarvestReforge
@@ -82,7 +82,9 @@ def test_the_command_on_the_real_r12_amulet(tmp_path, data, capsys):
     q = float(HarvestReforge(LIGHTNING).outcomes(data, load_target(R12, data).start_item).chance_all([GEM]))
     click = 50 * LIFEFORCE_PRICE
 
-    code, out = run_command(tmp_path, data=data, prices=price_file(lifeforce=LIFEFORCE_PRICE, data=data))
+    # the start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    # (OR-43); the command's policy, odds and shares are read on the amulet itself, whose cost a given start does not count
+    code, out = run_command(tmp_path, target=given_file(tmp_path), data=data, prices=price_file(lifeforce=LIFEFORCE_PRICE, data=data))
 
     document = read_json(out)
     assert code == 0
@@ -90,8 +92,8 @@ def test_the_command_on_the_real_r12_amulet(tmp_path, data, capsys):
     assert state["action"] == "Harvest Reforge Lightning"
     assert state["goal_chance_per_use"] == pytest.approx(q, rel=1e-12)
     totals = document["totals"]
-    assert totals["mean_cost"]["value"] == pytest.approx(4.0 + click / q, rel=1e-9)
-    assert totals["p90"]["value"] == pytest.approx(4.0 + click * geometric_p90_clicks(q), rel=1e-9)
+    assert totals["mean_cost"]["value"] == pytest.approx(click / q, rel=1e-9)
+    assert totals["p90"]["value"] == pytest.approx(click * geometric_p90_clicks(q), rel=1e-9)
     shares = {(s["action"], s["wanted_weight"], s["candidate_weight"]): s for s in document["single_draw_shares"]}
     harvest = shares[("Harvest Reforge Lightning", 200, 6_950)]
     assert harvest["share"] == pytest.approx(0.02878, abs=1e-5)
@@ -112,7 +114,7 @@ def test_verify_agrees_with_the_computed_mean_on_the_real_amulet(data):
 
 
 def test_without_a_lifeforce_price_the_reforge_is_dropped_and_the_chaos_orb_policy_is_returned(tmp_path, data, capsys):
-    code, out = run_command(tmp_path, data=data, prices=price_file(lifeforce=None, data=data))
+    code, out = run_command(tmp_path, target=given_file(tmp_path), data=data, prices=price_file(lifeforce=None, data=data))  # given (OR-6), no draw first (#656)
 
     document = read_json(out)
     assert code == 0
@@ -124,7 +126,7 @@ def test_without_a_lifeforce_price_the_reforge_is_dropped_and_the_chaos_orb_poli
     assert state["action"] == "Chaos Orb"
     assert 0.0 < state["goal_chance_per_use"] < 0.01  # about 0.42% a Chaos Orb, the weights are huge integers
     assert state["reach_probability"] == pytest.approx(1.0)
-    assert document["totals"]["mean_cost"]["value"] == pytest.approx(4.0 + 1.0 / state["goal_chance_per_use"], rel=1e-9)
+    assert document["totals"]["mean_cost"]["value"] == pytest.approx(1.0 / state["goal_chance_per_use"], rel=1e-9)  # a given start costs 0
     printed = capsys.readouterr().out
     assert "(no price for Primal Crystallised Lifeforce)" in printed
     (essences,) = [limit for limit in document["limits"] if limit["what"] == "These essences have no price"]  # #487: one line for them all, not one for each

@@ -65,13 +65,15 @@ def policies() -> dict:
 
 def r12_risk() -> str:
     """`repr` of the risk report of the R12 fixture plan at the test prices."""
-    from cli_support import R12, price_file
+    from cli_support import R12, given, price_file
     from targets_support import DATA
 
     from crafting_system.cli import make_plan
     from crafting_system.targets import load_target
 
-    return repr(make_plan(DATA, load_target(R12, DATA), price_file(), solver="object").risk)  # the risk of the plan main gave: the object solver (#535: `auto` is the envelope search, whose certified bounds differ at 1e-14)
+    # the start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    # (OR-43), by a free action, which takes the plan out of this file's scope (plans without a free action)
+    return repr(make_plan(DATA, given(load_target(R12, DATA)), price_file(), solver="object").risk)  # the risk of the plan main gave: the object solver (#535: `auto` is the envelope search, whose certified bounds differ at 1e-14)
 
 
 def snapshot() -> dict:

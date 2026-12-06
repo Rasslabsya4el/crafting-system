@@ -9,11 +9,12 @@ least number of clicks that is done with chance 0.9 (the costs share one unit, s
 import dataclasses
 
 import pytest
-from cli_support import LIFEFORCE, R12, START, geometric_p90_clicks, given, price_file, read_json
+from cli_support import LIFEFORCE, R12, START, geometric_p90_clicks, given, given_file, price_file, read_json
 from cli_support import run as run_command
 from targets_support import DATA
 
-from crafting_system.actions import ChaosOrb, HarvestReforge, RemoveCraftedMods
+from crafting_system.actions import ChaosOrb, HarvestReforge, OpenListing, RemoveCraftedMods, unopened_listing
+from crafting_system.items import Rarity
 from crafting_system.cli import Offer, PlanError, build_report, default_offers, make_plan, policy_document, render_text
 from crafting_system.planner._limits import unpriced_limits
 from crafting_system.prices import write_price_file
@@ -54,7 +55,7 @@ def test_the_default_offers_are_the_chaos_orb_and_the_reforge():
 
 
 def test_the_cli_returns_the_policy_with_odds_mean_cost_and_p90(tmp_path, q):
-    code, out = run(tmp_path)
+    code, out = run(tmp_path, target=given_file(tmp_path))  # the start given (OR-6): the reforge loop alone, no draw of a bought listing (#656)
 
     assert code == 0
     document = read_json(out)
@@ -67,20 +68,23 @@ def test_the_cli_returns_the_policy_with_odds_mean_cost_and_p90(tmp_path, q):
     assert odds == {"goal": pytest.approx(q, rel=1e-12), "S1": pytest.approx(1 - q, rel=1e-12)}
 
     totals = document["totals"]
-    start = 4.0
     assert totals["success_probability"]["value"] == 1.0
-    assert totals["mean_cost"]["value"] == pytest.approx(start + CLICK / q, rel=1e-9)
+    assert totals["mean_cost"]["value"] == pytest.approx(CLICK / q, rel=1e-9)  # a given start costs nothing (OR-6)
     assert totals["mean_cost_without_start"] == pytest.approx(CLICK / q, rel=1e-9)
-    assert totals["p90"]["value"] == pytest.approx(start + CLICK * geometric_p90_clicks(q), rel=1e-9)
+    assert totals["p90"]["value"] == pytest.approx(CLICK * geometric_p90_clicks(q), rel=1e-9)
     assert totals["p90"]["low"] <= totals["p90"]["value"] <= totals["p90"]["high"]
     assert totals["mean_cost_divine"] == pytest.approx(totals["mean_cost"]["value"] / 300.0)
-    assert document["start"] == {
+
+    code, out = run(tmp_path)  # bought: the start's price is named and added to the plan's cost
+    bought = read_json(out)
+    assert code == 0 and bought["start"] == {
         "state": "S1", "price_name": START, "price_chaos": 4.0, "price_source": "trade-api", "given": False
     }  # fmt: skip
+    assert bought["totals"]["mean_cost"]["value"] == pytest.approx(4.0 + bought["totals"]["mean_cost_without_start"], rel=1e-9)
 
 
 def test_the_text_tree_shows_the_main_line_the_miss_the_odds_the_mean_and_p90(tmp_path, q, capsys):
-    run(tmp_path)
+    run(tmp_path, target=given_file(tmp_path))  # the start given (OR-6): its one step is the reforge loop, no draw of a bought listing (#656)
 
     text = capsys.readouterr().out
     assert "Step 2: Harvest Reforge Lightning" in text and "S1" not in text  # one block for the one action, named as the page's row 2
@@ -95,19 +99,24 @@ def test_the_text_tree_shows_the_main_line_the_miss_the_odds_the_mean_and_p90(tm
 
 def test_the_cheaper_action_wins_when_the_lifeforce_is_dear(tmp_path):
     # A click of the reforge costs 10 Chaos here, far more than a Chaos Orb draw is worth.
-    code, out = run(tmp_path, prices=price_file(lifeforce=0.2))
+    code, out = run(tmp_path, prices=price_file(lifeforce=0.2), target=given_file(tmp_path))  # the start given (OR-6): no draw first (#656)
 
     assert code == 0
     assert read_json(out)["states"][0]["action"] == "Chaos Orb"
 
 
-def test_a_start_price_given_on_the_command_line_wins(tmp_path, q):
+def test_a_start_price_given_on_the_command_line_wins(tmp_path, target, q):
     code, out = run(tmp_path, "--start-price", "10")
 
     document = read_json(out)
     assert code == 0 and document["start"]["price_chaos"] == 10.0
     assert document["start"]["price_source"] == "given on the command line"
-    assert document["totals"]["mean_cost"]["value"] == pytest.approx(10.0 + CLICK / q, rel=1e-9)
+    # R12's bought start is a listing whose other mods are drawn first (#656, OR-43): the draw costs d, holds the gem already with chance p, and
+    # every other drawn item reforges as the clean item did (a reforge rerolls every mod but the fractured one): 10 + d + (1 - p) CLICK / q
+    listing = unopened_listing(DATA, target.start_item)
+    p = float(OpenListing(Rarity.RARE, keeps_fractured=True).outcomes(DATA, listing).chance_all([GEM]))
+    d = next(entry.cost for entry in make_plan(DATA, target, price_file(), solve_it=False).offers if entry.offer.action.opens_listing)
+    assert 0.0 < p < 1.0 and document["totals"]["mean_cost"]["value"] == pytest.approx(10.0 + d + (1 - p) * CLICK / q, rel=1e-9)
 
 
 def test_a_hand_override_of_the_start_price_wins_over_the_trade_price(tmp_path):
@@ -131,7 +140,7 @@ def test_a_start_item_without_a_price_stops_with_a_message(tmp_path, capsys):
 
 
 def test_an_action_without_a_price_is_dropped_and_listed(tmp_path, capsys):
-    code, out = run(tmp_path, prices=price_file(lifeforce=None))
+    code, out = run(tmp_path, prices=price_file(lifeforce=None), target=given_file(tmp_path))  # the start given (OR-6): no draw first (#656)
 
     assert code == 0
     document = read_json(out)

@@ -9,8 +9,8 @@ yet, the item is the start item plus the mod the requirement takes, fractured. N
   buy) whose lowest roll meets the requirement, made at that roll; and where the requirement limits a roll that a lower tier's range reaches
   above its lowest roll, that tier too, made at the lowest roll that meets it (#2059 point 2, OR-3, OR-4; its key ends with the roll). A
   k-of-n member counts like a requirement; one mod at one roll is offered once.
-* **Which item can hold it fractured.** The listing is a Rare (OR-43: a bought fractured item is a Rare with other mods; the plan holds the
-  fractured mod alone, as R10's start does). No option where the start item is given (OR-6), influenced, corrupted, or already holds a
+* **Which item can hold it fractured.** The listing is a Rare (OR-43: a bought fractured item is a Rare with other mods; the plan opens it
+  with a draw of those, `actions.listing.unopened_listing`, #656, as for R10's start). No option where the start item is given (OR-6), influenced, corrupted, or already holds a
   fractured mod (a Fracturing Orb refuses all of these, and the market has no such item), nor for a mod no Rare of the base can roll (a bench
   or essence-only mod), nor for one the trade site cannot be searched for: each is a refusal with its reason (`CANNOT_BE_FRACTURED`).
 * **The buy spec and the price.** The option's target is the target with this start item, so its buy spec is `targets.buy_spec_of`'s: the
@@ -36,7 +36,7 @@ from ._start_options import StartContext, StartList, leaf_requirements
 from ._start_types import CANNOT_BE_FRACTURED, SOURCE_FRACTURED_MOD, RefusedStart, StartCandidate
 
 SIDES = ("prefix", "suffix")
-OTHER_MODS_CLAIM = "fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods"  # OR-43: the listing's other mods are not drawn, marked approximate
+OTHER_MODS_CLAIM = "fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods"  # OR-43: the listing's other mods are drawn by an estimated law, marked approximate
 STATED = "stated price"  # the head of the mark of a price someone set by hand (OR-44): never shown as a market's price
 
 
@@ -150,7 +150,7 @@ def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | 
 def _label(data: GameData, key: str, tier: int) -> str:
     """The option as a player buys it: its price key with the base said in words (its implicit where bases share the name, #1749), the
     fractured mod's tier, and that the listing is a Rare with other mods (OR-43; the crafter on #354)."""
-    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, with other random mods; approximate: the plan counts the fractured mod alone)"
+    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, with other random mods; approximate: the plan draws them as a Chaos Orb rolls them)"
 
 
 def fractured_mod_starts(context: StartContext) -> StartList:

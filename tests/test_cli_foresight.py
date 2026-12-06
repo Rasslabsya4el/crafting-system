@@ -178,6 +178,22 @@ def r12():
     return with_methods(load_target(R12, DATA), WITH_LOCK)
 
 
+def drawn(plan) -> list:
+    """The item's own states: since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    (OR-43); the draw, the only action at the listing, leads to these states that are not the goal (drawn amulets without the gem), where the
+    plan, its options and its fallbacks act (before #656: the start itself). The likeliest first."""
+    weights = {}
+    for state, weight in plan.policy[plan.start].outcomes:
+        if not plan.is_goal(state):
+            weights[state] = weights.get(state, 0) + weight
+    return sorted(weights, key=lambda state: -weights[state])
+
+
+def opened(plan):
+    """The likeliest drawn state that is not the goal (`drawn`)."""
+    return drawn(plan)[0]
+
+
 @pytest.fixture(scope="module")
 def lock_free(r12):
     return make_plan(DATA, r12, price_file())  # the fixture prices have no Lock: it is dropped, N is still found
@@ -186,7 +202,7 @@ def lock_free(r12):
 def test_without_a_price_the_lock_is_dropped_and_n_is_still_found(lock_free):
     found = lock_free.foresight
     assert found.status is Status.NO_PRICE and found.price is None
-    assert found.n is not None and found.n > 0 and found.best_state == lock_free.start
+    assert found.n is not None and found.n > 0 and found.best_state in drawn(lock_free)  # a drawn amulet (#656), was the start
 
 
 def test_with_a_very_dear_lock_the_plan_is_the_lock_free_plan_bit_for_bit_and_every_state_is_pruned(r12, lock_free):
@@ -323,7 +339,7 @@ def test_a_state_has_one_option_per_currency_item_the_cheapest(lock_free):
     cheap_item = _priced(ToyPreview("Cheap Chaos", "Chaos Orb"), 0.5)
     other = _priced(ToyPreview("Other Orb", "Other Orb"), 3.0)
 
-    site = _sites(lock_free, (chaos, same_item, cheap_item, other), (chaos,))(lock_free.start)
+    site = _sites(lock_free, (chaos, same_item, cheap_item, other), (chaos,))(opened(lock_free))
 
     assert [option.label for option in site.options] == ["Cheap Chaos", "Other Orb"]
     assert site.by_item_text == ("Cheap Chaos", "Other Orb")
@@ -334,7 +350,7 @@ def test_equal_kernels_and_offers_pruned_from_the_plain_solve_stay_options(lock_
     twin = _priced(ToyPreview("Twin Orb", "Twin Orb"), 1.0)  # the Chaos Orb's kernel: the equal-kernel merge keeps one of them as a plain action
     plain = tuple(priced for priced in lock_free.offers if priced.label != "Chaos Orb")  # the Chaos Orb pruned out of the plain solve
 
-    site = _sites(lock_free, (*lock_free.offers, twin), plain)(lock_free.start)
+    site = _sites(lock_free, (*lock_free.offers, twin), plain)(opened(lock_free))
 
     assert {option.label for option in site.options} == {"Chaos Orb", "Twin Orb"}
     assert site.options[0].outcomes == site.options[1].outcomes
@@ -399,9 +415,9 @@ def test_a_burn_is_a_fallback_that_leads_back_to_the_state_and_a_plan_with_it_so
 
     burn = plan_burn(DATA, r12.start_item, plan.abstraction, prices)
     assert burn is not None and burn.label == "Burn with Re-anoint" and burn.cost == pytest.approx(0.03)
-    site = PlanSites(plan.abstraction, plan.offers, plan.offers, plan.start, burn)(plan.start)
+    site = PlanSites(plan.abstraction, plan.offers, plan.offers, plan.start, burn)(opened(plan))
     loop = next(action for action in site.fallback if action.label == burn.label)
-    assert [(state, weight) for state, weight in loop.outcomes] == [(plan.start, 1)]
+    assert [(state, weight) for state, weight in loop.outcomes] == [(opened(plan), 1)]
     assert plan.foresight.status is Status.USED and plan.mean_remaining < lock_free.mean_remaining
 
 

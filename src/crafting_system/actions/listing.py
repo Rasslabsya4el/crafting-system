@@ -7,6 +7,10 @@ A bought start item whose mods the target does not name is not an item with no m
 * a **Magic** listing is what an Orb of Alteration leaves on that base: 1 or 2 mods, 1/2 each, from the base's pool at its game weights, the
   mods of the item's influences included;
 * a **Rare** listing is what an Orb of Alchemy leaves on that base: 4, 5 or 6 mods (8:3:1).
+* a **fractured** Rare listing (a bought Rare whose every listed mod is fractured, #656, OR-43) holds its fractured mods and random others,
+  rolled as the market's items are minus the fractured mods' groups: the law is the Chaos Orb's on that item (the Alchemy's law on a Rare
+  that keeps its fractured mods; the count of 4 to 6 mods includes them), marked approximate by the claim
+  `fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods` (the market's spread is not read).
 
 The draw is one chance step before the first decision, free beyond the price of the listing (that price is the start price, and a restart pays it
 again). It is offered at no other state, and no other action works on the unopened item, so the planner decides on each outcome of the draw: an
@@ -36,6 +40,7 @@ from .contract import Action, Adds, Reads
 from .errors import NotApplicableError
 from .magic import AlterationOrb, TransmutationOrb
 from .outcomes import Outcomes
+from .chaos import ChaosOrb
 from .scour import ScouringOrb
 
 __all__ = [
@@ -58,20 +63,30 @@ def unopened_listing(data: GameData, start: Item) -> Item | None:
 
     The rule (ADR-0064, one for every target): a bought start item that is Magic or Rare and holds no mod, nothing corrupted, no imprint and no offer is
     the item the market sells, whose mods the target does not name. Its base, item level, influences, implicits and quality are the start item's own.
+    A bought Rare start whose every mod is fractured is the market's fractured item (OR-43, #656): its other mods are drawn too, so the listing is
+    that Rare holding its fractured mods, unopened.
     """
-    if start.rarity not in DRAWN_BY or start.mods or start.corrupted or start.imprints or start.veil_offer:
+    if start.rarity not in DRAWN_BY or start.corrupted or start.imprints or start.veil_offer:
+        return None
+    if start.mods:
+        if start.rarity is Rarity.RARE and all(mod.fractured for mod in start.mods):
+            return start.changed(data, unopened=True)
         return None
     return start.changed(data, rarity=Rarity.NORMAL, unopened=True)
+
+
+FRACTURED_LISTING_CLAIM = "fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods"  # OR-43: the law of the other mods is an estimate
 
 
 SCOURED_CLAIMS = frozenset({"scouring.removes_all_unprotected_mods", "scouring.keeps_influence"})
 
 
-def open_listing(rarity: Rarity, paid: bool = False, scoured_from: str | None = None) -> "OpenListing":
+def open_listing(rarity: Rarity, paid: bool = False, scoured_from: str | None = None, *, fractured: bool = False) -> "OpenListing":
     """The draw that opens a listing of `rarity` (Magic or Rare); `paid` when the item bought is a Normal base, so the draw is the orb that makes
     it that rarity, used and paid (#1522); `scoured_from` (with `paid`) when the item bought is of another rarity or any, in words, so an Orb of
-    Scouring comes first (#1537). The planner asks for it here and names no concrete class."""
-    return OpenListing(rarity, paid, scoured_from if paid else None)
+    Scouring comes first (#1537); `fractured` when the listing is a fractured Rare (#656), whose draw carries the approximate claim of OR-43.
+    The planner asks for it here and names no concrete class."""
+    return OpenListing(rarity, paid, scoured_from if paid else None, fractured)
 
 
 def paid_opening(action: Action) -> Rarity | None:
@@ -92,11 +107,14 @@ class OpenListing(Action):
     rarity: Rarity
     paid: bool = False  # the item bought is a Normal base: the draw is the orb that makes it `rarity`, named and paid (#1522)
     scoured_from: str | None = None  # with `paid`, the item bought is of this other rarity (or "any rarity"): an Orb of Scouring comes first (#1537)
+    keeps_fractured: bool = False  # the listing is a fractured Rare (#656): its other mods are drawn under the approximate claim of OR-43
     opens_listing = True
 
     def __post_init__(self) -> None:
         if self.rarity not in DRAWN_BY:
             raise ValueError(f"a listing is opened as a Magic or a Rare item, not {self.rarity}")
+        if self.keeps_fractured and self.rarity is not Rarity.RARE:
+            raise ValueError("a fractured listing is a Rare item")
 
     @property
     def variant(self) -> str:
@@ -129,11 +147,17 @@ class OpenListing(Action):
 
     def claims(self, data: GameData | None = None) -> frozenset[str]:
         drawn = DRAWN_BY[self.rarity].claims(data)
+        if self.keeps_fractured:
+            drawn = drawn | {FRACTURED_LISTING_CLAIM}
         return drawn | SCOURED_CLAIMS if self.scoured_from is not None else drawn
 
     def outcomes(self, data: GameData, item: Item) -> Outcomes:
         """The draw of the orb that makes this rarity, on the listing opened: raises `NotApplicableError` for an item that is not an unopened listing."""
         if not item.unopened:
             raise NotApplicableError("the draw of a bought item's mods works only on a listing that is not opened yet")
+        if bool(item.mods) != self.keeps_fractured:
+            raise NotApplicableError("a fractured listing's draw works on a fractured Rare listing only, and the plain draw on a listing with no mod")
+        if item.mods:  # a fractured Rare listing (#656): its fractured mods stay, the others are drawn as a Chaos Orb draws them
+            return ChaosOrb().outcomes(data, item.changed(data, unopened=False))
         opened = item.changed(data, unopened=False, rarity=self.rarity if self.rarity is Rarity.MAGIC else Rarity.NORMAL)
         return DRAWN_BY[self.rarity].outcomes(data, opened)
