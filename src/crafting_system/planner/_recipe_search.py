@@ -666,10 +666,8 @@ def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, star
             say(f"draft mended at step '{actions[j]}' ({tried.rule})")
             try:
                 arr = _entering_looks(_walk(world, draft, reach_cap, deadline=deadline), start).get(j, set())
-            except RecipeRefused as refused:  # the time budget ended in this walk (the draft itself walked: no other rule here)
-                if refused.rule != TIME_RULE:
-                    raise
-                tried = _Tried(_INF, None, NOT_PRICED)
+            except RecipeRefused as refused:  # the time budget ended in this walk, or (unlikely: the draft was just walked) a rule broke
+                tried = _Tried(_INF, None, NOT_PRICED) if refused.rule == TIME_RULE else _Tried(_INF, None, f"{refused.rule}: {refused.words}", refused.rule)
                 break
             entering[j] = entering.get(j, set()) | arr
             view = replace(view, entering=np.array([lk in entering[j] for lk in view.looks], bool))
@@ -741,7 +739,7 @@ def _convert(world, lists: dict, views: dict, actions, start, wish, signs, catch
             out[j] = (best[1], dests, lists[j][2])
             plain.pop(j, None)
             say(f"step '{actions[j]}' turned into signs: {best[0]:,.2f} c before the start item and finish")
-        else:
+        elif time.monotonic() <= deadline:
             say(f"step '{actions[j]}': none of its lists finishes with the other steps as the plan routes them")
     return out, solves
 
@@ -918,6 +916,9 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
                     cand = dict(cur_lists); cand[prop[0]] = prop[1]
                 tried, draft, cand, n = _settle(world, cand, views, own_free, mends, actions, start, catches, signs, reach_cap, deadline, say)
                 solves += n
+                if tried.refused == NOT_PRICED:  # the budget ended inside this proposal's walk: said here, the loop's own check comes too late
+                    notes.append(f"the time budget ({seconds:,.0f} s) ended in round {rnd + 1}")
+                    break
                 say(f"round {rnd + 1}: proposal {'all steps' if prop is None else prop[0] if prop[0] == 'all' else actions[prop[0]]!r} priced: "
                     + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
                 if tried.recipe is None:
@@ -935,6 +936,8 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
                             improved = True
                         elif tried.refused != NOT_PRICED:
                             last_refusal = tried.refused
+                        else:
+                            notes.append(f"the time budget ({seconds:,.0f} s) ended in round {rnd + 1}")
                     continue
                 if best is None or tried.mean < best.mean - 1e-9 * max(1.0, best.mean):
                     best, best_draft, cur_lists = tried, draft, cand
