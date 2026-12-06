@@ -479,33 +479,35 @@ def _growth_figure() -> tuple[str, float] | None:
 
 
 class _Pace:
-    """How much the memory of this process and its workers may grow before the wait's next look, from how much it grew since its last (#2289).
+    """How much the memory of this process and its workers may grow before the wait's next look (#2289): as much as it grew over any one
+    interval between two looks of this wait so far.
 
-    The wait reads the memory every `LOOK_SECONDS`, and a reading costs time of its own (the proportional sizes: up to seconds near a 12 GB net
-    with six workers), so its stop came as late as one look's growth past the net: R06's first plan's chain, 6 workers beside a 4.4 GB parent,
-    each making label distributions, stopped at 14,096 MB against a 12,288 MB net, its scope at 15,974 MiB of 16 GB
-    (`.claude/scratch/t2289`). The workers' growth is the pace of their work, and the next look comes no sooner than this one came after the last
-    (the wait's step, the reading, a result the executor's thread was unpacking): so the memory may grow by as much again before it. `look`
-    gives that growth, the last interval's; the wait stops once the memory plus it reaches the net (`WorkerPool._wait`), before it is
-    passed. A figure that shrank, the first look, a look with no figure, and a look whose figure has
-    another source than the last (the group's figure unread once, a worker ending) forecast no growth.
+    The wait reads the memory every `LOOK_SECONDS`, and stopped at the first reading past the net, so its stop came as late as one interval's
+    growth past it. The intervals are longer than the step: a reading of the proportional sizes takes up to a second and more near a 12 GB net,
+    and while the executor's thread unpacks a worker's result (a label distribution of 330,000 entries) no other thread of this process runs,
+    the wait's included. R06's first plan's chain, six workers making label distributions beside a 3.5 GB parent under a 12,288 MB net
+    (`.claude/scratch/t2289/rows/R06-probe`): the memory grew about 0.9 GB a second, and the looks came 0.5 s apart, then 1.3, 1.9, 2.4, 3.0 and
+    3.2 s apart as the results grew (1.0 GB grown over the longest), so the stop read 12,308 MB, the group's pages at 12,679 MB; another run
+    read 14,096 MB, its scope at 15,974 MiB of 16 GB. Such an interval comes again with the next result, so the wait stops once the memory plus
+    the most it grew over one interval reaches the net (`WorkerPool._wait`), before it is passed. A figure that shrank, the first look, a look
+    with no figure, and a look whose figure has another source than the last (the group's figure unread once, a worker ending) add no growth.
 
-    The trade: one jump of the memory (a large result unpacked, the end of a fork's copy) that lands within its own size of the net stops the
-    workers though the memory would then hold still; such a stop costs speed (the caller goes on alone), never a result."""
+    The trade: once the memory jumped by some amount within one interval (a large result unpacked, a fork's copy), the wait stops the workers
+    when they come within that amount of the net, though the memory may then hold still; such a stop costs speed (the caller goes on alone, as
+    with no workers), never a result."""
 
     def __init__(self) -> None:
         self.at, self.figure = _now(), _growth_figure()
-        self.grew, self.seconds = 0.0, 0.0  # the growth over the last interval between two looks, and that interval
+        self.most = 0.0  # the most the memory grew over one interval between two looks of this wait
+        self.seconds = 0.0  # the interval in which it grew so
 
     def look(self) -> float:
         """Note a look now; the growth in MB forecast before the next one."""
         now, figure = _now(), _growth_figure()
-        if figure is not None and self.figure is not None and figure[0] == self.figure[0]:
-            self.grew, self.seconds = max(figure[1] - self.figure[1], 0.0), max(now - self.at, 0.0)
-        else:
-            self.grew, self.seconds = 0.0, max(now - self.at, 0.0)
+        if figure is not None and self.figure is not None and figure[0] == self.figure[0] and figure[1] - self.figure[1] > self.most:
+            self.most, self.seconds = figure[1] - self.figure[1], max(now - self.at, 0.0)
         self.at, self.figure = now, figure
-        return self.grew
+        return self.most
 
 
 class WorkerPool:
@@ -704,8 +706,8 @@ class WorkerPool:
             if _memory_net is not None and held is not None and held + ahead >= _memory_net:
                 self.abandon()
                 raise MemoryNetReached(
-                    f"this process and its workers held {held:,.0f} MB and grew {ahead:,.0f} MB in the last {pace.seconds:.2f} s, so they would pass "
-                    f"the limit of {_memory_net:,.0f} MB before the next look; the workers were stopped"
+                    f"this process and its workers held {held:,.0f} MB and once grew {ahead:,.0f} MB between two looks ({pace.seconds:.1f} s), so they "
+                    f"could pass the limit of {_memory_net:,.0f} MB before the next look; the workers were stopped"
                 )  # fmt: skip
             if clock is not None and (found := clock.over(clock.stage, clock.what, held=held if clock.budget.memory_mb is not None else None)) is not None:
                 self.abandon()

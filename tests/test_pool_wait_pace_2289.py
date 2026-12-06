@@ -2,9 +2,9 @@
 
 A wait (`WorkerPool._wait`) read the memory of this process and its workers every half second, and stopped at the first reading past the net:
 the workers grow at the pace of their work between two readings, so the stop came up to one interval's growth past the net (R06's first plan's
-chain: six workers making label distributions stopped at 14,096 MB against a 12,288 MB net, its scope at 15,974 MiB of 16 GB). The wait now
-looks every `LOOK_SECONDS` while a memory net is watched, and stops once the memory plus what it grew over the last interval reaches the net
-(`parallel._Pace`): the next look comes no sooner than this one came after the last, so it may grow by as much again before it.
+chain: six workers making label distributions stopped at 14,096 MB against a 12,288 MB net, its scope at 15,974 MiB of 16 GB; the looks came
+up to 3.2 s apart while the executor's thread unpacked the workers' results). The wait now looks every `LOOK_SECONDS` while a memory net is
+watched, and stops once the memory plus the most it grew over one interval between two looks reaches the net (`parallel._Pace`).
 
 Every memory reading here is made by hand: a look's figure is the next of a climb, for the growth figure and the readings alike.
 """
@@ -64,7 +64,7 @@ def test_workers_growing_toward_the_net_are_stopped_before_they_pass_it(monkeypa
                 pool.map(sleeps, [1, 2], chunk=1)
     assert climb.figures[climb.at] == 12_000.0  # the stop came at the limit, not past it
     words = str(stopped.value)
-    assert "held 12,000 MB and grew 1,000 MB" in words and "would pass the limit of 12,500 MB before the next look" in words
+    assert "held 12,000 MB and once grew 1,000 MB between two looks" in words and "could pass the limit of 12,500 MB before the next look" in words
 
 
 def test_memory_that_holds_still_under_the_net_is_not_stopped(monkeypatch):
@@ -130,3 +130,15 @@ def test_a_look_with_no_growth_figure_forecasts_no_growth(monkeypatch):
     with parallel.memory_net(12_500.0):
         with WorkerPool(make_base, (0,), workers=2) as pool:
             assert pool.map(naps, [1, 2], chunk=1) == [1, 2]
+
+
+def test_the_most_grown_over_one_interval_is_kept_for_the_looks_after_it(monkeypatch):
+    """A jump of 1,500 MB in one interval (the looks came seconds apart while a large result was unpacked), then 100 MB a look: the wait stops
+    at the first look within 1,500 MB of the 12,050 MB net, 10,600 MB, since such an interval may come again; forecast from the last
+    interval alone (100 MB) it read on to the net."""
+    climb = Climb(monkeypatch, [9_000.0, 10_500.0, 10_600.0, 10_700.0, 10_800.0] + [10_800.0 + 100.0 * step for step in range(1, 20)])
+    with parallel.memory_net(12_050.0):
+        with WorkerPool(make_base, (0,), workers=2) as pool:
+            with pytest.raises(parallel.MemoryNetReached, match="held 10,600 MB and once grew 1,500 MB"):
+                pool.map(sleeps, [1, 2], chunk=1)
+    assert climb.figures[climb.at] == 10_600.0
