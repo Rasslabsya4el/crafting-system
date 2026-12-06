@@ -318,18 +318,24 @@ def merge_twins(
     return [offer for position, offer in enumerate(priced) if position not in dropped], twins
 
 
-def through_listing(abstraction: Abstraction, start: CompressedState, shape: CompressedState, chosen: Sequence[int], entries: Sequence[_Entry]) -> None:
+def through_listing(
+    abstraction: Abstraction, start: CompressedState, shape: CompressedState, chosen: Sequence[int], entries: Sequence[_Entry]
+) -> list[tuple[_Entry, list | None]]:
     """Count each restart with the draw that follows it when the start is an unopened listing (ADR-0064; see the module text, pbar).
 
     The restart buys the listing, where only a draw works, so a policy that restarts pays a draw too and lands in E with that draw's chance: the
     least cost of the draws offered and the largest of their chances bound every one of them. A draw outcome of another shape counts as landing (the
     argument is cut there, as at a terminal offer). No draw offered, or a listing that is a goal, leaves the restart as it was.
+
+    Returns each draw that works at the listing with its law there, the (state, chance) pairs of its kernel (None for a draw with no rule for the
+    listing, OutOfScopeError): the floor of the listing itself is read from them (`OfferFloors.listing`, #2207). Empty when nothing is counted.
     """
+    laws: list[tuple[_Entry, list | None]] = []
     if not getattr(start.flags, "unopened", False) or abstraction.is_goal(start):  # the light tests' states carry plain flags
-        return
+        return laws
     draws = [entry for entry in entries if getattr(entry.priced.offer.action, "opens_listing", False)]
     if not draws:
-        return
+        return laws
     held = (shape.flags, shape.fractured)
 
     def outside(state: CompressedState) -> bool:  # outside E, with the shape: where the claim's rho holds again
@@ -347,12 +353,16 @@ def through_listing(abstraction: Abstraction, start: CompressedState, shape: Com
             continue  # refused at the listing: never used after a restart
         except OutOfScopeError:  # no rule for it proves no chance: counted as landing, the argument cut there as at a terminal offer
             landing = ONE
+            laws.append((draw, None))
             continue
-        landing = max(landing, ONE - sum((chance for state, chance in outcomes.items() if outside(state)), ZERO))
+        law = list(outcomes.items())
+        laws.append((draw, law))
+        landing = max(landing, ONE - sum((chance for state, chance in law if outside(state)), ZERO))
     cheapest = min(draw.priced.cost for draw in draws)
     for entry in entries:
         if isinstance(entry.priced.offer.action, BuyStartItem):
             entry.pbar, entry.extra = landing, cheapest
+    return laws
 
 
 def declared_pbars(abstraction: Abstraction, bare: CompressedState, item: Item, chosen: Sequence[int], entries: Sequence[_Entry], ask: Callable[[], None]) -> None:

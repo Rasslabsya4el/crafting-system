@@ -22,6 +22,17 @@ when the abstraction keeps no junk slots (the room is then not in the state), wh
 leaves (the states are 2^|U'| per room). An unopened listing start (ADR-0064) is no state of the model: it has a value of its own, THE
 LISTING below.
 
+WARM START (#2207), for a round whose start is an unopened listing whose draw keeps fractured mods (`_offer_floor.keeps_fractured`) and
+no other: the iteration of a table starts from the h of the last table over the same states (the same leaves of U', shapes and rooms),
+from another round's offers, instead of h = 0: its converged h, or the passes it had done when a net cut it. The theorem asks nothing of how h was found: the check h <= T h on this
+round's offers, with no tolerance, is what makes it a lower bound, and a fixed point of T passes it. So a warm start changes the time, never
+what is proved: a round that adds a group which moves h little needs a few passes, not hundreds (R10 with a bought fractured listing: 602
+passes, about 11 s, each round, past the table's share of 5 to 9 s). A warm h from a round of fewer offers lies above this round's fixed
+point and is iterated down; where that stops short and the check fails, the table starts again from 0 before it is off. A carried value
+that is not finite starts at 0. Any other start (a plain listing too) builds every table from 0, as before #2207, so its figures do not depend on the rounds
+before it. At a listing start the figures of a table depend, in their last digits, on the rounds the process built before (a table
+started from 0 stops at the cap below the least fixed point, a warm one may stop nearer it): they stay lower bounds either way.
+
 THE THEOREM
 -----------
 Let h be bounded, h(OFF) = 0, h = 0 when A = U', and suppose that for every item s with phi(s) != OFF and every offer a of the round that
@@ -164,7 +175,7 @@ from crafting_system.rules import get_rule
 from . import _offer_kinds as kinds
 from crafting_system import budget
 
-from ._offer_floor import FloorsStopped, OfferFloors
+from ._offer_floor import FloorsStopped, OfferFloors, keeps_fractured
 from ._offers import BuyStartItem
 
 ZERO, ONE = Fraction(0), Fraction(1)
@@ -377,17 +388,30 @@ def missing_mods_table(
         said(f"missing mods' table: off ({reason})")
         return MissingModsTable(reason, seconds=time.perf_counter() - began)
 
+    build = None
     try:
         build = _Build(floors, net)
         with budget.asking(net):
             build.prepare()
             build.solve()
-            shrink = build.check()
+            converged = dict(build.h)
+            try:
+                shrink = build.check()
+            except _Off:
+                if not build.warm:
+                    raise
+                # a warm start from a round of fewer offers lies above this round's fixed point, and its descent can stop short of it (the
+                # cap, CONVERGED): the check then fails where a start from 0, which rises to the least fixed point, passes. Start again from 0
+                build.warm, build.h = False, {x: 0.0 for x in build.states}
+                build.solve()
+                converged = dict(build.h)
+                shrink = build.check()
+            _remember(build, converged)
     except _Off as why:
         return off(str(why))
-    except FloorsStopped as reached:
-        return off(f"the net was reached: {reached.reason}")
-    except budget.NetReached as reached:
+    except (FloorsStopped, budget.NetReached) as reached:
+        if build is not None and build.iterations > 1:  # WARM START: the passes done are carried to the next table over these states
+            _remember(build, build.h)
         return off(f"the net was reached: {reached.reason}")
     except Exception as error:  # noqa: BLE001  (a fault in the table turns it off; the round goes on with its floors)
         return off(repr(error))
@@ -401,7 +425,7 @@ def missing_mods_table(
         reader.listing, reader.at_listing = build.listing, start
     said(
         f"missing mods' table: h(start) {start!r} at {'the listing' if build.listing is not None else build.xstart}, {len(build.states):,} states, "
-        f"{build.iterations} iterations, "
+        f"{build.iterations} iterations{' from the last table' if build.warm else ''}, "
         f"{build.raised:,} rerolls raised, {build.by_shape:,} offers refused by their shape, checked at a shrink of {shrink:g} ({seconds:.1f} s)"
     )
     return MissingModsTable(None, start, seconds, len(build.states), reader)
@@ -493,6 +517,19 @@ def likelihood_bound(ab: Abstraction, action: Action, item, leaves, held: Mappin
     return out
 
 
+_WARM: dict[tuple, dict] = {}  # WARM START: the converged h of the last table checked over a state space (one entry, see `_remember`)
+
+
+def _remember(build: "_Build", h: dict) -> None:
+    """Keep `h` (converged, or as far as a net let it go) as the start of the next table over the same state space (WARM START), for a
+    round whose start is an unopened listing only."""
+    if not keeps_fractured(build.floors.start):
+        return
+    space = build.space
+    _WARM.clear()
+    _WARM[space] = dict(h)
+
+
 class _Build:
     """The table's catalogue, laws and iteration (see the module text, THE LAWS)."""
 
@@ -551,7 +588,14 @@ class _Build:
             for s in range(self.S)
         ]  # fmt: skip
         self.states = [(s, A, *room) for s in range(self.S) for A in range(self.full + 1) for room in self.rk[s]]
-        self.h = {x: 0.0 for x in self.states}
+        self.space = (
+            id(data), tuple(self.U), tuple(tuple(sorted(self.info[leaf]["ok"])) for leaf in self.U), tuple(self.states),
+            tuple((view.item.base_id, view.item.rarity, tuple(sorted(m.mod_id for m in view.item.mods if m.fractured))) for view in self.views),
+        )  # fmt: skip
+        # WARM START (#2207), only at a listing whose draw keeps fractured mods: every other start builds its tables from 0, as before
+        warm = _WARM.get(self.space) if keeps_fractured(start) else None
+        self.warm = warm is not None
+        self.h = {x: (v if math.isfinite(v) else 0.0) for x, v in warm.items()} if warm is not None else {x: 0.0 for x in self.states}  # a carried inf could trap T at inf
         self.raised = 0
         self.iterations = 0
         self._likely: dict = {}
