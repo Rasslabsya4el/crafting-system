@@ -1,4 +1,5 @@
-"""A run of one stage keeps the plan in hand when a later search dies (#2312, OR-39, OR-40, OR-59).
+"""A run of one stage keeps the plan in hand when a later search dies, and the search that grew past the memory net asks it (#2312, OR-39,
+OR-40, OR-59).
 
 The every-method sweep of 6 Dec ran a target with `--time-limit 600 --memory-limit 6144` (one stage: a time limit given alone is the whole
 run's) in an 8G scope: its growth held a plan at 369.19 c from 42 s, a later search grew past the scope, and the kernel killed the process at
@@ -14,12 +15,16 @@ is the hand-worked one and nothing reads the real clock.
 
 import dataclasses
 import json
+from fractions import Fraction
 
 import pytest
 from test_planner_blocking_crafts import _prices, data, every_shared_kernel_checked  # noqa: F401 (fixtures)
 from test_proof_words import rounds  # noqa: F401 (fixture)
 from test_second_time_limit import FIRST, MACHINE, NO_NET, Shown, _settings, _target, stages  # noqa: F401 (fixture)
 
+from crafting_system import budget as budget_module
+from crafting_system import parallel
+from crafting_system.abstraction import _kernel, integer_weights
 from crafting_system.budget import Budget
 from crafting_system.cli import _main
 from crafting_system.planner import PROOF_BEST_FOUND, plan_cost, plan_target
@@ -106,3 +111,87 @@ def test_a_first_search_that_dies_leaves_nothing_told(tmp_path, data, rounds, st
     with pytest.raises(Killed):
         plan_target(data, _target(tmp_path, data), _prices(), one_stage(shown))
     assert shown == []  # no plan was held: nothing is told, and nothing is invented
+
+
+# ---- the search that grew past the net asks it (#2312's first fault) -------------------------------------------------------------------
+#
+# The probe of the sweep's command on main a838cb1e (`.claude/scratch/t2312/probe.{mem,stacks}`, py-spy every 5 s): after the walk's round 2
+# the process sat in `abstraction.integer_weights` of one draw kernel for 60 s, 4,284 MB for 30 s (the common denominator), then 4,359 to
+# 7,332 MB in 15 s (one integer per outcome), and the kernel killed it at 547 s: nothing in `integer_weights` asked the net.
+
+
+KERNEL = {"a": Fraction(1, 3), "b": Fraction(1, 6), "c": Fraction(1, 2)}
+
+
+@pytest.fixture
+def every_piece_asks(monkeypatch):
+    """A net on the clock asks at every piece of work, not every 1,024 pieces and 0.25 s: a small kernel shows where the questions are."""
+    monkeypatch.setattr(budget_module, "ASK_EVERY", 1)
+    monkeypatch.setattr(budget_module, "ASK_SECONDS", 0.0)
+
+
+def test_integer_weights_are_the_same_with_a_net_or_without(every_piece_asks):
+    asked = []
+    with budget_module.asking(lambda: asked.append(1)):
+        under = integer_weights(KERNEL)
+    assert under == integer_weights(KERNEL) == {"a": 2, "b": 1, "c": 3}
+    assert len(asked) == 2 * len(KERNEL)  # once per outcome scaled, once per outcome divided
+
+
+def test_integer_weights_stop_at_the_net_and_make_nothing(every_piece_asks):
+    asked = []
+
+    def net():
+        asked.append(1)
+        return "the process held 7,000 MB, the limit is 6,144 MB" if len(asked) == 2 else None
+
+    with pytest.raises(budget_module.NetReached, match="7,000 MB"), budget_module.asking(net):
+        integer_weights(KERNEL)
+    assert len(asked) == 2  # stopped at the question that said so, inside the scaling
+
+
+def test_integer_weights_under_a_count_ask_nothing(every_piece_asks):
+    # a run counted in states keeps its stop points on every machine: the weights count no state and ask no net
+    with budget_module.counting(0):
+        assert integer_weights(KERNEL) == {"a": 2, "b": 1, "c": 3}
+
+
+ON_THE_CLOCK = Budget(aim_seconds=60.0, seconds=600.0, memory_mb=6_144.0, gap=0.01)
+
+
+def test_a_later_search_whose_weights_pass_the_net_stops_there_with_the_plan_in_hand(tmp_path, data, rounds, monkeypatch, every_piece_asks):
+    # a run of one stage on the clock under a 6,144 MB net; the memory reads 100 MB, except inside the integer weights of the second search's
+    # kernels, where it reads 7,000 MB (the sweep's growth, by hand). Before #2312 nothing asked there: the run went on to 7,000 MB
+    searches, inside = [0, 0], [False]
+    real_run, real_weights = _envelope.Search.run, _kernel.integer_weights
+
+    def run(self):
+        searches[0] += 1
+        searches[1] = searches[0]
+        try:
+            return real_run(self)
+        finally:
+            searches[1] = 0
+
+    def weights(kernel):
+        inside[0] = True
+        try:
+            return real_weights(kernel)
+        finally:
+            inside[0] = False
+
+    def held_mb(under=None, paced=True):
+        return 7_000.0 if inside[0] and searches[1] == 2 else 100.0
+
+    monkeypatch.setattr(_envelope.Search, "run", run)
+    monkeypatch.setattr(_kernel, "integer_weights", weights)
+    monkeypatch.setattr("crafting_system.planner._envelope_plan.integer_weights", weights)
+    monkeypatch.setattr(parallel, "held_mb", held_mb)
+    shown = Shown()
+    plan = plan_target(data, _target(tmp_path, data), _prices(), one_stage(shown, budget=ON_THE_CLOCK))
+    assert searches[0] >= 2 and shown.costs()[0] == 203.33  # round 1's plan was told before round 2's search began
+    info = plan.search
+    stopped = [record for record in info.widening if record.reason and "7,000 MB" in record.reason]
+    assert stopped, [record.reason for record in info.widening]  # round 2's search stopped at the memory net, in the weights' making
+    assert "left unmade" in stopped[0].reason
+    assert round(plan_cost(plan), 2) <= 203.33  # the answer keeps the plan in hand, or a cheaper one

@@ -108,14 +108,35 @@ class CacheStats:
 
 
 def integer_weights(kernel: Mapping[CompressedState, Fraction]) -> dict[CompressedState, int]:
-    """The kernel as integers proportional to its probabilities, with no common factor."""
+    """The kernel as integers proportional to its probabilities, with no common factor.
+
+    Each weight is the common denominator of every outcome over its own, so a kernel of many outcomes whose chances have large coprime
+    denominators gives one very large integer per outcome: a draw kernel's weights took a process from 4.3 to 8 GB in about 30 s, past its
+    6,144 MB net, with no question of the net between (#2312: the kernel's kill took the plan in hand with it). Under a net on the clock
+    (`budget.asking`) the making asks it once per outcome it scales and per outcome it divides, as the draw that made the chances does
+    (`budget.Allowance.tick`: at most every `budget.ASK_EVERY` pieces and `budget.ASK_SECONDS`), so the kernel is left unmade at the net
+    (`budget.NetReached`) and the search stops there with its plan in hand. Nothing is asked outside a net, nor counted in a count."""
     if not kernel:
         return {}
+    allowance = budget.allowed()
+    tick = allowance.tick if allowance is not None and allowance.ask is not None else None
     chances = [(state, chance.numerator, chance.denominator) for state, chance in kernel.items()]
     common = math.lcm(*(denominator for _, _, denominator in chances))
-    scaled = {state: numerator * (common // denominator) for state, numerator, denominator in chances}
-    divisor = reduce(math.gcd, scaled.values())
-    return {state: weight // divisor for state, weight in scaled.items()}
+    if tick is None:
+        scaled = {state: numerator * (common // denominator) for state, numerator, denominator in chances}
+        divisor = reduce(math.gcd, scaled.values())
+        return {state: weight // divisor for state, weight in scaled.items()}
+    scaled = {}
+    divisor = 0
+    for state, numerator, denominator in chances:
+        weight = scaled[state] = numerator * (common // denominator)
+        divisor = math.gcd(divisor, weight)
+        tick()
+    out = {}
+    for state, weight in scaled.items():
+        out[state] = weight // divisor
+        tick()
+    return out
 
 
 def _low_values(mod: Mod) -> tuple[int, ...]:
