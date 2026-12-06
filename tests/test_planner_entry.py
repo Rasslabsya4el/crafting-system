@@ -94,7 +94,7 @@ def test_the_entry_is_the_start_choice_with_the_settings_passed_by_name(monkeypa
     # and the two time limits are the entry's own stages (#1712, `tests/test_second_time_limit.py`), as is a hint's group (#1927)
     # and the break-evens of the starts with no price are worked out after the whole answer (#354), never inside it
     assert seen["fields"] == {
-        **{name: value for name, value in vars(settings).items() if name not in ("time_limit_seconds", "usable_step_uses", "second_limit_seconds", "found", "hint", "hint_share")},
+        **{name: value for name, value in vars(settings).items() if name not in ("time_limit_seconds", "usable_step_uses", "second_limit_seconds", "found", "hint", "hint_share", "recipe_share")},
         "break_evens": False,
     }
 
@@ -111,6 +111,9 @@ def test_the_defaults_of_the_settings_are_the_planners_own():
             assert field.default == USABLE_STEP_USES
             continue
         if field.name in ("second_limit_seconds", "found"):  # the entry's own second stage: none by default (#1712)
+            assert field.default is None
+            continue
+        if field.name == "recipe_share":  # the entry's own recipe search after the answer: none by default (#2261, `tests/test_recipe_with_plan_2261.py`)
             assert field.default is None
             continue
         if field.name in ("hint", "hint_share"):  # the entry's own group searched first: none by default (#1927, `tests/test_method_hint.py`)
