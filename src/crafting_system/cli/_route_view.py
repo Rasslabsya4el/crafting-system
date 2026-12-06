@@ -1025,6 +1025,7 @@ def _flags(spots, size: int) -> np.ndarray:
     flags[np.asarray(spots, dtype=np.int64)] = True
     return flags
 
+
 class _View:
     """What the rows of one section share: the plan, the data, the flow and the anchors."""
 

@@ -1,4 +1,5 @@
-"""A card of the same items in the same step is drawn once per page; the look-alike split reads each mod's holders once (#2328; OR-39, OR-40).
+"""A card of the same items in the same step is drawn once per page; the look-alike split reads each mod's holders once (#2328;
+OR-39, OR-40).
 
 A page asks the card of one list of items many times: the result of a step, the row of the step it goes to, a look-alike row of its list.
 Each ask drew the card anew, reading every item again: on a plan of 183,499 states, 18 cards read 962,201 items and only 11 of the cards
@@ -6,10 +7,11 @@ were distinct. The reader of the page (`_StateReader`) now keeps each card it dr
 (`within`), and the page's own card (`_View.card`, the card with the target's groups under it) is kept the same way.
 
 The look-alike split of a step's list (`_View._split_by_mods`), at its level of a mod beside another unwanted mod, read the holders of one
-mod and checked the other on each, for every pair of mods; the holders of each mod are now one set, and a pair is the intersection of two.
+mod and checked the other on each, for every pair of mods; the holders of each mod are now one row of flags, one per item left, and a
+pair is the AND of two rows.
 
-Counted here by the items a drawn card reads and the checks the split makes, so the test is the same on any machine. The page's words are unchanged: the goldens and
-page tests stand as recorded, and the card given again is the card drawn.
+Counted here by the items a drawn card reads and the checks the split makes, so the test is the same on any machine. The page's words
+are unchanged: the goldens and page tests stand as recorded, and the card given again is the card drawn.
 """
 
 from collections import Counter
@@ -73,7 +75,8 @@ def test_the_card_of_the_same_items_in_the_same_step_is_drawn_once_and_given_aga
     assert sum(read.values()) == 2 * len(states)
     reader.within({"no such mod": True}, card_of_states, ab, states, reader)
     assert sum(read.values()) == 2 * len(states)
-    assert card_of_states(ab, states[::-1], reader) == card_of_states(ab, states[::-1], _StateReader(ab, toy_view.start_item, toy_view.forced, toy_view.plan.target.influences))
+    fresh = _StateReader(ab, toy_view.start_item, toy_view.forced, toy_view.plan.target.influences)
+    assert card_of_states(ab, states[::-1], reader) == card_of_states(ab, states[::-1], fresh)  # the card kept is the card drawn
 
 
 def test_a_page_draws_each_card_of_the_same_items_in_the_same_step_once(toy_plan, monkeypatch):
@@ -90,7 +93,7 @@ def test_a_page_draws_each_card_of_the_same_items_in_the_same_step_once(toy_plan
 
 def test_a_row_parted_only_by_pairs_of_unwanted_mods_is_split_without_reading_the_holders_of_each_pair():
     """The look-alike split (`_View._split_by_mods`) at its last level, a mod beside another unwanted mod: each pair read the items of one
-    mod and checked the other on each, for every pair. The holders of each mod are now one set, and a pair is the intersection of two."""
+    mod and checked the other on each, for every pair. The holders of each mod are now one row of flags, and a pair is the AND of two."""
     from test_page_time_2226 import Slot, Splitter, State
 
     from crafting_system.items import Side
@@ -115,5 +118,5 @@ def test_a_row_parted_only_by_pairs_of_unwanted_mods_is_split_without_reading_th
         ("an unwanted suffix that is mod ~4", 1, 80, 360),
         ("", 2, 120, 440),
     ]
-    # before: 15,120 checks of an item for a pair's other mod; a pair is now an intersection of the two mods' holders
+    # before: 15,120 checks of an item for a pair's other mod; a pair is now the AND of the two mods' rows of flags
     assert splitter.checks <= len(states)
