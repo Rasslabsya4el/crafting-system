@@ -350,7 +350,8 @@ def test_counted_in_states_a_round_that_raised_is_counted_at_the_states_its_sear
         return [record.states for record in widened.records], meter.spent
 
     assert raised(_rounds.NoPlan) == ([70, 70, 70, 40], 250)  # the last round makes its plan of 5 states, counted where it stood, at 40
-    assert raised(_rounds.Stopped) == ([70, 70, 70, 40], 250)
+    # stopped, rounds 2 and 3 joined no base; once round 4 made the plan with states left, they run again (#2298), each counted as it ran
+    assert raised(_rounds.Stopped) == ([70, 70, 70, 40, 70, 70], 390)
     assert raised(ValueError) == ([40, 40, 40, 40], 160)
 
 
@@ -1495,8 +1496,9 @@ def test_a_plan_in_hand_that_a_stopped_search_walked_to_is_not_held_by_the_next_
         )  # fmt: skip
         return held
 
-    assert rounds((walk,)) == [False, False, True]  # round 2 begins with round 1's walked plan: not held; round 3 with round 2's own plan: held
-    assert rounds(()) == [False, True, True]
+    assert rounds((walk,)) == [False, False, True, True]  # round 2 begins with round 1's walked plan: not held; round 3 with round 2's own plan: held
+    # (the 4th is round 2 run again in the time left, #2298: its share stopped it after it lowered the plan, so no later round held its offers)
+    assert rounds(()) == [False, True, True, True]
     assert _rounds.walked(SimpleNamespace(limits=(walk,))) and not _rounds.walked(SimpleNamespace(limits=())) and not _rounds.walked(object())
 
 
