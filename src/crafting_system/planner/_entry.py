@@ -259,7 +259,8 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     the start of the craft (and every cheaper plan the search holds meanwhile, in either stage, is handed to `found` as it holds it: `_Telling`). It starts over, not on: every group of methods takes a share of the time left (`_rounds`), so a longer net
     changes the first rounds whose share binds, and the first run's rounds cannot be carried on. The plan returned is the second run's when
     it costs less than the first's (or the same and is proved), the first's otherwise, and a record of its limits says which
-    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit.
+    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit. A run of one stage on the clock hands each
+    cheaper plan in hand to `found` as its rounds hold it too (#2312), so a later search's death does not take it with it.
 
     **A method hint (#1927, `_hint`).** With `settings.hint`, the hint's methods are checked (`_hint.check_hint`: an unknown or unpriced one,
     or one the run's methods do not offer, is refused by name before anything is searched), and that group alone is searched first, under
