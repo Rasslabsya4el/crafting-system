@@ -804,6 +804,9 @@ class Action(ABC):
         own = cls.__dict__.get("outcomes")
         if own is not None and not getattr(own, "_guards_strands", False):
             cls.outcomes = _guarding_strands(own)
+        own = cls.__dict__.get("refusal_by_count")
+        if own is not None and not getattr(own, "_guards_strands", False):
+            cls.refusal_by_count = _counting_strands(own)
 
     @property
     def variant(self) -> str:
@@ -938,6 +941,27 @@ class Action(ABC):
         """The families of the mods one use changes into others of the same count and side, nothing else changed (a Harvest swap: the
         families of its rows of the game's Mod Equivalencies table, #1872; the missing mods' table, #1496); None, the default, for any
         other action."""
+        return None
+
+    def fracture_picks(self) -> int | None:
+        """How many explicit mods one use fractures, for an action whose results on an item it takes are exactly these: for each set of that
+        many of the item's explicit mods (a crafted mod, a metamod and a veiled mod included), the item with those mods fractured, each set
+        equally likely (a Fracturing Orb: 1; the Talisman fracture beasts: 1 or 2). None, the default, for any other action.
+
+        The bound's build then makes the row of a key from the slots the fracture picks rather than from every member (`abstraction._pattern`,
+        "The fractures", #2343). `tests/test_pattern_fractures.py` compares the declaration with `outcomes` for every catalog action that makes it, on the contract's
+        fixture items and on Talisman items."""
+        return None
+
+    def refusal_by_count(self, data: GameData, item: Item) -> str | None:
+        """Why the game refuses one use on `item`, for a refusal that reads of the item only its rarity, corruption and influences, its base and
+        item level, and how many explicit mods it holds on each side and how many of them are fractured (the families of no mod): a reason
+        where it is such a refusal, None where the action may take the item or refuses it for something else (None, the default, says nothing).
+
+        A reason promises that `outcomes` raises `NotApplicableError` on `item` and on every item alike in all that (a Talisman fracture on a
+        fractured item, an Exalted Orb on a full one). The members of a key of the bound's build are alike so, and the build asks one of them
+        (`Abstraction.refused_by_count`, #2343). `tests/test_pattern_fractures.py` checks both halves for every catalog action that declares it, on the contract's fixture items (each
+        ordinary mod swapped for others of its side) and on Talisman items."""
         return None
 
     def removal(self) -> str | None:
@@ -1094,6 +1118,20 @@ def _guarding_strands(outcomes: Callable) -> Callable:
         if use.spend is None:
             return result
         return Spent(result, data, use.spend, count, len(item.mods))
+
+    guarded._guards_strands = True  # type: ignore[attr-defined]
+    return guarded
+
+
+def _counting_strands(refusal_by_count: Callable) -> Callable:
+    """`refusal_by_count` of an action, as the strand guard of its `outcomes` answers first: None on an item with strands for an action that has
+    not declared `strand_use` (its `outcomes` raises a model gap there, not a refusal)."""
+
+    @functools.wraps(refusal_by_count)
+    def guarded(self, data, item):
+        if getattr(item, "memory_strands", 0) and self.strand_use(data) is None:
+            return None
+        return refusal_by_count(self, data, item)
 
     guarded._guards_strands = True  # type: ignore[attr-defined]
     return guarded

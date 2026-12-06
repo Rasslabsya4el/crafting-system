@@ -12,15 +12,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity
+from crafting_system.items import Item, Rarity, Side
 from crafting_system.rules import get_rule
 
 from .add import add_one_mod
 from .catalog import kind
 from .contract import Action, Adds, Previewable, Reads
 from .draw import refuse_unmodelled
-from .errors import NotApplicableError
+from .errors import NotApplicableError, OutOfScopeError
 from .outcomes import Outcomes
+from .pool import item_tags
 from .strand_use import SPEND_EXALTED, SpendLaw, StrandUse
 
 __all__ = [
@@ -63,6 +64,29 @@ class ExaltedOrb(Action):
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
         return Adds(named=frozenset())
+
+    def refusal_by_count(self, data: GameData, item: Item) -> str | None:
+        """The refusals of the orb that read no family: the rarity, a corruption, and a full item (no open prefix or suffix slot; `outcomes`
+        is asked there, since its pool is built first). None where `outcomes` raises a model gap before them (a base or an influenced class the
+        model does not cover), and for the refusal that no mod of the pool is legal, which reads the families held."""
+        if item.rarity is not Rarity.RARE:
+            return f"an Exalted Orb works on a rare item only, and this item is {item.rarity}"
+        if item.corrupted:
+            return "the item is corrupted, and a corrupted item takes no Exalted Orb"
+        try:
+            refuse_unmodelled(data, item, jewels=True)
+            item_tags(data, item)  # the pool's model gap (an influenced item of a class with no influence key) comes before the refusal
+        except OutOfScopeError:
+            return None
+        if any(item.free_slots(data, side) for side in Side):
+            return None
+        try:  # the pool is built before the refusal of a full item, and may raise a model gap of its own (a candidate of several families)
+            self.outcomes(data, item)
+        except NotApplicableError:
+            return f"an Exalted Orb cannot add a mod: the {item.rarity} item has no open prefix or suffix slot"
+        except OutOfScopeError:
+            return None
+        return None  # never: a full item takes no Exalted Orb
 
     def outcomes(self, data: GameData, item: Item) -> Outcomes:
         """The outcomes of using the orb on `item`.

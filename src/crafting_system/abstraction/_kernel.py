@@ -3,7 +3,7 @@
 import math
 from collections import Counter, defaultdict, deque
 from contextlib import contextmanager
-from collections.abc import Callable, Hashable, Iterable, Mapping
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from fractions import Fraction
 from typing import NamedTuple
@@ -346,6 +346,7 @@ class Abstraction:
         self._alike = alike  # a twin of `alike_twin`: the ordinary slots are told apart by side and protected tags alone (#1146)
         self._fracturing: dict[Action, bool] = {}  # an action -> whether it may fracture a mod it draws (`lumps`)
         self._crafted_kept: dict[Action, bool] = {}  # an action -> whether a crafted mod survives it (`Adds.keeps_crafted`; `_reads_crafted`)
+        self._by_count: dict[Action, bool] = {}  # an action -> whether it declares `Action.refusal_by_count` (`refused_by_count`, #2343)
         self._metamod_kinds: dict[str, bool] = {}  # a crafted slot's mod id -> whether the mod is a metamod (`_view`)
         self.gaps = ModelGaps()  # the actions the model had no rule for, written by whoever walks this abstraction (ticket #506)
         self.prunings = Prunings()  # the offers left out of the states that cannot use them (K13)
@@ -1981,6 +1982,32 @@ class Abstraction:
         reads = self._kinds.reads(action)
         return bool(reads.refusal_by_families and reads.junk and reads.families is not None and not reads.families)
 
+    def refused_by_count(self, state: CompressedState, action: Action) -> bool:
+        """Whether the game refuses `action` on the item of `state` by a refusal that reads of its mods only how many there are on each side
+        and how many are fractured (`Action.refusal_by_count`, #2343): then `kernel_key` raises `NotApplicableError` at `state` and at every
+        state that differs from it in its ordinary slots alone with as many on each side (the members of one key of the bound's build).
+
+        False where the action declares no such refusal, where it erases the ordinary mods (its item leaves them out, so their count is not the
+        item's), at a state `_prepare` answers before the item (an unveil offer held, an unopened listing), at a state with a fractured mod
+        known only by a family type of several families (its item holds one family of the type: `_fractured_family_may_decide`; the
+        declaration reads no family, but the other refusals of such a state are each asked as before), at a state that is no item, and with
+        `share_refusals` off (every pair asks the action, as before #1178)."""
+        if not self.share_refusals:
+            return False
+        declared = self._by_count.get(action)
+        if declared is None:
+            declared = self._by_count[action] = type(action).refusal_by_count is not Action.refusal_by_count
+        if not declared or state.offer or state.flags.unopened or self._erases(state, action):
+            return False
+        view = self._view(state, False, self._kept_sides(state, action), True)
+        if self._fractured_family_may_decide(view):
+            return False
+        try:
+            item, _ = self._item_of_view(view, False)
+        except ValueError:  # `ItemError` is a `ValueError`: `kernel_key` answers it
+            return False
+        return action.refusal_by_count(self.data, item) is not None
+
     def _junk_profile(self, state: CompressedState) -> tuple[int, tuple[tuple[str, frozenset[str]], ...], frozenset[str]] | None:
         """The parts of the refusal class of `state` that no action changes (`refusal_class_of`): the number of its item without the junk, its
         junk mods with their families, and the union of those families; None where `_build` makes no class or `_item_of_view` raises, and
@@ -2411,6 +2438,24 @@ class Abstraction:
             return FracturedMod(slot.kind, slot.contribution)
         own = self.data.mods[entry.mod_id]
         return FracturedMod(self._canonical_for(own, slot.contribution, False, influences), slot.contribution)
+
+    def fractured_successor(self, state: CompressedState, picked: Sequence[Slot]) -> CompressedState | None:
+        """The state of the item of `state` with the mods of the slots `picked` fractured and nothing else changed (one result of an action that
+        declares `Action.fracture_picks`, #2343), made without the item: the slots less those picked, the fractured mods with each picked
+        slot's as `_fractured_slot` makes it, and no imprint (the kernel forgets them on a fractured item). None where a picked slot's fractured
+        mod reads which mod it stands for (an ordinary family told apart by name: its canonical id at the slot's contribution): the caller then
+        makes the kernel. The bound's build checks it against the kernel of the first member of a key it makes (`_pattern._Fractures.learn`)."""
+        influences = state.flags.influences
+        added = []
+        for slot in picked:
+            if not (slot.crafted or (self._kinds.fractures and self._context(influences).kinds.is_type_of_side(slot.kind, slot.side))):
+                return None
+            added.append(FracturedMod(slot.kind, slot.contribution))
+        slots = list(state.slots)
+        for slot in picked:
+            slots.remove(slot)
+        fractured = tuple(sorted((*state.fractured, *added), key=lambda entry: (entry.mod_id, entry.contribution)))
+        return replace(state, fractured=fractured, slots=tuple(slots), imprints=())
 
     def _add_fixed(self, result: dict[CompressedState, Fraction], share: Fraction, split: _Split) -> None:
         """Add the state of a fixed result; the states of it when it rolls an implicit afresh that a requirement looks at, each with the chance of its roll."""

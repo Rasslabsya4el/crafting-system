@@ -116,7 +116,8 @@ model are the ones every fill gives, from fewer pairs. What an action reads of t
   carry every tag and level that any enabled action reads, and every mod's weight for the additions that draw from the whole pool), so
   for one action many types are alike: on R17's ring a Harvest craft that adds a lightning mod reads of a family the weight of its
   lightning mods, which most families lack, and about 320 fills a key showed it a handful of different pools.
-* **Which type each slot holds** (no reduction): a Fracturing Orb (the successor key holds the type of the mod fractured), a
+* **Which type each slot holds** (no reduction): a Fracturing Orb (the successor key holds the type of the mod fractured; its rows are made
+  from the slots it picks, "The fractures" below), a
   recombinator, an action that reads the influence mods or weighs the held families (`held_weight_factor`), the veiled actions, an action
   that declares no families, and the side a reroll keeps under a lock.
 
@@ -355,6 +356,47 @@ round of bench crafts asked 73 crafts at every member of every key, 1.17 million
 the tests compare the whole model built so with the one built asking every member, on the hand-worked world (bench crafts) and on a real
 route under a counted net (`tests/test_certain_additions.py`). An aspect beast, whose named mod is ordinary, rests on the argument alone.
 
+**The fractures (#2343).** A Fracturing Orb and the Talisman fracture beasts read which type each slot holds (`ALL`: the successor key holds
+the fractured mod's type), so a key was asked them at every pure junk assignment, and each member made its kernel: on a six-mod Talisman key of
+60,652 members, 60,652 kernels for 117 distinct rows, and the build of the count stopped there (H116). Such an action declares
+`Action.fracture_picks` `c`: at an item it takes, its results are, for each set of `c` of the item's explicit mods, the item with those mods
+fractured, each set with the chance `1 / C(n, c)` (`n` the item's explicit mods), and it refuses an item only by its count of mods
+(`refusal_by_count`, and a model gap of the base), never by its families (`tests/test_pattern_fractures.py` compares both with `outcomes`
+for every catalog action that declares them).
+
+*Lemma.* At a key `k` that the action takes, the successor of a member `m` for the pick `P` (a multiset of `c` of its slots) has a key that is a
+function of `k` and the slots of `P` alone.
+
+*Argument.* The successor is `m` with the mods of `P` fractured and nothing else changed (the declaration). Its key reads: the flags, the
+item state beyond the mods and the veiled and crafted slots, which are `k`'s less the slots of `P` among them; the fractured mods, `k`'s
+(none: the action refuses a fractured item) plus each slot of `P` as a fractured mod, which the state makes of the slot itself (its kind and
+what it gives); the counts and tags of the ordinary slots, `k`'s less those of the slots of `P`; and the status, the per-leaf best of what
+every mod gives, fractured or not, which a fracture moves from a slot to a fractured mod and so leaves as it is (`k`'s). A ruined successor
+key (`Ruin`) is a function of that key. **Proved** so.
+
+So the row of a member is the sum, over its picks, of `1 / C(n, c)` on the successor key of each, and two members whose picks lead to the
+same multiset of successor keys have the same row. The build makes the kernel of the first member the action takes at a key and learns the
+successor of each of its picks (each outcome holds the member's slots less one pick, `_Fractures.learn`); it checks there that the kernel is
+the row its picks give and that the successor the abstraction makes of each pick without the item (`Abstraction.fractured_successor`: the
+slots less the pick, each picked slot as the fractured mod the state makes of it, no imprint) has the outcome's key. Every other member's row
+is then made from its picks: a pick met before by its key number, a new one by that successor (whose key a ruined pick sends to the ruined
+state, as any outcome's), with no item, kernel or kernel key (`stats.view_pairs`); a worker of `_build_ahead` sends its parent the outcomes
+of such a row (`PICKED`), so the parent makes no kernel key either. A pick of a slot whose fractured mod reads which mod it stands for (an
+ordinary family told apart by name) is made from a member's kernel, which is learnt and checked the same way. The successors' ordinary
+slots are some of the member's, so no slot reaches the universe that a member's kernel would have added. The model is the one every member
+asked gives: the same keys, rows and kernels, though a key a pick makes is numbered when the pick is met (`tests/test_pattern_fractures.py`;
+on a key of 110 members one kernel is made where every member asked made 110). Where the check fails at the first member the fracture is
+asked at every member of the key; a member learnt later whose kernel is not the row of its picks makes the build refuse (`_picks_differ`):
+the rows made before may be wrong.
+
+**The refusals by count (#2343).** An action that declares `Action.refusal_by_count` gives the refusals of the game that read of the item's
+mods only how many there are on each side and how many are fractured (a Talisman fracture on a fractured item, an Exalted Orb on a full
+one). The members of a key hold the same flags, base, fractured, crafted and veiled slots and the same count of ordinary slots per side, so
+the declaration gives each of them the answer of the first: the build asks the first member (`Abstraction.refused_by_count`) and, where it is
+refused so, counts every member refused without its item (`SHARE_COUNT_REFUSALS`), the very answer `kernel_key` gives each. At a key with a
+fractured mod known only by a family type of several families, and for an action that erases the ordinary mods (its item does not hold their
+count), every member is asked as before.
+
 **The universe.** The members of a key are made of the ordinary slots an item can hold. They come from three places: the pool of an empty rare
 item (every mod a draw can give, under a roll limit once for each outcome of its roll, #830; the pure junk types are made of these), what an offered action adds by name (`Adds.named`: an essence's forced
 mod, which the pool does not list; `Universe._seed_named`), and every slot a kernel the build evaluates produces (`note`; a slot found this way
@@ -373,7 +415,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from fractions import Fraction
 from functools import cache, reduce
-from itertools import product
+from itertools import combinations, product
 from math import gcd, lcm
 from typing import NamedTuple
 
@@ -424,6 +466,8 @@ SHARE_ADDITIONS = True  # a certain addition (`Adds.only_named`) is asked at a k
 SHARE_ALIKE = True  # under `ALL` the fills of the pure junk that an action cannot tell apart are offered at one of them (`Pattern.alike_of`, #1192); False: at every fill
 SHARE_KEPT = True  # an action that erases the ordinary mods is asked once for each multiset of the ordinary slots a key's lock keeps (`Pattern.kept_sides`, #1352); False: at every member
 SHARE_CARRIED = True  # an action that reads the ordinary slots of a side only as carried (`Reads.carried`) is asked once for each multiset of their views and of the other sides' slots at a key (`Pattern.carried_sides`, #1192); False: at every member
+SHARE_FRACTURES = True  # a fracture (`Action.fracture_picks`) makes its kernel at the first member it takes at a key; the rows of the others are made from the slots they pick (#2343); False: at every member
+SHARE_COUNT_REFUSALS = True  # an action the game refuses at a key's first member by its count of mods (`Action.refusal_by_count`) is refused at every member without asking (#2343); False: each is asked
 SHARE_VIEWS = True  # an action that tells ordinary slots apart by what the key reads of them alone is asked once for each multiset of those views at a key (`Pattern.views_only`, #1338); False: at every member
 SHARE_FILLS = True  # under `ANY` and `ONE` a composition whose lightest fill is no item is offered at one fill that is (#1192); False: at every fill
 LUMP_ERASING = True  # an erasing action's kernel in the build is the alike twin's (`Abstraction.alike_twin`, #1146, ADR-0065); False: the fine one
@@ -852,6 +896,7 @@ class Pattern:
         self._only_named: dict[Action, bool] = {}
         self._draws: dict[Action, bool] = {}
         self._views_only: dict[Action, bool] = {}
+        self._picks: dict[Action, int | None] = {}  # an action -> how many mods one use fractures (`fracture_picks`)
         self._feasible: Recent[bool] = Recent(MEMBERS_KEPT or kept_entries(MEMBER_SHARE, MEMBER_BYTES))  # member state -> whether it is an item (`_ok`), the members asked lately (#1335)
         self._tag_kind: dict[str, tuple] = {}
         self._veiled_kind: dict[str, bool] = {}
@@ -1117,6 +1162,15 @@ class Pattern:
                 SHARE_VIEWS and reads.junk and reads.block_invariant and reads.families == frozenset() and not beyond
                 and action.held_weight_factor() is None and adds.named == frozenset() and not adds.draws and not adds.fractures
             )  # fmt: skip
+        return found
+
+    def fracture_picks(self, action: Action) -> int | None:
+        """How many of an item's explicit mods one use of `action` fractures, each set of them equally likely and nothing else changed
+        (`Action.fracture_picks`: a Fracturing Orb, the Talisman fractures); None for any other action, and with `SHARE_FRACTURES` off. The
+        build then makes a member's row from the successors of the slots it picks (module docstring, "The fractures", #2343)."""
+        found = self._picks.get(action, self)
+        if found is self:
+            found = self._picks[action] = action.fracture_picks() if SHARE_FRACTURES else None
         return found
 
     def kept_sides(self, action: Action, key: PatternKey) -> frozenset | None:
@@ -2198,6 +2252,28 @@ class PatternBuilder:
         self.pending = Held()  # every expanded key was given what it had pending
         return None
 
+    def _picked(self, picked: tuple[int, ...]) -> int:
+        """The kernel id of the row of a member whose picks are the successors `picked` (one key number for each set of slots it picks, the same
+        chance each: `_Fractures.view`), as `_offers_of_key` makes it from the member's own kernel."""
+        share = Fraction(1, len(picked))
+        pushed: dict[int, Fraction] = defaultdict(Fraction)
+        for j in picked:
+            pushed[j] += share
+        if self.approximate:
+            pushed = _lowered(pushed)
+        return _kernel_id(self.kernel_ids, self.kernels, pushed)
+
+    def _tell_picked(self, fractures: "_Fractures", member: CompressedState, kid: int) -> None:
+        """In a worker of `_build_ahead`: send the parent the outcomes of the row `kid` made from `member`'s picks (`PICKED`), each pick by its own
+        successor state, so that the parent numbers each key the picks met as this process did: a ruined key too, which the parent's index
+        then holds as this process's does (the ruined state's number alone would name one of them)."""
+        picks = fractures._picks(member)
+        share = Fraction(1, len(picks))
+        outs: list = []
+        for numbers, _ in picks:
+            self._intern_out(fractures.pick_states[numbers], outs, share)
+        self.recording.event(PICKED, kid, outs)
+
     def _release(self) -> None:
         """Drop the pairs prepared for one key, in the abstraction and in the pattern's twin (`Abstraction.release_prepared`)."""
         self.ab.release_prepared(keep_erased=True)
@@ -2226,6 +2302,8 @@ class PatternBuilder:
             if policy[0] is Mode.RELAXED:  # no fine kernel is made for a relaxed draw
                 continue
             members = members_for(policy)  # the key's members of the policy, made once (`_offers_of_key`)
+            if SHARE_COUNT_REFUSALS and members and self.ab.refused_by_count(members[0], offer.action):
+                continue  # refused at every member by the count of its mods: `_offers_of_key` makes no pair of it (#2343)
             kept = self.pattern.kept_sides(offer.action, key)
             last = self.ab.quality_last_action(offer.action)
             asked = [
@@ -2278,6 +2356,7 @@ class PatternBuilder:
                     kept[(i, made, policy)] = members
             return members
         added: list[tuple[int, int]] = []
+        told: set[int] = set()  # in a worker: the kernels this key sent its parent the outcomes of (`MADE`, `PICKED`)
         for n, oi in enumerate(given):
             offer = offers[oi]
             tick(oi)
@@ -2315,6 +2394,8 @@ class PatternBuilder:
             carried = pattern.carried_sides(offer.action, key) if sides is None else None  # the sides it reads as carried (#1192)
             by_view: dict[Hashable, int] | None = {} if sides is not None or carried is not None or pattern.views_only(offer.action) else None  # the views of a member -> its answer (#1338, #1352)
             last = ab.quality_last_action(offer.action)  # a catalyst: an action only of a member that meets all but the quality (#159)
+            picks = pattern.fracture_picks(offer.action)
+            fractures = _Fractures(picks, ab, pattern.key, self._intern) if picks else None  # the successor of each set of slots it picks here (#2343)
             if policy[0] is Mode.RELAXED:
                 relaxed = self._relaxed_rows(key, oi, offer, members, last, tick)
                 if relaxed is not None:
@@ -2322,6 +2403,8 @@ class PatternBuilder:
                     continue
                 members = pattern.members(key, Mode.ALL)  # the relaxed draw does not hold at a member: every member, exactly
                 stats.members += len(members)
+            if SHARE_COUNT_REFUSALS and members and ab.refused_by_count(members[0], offer.action):
+                refused_at_key = True  # refused by what every member holds alike: the count of its mods (module docstring, "Refusals", #2343)
             for member in members:
                 tick(oi, True)
                 if ab.quality_offer_pruned(member, offer.action) if last else ab.quality_finish_only(member, offer.action):
@@ -2341,6 +2424,21 @@ class PatternBuilder:
                     stats.refused_pairs += 1
                     ab.refusals_shared += 1
                     continue
+                if fractures is not None:
+                    picked = fractures.view(member)
+                    if picked is not None:  # every set of slots it picks was picked at a member before: its row is theirs (module docstring, "The fractures")
+                        kid = fractures.rows.get(picked)
+                        if kid is None:
+                            kid = fractures.rows[picked] = self._picked(picked)
+                        if rec is not None and (kid not in told or fractures.fresh):
+                            self._tell_picked(fractures, member, kid)  # a new row, or a pick new here: the parent numbers its keys (and their aliases)
+                            told.add(kid)
+                        fractures.answered += 1
+                        stats.view_pairs += 1
+                        if kid not in seen:
+                            seen.add(kid)
+                            added.append((oi, kid))
+                        continue
                 found = classed(member) if classed is not None else None
                 if found is not None and ab.refused_in_class(found):
                     # a refusal met in the pair's class: what `kernel_key` would raise here (module docstring, "Refusals", #1256)
@@ -2410,10 +2508,18 @@ class PatternBuilder:
                         pattern.note_lumped()
                     pushed: dict[int, Fraction] = defaultdict(Fraction)
                     outs = [] if rec is not None else None  # in a worker: the outcomes as the parent numbers them (`_intern_out`)
+                    made = [] if fractures is not None and not lumped else None
                     for successor, chance in exact.items():
                         if not lumped:  # a lumped outcome holds no slot the universe lacks (`LUMP_ERASING`), and its kinds are the twin's
                             pattern.note(successor)
-                        pushed[self._intern(successor) if outs is None else self._intern_out(successor, outs, chance)] += chance
+                        j = self._intern(successor) if outs is None else self._intern_out(successor, outs, chance)
+                        pushed[j] += chance
+                        if made is not None:
+                            made.append((successor, j))
+                    if made is not None and not fractures.learn(member, made, pushed):
+                        if fractures.answered:  # a row made from the picks before is not this member's: the argument failed, so the bound may be wrong
+                            raise _picks_differ(offer, key)
+                        fractures = None  # the action's results are not one per set of slots picked here: every member is asked (exact)
                     if self.approximate:
                         pushed = _lowered(pushed)
                     if self.parts_of != self.computed.generation:  # the keys that held the parts are going: the parts go with them (#1335)
@@ -2421,6 +2527,7 @@ class PatternBuilder:
                     kid = self.computed[_shared_parts(self.parts, ck) if SHARE_KEY_PARTS else ck] = _kernel_id(self.kernel_ids, self.kernels, pushed)
                     if rec is not None:
                         rec.event(MADE, kid, oi, member, lumped, outs)
+                        told.add(kid)
                 if view is not None:
                     by_view[view] = kid
                 if kid not in seen:
@@ -2561,6 +2668,10 @@ class PatternBuilder:
             (outs,) = rest
             stats.kernels += 1
             return _kernel_id(self.kernel_ids, self.kernels, self._outcomes(outs))
+        if kind == PICKED:  # a row made from a fracture's picks (`_picked`): no kernel is made, here as there
+            (outs,) = rest
+            pushed = self._outcomes(outs)
+            return _kernel_id(self.kernel_ids, self.kernels, _lowered(pushed) if self.approximate else pushed)
         oi, member, _lumped, items = rest
         ck = self.ab.kernel_key(member, self.offers[oi].action)  # this process's own key: a key names the abstraction's numbers (`_pool_types`)
         kid = self.computed.get(ck)
@@ -2721,7 +2832,127 @@ def _refused_by_key(pattern: Pattern, action: Action, key: PatternKey) -> bool:
     return pattern.reads(action).needs_veiled and not pattern.holds_placeholder(key)
 
 
-RESTART, MADE, MOVE = 0, 1, 2  # what a worker of `_build_ahead` made at a key that the parent makes again (`_Recorder.event`)
+RESTART, MADE, MOVE, PICKED = 0, 1, 2, 3  # what a worker of `_build_ahead` made at a key that the parent makes again (`_Recorder.event`)
+
+
+class _Fractures:
+    """At one key, the successor key of each set of slots a fracture picks (`Pattern.fracture_picks`, module docstring "The fractures", #2343).
+
+    `index` numbers the slots met at the key's members; `known` maps a pick (the sorted numbers of its slots) to the number of its successor key;
+    `pick_states` holds the successor state of each pick (what a worker sends its parent, `_intern_out`); `fresh` says
+    whether the last `view` met a pick not known before; `rows` maps a member's picks
+    (`view`) to the kernel id of its row; `answered` counts the members answered so. The first member the fracture takes has its kernel made
+    (`learn`): each of its outcomes is checked against the successor the abstraction makes of the pick (`Abstraction.fractured_successor`),
+    and only then (`trusted`) are the picks of other members made so."""
+
+    __slots__ = ("count", "ab", "key", "intern", "index", "known", "pick_states", "rows", "answered", "trusted", "fresh")
+
+    def __init__(self, count: int, ab: Abstraction, key: Callable[[CompressedState], "PatternKey"], intern: Callable[[CompressedState], int]) -> None:
+        self.count = count
+        self.ab = ab
+        self.key = key
+        self.intern = intern
+        self.index: dict[Slot, int] = {}
+        self.known: dict[tuple[int, ...], int] = {}
+        self.pick_states: dict[tuple[int, ...], CompressedState] = {}
+        self.rows: dict[tuple[int, ...], int] = {}
+        self.answered = 0
+        self.trusted = False
+        self.fresh = False
+
+    def _picks(self, member: CompressedState) -> list[tuple[tuple[int, ...], tuple[Slot, ...]]]:
+        """The sets of slots one use picks at `member`, one entry for each set of its explicit mods (a repeated slot is picked as often as it
+        is held): the sorted numbers of the slots, and the slots."""
+        index = self.index
+        numbered = []
+        for slot in member.slots:
+            n = index.get(slot)
+            if n is None:
+                n = index[slot] = len(index)
+            numbered.append((n, slot))
+        if self.count == 1:
+            return [((n,), (slot,)) for n, slot in numbered]
+        found = []
+        for pick in combinations(numbered, self.count):
+            pick = sorted(pick, key=lambda entry: entry[0])
+            found.append((tuple(n for n, _ in pick), tuple(slot for _, slot in pick)))
+        return found
+
+    def view(self, member: CompressedState) -> tuple[int, ...] | None:
+        """The successor key numbers of `member`'s picks, sorted (its row: each with the chance one over their number); None before the first
+        member was learnt and checked, and where a pick is not known and the abstraction makes no successor of it (a slot whose fractured mod
+        reads its family, `fractured_successor`): the member's kernel is then made. The successors of the picks not known are numbered only
+        once every pick has one, in the order of the picks."""
+        self.fresh = False
+        if not self.trusted:
+            return None
+        known = self.known
+        found = []
+        made = []
+        for numbers, slots in self._picks(member):
+            j = known.get(numbers)
+            if j is None:
+                successor = self.ab.fractured_successor(member, slots)
+                if successor is None:
+                    return None
+                made.append((len(found), numbers, successor))
+            found.append(j)
+        for at, numbers, successor in made:
+            j = known.get(numbers)  # a pick met twice in this member
+            if j is None:
+                j = known[numbers] = self.intern(successor)
+                self.pick_states[numbers] = successor
+                self.fresh = True
+            found[at] = j
+        found.sort()
+        return tuple(found)
+
+    def learn(self, member: CompressedState, made: list[tuple[CompressedState, int]], pushed: dict[int, Fraction]) -> bool:
+        """Learn the successor of each pick of `member` from its kernel (`made`: each outcome and its key number, `pushed`: the kernel through the
+        key), and whether the kernel is the row its picks give: each outcome holds the member's slots less one pick of `count` of them, a pick
+        known before leads to the same key, the successor the abstraction makes of a pick has the outcome's key, and the chance of each key is
+        the share of the picks that lead there. False where not."""
+        picks = self._picks(member)
+        by_numbers = dict(picks)
+        held = Counter(member.slots)
+        pattern_key = self.key
+        for successor, j in made:
+            kept = Counter(successor.slots)
+            removed = held - kept
+            if kept - held or sum(removed.values()) != self.count:
+                return False
+            numbers = tuple(sorted(self.index[slot] for slot in removed.elements()))
+            if self.known.setdefault(numbers, j) != j:
+                return False
+            self.pick_states.setdefault(numbers, successor)
+            made_here = self.ab.fractured_successor(member, by_numbers[numbers])
+            if made_here is not None and pattern_key(made_here) != pattern_key(successor):
+                return False
+        share = Fraction(1, len(picks))
+        expected: dict[int, Fraction] = defaultdict(Fraction)
+        for numbers, _ in picks:
+            j = self.known.get(numbers)
+            if j is None:
+                return False
+            expected[j] += share
+        if expected != {j: chance for j, chance in pushed.items() if chance}:
+            return False
+        self.trusted = True
+        return True
+
+
+def _picks_differ(offer: PatternOffer, key: PatternKey) -> OutOfScopeError:
+    """The refusal of a build whose row of a fracture made from the picks of a key's members (`_Fractures`) is not a member's own: a defect of the
+    argument of "The fractures" (module docstring), never a fact about the game. The rows made so may be wrong, so the build refuses."""
+    refusal = OutOfScopeError(
+        f"the crafted-pattern bound made the row of {offer.label!r} at a key (rarity {key.flags.rarity.value}, counts {key.counts}, "
+        f"{len(key.fractured)} fractured, {len(key.crafted)} crafted) from the picks of its members, and one member's own kernel differs. That is "
+        "a defect of the build, so it refuses rather than give a bound that may be wrong."
+    )
+    refusal.player = (  # type: ignore[attr-defined]
+        "the planner met a fault of its own while working out the cheapest possible cost of each kind of item the crafting can reach"
+    )
+    return refusal
 
 
 class _Recorder:
