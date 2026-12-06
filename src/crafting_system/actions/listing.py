@@ -107,13 +107,13 @@ class OpenListing(Action):
     rarity: Rarity
     paid: bool = False  # the item bought is a Normal base: the draw is the orb that makes it `rarity`, named and paid (#1522)
     scoured_from: str | None = None  # with `paid`, the item bought is of this other rarity (or "any rarity"): an Orb of Scouring comes first (#1537)
-    fractured: bool = False  # the listing is a fractured Rare (#656): its other mods are drawn under the approximate claim of OR-43
+    keeps_fractured: bool = False  # the listing is a fractured Rare (#656): its other mods are drawn under the approximate claim of OR-43
     opens_listing = True
 
     def __post_init__(self) -> None:
         if self.rarity not in DRAWN_BY:
             raise ValueError(f"a listing is opened as a Magic or a Rare item, not {self.rarity}")
-        if self.fractured and self.rarity is not Rarity.RARE:
+        if self.keeps_fractured and self.rarity is not Rarity.RARE:
             raise ValueError("a fractured listing is a Rare item")
 
     @property
@@ -147,7 +147,7 @@ class OpenListing(Action):
 
     def claims(self, data: GameData | None = None) -> frozenset[str]:
         drawn = DRAWN_BY[self.rarity].claims(data)
-        if self.fractured:
+        if self.keeps_fractured:
             drawn = drawn | {FRACTURED_LISTING_CLAIM}
         return drawn | SCOURED_CLAIMS if self.scoured_from is not None else drawn
 
@@ -155,7 +155,7 @@ class OpenListing(Action):
         """The draw of the orb that makes this rarity, on the listing opened: raises `NotApplicableError` for an item that is not an unopened listing."""
         if not item.unopened:
             raise NotApplicableError("the draw of a bought item's mods works only on a listing that is not opened yet")
-        if bool(item.mods) != self.fractured:
+        if bool(item.mods) != self.keeps_fractured:
             raise NotApplicableError("a fractured listing's draw works on a fractured Rare listing only, and the plain draw on a listing with no mod")
         if item.mods:  # a fractured Rare listing (#656): its fractured mods stay, the others are drawn as a Chaos Orb draws them
             return ChaosOrb().outcomes(data, item.changed(data, unopened=False))

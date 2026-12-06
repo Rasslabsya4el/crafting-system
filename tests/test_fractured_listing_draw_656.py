@@ -80,11 +80,11 @@ def test_the_draw_is_the_chaos_orbs_law_on_the_listing_and_keeps_the_fractured_m
     listing = unopened_listing(TOY, target().start_item)
     opened = listing.changed(TOY, unopened=False)
 
-    drawn = OpenListing(Rarity.RARE, fractured=True).outcomes(TOY, listing)
+    drawn = OpenListing(Rarity.RARE, keeps_fractured=True).outcomes(TOY, listing)
 
     assert drawn.chance_all({SPEED, LIFE}) == ChaosOrb().outcomes(TOY, opened).chance_all({SPEED, LIFE})
     assert [mod.mod_id for mod in drawn.retained.mods] == [SPEED] and drawn.retained.rarity is Rarity.RARE  # the fractured mod is kept
-    assert FRACTURED_LISTING_CLAIM in OpenListing(Rarity.RARE, fractured=True).claims(TOY)
+    assert FRACTURED_LISTING_CLAIM in OpenListing(Rarity.RARE, keeps_fractured=True).claims(TOY)
     assert FRACTURED_LISTING_CLAIM not in OpenListing(Rarity.RARE).claims(TOY)
 
 
