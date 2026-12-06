@@ -282,10 +282,11 @@ OWNER_TARGETS = {
         [
             ("30% increased Movement Speed", "T2", ("fractured",)),
             ("+(100-129) to maximum Life", "T1 or T2", ()),
-            ("+(43-50) to Intelligence", "from the Shrieking essence", ()),
+            # T2, not the essence alone: since #656 the bought fractured boots are drawn first (OR-43), and a drawn T2 Intelligence counts too
+            ("+(43-50) to Intelligence", "T2", ()),
             ("(21-25)% chance to Avoid Elemental Ailments", "crafted", ()),
         ],
-        "from the Shrieking essence",
+        None,  # the finished boots name no essence: their Intelligence is T2 by the essence or by the draw (#656)
     ),
     "R11": (
         [("(68-100)% increased Evasion Rating", "T1 to T3", ()), ("+(130-144) to maximum Life", "T1", ()), ("+(31-35)% to Chaos Resistance", "T1", ("fractured",))],
@@ -312,6 +313,9 @@ def test_the_page_shows_the_owners_target_the_fracture_on_every_card_and_the_one
             assert fractured == [held], (row.title, fractured)
     last = section.rows[-1].after
     forced = [slot for slot in last.suffixes if slot.note.split(", ")[0].endswith("essence")]  # then what the item shows at its quality (#1696)
+    if essence is None:
+        assert forced == []
+        return
     assert [slot.note.split(", ")[0] for slot in forced] == [essence]
     lines = [line.text for row in section.rows for field in row.fields if field.label in ("Goal", "Tier chances") for line in field.lines]
     assert not any(text.startswith(forced[0].text.split(" · ")[0]) and " · T" in text for text in lines)  # no tier number for the essence's mod
