@@ -155,8 +155,9 @@ def worker_pages(pid: int | str, inherited: Sequence[tuple[int, int]]) -> tuple[
     parent of 1 GB and more, and every pool forked from a smaller one was charged a full copy all run long (fracturing beside 912 MB: 13 pools
     cut). By hand (`.claude/scratch/t2326/proto/split.py`, a 255 MB parent of tuples): a worker that reads them copies 162 MB, all in its
     inherited mappings; one that builds 190 MB of its own holds 1 MB there and 191 MB in new ones (the kernel does not merge a forked process's
-    new mapping with an inherited one). A mapping that overlaps one inherited is counted as inherited: what a worker makes in an inherited
-    mapping's free room (its allocator reuses free room first) is counted as copied, which charges more, never less."""
+    new mapping with an inherited one). A mapping that overlaps those inherited counts as copied at most the size of the overlap, the rest made
+    (a heap the allocator grew in place); what a worker makes in an inherited mapping's free room (its allocator reuses free room first) is
+    counted as copied, which charges more, never less."""
     starts = [low for low, _ in inherited]
     copied = made = 0
     here: tuple[int, int] | None = None
@@ -166,11 +167,16 @@ def worker_pages(pid: int | str, inherited: Sequence[tuple[int, int]]) -> tuple[
         nonlocal copied, made
         if here is None:
             return
-        at = bisect.bisect_right(starts, here[1] - 1) - 1
-        if at >= 0 and inherited[at][1] > here[0]:
-            copied += own
-        else:
-            made += own
+        # the bytes of this mapping inside the inherited ranges: a mapping inherited and grown in place since (the allocator's brk heap) holds
+        # at most that many copied, the rest it made (checker of #2326: 200 MB of medium blocks a worker made in the heap read as copied)
+        inside, at = 0, bisect.bisect_right(starts, here[0]) - 1
+        at = max(at, 0)
+        while at < len(inherited) and inherited[at][0] < here[1]:
+            inside += max(0, min(here[1], inherited[at][1]) - max(here[0], inherited[at][0]))
+            at += 1
+        part = min(own, inside // 1024)
+        copied += part
+        made += own - part
 
     try:
         with open(os.path.join(os.sep, "proc", str(pid), "smaps"), encoding="utf-8") as handle:
@@ -257,7 +263,7 @@ def record_worker(kind: str, own: float, parent_mb: float, made: float = 0.0) ->
     of the run. Noted beside a parent of any size: the pages a worker made are noted in MB, not as a share of its parent (#2326; before, a parent
     under 1 GB noted nothing, since R24's worker held 90 MB beside 298 MB, and every pool forked beside one was charged a full copy)."""
     if parent_mb > 0.0 and own >= 0.0:
-        made = min(max(made, 0.0), own)
+        made = max(min(max(made, 0.0), own), own - parent_mb)  # (a worker copies at most its parent: what it holds past that, it made)
         for key in (kind, None):
             share, beside, most = _shares.get(key, (0.0, 0.0, 0.0))
             _shares[key] = (max(share, (own - made) / parent_mb), max(beside, parent_mb), max(most, made))

@@ -140,3 +140,39 @@ def test_on_this_machine_a_worker_s_pages_are_split_into_copied_and_made():
     assert made >= 60.0, parallel._shares[kind]  # what the factory built is counted made, not as a share of the parent
     assert 0.0 < copied * beside < 2.0 * parent, parallel._shares[kind]
     assert parallel._shares[None] == parallel._shares[kind]  # and noted for the run too
+
+
+def test_a_worker_copies_at_most_its_parent_what_it_holds_past_that_it_made():
+    # checker of #2326: 200 MB noted as copied beside a 100 MB parent read as a share of 2, charged 3 parents beside any parent
+    parallel.record_worker("k", 200.0, 100.0)
+    assert parallel._shares["k"] == (1.0, 100.0, 100.0)
+
+
+def _smaps(tmp_path, monkeypatch, text: str) -> None:
+    (tmp_path / "proc" / "7").mkdir(parents=True)
+    (tmp_path / "proc" / "7" / "smaps").write_text(text)
+    real = parallel.os.path.join
+    monkeypatch.setattr(parallel.os.path, "join", lambda *parts: real(str(tmp_path), *parts[1:]) if parts[:2] == (parallel.os.sep, "proc") else real(*parts))
+
+
+def _vma(low: int, high: int, clean: int, dirty: int, name: str = "") -> str:
+    return f"{low:x}-{high:x} rw-p 00000000 00:00 0 {name}\nRss: {clean + dirty} kB\nPrivate_Clean: {clean} kB\nPrivate_Dirty: {dirty} kB\n"
+
+
+def test_worker_pages_splits_inherited_grown_and_new_mappings(tmp_path, monkeypatch):
+    mb = 2**20
+    inherited = [(0x1000_0000, 0x1000_0000 + 100 * mb), (0x3000_0000, 0x3000_0000 + 50 * mb)]
+    _smaps(tmp_path, monkeypatch, "".join([
+        _vma(0x1000_0000, 0x1000_0000 + 300 * mb, 0, 250 * 1024, "[heap]"),  # inherited 100 MB, grown in place to 300: 250 MB private
+        _vma(0x3000_0000, 0x3000_0000 + 50 * mb, 1024, 9 * 1024),  # inherited, 10 MB copied
+        _vma(0x3000_0000 + 50 * mb, 0x3000_0000 + 90 * mb, 0, 40 * 1024),  # adjacent to an inherited one, new: made
+        _vma(0x5000_0000, 0x5000_0000 + 20 * mb, 0, 20 * 1024),  # new: made
+    ]))
+    copied, made = parallel.worker_pages(7, inherited)
+    assert (copied, made) == (110.0, 150.0 + 40.0 + 20.0)
+
+
+def test_worker_pages_reads_nothing_from_an_empty_smaps_and_none_from_a_missing_one(tmp_path, monkeypatch):
+    _smaps(tmp_path, monkeypatch, "")
+    assert parallel.worker_pages(7, []) == (0.0, 0.0)
+    assert parallel.worker_pages(8, []) is None  # no such file
