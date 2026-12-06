@@ -31,6 +31,7 @@ from ._plan_file import PlanFileError, load_plan
 from ._reference_guide import reference_beside, reference_guide
 from ._report import build_report
 from ._route import RouteError, evaluate_route, load_route, route_actions
+from ._recipe_text import RECKON
 from ._route_recipe import page_recipe
 from ._route_view import judged_on, write_route_page
 
@@ -76,7 +77,7 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
         recorded = reference_guide(game, saved.target) if route is None and beside is None else None
         search = args.search_recipe or args.recipe_seconds is not None  # a time budget named asks for the search
         recipe = page_recipe(saved, game, draft, search=search, seconds=args.recipe_seconds, memory_mb=_memory_mb(config) if search or draft is not None else None,
-                             draft_name=Path(args.recipe).name if args.recipe else "")
+                             draft_name=Path(args.recipe).name if args.recipe else "", beside=beside if route is None else RECKON)
         page = write_route_page(
             out, report, game, route=route, given=given, given_on=judged, buy_spec=spec, cache_dir=config.cache_dir,
             guide=recorded, guide_recorded=recorded is not None, beside=beside, recipe=recipe,

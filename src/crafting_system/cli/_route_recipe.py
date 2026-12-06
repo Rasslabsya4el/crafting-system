@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from html import escape
 
 from ..planner import NoShortRecipe, RecipeDraft, RecipeRefused, ShortRecipe, held_recipe, proof_words, recipe_beside
-from ._recipe_text import STOCK_HEAD, no_recipe_text, other_mods_words, recipe_guide, recipe_text
+from ._recipe_text import RECKON, STOCK_HEAD, no_recipe_text, other_mods_words, recipe_guide, recipe_text
 
 RECIPE_TITLE = "Short recipe"
 NO_RECIPE_TITLE = "No short recipe for this item"
@@ -166,13 +166,14 @@ def with_start_row(view: RecipeView, section) -> RecipeView:
 
 
 def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *, search: bool = False, seconds: float | None = None,
-                memory_mb: float | None = None, draft_name: str = "") -> RecipeView:
+                memory_mb: float | None = None, draft_name: str = "", beside=RECKON) -> RecipeView:
     """The short recipe of the saved plan, worded for the page with the guide's route of a reference craft and the plan's proof sentence as
     the `recipe` command says them. By default it is the recipe the plan holds, searched in the run that made the plan (`held_recipe`,
     #2261): nothing is searched here, and a plan that holds none gets the planner's sentence. `search` asks the planner to search again
     (`recipe_beside`, within `seconds` and `memory_mb`); `draft` routes the recipe as a draft says (or is the refusal of a draft file that
     could not be read as one). `saved` is a loaded plan file (its plan and target); `draft_name` the name of the file a person gave the
-    draft in (the page then says the routing is that file's)."""
+    draft in (the page then says the routing is that file's); `beside` the guide the page already priced (`reference_beside`), so the
+    recipe's comparison with the guide does not price it again."""
     drafted_by = (draft_name or "a draft") if draft is not None else ""
     plan = saved.plan
     plan_mean = float(plan.craft_mean + plan.start_price.chaos)
@@ -187,7 +188,7 @@ def page_recipe(saved, game, draft: RecipeDraft | RecipeRefused | None = None, *
         recipe = NoShortRecipe(f"the draft breaks a rule of the short recipe: {refused.words}", plan_mean, refused.rule)
     if isinstance(recipe, NoShortRecipe):
         return recipe_view(recipe, drafted_by=drafted_by)
-    guide = recipe_guide(recipe, saved, game)
+    guide = recipe_guide(recipe, saved, game, beside)
     try:  # the plan's proof sentence as the page says it (OR-59)
         proof = proof_words(plan, guide.cost if guide is not None else None, recorded=bool(guide is not None and guide.recorded)).sentence
     except (AttributeError, KeyError, TypeError):  # a plan saved by older code whose search record lacks a field: the recipe stands without it

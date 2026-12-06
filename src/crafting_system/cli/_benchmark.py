@@ -39,7 +39,7 @@ from crafting_system.prices.price_file import OVERRIDES_FILE_NAME
 from crafting_system.risk import Estimate
 from crafting_system.solver import ConvergenceError
 from crafting_system.targets import KOfN, Requirement, StartKind, Target, load_target, start_price_key
-from crafting_system.planner import BUDGET_SECONDS, PackedPolicy, Plan, PlanError, PlanSettings, UnusablePlan, default_offers, guide_plan, made_start, plan_target
+from crafting_system.planner import BUDGET_SECONDS, NoShortRecipe, PackedPolicy, Plan, PlanError, PlanSettings, UnusablePlan, default_offers, guide_plan, made_start, plan_target
 
 from ._benchmark_divergence import divergence_lines, divergences_of, first_divergence_of, mean_ratio, review_lines, review_of
 from ._benchmark_verdicts import COMPLETED, GUIDE, Reviewing, text_hash, verdict_of
@@ -503,6 +503,7 @@ def run_route(
         "guide_judged_on": None,
         "unusable": None,
         "methods": None,
+        "recipe": None,
     }
     timings: dict[str, float | None] = {"solver": None, "risk_evaluate": None, "route_evaluate": None}
     loaded: PriceFile | None = None
@@ -535,8 +536,12 @@ def run_route(
         methods = named_methods(root, bench)  # a reference that names its methods is planned with them only, with or without the net (#2090)
         entry["methods"] = None if methods is None else list(methods)
         recipes = config.recipe_starts if site else bench.start is not None
-        settings = PlanSettings(recipe_starts=recipes, judges_route=judged, route_actions=named, budget=budget, methods=methods)
+        # the site's plan carries its short recipe as a user's run searches it (`recipe_time_share`, #2261, #2196, OR-62): the page drawn
+        # from the plan opens with it; a plan with no net (the guided one, no user's) searches none
+        share = config.recipe_time_share if site else None
+        settings = PlanSettings(recipe_starts=recipes, judges_route=judged, route_actions=named, budget=budget, methods=methods, recipe_share=share)
         plan = plan_target(data, target, loaded, settings)  # a route with no start entry plans from the target's own item
+        entry["recipe"] = recipe_entry(getattr(plan, "recipe", None))
         entry["start"] = _start_entry(plan, data, bench.start)
         shift = plan.start_price.chaos
         risk = plan.risk
@@ -650,6 +655,24 @@ def _judge_guide(
         )
         timings["completed_route_evaluate"] = again.seconds
         entry["solver_not_dearer_than_completed"] = _not_dearer(solver, entry["completed_route"]["mean"])
+
+
+def recipe_entry(recipe) -> dict | None:
+    """The short recipe the plan holds (`Plan.recipe`, #2196) as the benchmark records it: found or not, its steps, its price beside the full
+    plan's (the price of simplicity, OR-62) or why there is none, in the planner's words; None where none was searched."""
+    if recipe is None:
+        return None
+    if isinstance(recipe, NoShortRecipe):
+        return {"found": False, "reason": recipe.reason, "plan_mean": recipe.plan_mean, "steps": None, "mean": None, "over_plan": recipe.over_plan}
+    over = recipe.mean / recipe.plan_mean - 1.0 if recipe.plan_mean > 0 else None
+    return {"found": True, "reason": None, "plan_mean": recipe.plan_mean, "steps": len(recipe.steps), "mean": recipe.mean, "over_plan": over}
+
+
+def _recipe_summary(recipe: dict) -> str:
+    if not recipe["found"]:
+        return f"  short recipe none: {recipe['reason']}"
+    over = "" if recipe["over_plan"] is None else f", {percent(recipe['over_plan'])} over the full plan's {money(recipe['plan_mean'])} Chaos"
+    return f"  short recipe {recipe['steps']} step(s), mean {money(recipe['mean'])} Chaos{over}"
 
 
 def _record(plan: Plan, mean: float | None, shift: float, methods: Sequence[str] | None = None) -> dict:
@@ -910,6 +933,8 @@ def render_summary(document: dict) -> str:
             lines.append(f"  published odds {odds['published']} ({odds['on']}): computed {odds['computed']}, {verdict}")
         if entry.get("interval") is not None:
             lines.extend(_interval_summary(entry["interval"]))
+        if entry.get("recipe") is not None:
+            lines.append(_recipe_summary(entry["recipe"]))
         if entry["solver_not_dearer"] is not None:
             lines.append("  solver not dearer than the guide: " + ("yes" if entry["solver_not_dearer"] else "NO"))
         if entry["solver_not_dearer_than_completed"] is not None:

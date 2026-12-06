@@ -332,6 +332,9 @@ def _route(section: Node) -> Route:
     return Route(section.attrs.get("id", ""), heading, goal, leaves, leaves_heading, target, tuple(steps), top)
 
 
+RECIPE_SECTION = "recipe"
+
+
 def read_page(html: str) -> Page:
     """The page a reader sees, from the text of a rendered `.html` file.
 
@@ -340,7 +343,9 @@ def read_page(html: str) -> Page:
     root = parse_tree(html)
     title = next((_squash(el.text()) for el in root.walk() if el.tag == "title"), "")
     body = next((el for el in root.walk() if el.tag == "body"), root)
-    routes = tuple(_route(section) for section in root.walk() if section.tag == "section")
+    # the short recipe's block above the full plan (`<section id="recipe">`, #2094, #2196) is the recipe command's text, not a route of the
+    # plan: its steps are judged by the recipe's own tests (`tests/test_page_recipe_2094.py`), the route sections here
+    routes = tuple(_route(section) for section in root.walk() if section.tag == "section" and section.attrs.get("id") != RECIPE_SECTION)
     if not any(route.steps for route in routes):
         raise PageUnreadable(f"the lint read {len(routes)} route(s) and no step from a page of {len(html)} characters")
     return Page(title, routes, _squash(body.text()))
