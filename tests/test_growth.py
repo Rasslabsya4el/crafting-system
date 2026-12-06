@@ -413,8 +413,11 @@ def test_with_no_plan_in_hand_the_roles_are_read_at_the_start_and_the_support_is
     )
     grower = Grower(table, ())
     grower.ran((0,), None, False)
+    positions, why = grower.next()  # its roles in pieces (#2259): the first adders, then the protector of B alone
+    assert _names(table, positions) == {"reroll A", "add A", "add B"} and why.startswith("no plan yet")
+    grower.ran(positions, None, False)
     positions, why = grower.next()
-    assert _names(table, positions) == {"reroll A", "add A", "add B", "fracture"} and why.startswith("no plan yet")
+    assert _names(table, positions) == {"reroll A", "fracture"} and why.endswith("the protector fracture")
     grower.ran(positions, None, False)
     assert grower.next() is None  # the same reading names nothing new: the growth ends
     view = {_State("s", (Status.ABSENT, Status.ABSENT)): Action("add A", 2.0, (Outcome(_State("g", (Status.PASSING, Status.PASSING)), 1),))}
@@ -735,9 +738,11 @@ def test_a_lock_group_that_improves_the_plan_lets_the_usual_roles_read_the_new_p
     grower, plan = _lock_grower(table, under_suffix_only=True)
     # no reroll is ranked under the prefix lock: the prefix lock is not named; the beast puts the suffix lock back, so it stays
     assert _names(table, table.lock_roles({A, B}, frozenset({RARE}), frozenset())) == {"lock suffixes", "beast lock", "chaos"}
-    positions, _why = grower.next()
-    grower.ran(positions, plan, False)
     positions, why = grower.next()
+    while not grower.lock_round:  # the usual roles' pieces first (#2259): the first adders, then the further ones
+        assert why.startswith("the plan's dearest step not yet read, spam")
+        grower.ran(positions, plan, False)
+        positions, why = grower.next()
     assert why.startswith("the lock group") and grower.lock_round
     start, goal = _State("start", (Status.ABSENT, Status.ABSENT), RARE), _State("goal", (Status.PASSING, Status.PASSING), RARE)
     view = {start: Action("chaos", 1.0, (Outcome(goal, 1), Outcome(start, 99)))}  # the new plan: chaos under the lock
@@ -829,10 +834,13 @@ def test_the_lock_group_names_the_adders_ranked_where_the_step_acts_and_the_usua
     assert _names(table, table.step_adders({A, B}, frozenset({RARE}), frozenset({exalt}))) == {"elder exalt A", "dear exalt A"}
     grower = Grower(table, ())
     grower.ran((0,), plan, True)
-    positions, why = grower.next()  # the usual round: the adders at any shape, 5 and 10 per A on the magic item; no adder of the rare
-    assert why.startswith("the plan's dearest step not yet read, spam") and not grower.lock_round
-    assert {"aug A", "regal A"} <= _names(table, positions) and not _names(table, positions) & {"exalt A", "elder exalt A", "dear exalt A"}
-    grower.ran(positions, plan, False)
+    # the usual rounds: the adders at any shape, 5 and 10 per A on the magic item, the cheapest first and the next in a round of its own
+    # (#2259); no adder of the rare
+    for adder in ("aug A", "regal A"):
+        positions, why = grower.next()
+        assert why.startswith("the plan's dearest step not yet read, spam") and not grower.lock_round
+        assert adder in _names(table, positions) and not _names(table, positions) & {"exalt A", "elder exalt A", "dear exalt A"}
+        grower.ran(positions, plan, False)
     positions, why = grower.next()  # the lock group: the suffix lock, its relocker and its reroll, the cleaner, and the two adders of the rare
     assert why.startswith("the lock group of the plan's dearest step not yet read, spam") and grower.lock_round
     assert _names(table, positions) == {"spam", "lock suffixes", "beast lock", "chaos", "annul", "exalt A", "elder exalt A"}
