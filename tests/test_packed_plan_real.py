@@ -5,7 +5,7 @@ relative". R13, R12, R10 and R05 are checked here, each planned twice on the rea
 `solver="object"` (the production plan: bound pruning, the object solver) and `solver="packed"` (every offer after the twins
 are merged, walked into arrays, merged exactly, solved by policy iteration, certified). R08 takes minutes per plan and is
 cross-checked in a heavy run (`.github/scripts/packed_routes.py check --route r08`, result in the pull request).
-R04, R14 and S02 are in `test_packed_heavy.py`.
+S02 is in `test_packed_heavy.py` (R14 dropped in #1635, R04 in #2262: #2299).
 
 These tests need the cached dump and skip cleanly without it.
 

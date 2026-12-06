@@ -1,13 +1,15 @@
-"""R04 and S02 end to end through `make_plan` on the packed solver (ticket #374, ADR-0063 point 1). R14 was here too until #1635: the
+"""S02 end to end through `make_plan` on the packed solver (ticket #374, ADR-0063 point 1). R14 was here too until #1635: the
 walk is retired and no longer ends on R14 in an hour (#1608), so its packed record was dropped; R14's opening is checked by
-`tests/test_cli_r04_r14_heavy.py`.
+`tests/test_cli_r04_r14_heavy.py`. R04 was here until #2262: its start price moved (the quiver read on 2026-11-10 is on the
+week-one scale) and the retired walk no longer re-records it within a 16 GB memory scope (#2299: 16.7 GB resident when killed), so
+its record was dropped the same way; R04 is planned through the planner's entry by `tests/test_cli_r04_r14_heavy.py`.
 
 "Done when: R04, R14 and S02 give their exact value through the planner." The graphs are R04's 177,242 states and 535.9 M
 transitions, R14's 816,153 states and S02's 106,002 states and 76.6 billion transitions (ticket #312): minutes to half an
 hour and gigabytes each. They are therefore run by a heavy run, not by a CI shard:
 
     python .github/scripts/heavy_dispatch.py run --ref BRANCH --runners 1 --timeout-minutes 60 \
-        --command 'CRAFTING_HEAVY=1 uv run --no-sync pytest -q -p no:cacheprovider tests/test_packed_heavy.py -k R04'
+        --command 'CRAFTING_HEAVY=1 uv run --no-sync pytest -q -p no:cacheprovider tests/test_packed_heavy.py -k S02'
 
 The exact values are a function of the main they were taken on (the chances of the Exalted Orb and the essences moved
 between two snapshots in #312), so the goldens in `tests/golden/packed_values.json` carry the commit of that main; when
@@ -48,12 +50,12 @@ def golden() -> dict:
 def test_the_golden_values_file_names_the_main_it_was_taken_on():
     found = golden()
 
-    assert found["main"] and set(found["routes"]) == {"R04", "S02"}  # R14 dropped (#1635): the retired walk no longer ends on it
+    assert found["main"] and set(found["routes"]) == {"S02"}  # R14 dropped (#1635), R04 dropped (#2262, #2299): the retired walk no longer ends on them
     for row in found["routes"].values():
         assert row["mean_remaining"] > 0 and row["states"] > 0 and row["error_bound"] < 1e-6
 
 
-@pytest.fixture(scope="module", params=["R04", "S02"])  # R14 has no packed record since #1635
+@pytest.fixture(scope="module", params=["S02"])  # R14 has no packed record since #1635, R04 none since #2262 (#2299)
 def planned(request):
     """(route id, plan) of one heavy route, planned once by `make_plan` on the packed solver by name (`auto` is the envelope search since #535, which walks less)."""
     data = real_game_data()
