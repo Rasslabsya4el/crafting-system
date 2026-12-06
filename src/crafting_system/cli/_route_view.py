@@ -1860,9 +1860,14 @@ class _View:
         counted = sorted({(side, counts[state][side]) for state in left for side in ("prefix", "suffix")})
         counted = [(side, n) for side, n in counted if len({counts[state][side] for state in left}) > 1]
         picks = []  # (the companion held with it or None, side, family type or None for the companion alone, place, items)
+        named = 0  # the rows the picks read as so far
         while len({state_to[state] for state in left}) > 1:
             best = None
-            features = sorted(set().union(*(held[state] for state in left)))
+            holding: dict[tuple[str, str], list] = {}  # each unwanted mod -> the items left that hold it, in the order of `left`
+            for state in left:
+                for feature in held[state]:
+                    holding.setdefault(feature, []).append(state)
+            features = sorted(holding)
             levels = [  # one mod alone first, then a count alone, then with a count, a wanted mod held, another unwanted mod held
                 [(None, feature) for feature in features],
                 [(("count", side, n), None) for side, n in counted],
@@ -1875,9 +1880,10 @@ class _View:
                 # largest such union is the pick (R06: Mana and Energy Shield, each alone, read as two rows split by another between)
                 unions: dict[tuple, tuple[set, list]] = {}
                 for leaf, feature in level:
+                    # only the items that hold the mod are read for it, not every item left for every mod (#2226)
                     takers = [
-                        state for state in left
-                        if (feature is None or feature in held[state]) and self._companion_holds(leaf, state, held, wanted, counts)
+                        state for state in (left if feature is None else holding[feature])
+                        if self._companion_holds(leaf, state, held, wanted, counts)
                     ]
                     places = {state_to[state] for state in takers}
                     if not takers or len(places) != 1 or len(takers) == len(left):
@@ -1895,8 +1901,13 @@ class _View:
             if best is None:
                 return None
             leaf, side, kinds, takers, to = best
+            if not (picks and kinds and picks[-1][:2] == (leaf, side) and picks[-1][3] == to and picks[-1][2]):
+                named += 1  # a pick that reads as a row of its own (the join below): past `most` of them the answer is None (#2226)
+                if named > most:
+                    return None
             picks.append((leaf, side, kinds, to, takers))
-            left = [state for state in left if state not in takers]
+            gone = set(takers)  # by hash, not a scan of the list per item: a list of thousands of items took minutes (#2226)
+            left = [state for state in left if state not in gone]
         rows = []
         for leaf, side, kinds, to, takers in picks:  # consecutive picks of one side and one place read as one row: "... that is A or B"
             if rows and kinds and rows[-1][0] == leaf and rows[-1][1] == side and rows[-1][3] == to and rows[-1][2]:
