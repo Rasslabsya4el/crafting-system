@@ -136,7 +136,7 @@ def test_on_this_machine_a_pool_under_a_net_notes_what_its_workers_held_of_their
             kind = pool.kind
     share, why = parallel.worker_share(kind)
     assert why != "no worker of this run measured yet: a full copy"
-    assert 0.0 < parallel._shares[kind][0] < 2.0, (parallel._shares[kind], parent)
+    assert all(0.0 < copied < 2.0 for copied, _ in parallel._shares[kind].values()), (parallel._shares[kind], parent)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory is read from /proc")

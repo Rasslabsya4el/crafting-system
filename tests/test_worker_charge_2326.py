@@ -136,7 +136,7 @@ def test_on_this_machine_a_worker_s_pages_are_split_into_copied_and_made():
         with WorkerPool(builds, (rows,), workers=2) as pool:
             assert pool.map(walks_and_keeps, [0, 1], chunk=1) == [sum(range(800_000)) + piece for piece in range(2)]
             kind = pool.kind
-    copied, beside, made = parallel._shares[kind]
+    ((beside, (copied, made)),) = parallel._shares[kind].items()
     assert made >= 60.0, parallel._shares[kind]  # what the factory built is counted made, not as a share of the parent
     assert 0.0 < copied * beside < 2.0 * parent, parallel._shares[kind]
     assert parallel._shares[None] == parallel._shares[kind]  # and noted for the run too
@@ -145,7 +145,26 @@ def test_on_this_machine_a_worker_s_pages_are_split_into_copied_and_made():
 def test_a_worker_copies_at_most_its_parent_what_it_holds_past_that_it_made():
     # checker of #2326: 200 MB noted as copied beside a 100 MB parent read as a share of 2, charged 3 parents beside any parent
     parallel.record_worker("k", 200.0, 100.0)
-    assert parallel._shares["k"] == (1.0, 100.0, 100.0)
+    assert parallel._shares["k"] == {100.0: (1.0, 100.0)}
+
+
+def test_once_a_measure_vouches_for_the_parent_a_share_copied_beside_a_small_one_is_not_charged(monkeypatch):
+    # annul on the first head of this branch: its workers' first pages beside 253 MB (the interpreter's, about 90 MB) read 35% copied, and a
+    # later kind beside 1,811 MB was charged 1.5 x 35% + 34 MB made: 992 MB, 4 of 6, in 14 pools, while its workers beside 1.8 GB copied a few MB
+    parallel.record_worker("pools", 90.0 + 34.0, 253.0, made=34.0)
+    _memory(monkeypatch, held=1_792.0, own=1_811.0)
+    with parallel.memory_net(NET):
+        assert parallel.fork_room(6, "pools") == 4  # no measure vouches for 1,811 MB: the largest share, as before (992 MB a worker)
+        assert parallel.worker_share("pools", 1_811.0)[0] == pytest.approx(1.5 * (90.0 / 253.0 + 34.0 / 1_811.0))
+    parallel.record_worker("pools", 8.0, 1_800.0)  # the same kind measured beside 1.8 GB: 8 MB copied
+    with parallel.memory_net(NET):
+        assert parallel.worker_share("pools", 1_811.0) == (
+            parallel.LEAST_SHARE, "the least charge (the most a worker of this kind copied at once was 0%, and 34 MB it made)"
+        )
+        assert parallel.fork_room(6, "pools") == 6
+    # and a measure beside a larger parent vouches for a smaller one: R14's 0.34 beside 5,300 MB is charged beside 2,000 MB
+    parallel.record_worker("search", 1_800.0, 5_300.0)
+    assert parallel.worker_share("search", 2_000.0)[0] == pytest.approx(1.5 * 1_800.0 / 5_300.0)
 
 
 def _smaps(tmp_path, monkeypatch, text: str) -> None:
