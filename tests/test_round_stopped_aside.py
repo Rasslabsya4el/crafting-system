@@ -75,12 +75,13 @@ def test_when_the_last_round_does_not_close_the_stopped_round_stays_open_and_is_
     assert "held_again" not in stopped.document()
     assert not _rounds.all_closed(widened.records)
     line = _rounds.round_line(2, stopped)
-    assert line.endswith("(with the methods of the rounds before it; the rounds after it did not hold them)")
+    assert line.endswith("(with the methods carried from the rounds before it, not those of a round set aside; the rounds after it did not hold them)")
 
 
-def test_a_stopped_round_that_lowered_the_plan_is_not_set_aside_and_no_last_round_is_due():
-    # its plan of 6 is cheaper than the 10 in hand: kept, and the round is neither set aside nor in the base, as before #1500, so the proof
-    # over every method stays out of reach (`_all_ended`)
+def test_a_stopped_round_that_lowered_the_plan_is_set_aside_and_the_last_round_holds_it_again():
+    # its plan of 6 is cheaper than the 10 in hand: kept, and the round is set aside as one stopped without lowering it (#2336; before, it was
+    # neither set aside nor in the base, and no last round was ever due): the round of every offer holds it again, is beaten by the plan of 6
+    # and closes, so the plan is proved over every method
     search, seen = _world(None, stopped_plan=SimpleNamespace(search=SimpleNamespace(lower=2.0, touched=None), mean_remaining=6.0))
     widened = _rounds.widen(
         GROUPS, tuple(range(len(GROUPS))), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
@@ -88,9 +89,9 @@ def test_a_stopped_round_that_lowered_the_plan_is_not_set_aside_and_no_last_roun
         clock_now=lambda: 0.0,
     )  # fmt: skip
     assert widened.plan.mean_remaining == 6.0
-    assert (0, 1, 2) not in seen
-    assert widened.records[1].carried and not widened.records[1].closed
-    assert not _rounds.all_closed(widened.records)
+    assert seen == [(0,), (0, 1), (0, 2), (0, 1, 2)]
+    assert widened.records[1].held_again and widened.records[1].closed
+    assert _rounds.all_closed(widened.records)
 
 
 def test_a_stopped_round_with_no_plan_in_hand_still_keeps_the_last_round_from_being_due():
