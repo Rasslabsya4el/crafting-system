@@ -11,6 +11,8 @@ round shares the time and the queue ends with time left.
 
 from types import SimpleNamespace
 
+import pytest
+
 from crafting_system.planner import _rounds
 
 LEFT = 600.0
@@ -69,6 +71,9 @@ def test_a_round_its_share_cut_runs_again_in_the_time_left_and_its_cheaper_plan_
     assert rerun.status == _rounds.CLOSED and rerun.kinds == ("g1",) and not rerun.carried and not rerun.closed
     assert "its round 2 ran again in the time the run had left after its last round" in rerun.reason
     assert "it ran again in the time left, as round 5" in widened.records[1].reason
+    assert rerun.rerun == 1 and rerun.document()["rerun_of_round"] == 2 and "rerun_of_round" not in widened.records[1].document()
+    assert _rounds.round_line(5, rerun).endswith("(with the methods round 2 held)")
+    assert not _rounds.cut_by_share(rerun)  # a round runs again once
     assert calls[-1].upper == 10.0 and calls[-1].held and calls[-1].searches == 1  # cut against the plan in hand; the time left is its own
     assert not _rounds.all_closed(widened.records)  # a rerun proves its own offers only: nothing is said proved over every method
 
@@ -120,11 +125,18 @@ def test_nothing_runs_again_with_no_time_net_or_no_time_left():
     assert [record.status for record in widened.records].count(_rounds.UNTRIED) == 0  # a rerun not reached is no round of its own
 
 
-def test_a_round_the_memory_net_stopped_is_not_run_again():
-    words = "the search stopped at the memory limit of 6,144 MB (6,200 MB held)"
+@pytest.mark.parametrize("words", [
+    "the search stopped at the memory limit of 6,144 MB (6,200 MB held)",  # `budget.Binding.words`
+    "the process held 10,000 MB, the limit is 5,000 MB",  # `_envelope.Search._memory_words`
+    "the process held 1,000 MB and the pricing of the plan after the stop takes about 1 MB more, the limit is 1,001 MB",
+    "this process and its workers held 7,000 MB, the limit is 6,144 MB; the workers were stopped",  # `parallel`'s workers' net
+    "the search stopped at the time limit of 150 s; the bound's build it cut with was stopped too: the process held 9 MB, the limit is 8 MB",
+])
+def test_a_round_the_memory_net_stopped_is_not_run_again(words):
     groups, count, search, seen, _ = _world(lambda call: _plan(6.0), stop_words=words)
-    _widen(groups, count, search)
-    assert (0, 1) not in seen[2:]
+    widened = _widen(groups, count, search)
+    assert seen == [(0,), (0, 1), (0, 2), (0, 1, 2)] and widened.plan.mean_remaining == 10.0
+    assert not _rounds.cut_by_share(widened.records[1])
 
 
 def test_a_round_stopped_after_lowering_the_plan_runs_again():

@@ -128,6 +128,7 @@ from __future__ import annotations
 
 import gc
 import math
+import re
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -239,6 +240,8 @@ class RoundRecord:
     # a round its share stopped, set aside, whose stated lower figure reaches the certified upper figure of the plan the run ended with (#1559):
     # its status is then beaten, as a round beaten when it ran, and it is no more closed than one (it stays set aside, `closed`)
     beaten_later: bool = False
+    # the place (from 0) of the round this one ran again in the time the run had left once its queue ended (#2298): it held that round's offers
+    rerun: int | None = None
 
     @property
     def closed(self) -> bool:
@@ -253,6 +256,7 @@ class RoundRecord:
             "plan_cost_without_start": self.upper, "seconds": round(self.seconds, 3), "within": self.within, "features": list(self.features),
             "carried": self.carried, **({} if self.states is None else {"states": self.states}), **({} if self.growth is None else {"growth": self.growth}),
             **({"held_again": True} if self.held_again else {}), **({"beaten_later": True} if self.beaten_later else {}),
+            **({} if self.rerun is None else {"rerun_of_round": self.rerun + 1}),
         }  # fmt: skip
 
 
@@ -617,7 +621,7 @@ def widen(
             # a rerun (#2298): its plan was kept above only when cheaper; it changes no base, sets nothing aside and adds no round. No round
             # after it holds its offers, so it is named set aside, as the round it ran again
             said = f"its round {again_of + 1} ran again in the time the run had left after its last round"
-            records[place] = replace(records[place], carried=False, reason=f"{reason}; {said}" if reason else said)
+            records[place] = replace(records[place], carried=False, rerun=again_of, reason=f"{reason}; {said}" if reason else said)
             records[again_of] = replace(records[again_of], reason=records[again_of].reason + f"; it ran again in the time left, as round {place + 1}")
             plan = None
             gc.collect()
@@ -698,8 +702,14 @@ def widen(
 def cut_by_share(record: RoundRecord) -> bool:
     """Whether a round of the queue was cut by its share of the run's time (or states) before it finished (#2298): stopped, not by the memory
     net (a rerun would meet it again), not a round with no plan in hand that gave way on a bound not complete (it has its own rerun, #1268),
-    and not closed since by the last round that held it again with every offer (#1500)."""
-    return record.status == STOPPED and record.growth is None and not record.closed and not record.reason.startswith(YIELDED) and "memory limit" not in record.reason
+    and not closed since by the last round that held it again with every offer (#1500). The memory net is the only net counted in MB, and every
+    words of its stop name them (`budget.Binding.words`, `_envelope.Search._memory_words`, `parallel`'s workers' net); a stop of the time or the
+    states never does, so a reason that names MB, its build's stop included (`_plan.round_end`), is the memory net's."""
+    return (record.status == STOPPED and record.growth is None and record.rerun is None and not record.closed and not record.reason.startswith(YIELDED)
+            and _MEGABYTES.search(record.reason) is None)  # fmt: skip
+
+
+_MEGABYTES = re.compile(r"\bMB\b")
 
 
 def rerun_order(places: Sequence[int], records: Sequence[RoundRecord], upper: float | None, gap: float = 0.0) -> list[int]:
@@ -910,6 +920,8 @@ def group_name(record: RoundRecord) -> str:
 def round_line(n: int, record: RoundRecord) -> str:
     """One round as the answer says it."""
     line = _round_line(n, record)
+    if record.rerun is not None:  # (#2298) it held the offers of the round it ran again, and no round came after it
+        return line + f" (with the methods round {record.rerun + 1} held)"
     return line if record.carried else line + " (with the methods of the rounds before it; the rounds after it did not hold them)"
 
 
