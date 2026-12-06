@@ -66,9 +66,9 @@ class ExaltedOrb(Action):
         return Adds(named=frozenset())
 
     def refusal_by_count(self, data: GameData, item: Item) -> str | None:
-        """The refusals of the orb that read no family: the rarity, a corruption, and a full item (no open prefix or suffix slot). None where
-        `outcomes` raises a model gap before them (a base or an influenced class the model does not cover), and for the refusal that no mod
-        of the pool is legal, which reads the families held."""
+        """The refusals of the orb that read no family: the rarity, a corruption, and a full item (no open prefix or suffix slot; `outcomes`
+        is asked there, since its pool is built first). None where `outcomes` raises a model gap before them (a base or an influenced class the
+        model does not cover), and for the refusal that no mod of the pool is legal, which reads the families held."""
         if item.rarity is not Rarity.RARE:
             return f"an Exalted Orb works on a rare item only, and this item is {item.rarity}"
         if item.corrupted:
@@ -80,7 +80,13 @@ class ExaltedOrb(Action):
             return None
         if any(item.free_slots(data, side) for side in Side):
             return None
-        return f"an Exalted Orb cannot add a mod: the {item.rarity} item has no open prefix or suffix slot"
+        try:  # the pool is built before the refusal of a full item, and may raise a model gap of its own (a candidate of several families)
+            self.outcomes(data, item)
+        except NotApplicableError:
+            return f"an Exalted Orb cannot add a mod: the {item.rarity} item has no open prefix or suffix slot"
+        except OutOfScopeError:
+            return None
+        return None  # never: a full item takes no Exalted Orb
 
     def outcomes(self, data: GameData, item: Item) -> Outcomes:
         """The outcomes of using the orb on `item`.

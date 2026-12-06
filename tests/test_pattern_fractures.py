@@ -266,13 +266,13 @@ def test_the_model_is_the_model_built_at_every_member_from_fewer_fracture_kernel
     assert new_kernels < old_kernels, (new_kernels, old_kernels)
 
 
-def wide_data():
+def wide_data(more: int = 8):
     """`pattern_data` with eight more junk prefixes and eight more junk suffixes, each a family type of its own weight: a key then has many
     members (every assignment of the junk types to its junk slots, `ALL`)."""
     base = pattern_data()
     mods = dict(base.mods)
     for side, template in (("Prefix", FIRE), ("Suffix", FIRE_RES)):
-        for n in range(8):
+        for n in range(more):
             name = f"FractureJunk{side}{n}"
             weight = (Weight("bow", 100 + 37 * n), Weight("default", 0))
             mods[name] = dataclasses.replace(BOW_DATA.mods[template], id=name, type=name, families=(name,), spawn_weights=weight)
@@ -307,12 +307,36 @@ def test_the_fracture_kernels_grow_with_the_distinct_picks_not_with_the_members(
         assert other == one
 
 
+def test_a_refusal_by_count_is_the_answer_of_every_member_of_the_key(talismans):
+    """Every key of the built model, every declaring action: where the first member is refused by count, `kernel_key` refuses each member."""
+    ab = abstraction()
+    start = ab.compress(build(pattern_data(), BOW, SIX))
+    model = build_pattern_model(ab, start, offers(), tags=True)
+    pattern = _pattern.Pattern(ab, True, list(ACTIONS.values()))
+    refused = taken = 0
+    for key in model.keys:
+        if not isinstance(key, _pattern.PatternKey):
+            continue
+        members = pattern.members(key, _pattern.Mode.ALL)
+        for action in ACTIONS.values():
+            if not members or not ab.refused_by_count(members[0], action):
+                taken += 1
+                continue
+            refused += 1
+            for member in members:
+                with pytest.raises(NotApplicableError):
+                    ab.kernel_key(member, action)
+    assert refused > 50 and taken > 50
+
+
 # --- with workers ----------------------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(not parallel.can_inherit(), reason="no fork here: the build runs in one process (OR-57)")
-@pytest.mark.parametrize("ids", STARTS[:2], ids=["six", "four"])
-def test_with_workers_the_model_is_the_model_of_one_process(talismans, monkeypatch, ids):
+@pytest.mark.parametrize(("ids", "wide"), [(STARTS[0], False), (STARTS[1], False), (STARTS[0], True)], ids=["six", "four", "wide"])
+def test_with_workers_the_model_is_the_model_of_one_process(talismans, monkeypatch, ids, wide):
+    """In the wide world many picks of a key lead to distinct ruined keys (each junk prefix fractured): the parent's index holds each of them,
+    as one process's does (the checker of #2343: a row sent by its key numbers alone named one)."""
     monkeypatch.setattr(_build_ahead, "ALWAYS", True)
     picked: list = []
     real = PatternBuilder._replay
@@ -324,13 +348,21 @@ def test_with_workers_the_model_is_the_model_of_one_process(talismans, monkeypat
 
     monkeypatch.setattr(PatternBuilder, "_replay", replay)
 
-    def made(workers: int):
-        ab = abstraction()
-        builder = PatternBuilder(ab, ab.compress(build(pattern_data(), BOW, ids)), tags=True, workers=workers)
-        return builder.extend(offers()), builder
+    data = wide_data(3) if wide else pattern_data()
+    names = ("chaos", "fracture") if wide else tuple(ACTIONS)
+
+    def made(workers: int, before: bool = False):
+        ab = Abstraction(data, THREE_PREFIXES, BOW, LEVEL, tuple(ACTIONS[name] for name in names), metamods=True)
+        builder = PatternBuilder(ab, ab.compress(build(data, BOW, ids)), tags=True, workers=workers, ruin=Ruin.of(ab, offers(names)))
+        with every_member() if before else contextlib.nullcontext():
+            return builder.extend(offers(names)), builder
 
     (alone, _), (ahead, builder) = made(1), made(3)
     same_model(alone, ahead)
+    if wide:
+        every, _ = made(3, before=True)
+        same_rows(every, ahead)
+        assert len(every.index) - len(every.keys) > 20  # the ruined keys, each an alias of the ruined state
     assert builder.ahead.taken > 0
     assert picked, "no row made from picks came from a worker"
 
