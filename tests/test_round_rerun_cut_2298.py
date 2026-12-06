@@ -64,32 +64,34 @@ def _world(rerun, first_lower=4.0, stop_words="the search stopped at the time li
 def test_a_round_its_share_cut_runs_again_in_the_time_left_and_its_cheaper_plan_is_the_answer():
     groups, count, search, seen, calls = _world(lambda call: _plan(6.0))
     widened = _widen(groups, count, search)
-    # the queue (base, g1 stopped, g2 beaten), the last round of every offer (stopped), then g1 again on the offers it held
-    assert seen == [(0,), (0, 1), (0, 2), (0, 1, 2), (0, 1)]
+    # the queue (base, g1 stopped, g2 beaten), the last round of every offer (stopped in its share), then g1 again on the offers it held, then
+    # the last round again (it holds the most offers, so it comes last)
+    assert seen == [(0,), (0, 1), (0, 2), (0, 1, 2), (0, 1), (0, 1, 2)]
     assert widened.plan.mean_remaining == 6.0
-    rerun = widened.records[-1]
+    rerun = widened.records[4]
     assert rerun.status == _rounds.CLOSED and rerun.kinds == ("g1",) and not rerun.carried and not rerun.closed
     assert "its round 2 ran again in the time the run had left after its last round" in rerun.reason
     assert "it ran again in the time left, as round 5" in widened.records[1].reason
     assert rerun.rerun == 1 and rerun.document()["rerun_of_round"] == 2 and "rerun_of_round" not in widened.records[1].document()
     assert _rounds.round_line(5, rerun).endswith("(with the methods round 2 held)")
     assert not _rounds.cut_by_share(rerun)  # a round runs again once
-    assert calls[-1].upper == 10.0 and calls[-1].held and calls[-1].searches == 1  # cut against the plan in hand; the time left is its own
+    assert calls[4].upper == 10.0 and calls[4].held and calls[4].searches == 2  # cut against the plan in hand; it shares the time left with the last round's rerun
+    assert calls[5].upper == 6.0 and calls[5].searches == 1  # the last round again, cut against the rerun's cheaper plan, with all that is left
     assert not _rounds.all_closed(widened.records)  # a rerun proves its own offers only: nothing is said proved over every method
 
 
 def test_a_rerun_never_makes_the_plan_dearer():
     groups, count, search, seen, _ = _world(lambda call: _plan(12.0))
     widened = _widen(groups, count, search)
-    assert seen[-1] == (0, 1) and widened.plan.mean_remaining == 10.0
-    assert widened.records[-1].upper == 12.0  # its own plan is stated; the answer keeps the cheaper plan in hand
+    assert seen[-2:] == [(0, 1), (0, 1, 2)] and widened.plan.mean_remaining == 10.0
+    assert widened.records[4].upper == 12.0  # its own plan is stated; the answer keeps the cheaper plan in hand
 
 
 def test_a_rerun_ends_at_once_when_its_lower_figure_cannot_beat_the_plan_in_hand():
     groups, count, search, seen, calls = _world(lambda call: (_ for _ in ()).throw(_rounds.Beaten(call.upper)))
     widened = _widen(groups, count, search)
-    assert seen[-1] == (0, 1) and calls[-1].upper == 10.0
-    assert widened.records[-1].status == _rounds.BEATEN and widened.plan.mean_remaining == 10.0
+    assert seen[-2:] == [(0, 1), (0, 1, 2)] and calls[4].upper == 10.0
+    assert widened.records[4].status == _rounds.BEATEN and widened.plan.mean_remaining == 10.0
 
 
 def test_a_cut_round_whose_stated_figure_already_reaches_the_plan_in_hand_is_not_run_again():
@@ -200,3 +202,96 @@ def test_rerun_order_skips_what_reaches_the_plan_within_the_gap_and_breaks_ties_
     assert _rounds.rerun_order(range(5), records, 10.0) == [4, 2, 1, 3, 0]  # no figure first among equals: nothing is known it cannot gain
     assert _rounds.rerun_order(range(5), records, 10.0, gap=0.01) == [4, 2, 1, 0]  # 9.95 reaches 10 within 1%
     assert _rounds.rerun_order(range(5), records, None) == [4, 2, 1, 3, 0]
+
+
+# The closing round (#1095) at the queue's end: one share of the time left with the reruns waiting behind it, not all of it (#2298)
+
+
+def _closing_world(cut: int, closing, reruns=lambda chosen, call: _plan(6.0)):
+    """The base gives 10; `cut` groups of one offer each are stopped by their share at 4 the first time (their reruns do what `reruns` does);
+    two more groups are beaten, so every round ended and the closing round of every offer is due. It does what `closing(call, nth)` does on
+    its `nth` run (from 1)."""
+    groups, count = _groups(*([1] * (cut + 2)))
+    every = tuple(range(count))
+    seen, calls, tries = [], [], {}
+
+    def search(chosen, call):
+        seen.append(chosen)
+        calls.append(call)
+        tries[chosen] = tries.get(chosen, 0) + 1
+        if chosen == (0,):
+            return _plan(10.0)
+        if chosen == every:
+            return closing(call, tries[chosen])
+        if chosen in ((0, count - 2), (0, count - 1)):
+            raise _rounds.Beaten(call.upper)
+        if tries[chosen] == 1:
+            raise _rounds.Stopped("the search stopped at the time limit of 150 s", 4.0)
+        return reruns(chosen, call)
+
+    return groups, count, every, search, seen, calls
+
+
+def _stops(call, nth):
+    raise _rounds.Stopped("the search stopped at the time limit of 300 s", 3.0)
+
+
+@pytest.mark.parametrize("cut", [0, 1, 3])
+def test_the_closing_round_has_one_share_of_the_time_left_with_the_rounds_waiting_to_run_again(cut):
+    # T = 600 s left and n = `cut` rounds waiting: the closing round shares the time over n + 1 (600, 300, 150 s); with none waiting it has
+    # all of it, as before #2298
+    groups, count, every, search, seen, calls = _closing_world(cut, _stops)
+    _widen(groups, count, search)
+    at = seen.index(every)
+    assert calls[at].searches == cut + 1 and calls[at].held and calls[at].upper == 10.0
+    assert LEFT / calls[at].searches == {0: 600.0, 1: 300.0, 3: 150.0}[cut]
+
+
+def test_with_no_round_waiting_the_closing_round_takes_all_the_time_and_is_not_run_again():
+    groups, count, every, search, seen, calls = _closing_world(0, _stops)
+    widened = _widen(groups, count, search)
+    assert seen == [(0,), (0, 1), (0, 2), every] and calls[-1].searches == 1
+    assert widened.records[-1].carried and len(widened.records) == 4  # the run's own net cut it, not a share: nothing left to run it again in
+
+
+def test_a_closing_round_that_ends_in_its_share_proves_the_plan_and_nothing_runs_again():
+    for ends in (lambda call, nth: (_ for _ in ()).throw(_rounds.Beaten(call.upper)), lambda call, nth: _plan(10.0)):
+        groups, count, every, search, seen, calls = _closing_world(3, ends)
+        widened = _widen(groups, count, search)
+        assert seen[-1] == every and seen.count(every) == 1 and calls[-1].searches == 4  # its share, and the run ends there
+        assert _rounds.all_closed(widened.records) and widened.plan.mean_remaining == 10.0
+        assert all(record.rerun is None for record in widened.records)
+
+
+def test_a_closing_round_its_share_cut_is_set_aside_and_a_rerun_then_lowers_the_plan():
+    groups, count, every, search, seen, calls = _closing_world(1, _stops)
+    widened = _widen(groups, count, search)
+    # base, g1 stopped, g2 and g3 beaten, the closing round stopped in its share (300 s), g1 again (6: cheaper), then the closing round again
+    assert seen == [(0,), (0, 1), (0, 2), (0, 3), every, (0, 1), every]
+    closing = widened.records[4]
+    assert closing.status == _rounds.STOPPED and not closing.carried and not closing.closed  # set aside, as any round its share stopped
+    assert "it ran again in the time left, as round 7" in closing.reason
+    assert widened.plan.mean_remaining == 6.0 and calls[5].searches == 2 and calls[6].searches == 1 and calls[6].upper == 6.0
+    assert widened.records[6].rerun == 4 and not widened.records[6].carried and not _rounds.all_closed(widened.records)
+
+
+def test_the_closing_round_run_again_that_closes_gives_the_whole_proof():
+    # stopped in its share, the closing round runs again last with what is left; there it closes: its proof covers every offer, as the
+    # closing round's would have in its share
+    groups, count, every, search, seen, calls = _closing_world(1, lambda call, nth: _stops(call, nth) if nth == 1 else _plan(6.0), reruns=lambda chosen, call: _plan(8.0))
+    widened = _widen(groups, count, search)
+    assert seen == [(0,), (0, 1), (0, 2), (0, 3), every, (0, 1), every]
+    assert widened.plan.mean_remaining == 6.0 and _rounds.all_closed(widened.records)
+    assert widened.records[4].held_again and widened.records[4].closed and widened.records[6].closed and widened.records[5].closed
+
+
+def test_a_counted_run_with_no_round_waiting_is_unchanged():
+    # counted in states (the records and goldens): the closing round with no round waiting has the whole states left, as before #2298
+    groups, count, every, search, seen, calls = _closing_world(0, lambda call, nth: _plan(10.0))
+    meter = _rounds.StatesMeter(1_000)
+    widened = _rounds.widen(
+        groups, tuple(range(count)), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
+        ended=lambda plan: (_rounds.CLOSED, ""), left=lambda: LEFT, clock_now=lambda: 0.0, meter=meter,
+    )  # fmt: skip
+    assert seen == [(0,), (0, 1), (0, 2), every] and calls[-1].searches == 1 and calls[-1].states == 1_000
+    assert _rounds.all_closed(widened.records) and len(widened.records) == 4

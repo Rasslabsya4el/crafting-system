@@ -115,6 +115,12 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   beyond the overrun rules above. A rerun's plan becomes the plan in hand only when cheaper; it is a round of its own in the answer, set
   aside (no round after it holds its offers), and changes no base. Its price: a run that ended early with such rounds left now runs to its
   limit. With no time net no share cuts a round, and nothing runs again.
+  The closing round (#1095) is due at the queue's end before them, and it no longer takes all the time left: with T left and n such rounds
+  waiting, it has one share, T/(n+1), as any round (with n = 0, all of T, as before). Its whole worth is its proof, and in the saved runs every
+  proof it gave came within that share (at most 132 s), while in 15 of 27 runs it was stopped with no cheaper plan after taking every second
+  left (up to 1,790 s), so no rerun ever ran behind it. Ended in its share, it proves the plan over every offer and nothing runs again; cut by
+  it, it is set aside as any round its share stopped, and the rounds waiting run again in their order, then the closing round itself (it holds
+  the most offers, so it comes last, with whatever is left); should that run of it close, its proof is the whole one, as the closing round's.
 * **The answer** is the cheapest plan of every round. It is proved the cheapest over every offer only when every round closed (the last round
   then held every offer); otherwise it says over which methods it is proved, and each round set aside or not tried with its reason and the
   figure no plan of its offers costs less than (OR-13). When no round made a plan, the answer says that no plan of the offered methods
@@ -443,6 +449,13 @@ def widen(
     joined: set[int] = set()  # the record places of the rounds whose offers became the base
     rerun_of: dict[int, int] = {}  # the places in the queue of the rounds run again in the time left: the record place of the round each reruns
     rerun_due = True  # the reruns are added once, when the queue first ends with a plan in hand and time left
+    waiting = 0  # the reruns due behind the closing round when it was added: it shares the time left with them (#2298)
+    closing_place: int | None = None  # the closing round's record place, once it ran
+
+    def cut_rounds() -> list[int]:
+        """The record places of the rounds that run again once the queue ends with time left, in their order (#2298, `rerun_order`)."""
+        cut_places = [n for n in held_at if n not in joined and cut_by_share(records[n])]
+        return rerun_order(cut_places, records, best_upper, 0.0 if end_gap is None else end_gap())
 
     def floor_of(time_left: float | None, searches: int) -> float | None:
         """The seconds a round with a plan in hand that shares the time left with `searches` rounds keeps at least: `NEXT_KEEPS` of the
@@ -569,7 +582,8 @@ def widen(
         # the last round that holds the set-aside groups again is owed while every round so far closed: it is counted among the rounds left,
         # so the rounds before it keep it its share (#1095)
         owed = closing is None and bool(set_aside) and _all_ended(records)
-        rest = ahead + (1 if owed else 0)
+        # the closing round shares the time left with the reruns due behind it (#2298): one share, as any round, not all of it
+        rest = ahead + (1 if owed else 0) + (waiting if k == closing else 0)
         out_of_time = (time_left := left()) is not None and time_left <= 0.0
         if out_of_time:
             used = "the run's time was used up" if meter is None else "the run's states net was used up"
@@ -623,6 +637,15 @@ def widen(
             said = f"its round {again_of + 1} ran again in the time the run had left after its last round"
             records[place] = replace(records[place], carried=False, rerun=again_of, reason=f"{reason}; {said}" if reason else said)
             records[again_of] = replace(records[again_of], reason=records[again_of].reason + f"; it ran again in the time left, as round {place + 1}")
+            if again_of == closing_place and status in (CLOSED, WITHIN, BEATEN, NONE):
+                # the closing round, its share cut, ran again on every offer and closed: its proof is the whole one, as when the closing round
+                # closes in its share. Every round before it held a part of those offers, so each is held again (#1095, #1500)
+                records[place] = replace(records[place], carried=True)
+                for n in range(place):
+                    old = records[n]
+                    if old.growth is None and not old.closed and old.status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED):
+                        records[n] = replace(old, carried=True, held_again=old.status == STOPPED,
+                                             reason=old.reason + f"; the last round held them again, with every method (round {place + 1})")  # fmt: skip
             plan = None
             gc.collect()
             continue
@@ -638,7 +661,10 @@ def widen(
             positions = sorted({*base, *group.positions})
             records[earlier_place] = replace(records[earlier_place], reason=records[earlier_place].reason + "; set aside, since the round after it was refused too")
         refused_last = (place, group.positions) if status == REFUSED and k > 0 else None
-        if held and not improved and status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED) and ahead > 1:
+        if k == closing:
+            closing_place = place
+        # (the closing round, its share cut with reruns behind it, is set aside as any round its share stopped; one that closed is the proof)
+        if held and not improved and status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED) and (ahead > 1 or (k == closing and status == STOPPED and rest > 1)):
             # proved unable to beat the plan in hand (beaten, closed with no cheaper plan, or closed with no plan at all), or stopped by its share
             # without lowering it (#1500: nothing proved, so the last round must hold it again): its group is not carried
             # into the rounds after it (#1080, #1091, #1097). Its proof covers its offers with the base only, not with a later group's, so the
@@ -673,6 +699,10 @@ def widen(
             queue.append(Group(tuple(sorted({i for _, g in set_aside for i in g.positions})), tuple(sorted({kind for _, g in set_aside for kind in g.kinds})),
                                frozenset().union(*(g.features for _, g in set_aside))))  # fmt: skip
             closing = len(queue) - 1
+            if rerun_due and best is not None and (due := cut_rounds()) and (still := left()) is not None and still > 0.0:
+                # the rounds cut by their share that would run again once the queue ends (#2298): the closing round has one share, the time
+                # left over them and itself. Ended in it, its proof holds and nothing runs again; cut by it, it is set aside and they follow
+                waiting = len(due)
         if k == len(queue) - 1 and best is None and gave_way and not ((still := left()) is not None and still <= 0.0):
             # the queue ended with no plan in hand, and rounds gave way on a bound not complete (#1268): each runs again, in its order, with the
             # base the rounds after it closed into and all the time left (OR-33: the answer must hold a plan), as it had before the rounds after it
@@ -689,8 +719,7 @@ def widen(
             # the queue ended with a plan in hand and time left (#2298): each round its share cut, whose offers no later round held, runs again
             # in that time, on the offers it held, in `rerun_order`, each with its share of the time left as every round has (`rest`)
             rerun_due = False
-            cut_places = [n for n in held_at if n not in joined and cut_by_share(records[n])]
-            for n in rerun_order(cut_places, records, best_upper, 0.0 if end_gap is None else end_gap()):
+            for n in cut_rounds():
                 queue.append(Group(held_at[n], records[n].kinds, frozenset(records[n].features)))
                 rerun_of[len(queue) - 1] = n
         plan = None
