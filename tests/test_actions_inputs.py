@@ -10,7 +10,7 @@ from fractions import Fraction
 
 import pytest
 from abstraction_pool import DAMAGE_1, LIFE_1, MANA_1
-from cli_support import R12, price_file
+from cli_support import R12, given, price_file
 from contract_support import CONTRACT_DATA, check_action, check_axes_and_inputs, contract_pairs, fixture_items
 from inputs_support import COIN, GRAFT_KIND, PICK, TOY_ORB, ToyCoin, ToyGraft, donor_start, donor_want
 
@@ -171,7 +171,9 @@ def test_the_planner_does_not_price_a_donor_as_free(items):
         ab.kernel(ab.compress(start), ToyGraft(with_axis=False))
     assert "#212" in refused.value.detail and "#212" not in str(refused.value)  # the ticket is the developer's detail
     prices = dataclasses.replace(price_file(), prices={**price_file().prices, TOY_ORB: PriceEntry(0.0001, "test")})
-    plan = make_plan(CONTRACT_DATA, load_target(R12, CONTRACT_DATA), prices, offers=_offers_with(ToyGraft(with_axis=False)))
+    # the start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    # (OR-43), where the draw is the only action; the graft is asked at the item itself
+    plan = make_plan(CONTRACT_DATA, given(load_target(R12, CONTRACT_DATA)), prices, offers=_offers_with(ToyGraft(with_axis=False)))
     assert "Toy Graft" in [priced.label for priced in plan.offers]
     with pytest.raises(OutOfScopeError, match="consumes other items"):  # the plan's own abstraction refuses it wherever the game takes it
         plan.abstraction.kernel(plan.start, ToyGraft(with_axis=False))
