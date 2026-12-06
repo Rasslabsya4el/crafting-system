@@ -120,7 +120,8 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   proof it gave came within that share (at most 132 s), while in 15 of 27 runs it was stopped with no cheaper plan after taking every second
   left (up to 1,790 s), so no rerun ever ran behind it. Ended in its share, it proves the plan over every offer and nothing runs again; cut by
   it, it is set aside as any round its share stopped, and the rounds waiting run again in their order, then the closing round itself (it holds
-  the most offers, so it comes last, with whatever is left); should that run of it close, its proof is the whole one, as the closing round's.
+  the most offers, so it comes last), but only when the reruns before it left it at least the share it was cut at (below: in practice when
+  they ended early); should that run of it close, its proof is the whole one, as the closing round's.
   A rerun starts only when its share is at least what its round had at its cut (`worth_rerunning`): cut sooner than the first time, it could
   only stop where its round stopped (the saved runs offered most reruns 2 to 61 s against rounds cut at more; the one rerun that lowered a
   plan had 374 s for a round cut at 117 s). One that does not start leaves its time to those that do, whose shares are worked out again; the
@@ -764,17 +765,20 @@ def worth_rerunning(places: Sequence[int], had: Sequence[float], left: float | N
     """Which of the rounds cut by their share (`places`, in their order, `had`: what each had when its share cut it, in the run's unit) start
     again in `left`, the time (or states) left (#2298): each that starts has an even share of it (with the closing round's, when `closing`:
     it shares the time left with them, `widen`), and one whose share would be less than it had at its cut does not start; its time goes to
-    the others, whose shares are then worked out again, until none drops. Cut again sooner than the first time, a rerun could only stop
+    the others, whose shares are then worked out again, until none drops. The one that had the most drops first, one at a time (with its
+    equals), so the most rounds start that each fit their share: dropping every short round at once would drop one that a larger one's
+    leaving made fit. Cut again sooner than the first time, a rerun could only stop
     where its round stopped. No figure is set here: the bar is each round's own spend at its cut. With no net (`left` None), none starts."""
     if left is None:
         return []
     kept = list(places)
     while kept:
         share = left / (len(kept) + (1 if closing else 0))
-        short = {n for n, spent in zip(places, had) if n in kept and spent > share}
-        if not short:
+        spends = {n: spent for n, spent in zip(places, had) if n in kept}
+        most = max(spends.values())
+        if most <= share:
             break
-        kept = [n for n in kept if n not in short]
+        kept = [n for n in kept if spends[n] < most]  # the one that had the most goes first (with its equals): the others' shares then grow
     return kept
 
 

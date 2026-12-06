@@ -322,15 +322,20 @@ def test_worth_rerunning_drops_what_its_share_would_cut_sooner_and_gives_its_tim
     # 660 s over three (the closing round's share with two reruns): 220 s, under g1's 300 s at its cut; g1 drops, and 660 s over two is 330 s
     assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 660.0, closing=True) == [2]
     assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 660.0) == [2, 1]  # 330 s each, without the closing round
-    assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 50.0) == [2] and _rounds.worth_rerunning([2, 1], [20.0, 300.0], 30.0) == []
+    assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 30.0) == [2] and _rounds.worth_rerunning([2, 1], [20.0, 300.0], 15.0) == []
     assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], None) == []
+    # one at a time, the most first: the two rounds of 1,000 s drop, and the 350 s one then has all 900 s (all three at once: 300 s each)
+    assert _rounds.worth_rerunning([1, 2, 3], [350.0, 1000.0, 1000.0], 900.0) == [1]
+    assert _rounds.worth_rerunning([1, 2, 3], [350.0, 1000.0, 1000.0], 900.0, closing=True) == [1]
 
 
 def test_a_rerun_whose_share_is_less_than_its_round_had_at_its_cut_does_not_start():
     # 1,000 s. base 10 s (plan 10), g1 (2 offers) cut at 300 s, g2 (1 offer) cut at 20 s, g3 beaten in 10 s: 660 s left at the queue's end.
     # Shared three ways (the closing round, g1, g2) each would get 220 s, under g1's 300 s: g1 drops, and the closing round has 330 s (two
-    # shares). Cut there, it leaves 330 s: g2 runs again (330 s is its share, it needs 20) and lowers the plan to 6; then g1 would get 310 s
-    # over itself and the closing round, 155 s, and the closing round itself 310 s, under its 330 s: neither starts
+    # shares). Cut there, it leaves 330 s: over g2, g1 and the closing round (110 s each) the closing round drops (330 s), then g1 (165 s
+    # each, under 300): g2 runs again alone (it had 20 s) and lowers the plan to 6 in 20 s. 310 s are left: over g1 and the closing round
+    # (155 s), the closing round drops, and g1 has all 310 s, over its 300 s: it starts (and makes 7, not cheaper). 290 s are then left
+    # for the closing round, under its 330 s: it does not start
     now, seen, calls, tries = [0.0], [], [], {}
     groups = (_rounds.Group((0,), ("base",), frozenset()), _rounds.Group((1, 2), ("g1",), frozenset()), _rounds.Group((3,), ("g2",), frozenset()),
               _rounds.Group((4,), ("g3",), frozenset()))  # fmt: skip
@@ -353,15 +358,15 @@ def test_a_rerun_whose_share_is_less_than_its_round_had_at_its_cut_does_not_star
             now[0] += 300.0 if chosen == (0, 1, 2) else 20.0
             raise _rounds.Stopped("the search stopped at the time limit", 4.0)
         now[0] += 20.0
-        return _plan(6.0)
+        return _plan(6.0 if chosen == (0, 3) else 7.0)
 
     widened = _rounds.widen(
         groups, tuple(range(5)), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
         ended=lambda plan: (_rounds.CLOSED, ""), left=lambda: 1000.0 - now[0], clock_now=lambda: now[0],
     )  # fmt: skip
-    assert seen == [(0,), (0, 1, 2), (0, 3), (0, 4), every, (0, 3)]
-    assert calls[4].searches == 2 and calls[5].searches == 1  # the closing round's two shares; g2 alone starts
-    assert widened.plan.mean_remaining == 6.0 and now[0] == 690.0
-    for place in (1, 4):  # g1 and the closing round: not run again, and their records say so
-        assert "not run again in the time left: its share there would have been less than it had at its cut" in widened.records[place].reason
-    assert len(widened.records) == 6 and not _rounds.all_closed(widened.records)
+    assert seen == [(0,), (0, 1, 2), (0, 3), (0, 4), every, (0, 3), (0, 1, 2)]
+    assert calls[4].searches == 2 and calls[5].searches == 1 and calls[6].searches == 1  # the closing round's two shares; each rerun alone
+    assert widened.plan.mean_remaining == 6.0 and now[0] == 710.0
+    words = "not run again in the time left: its share there would have been less than it had at its cut"
+    assert words in widened.records[4].reason and words not in widened.records[1].reason  # the closing round did not start; g1 did
+    assert len(widened.records) == 7 and not _rounds.all_closed(widened.records)
