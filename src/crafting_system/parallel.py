@@ -484,8 +484,9 @@ class _Pace:
 
     The wait reads the memory every `LOOK_SECONDS`, and stopped at the first reading past the net, so its stop came as late as one interval's
     growth past it. The intervals are longer than the step: a reading of the proportional sizes takes up to a second and more near a 12 GB net,
-    and while the executor's thread unpacks a worker's result (a label distribution of 330,000 entries) no other thread of this process runs,
-    the wait's included. R06's first plan's chain, six workers making label distributions beside a 3.5 GB parent under a 12,288 MB net
+    and while the executor's thread unpacked a worker's result (a label distribution of 330,000 entries) the collector's full collections it set
+    off held the interpreter for seconds, the wait's look waiting (the wait now keeps the collector off, #2304; a reading of the proportional
+    sizes and a busy machine still stretch an interval). R06's first plan's chain, six workers making label distributions beside a 3.5 GB parent under a 12,288 MB net
     (`.claude/scratch/t2289/rows/R06-probe`): the memory grew about 0.9 GB a second, and the looks came 0.5 s apart, then 1.3, 1.9, 2.4, 3.0 and
     3.2 s apart as the results grew (1.0 GB grown over the longest), so the stop read 12,308 MB, the group's pages at 12,679 MB; another run
     read 14,096 MB, its scope at 15,974 MiB of 16 GB. Such an interval comes again with the next result, so the wait stops once the memory plus
@@ -677,9 +678,32 @@ class WorkerPool:
     def _wait(self, futures: list, timeout: float | None, clock: "budget.Clock | None" = None, stop: Callable[[], str | None] | None = None) -> None:
         """Wait on the futures; past `timeout` raise `TimeoutError`, past the memory net `MemoryNetReached`, past the run's net (`clock`) the run's
         stop, at a reason of `stop` `Stopped`, the workers killed in every case."""
+        limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
+        paused = bool(limits) and gc.isenabled()  # the collector waits while the memory is watched (`_wait_watching`, #2304)
+        if paused:
+            gc.disable()
+        try:
+            self._wait_watching(futures, timeout, clock, stop, limits)
+        finally:
+            if paused:
+                gc.enable()
+
+    def _wait_watching(self, futures: list, timeout: float | None, clock: "budget.Clock | None", stop: Callable[[], str | None] | None, limits: list) -> None:
+        """`_wait`'s loop. While a memory net is watched it runs with the cyclic garbage collector off (#2304): the results the executor's thread
+        unpacks between two looks are new objects, and their count sets off the collector's full collections, each of which walks every object
+        made since the fork (the objects before it are frozen, #1345), the results already unpacked among them, without letting go of the
+        interpreter, so no look of this wait could run: R06's label distributions (dicts of 150,000 to 330,000 Fraction entries) stretched the
+        looks to 1.3, 1.9, 2.4, 3.0 and 3.2 s apart, growing with the results kept, and its workers grew 1.3 GB within one such interval past a
+        12,288 MB net (`.claude/scratch/t2289/rows/R06-probe`). By hand (`.claude/scratch/t2304/gil_probe2.py`), eight such results unpacked one
+        after the other: each full collection held the interpreter 0.2 s, then 0.7, 0.9, 1.1, 1.3, 1.5 and 2.1 s, and with the collector off
+        no other thread waited more than 37 ms, the unpacking itself several times faster. Results are data with no cycles, and nothing else
+        runs in this process while it waits but the caller's `stop` (for a caller of one thread: the switch is the process's, so a second thread
+        that waits at once finds it off and does not turn it on). What was made in the wait is collected once the collector is back: one
+        collection of the results, in the caller's own work after the wait (about 2 s after eight of R06's results), where no look of a wait
+        runs; the many collections that each walked them again are gone. A collection in the caller's work while the workers of a `submit` run
+        on is not this wait's (filed as #2329). A caller that turned the collector off keeps it off."""
         deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
         waiting = futures
-        limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
         pace = _Pace() if _memory_net is not None else None  # the memory net's look by time and its growth before the next look (#2289)
         every = LOOK_SECONDS if pace is not None else WATCH_SECONDS
         asked = time.monotonic()  # the caller's `stop` is asked every `WATCH_SECONDS`, whatever the pace of the memory's looks
