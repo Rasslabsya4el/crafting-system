@@ -1715,6 +1715,8 @@ class Search[S]:
                         # here, where the clock polls, a states net is asked only beside a time or memory net (the run is on the clock anyway): a
                         # count alone (`Budget.in_states`) is asked above, at every state, so that it does not depend on the machine's speed
                         stopped = self._net(began, states=self.net.seconds is not None or self.net.memory_mb is not None)
+                        if stopped is None and (inside := getattr(self.net.give_way, "inside", None)) is not None:
+                            stopped = inside()  # the caller's share, asked inside the walk too (`_rounds.Share.inside`, #2259)
                         if stopped is not None:
                             break
                         if polled - said >= SAY_SECONDS:
