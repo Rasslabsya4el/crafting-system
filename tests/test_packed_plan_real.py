@@ -88,10 +88,11 @@ def test_the_packed_policy_reaches_the_goal_and_is_greedy_on_its_own_values(both
         total = sum(outcome.weight for outcome in action.outcomes)
         stay = sum(outcome.weight for outcome in action.outcomes if outcome.state == state)
         leave = total - stay
+        # each weight as its share of the total first: since #656 a drawn fractured listing (R05, R12) has integer weights past a float's range,
+        # and an integer over an integer divides exactly before it becomes a float
         value = (
-            action.cost * total
-            + sum(outcome.weight * packed.solution.values[outcome.state] for outcome in action.outcomes if outcome.state != state)
-        ) / leave
+            action.cost + sum(outcome.weight / total * packed.solution.values[outcome.state] for outcome in action.outcomes if outcome.state != state)
+        ) / (leave / total)
         assert value == pytest.approx(packed.solution.values[state], rel=1e-8)
 
 

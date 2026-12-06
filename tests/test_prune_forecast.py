@@ -145,6 +145,12 @@ def pooled(pooled_world):
     return SimpleNamespace(data=data, target=target, offers=offers, prices=prices, exact=exact, merged=merged, seconds=seconds)
 
 
+# The retired approximate ladder (direction of 2026-11-13; deleted by #928) answers no start whose draw is a bought listing's: since #656 this
+# world's bought Rare, whose every mod is fractured, is a listing whose other mods are drawn first (OR-43), and the ladder refuses that draw
+# ("an approximate answer cannot include The bought item's own mods"). Nobody extends the ladder, so its tests on this world are skipped.
+RETIRED_LADDER = pytest.mark.skip(reason="#928: the retired approximate ladder refuses the draw of a bought fractured listing (#656, OR-43)")
+
+
 def planned(pooled, budget):
     return make_plan(pooled.data, pooled.target, pooled.prices, offers=pooled.offers, start_price=RESTART_PRICE, budget=budget, rates=RATES, solver="object")
 
@@ -164,6 +170,7 @@ def test_a_budget_that_fits_gives_the_exact_mean_of_the_plan_without_a_budget(po
     assert plan.risk is not None
 
 
+@RETIRED_LADDER
 def test_a_budget_that_the_merged_offers_exceed_and_the_first_coarse_level_fits_is_answered_approximately_on_them(pooled):
     seconds = pooled.seconds
     budget = (seconds.merged + seconds.coarse) / 2
@@ -179,6 +186,7 @@ def test_a_budget_that_the_merged_offers_exceed_and_the_first_coarse_level_fits_
     assert plan.start in plan.policy
 
 
+@RETIRED_LADDER
 def test_a_budget_that_no_coarse_level_fits_runs_exactly_and_says_why_the_graph_being_small(pooled):
     plan = planned(pooled, 0.001)
 
@@ -229,6 +237,7 @@ def test_g17_the_packed_path_says_which_twins_it_left_out_as_the_search_does(poo
     assert left_out.guarantee == "The answer is exact among the methods offered: a cheaper action does the same."
 
 
+@RETIRED_LADDER
 def test_g17_an_approximate_answer_says_which_twins_it_left_out_and_claims_only_the_gap(pooled):
     seconds = pooled.seconds
     plan = planned(pooled, (seconds.merged + seconds.coarse) / 2)
