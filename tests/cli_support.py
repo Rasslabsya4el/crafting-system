@@ -75,8 +75,20 @@ def r12_named(data=DATA) -> Target:
 
 
 def given(target: Target) -> Target:
-    """`target` with its start item given (OR-6): its cost is not counted and the plan never buys another."""
+    """`target` with its start item given (OR-6): its cost is not counted and the plan never buys another. A test of another mechanism plans R12
+    so since #656: its bought start, a Rare whose every mod is fractured, is a listing whose other mods are drawn first (OR-43)."""
     return dataclasses.replace(target, start=StartKind.GIVEN)
+
+
+def given_file(tmp_path: Path) -> Path:
+    """The R12 target file with its start item given (OR-6), written in `tmp_path`: for a test of the command whose subject is not the bought
+    start. Since #656 a bought Rare whose every mod is fractured, as R12's start, is a listing whose other mods are drawn first (OR-43); given,
+    the start is the item as written, and its crafting numbers are those the test pinned on the bought start before #656."""
+    text = R12.read_text(encoding="utf-8")
+    assert text.count("\nstart: bought\n") == 1
+    path = tmp_path / R12.name
+    path.write_text(text.replace("\nstart: bought\n", "\nstart: given\n"), encoding="utf-8")
+    return path
 
 
 def price_file(lifeforce: float | None = 0.01, start: float | None = 4.0, divine: float = 300.0, data=None) -> PriceFile:

@@ -37,7 +37,7 @@ from route_view_support import (
 )
 from targets_support import EXAMPLES
 
-from crafting_system.actions import HarvestReforge
+from crafting_system.actions import HarvestReforge, OpenListing, unopened_listing
 from crafting_system.budget import Budget
 from crafting_system.prices.trade_stats import RECORDED_STATS
 from crafting_system.cli import _route_flow, evaluate_route, main, make_plan, parse_route
@@ -78,6 +78,7 @@ from crafting_system.cli._route_tiers import TierLine, TierShare
 from crafting_system.prices import PriceEntry, load_buy_spec
 from crafting_system.prices.trade_query import build_query
 from crafting_system.prices.trade_stats import parse_trade_stats, resolve_buy_mod
+from crafting_system.items import Rarity
 from crafting_system.risk import evaluate
 from crafting_system.targets import Requirement, buy_spec_of, load_target, parse_target, start_price_key
 
@@ -218,15 +219,24 @@ def given(plan, text: str) -> RouteInput:
 # --- the page of R12 -----------------------------------------------------------------------------------------
 
 
-def test_r12_is_a_buy_and_one_step_that_loops_until_the_gem(r12_plan):
+def test_r12_is_a_buy_the_draw_and_one_step_that_loops_until_the_gem(r12_plan):
     q = float(HarvestReforge("lightning").outcomes(DATA, r12_plan.target.start_item).chance_all([GEM]))
+    # since #656 the bought amulet, a Rare whose every mod is fractured, is a listing whose other mods are drawn first (OR-43): the page's step 2
+    # checks the mods it came with, which already hold the gem with the draw's chance p; the reforge loop follows on the other amulets
+    listing = unopened_listing(DATA, r12_plan.target.start_item)
+    p = float(OpenListing(Rarity.RARE, keeps_fractured=True).outcomes(DATA, listing).chance_all([GEM]))
 
     section = build_section(route_input(r12_plan), DATA)
 
-    buy, reforge = section.rows
-    assert [row.title for row in section.rows] == [f"Buy {START_KEY}", "Harvest Reforge Lightning"]
+    buy, draw, reforge = section.rows
+    assert [row.title for row in section.rows] == [f"Buy {START_KEY}", "Check the mods the bought item came with", "Harvest Reforge Lightning"]
     assert labels_of(buy) == ["Accepts", "Cost per use"]
     assert lines_of(buy, "Cost per use") == ["4 c"]
+    assert lines_of(draw, "Cost per use") == ["free: the listing's price is paid in step 1"] and lines_of(draw, "Uses on average") == ["1"]
+    drawn, other = lines_of(draw, "Chance per use")
+    assert drawn.startswith("the target: ") and float(drawn.split(": ")[1].strip("≈%")) / 100 == pytest.approx(p, rel=0.06)
+    assert other.startswith(f"without {GEM_TEXT} · T1, then Harvest Reforge Lightning: ")
+    assert draw.final and 0.0 < p < 1.0
     assert labels_of(reforge) == ["Goal", "Accepts", "Chance per use", "Tier chances", "Cost per use", "Uses on average", "Step cost", "Note"]
     assert lines_of(reforge, "Note") == [OPEN_NOTE]  # the finished amulet may keep an open slot: the target asks no craft in it (#1298 point 3)
     assert lines_of(reforge, "Goal") == [f"{GEM_TEXT} · T1"]
@@ -234,8 +244,10 @@ def test_r12_is_a_buy_and_one_step_that_loops_until_the_gem(r12_plan):
     assert target.startswith("the target: ") and float(target.split(": ")[1].strip("≈%")) / 100 == pytest.approx(q, rel=0.06)
     assert again.startswith("not yet, this step again: ")  # a reroll that missed is used again, never a mod "lost" (#889)
     assert lines_of(reforge, "Cost per use") == ["50 × Primal Crystallised Lifeforce 0.5 c"]
-    (uses,) = lines_of(reforge, "Uses on average")
-    assert float(uses.strip("≈ ")) == pytest.approx(1 / q, rel=0.01)  # a geometric run
+    (uses,) = lines_of(reforge, "Uses on average")  # a geometric run, reached on the amulets the draw left without the gem
+    whole, each, reached = (float(number) for number in re.findall(r"≈ ?([0-9.]+)", uses))
+    assert uses.endswith("% of runs)") and each == pytest.approx(1 / q, rel=0.06) and reached / 100 == pytest.approx(1 - p, rel=0.01)
+    assert whole == pytest.approx((1 - p) / q, rel=0.01)
     (tier,) = lines_of(reforge, "Tier chances")  # the gem is one mod: its one tier is the chance of the target (OR-31)
     assert tier.startswith(f"{GEM_TEXT}: T1 ")
     assert float(tier.split("T1 ")[1].split("%")[0].strip("≈")) / 100 == pytest.approx(q, rel=0.06)

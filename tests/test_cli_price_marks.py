@@ -71,12 +71,16 @@ def test_a_price_on_fewer_units_than_the_plan_buys_is_an_approximate_input_with_
 
 
 def test_the_expected_uses_are_the_expected_visits_of_the_policy():
-    """The mean cost still to pay is every use of the lifeforce reforge times its price plus the restarts' amulets (the first amulet is the start price)."""
+    """The mean cost still to pay is every use of the lifeforce reforge times its price plus the restarts' amulets (the first amulet is the start price),
+    plus the draw of each amulet bought: since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn
+    first (OR-43), and each amulet bought, the first and each restart's, is opened by that draw at its cost."""
     plan = plan_with(10.0, Provenance(TRADE, "Test", DAY, 1.0, "units", 1))
     spent_on_lifeforce = uses_of(plan).uses * 0.01
-    restarts = uses_of(plan, START).uses - 1.0
+    bought = uses_of(plan, START).uses
+    restarts = bought - 1.0
+    draw = next(entry.cost for entry in plan.offers if entry.offer.action.opens_listing)
 
-    assert spent_on_lifeforce + restarts * 4.0 == pytest.approx(plan.mean_remaining, rel=1e-9)
+    assert draw > 0 and spent_on_lifeforce + restarts * 4.0 + bought * draw == pytest.approx(plan.mean_remaining, rel=1e-9)
 
 
 def test_a_wider_start_item_is_marked_with_what_the_exact_item_has():

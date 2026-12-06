@@ -305,12 +305,14 @@ def test_through_the_entry_r12_with_the_exalted_orb_offered_gets_its_exact_plan_
     from crafting_system.cli import _benchmark
     from crafting_system.planner import PlanSettings, plan_target
     from crafting_system.prices import load_price_file
-    from crafting_system.targets import load_target
+    from crafting_system.targets import StartKind, load_target
 
     root = Path(__file__).resolve().parents[1]
     bench = next(entry for entry in _benchmark.BENCHMARKS if entry.id == "R12")
     prices = load_price_file(root / "tests" / "fixtures" / "prices" / "routes-allflame-2026-07-31.json")
-    target = load_target(root / bench.target, data)
+    # the start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    # (OR-43), and an Exalted Orb can then add to a drawn item; this test is the Exalted Orb's floor on the clean amulet
+    target = dataclasses.replace(load_target(root / bench.target, data), start=StartKind.GIVEN)
     settings = PlanSettings(recipe_starts=False, budget=Budget(aim_seconds=None, seconds=600, memory_mb=None))
 
     without = plan_target(data, target, prices, settings)

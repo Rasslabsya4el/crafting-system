@@ -150,7 +150,7 @@ def _stated_mark(context: StartContext, name: str) -> tuple[float | None, str | 
 def _label(data: GameData, key: str, tier: int) -> str:
     """The option as a player buys it: its price key with the base said in words (its implicit where bases share the name, #1749), the
     fractured mod's tier, and that the listing is a Rare with other mods (OR-43; the crafter on #354)."""
-    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, with other random mods; approximate: the plan counts the fractured mod alone)"  # words kept until V01's golden is re-recorded (#656 data PR); the plan draws them now
+    return f"{plain_base_names(data, key)} (a Rare, its fractured mod tier {tier}, with other random mods; approximate: the plan draws them as a Chaos Orb rolls them)"
 
 
 def fractured_mod_starts(context: StartContext) -> StartList:

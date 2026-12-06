@@ -19,7 +19,7 @@ import pytest
 import test_abstraction_b1 as belt_world
 import test_abstraction_fossil as fossil_world
 from abstraction_support import real_game_data
-from cli_support import LIFEFORCE, R12, price_file
+from cli_support import LIFEFORCE, R12, given, price_file
 from targets_support import DATA
 
 from crafting_system.abstraction import Abstraction, Goal
@@ -219,6 +219,13 @@ def target():
     return load_target(R12, DATA)
 
 
+@pytest.fixture(scope="module")
+def given_target(target):
+    """R12 with its start given (OR-6), for a test of the merge of equal offers: since #656 the bought start (a Rare whose every mod is fractured)
+    is a listing whose other mods are drawn first (OR-43), a step these tests are not about; given, the plan is the reforge loop of before."""
+    return given(target)
+
+
 def _prices(**extra):
     base = price_file()
     return dataclasses.replace(base, prices={**base.prices, **{name: PriceEntry(chaos, "test") for name, chaos in extra.items()}})
@@ -233,9 +240,9 @@ def _labels(plan):
     return {action.label for action in plan.policy.values()}
 
 
-def test_a_dearer_copy_of_an_offer_changes_nothing(target):
-    plain = make_plan(DATA, target, price_file())
-    dearer = make_plan(DATA, target, price_file(), offers=[*default_offers(), _reforge("Dear Reforge", 400)])
+def test_a_dearer_copy_of_an_offer_changes_nothing(given_target):
+    plain = make_plan(DATA, given_target, price_file())
+    dearer = make_plan(DATA, given_target, price_file(), offers=[*default_offers(), _reforge("Dear Reforge", 400)])
 
     assert dearer.mean_remaining == pytest.approx(plain.mean_remaining, rel=1e-12)
     assert _labels(dearer) == _labels(plain) == {"Harvest Reforge Lightning"}
@@ -254,19 +261,19 @@ def test_the_dearer_copy_is_not_even_given_to_the_solver(target):
     assert merged == unmerged - {"Dear Reforge"}
 
 
-def test_a_cheaper_copy_takes_the_place_of_the_original(target):
-    q = float(HarvestReforge("lightning").outcomes(DATA, target.start_item).chance_all([GEM]))
-    cheaper = make_plan(DATA, target, price_file(), offers=[*default_offers(), _reforge("Cheap Reforge", 10)])
+def test_a_cheaper_copy_takes_the_place_of_the_original(given_target):
+    q = float(HarvestReforge("lightning").outcomes(DATA, given_target.start_item).chance_all([GEM]))
+    cheaper = make_plan(DATA, given_target, price_file(), offers=[*default_offers(), _reforge("Cheap Reforge", 10)])
 
     assert _labels(cheaper) == {"Cheap Reforge"}
     assert cheaper.mean_remaining == pytest.approx(10 * 0.01 / q, rel=1e-9)
-    assert cheaper.mean_remaining < make_plan(DATA, target, price_file()).mean_remaining
+    assert cheaper.mean_remaining < make_plan(DATA, given_target, price_file()).mean_remaining
 
 
-def test_on_a_tie_of_cost_the_earliest_offer_stays(target):
+def test_on_a_tie_of_cost_the_earliest_offer_stays(given_target):
     twin = _reforge("Twin Reforge", 50)
-    first = make_plan(DATA, target, price_file(), offers=[*default_offers(), twin])
-    last = make_plan(DATA, target, price_file(), offers=[twin, *default_offers()])
+    first = make_plan(DATA, given_target, price_file(), offers=[*default_offers(), twin])
+    last = make_plan(DATA, given_target, price_file(), offers=[twin, *default_offers()])
 
     assert _labels(first) == {"Harvest Reforge Lightning"}
     assert _labels(last) == {"Twin Reforge"}
@@ -288,13 +295,13 @@ def test_restart_is_never_merged_and_stays_off_the_start_state(target):
 # --- the fixture target, numbers from the run before the change --------------------------------------
 
 
-def test_r12_gives_the_mean_and_the_policy_it_gave_before_the_merge(target):
-    plan = make_plan(DATA, target, price_file())
+def test_r12_gives_the_mean_and_the_policy_it_gave_before_the_merge(target, given_target):
+    plan = make_plan(DATA, given_target, price_file())  # the start given (OR-6): the reforge loop, no draw of the bought listing first (#656)
 
     assert plan.mean_remaining == pytest.approx(8.982640767063662, rel=1e-9)
-    labels = [priced.label for priced in plan.offers]
-    assert labels[:2] == ["Chaos Orb", "Harvest Reforge Lightning"] and labels[-1] == "restart"
     assert _labels(plan) == {"Harvest Reforge Lightning"} and len(plan.policy) == 1
+    labels = [priced.label for priced in make_plan(DATA, target, price_file()).offers]  # bought: the restart is offered, last
+    assert labels[:2] == ["Chaos Orb", "Harvest Reforge Lightning"] and labels[-1] == "restart"
 
 
 # --- R10 on the real dump, with and without the merge --------------------------------------------------
