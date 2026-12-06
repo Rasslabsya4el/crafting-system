@@ -46,14 +46,19 @@ _COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare hol
 
 CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
 SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
-WALK_BUILDS_PER_MB = 1.143  # kernels beyond the plan's graph one walk may build, per MB of the run's memory net (a memory guard of the
-# machine, not a rule: a built kernel takes up to about 0.4 MB (an essence's, measured), so the walk's builds stay under half the net)
+WALK_SHARE = 0.5  # one walk may grow the process by at most this share of the run's memory net (`_recipe_plan.net_mb`: the run's net,
+# else a share of the machine); past it that draft is refused ("reach too large") and the search goes on with the next one. A memory guard
+# of the machine, not a rule (#2199): it asks the memory the walk holds, where a count of kernels (1.143 per MB of the net, #1967) assumed
+# every kernel took an essence's 0.4 MB and refused a reach of small kernels at a tenth of the net
 
 
-def walk_builds() -> int:
+def walk_room() -> float:
+    """The MB one walk may grow the process by (`WALK_SHARE` of the run's memory net)."""
     from ._recipe_plan import net_mb
 
-    return int(WALK_BUILDS_PER_MB * net_mb())
+    return WALK_SHARE * net_mb()
+
+
 LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
 REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
 
@@ -80,6 +85,13 @@ def memory_full() -> bool:
         return False
     held = parallel.own_mb(MEMORY_SHARE_FULL * net)
     return held is not None and held >= MEMORY_SHARE_FULL * net
+
+
+def _held_mb(under: float | None = None) -> float | None:
+    """The memory this process holds now, in MB (`parallel.own_mb`), None where it cannot be read (then no walk is refused by it)."""
+    from .. import parallel
+
+    return parallel.own_mb(under)
 
 
 MEMORY_ASK_SECONDS = 0.25  # a walk or a weighing asks the memory net at least this often, besides every 200 pairs or looks (#2274: on a
@@ -764,9 +776,8 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
 
     pair(draft.start_step, world.start)
     let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
-    built = getattr(world, "built", None)  # and counts the kernels it builds beyond the plan's: a walk stops past `walk_builds()`, said, not killed
-    built0 = built() if built is not None else 0
-    builds_cap = walk_builds() if built is not None else 0
+    room = walk_room()  # what this walk may add to the process's memory: past it the draft is refused, said, not killed (#2199)
+    held0 = _held_mb()
     q = 0
     pace = MemoryPace()
     while q < len(w.pairs):
@@ -774,13 +785,15 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
-        if pace.due() and memory_full():  # every 200 pairs, and by time: one pair's kernel can take half a second (#2274)
-            from .. import parallel
+        if pace.due():  # every 200 pairs, and by time: one pair's kernel can take half a second (#2274)
+            if memory_full():
+                from .. import parallel
 
-            raise too_large(parallel.active_memory_net())
-        if built is not None and q % 200 == 0 and built() - built0 > builds_cap:
-            raise RecipeRefused("reach too large", f"the recipe's reach needs over {builds_cap:,} kernels the plan never built, after {len(w.pairs):,} pairs "
-                                "(a memory guard of the machine: a kernel takes up to about 0.4 MB)")
+                raise too_large(parallel.active_memory_net())
+            held = _held_mb(held0 + room) if held0 is not None else None
+            if held is not None and held - held0 > room:
+                raise RecipeRefused("reach too large", f"the recipe's reach grew the process by {held - held0:,.0f} MB in {len(w.pairs):,} pairs, "
+                                    f"over the {room:,.0f} MB one walk may take (a memory guard of the machine: half the run's memory net)")
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:

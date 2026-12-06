@@ -1,0 +1,89 @@
+"""A recipe's walk is guarded by the memory it holds, not by a count of the kernels it builds (#2199; OR-39, OR-40).
+
+The walk of a draft (`_recipe._walk`) refused a draft once it had built 1.143 kernels beyond the plan's graph per MB of the run's memory net
+(#1967): a count that assumed every kernel took an essence's 0.4 MB, so that the walk stayed under half the net. A craft whose kernels are
+small was refused at a tenth of that: a reach of about 6,000 kernels at a 5,500 MB net, with the process at 0.7 GB. Now the walk asks the
+memory itself (`parallel.own_mb`, at the pace of #2274) and refuses a draft once it has grown the process by `WALK_SHARE` of the net.
+
+The world is a ladder: 'Step' (1 c) takes rung i to rung i + 1, the target is rung 400, every rung looks the same. The plan and the only
+recipe: one step, 'Step', otherwise again: 400 c, 405 c with the start item. The world counts the kernels it builds beyond the plan's graph
+(`built`, as a finished plan's world does: here every kernel), so the old count applied to it; the memory each kernel adds is patched.
+"""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+from test_short_recipe import look
+from test_short_recipe_search import Planned
+
+from crafting_system import parallel
+from crafting_system.planner import DraftStep, NoShortRecipe, RecipeDraft, ShortRecipe, recipe_beside
+from crafting_system.planner import _recipe
+from crafting_system.planner._recipe import WALK_SHARE
+
+RUNGS = 400
+NET = 100.0  # MB: the old count allowed 114 kernels a walk at this net; one walk may now grow the process by 50 MB
+
+
+class Ladder(Planned):
+    def __init__(self) -> None:
+        rung = look([0])
+        items = {i: (rung, False) for i in range(RUNGS)} | {RUNGS: (look([2]), True)}
+        acts = {(i, "Step"): (1.0, [(i + 1, 1)]) for i in range(RUNGS)}
+        plan = {i: ("Step", float(RUNGS - i)) for i in range(RUNGS)} | {RUNGS: (None, 0.0)}
+        super().__init__(items, acts, 0, plan, plan_mean=RUNGS + 5.0)
+        self.kernels = 0
+
+    def use(self, state, action):
+        self.kernels += 1
+        return super().use(state, action)
+
+    def built(self) -> int:  # what a finished plan's world says (#1967's count read it): every kernel here is beyond the plan's graph
+        return self.kernels
+
+
+def held_by_kernels(monkeypatch, world: Ladder, per_kernel: float) -> None:
+    """The process holds 10 MB and `per_kernel` MB more per kernel the world has given; every question of the pace is due."""
+    monkeypatch.setattr(_recipe, "MEMORY_ASK_SECONDS", 0.0)
+    monkeypatch.setattr(parallel, "own_mb", lambda under=None: 10.0 + per_kernel * world.kernels)
+
+
+def test_a_reach_of_many_small_kernels_is_priced(monkeypatch):
+    """400 kernels a walk, over three times the 114 the count allowed at a 100 MB net, but they hold no memory: the search prices the recipe."""
+    world = Ladder()
+    held_by_kernels(monkeypatch, world, 0.0)
+
+    r = recipe_beside(world, catches=3, memory_mb=NET)
+
+    assert isinstance(r, ShortRecipe), getattr(r, "reason", r)
+    assert math.isclose(r.mean, RUNGS + 5.0)
+
+
+def ladder_draft() -> RecipeDraft:
+    return RecipeDraft((DraftStep(1, "Step", (), "again", None),), 1)
+
+
+def test_a_walk_that_grows_the_process_past_its_share_of_the_net_is_refused_and_says_so(monkeypatch):
+    """Each kernel holds 1 MB: the walk is refused once it has grown the process by over half the net (50 MB), as a broken rule of the draft
+    ("reach too large", the search goes on with the next draft), before the process reaches 85% of the net, which ends the search."""
+    world = Ladder()
+    held_by_kernels(monkeypatch, world, 1.0)
+
+    r = recipe_beside(world, ladder_draft(), catches=3, memory_mb=NET)
+
+    assert isinstance(r, NoShortRecipe) and r.rule == "reach too large"
+    assert f"over the {WALK_SHARE * NET:,.0f} MB one walk may take" in r.reason
+    assert WALK_SHARE * NET < world.kernels <= WALK_SHARE * NET + 1  # asked at each kernel: stopped at the first reading past the room
+
+
+@pytest.mark.parametrize("per_kernel", [0.0, 0.05])
+def test_the_same_draft_within_its_share_is_priced(monkeypatch, per_kernel):
+    world = Ladder()
+    held_by_kernels(monkeypatch, world, per_kernel)  # 400 kernels of 0.05 MB a walk: 20 MB, under the 50 MB room
+
+    r = recipe_beside(world, ladder_draft(), catches=3, memory_mb=NET)
+
+    assert isinstance(r, ShortRecipe), getattr(r, "reason", r)
+    assert math.isclose(r.mean, RUNGS + 5.0)
