@@ -67,7 +67,9 @@ class PlanSettings:
       second limit, every plan the search holds that is usable and the first or cheaper than the one told before (start item included,
       `plan_cost`), as soon as the rounds hold it, in either stage, and the first limit's plan when the run plans on, if it is cheaper still. The plan returned is
       the answer; each one told is the plan in hand then, without its risk and the Lock's foresight, which only the answer is given. A run
-      of one stage tells nothing: its answer comes at its limit; a run given a hint tells the hint's plan, and every cheaper one after it.
+      of one stage on the clock tells the same, as its rounds hold each plan (#2312: a run of one stage whose later search the kernel killed
+      for its memory had held a plan for minutes and gave the user nothing); one with no time net, or counted in states, tells nothing (its
+      answer comes at its end); a run given a hint tells the hint's plan, and every cheaper one after it.
     * `hint`: a group of methods to search first (#1927, `_hint`), in the words of `methods` (the methods of a stored route of the same
       item, or the user's choice); its plan is the first plan, the usual search over every method follows in the time left, and the answer
       is the cheaper (`plan_target`). None (the default): no group is searched first, and the run is the one with no hint, to the cent.
@@ -348,7 +350,12 @@ def _with_recipe(plan: Plan, share: float | None, budget: Budget | None) -> Plan
 def _answer(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, budget: Budget | None, second: Budget | None, began: float) -> Plan:
     """`plan_target`'s answer, before the break-evens of its unpriced start options."""
     if settings.hint is None:
-        tell = _Telling(settings.found if second is not None else None, settings.usable_step_uses)
+        # a run on the clock tells its plans in hand, one stage or two (#2312): a run of one stage that a later search's memory took past
+        # its scope (the kernel's kill, which nothing in the process outlives) had held a plan for minutes and gave nothing, where a plan
+        # told is written by the caller as it is told. A run with no time net, or counted in states (the records and the tests), tells
+        # nothing: its answer comes at its end, and what it prints is the same on every machine
+        timed = budget is not None and budget.seconds is not None and not budget.counted
+        tell = _Telling(settings.found if timed else None, settings.usable_step_uses)
         return _search(data, target, prices, settings, budget, second, began, tell)
     names = _hint.check_hint(data, target, prices, settings.hint, settings.methods, settings.price_source)
     timed = budget is not None and budget.seconds is not None and not budget.counted
