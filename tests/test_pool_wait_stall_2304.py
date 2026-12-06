@@ -11,7 +11,7 @@ is on, and where it is, holds the interpreter as long as a full collection did (
 """
 
 import gc
-import time
+import threading
 
 import pytest
 
@@ -41,15 +41,15 @@ class Noted:
 
 
 def noted(piece: int) -> Noted:
-    time.sleep(0.3)  # the wait has begun before the result comes back
+    threading.Event().wait(0.3)  # the wait has begun before the result comes back
     return Noted(piece)
 
 
 def _hold_interpreter(seconds: float) -> None:
     """Hold the interpreter for about `seconds`: a loop in C that lets no other thread of this process run, as a full collection does."""
-    started, count = time.perf_counter(), 1_000_000
+    started, count = parallel._now(), 1_000_000
     sum(range(count))
-    took = max(time.perf_counter() - started, 1e-6)
+    took = max(parallel._now() - started, 1e-6)
     sum(range(int(count * seconds / took)))
 
 
@@ -72,7 +72,7 @@ class Stalling:
 
 
 def stalling(piece: int) -> object:
-    time.sleep(1.0 if piece == 0 else 30.0)  # one result after a second of looks; the other workers still at work
+    threading.Event().wait(1.0 if piece == 0 else 30.0)  # one result after a second of looks; the other workers still at work
     return Stalling(piece)
 
 
@@ -135,10 +135,10 @@ def test_the_wait_stops_at_the_net_and_not_after_a_stall_of_unpacking(monkeypatc
     `LOOK_SECONDS` (about 100 MB grown between two), and its unpacking would hold the interpreter 1.5 s with the collector on. The wait keeps the
     collector off, its looks keep their pace, and it stops under the net. With the collector on the next look came 1.5 s later and read about
     2,500 MB past it: an interval longer than every earlier one, which no forecast from them covers."""
-    start = time.perf_counter()
+    start = parallel._now()
 
     def figure() -> float:
-        return 1_000.0 + 1_000.0 * (time.perf_counter() - start)
+        return 1_000.0 + 1_000.0 * (parallel._now() - start)
 
     readings: list[float] = []
 
@@ -152,7 +152,7 @@ def test_the_wait_stops_at_the_net_and_not_after_a_stall_of_unpacking(monkeypatc
     monkeypatch.setattr(parallel, "_growth_figure", lambda: ("group", figure()))
     with parallel.memory_net(2_600.0):
         with WorkerPool(make_base, (0,), workers=2) as pool:
-            start = time.perf_counter()
+            start = parallel._now()
             with pytest.raises(parallel.MemoryNetReached):
                 pool.map(stalling, [0, 1], chunk=1)
     assert readings[-1] < 2_600.0
