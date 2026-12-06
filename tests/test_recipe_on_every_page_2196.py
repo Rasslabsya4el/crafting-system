@@ -128,3 +128,15 @@ def test_a_fault_in_wording_the_recipe_keeps_the_plain_command_s_page_without_it
     html = (out.parent / PAGE).read_text(encoding="utf-8")
     assert '<section id="recipe">' not in html and 'id="policy"' in html  # the full plan's page, as with no recipe
     assert f"{_main.RECIPE_NOT_DRAWN}: KeyError(" in capsys.readouterr().err
+
+
+def test_a_recorded_page_writes_the_recipe_s_left_out_lists_without_their_labels_as_the_full_plan_s(tmp_path, stats_cache):  # noqa: F811
+    from catalog_lists_support import FIXTURE_WORLD, LIST, page_without
+
+    code, out = run_command(tmp_path, cache=stats_cache)
+    assert code == 0
+    html = page_without((out.parent / PAGE).read_text(encoding="utf-8"), FIXTURE_WORLD)
+
+    block = _recipe_block(html)
+    assert f"- This action has no price: {LIST}." in block and "Veiled Exalted Orb" not in block  # every new method would change it (#1277)
+    assert block.count("- This action has no price: ") == 1  # a line that reads as an earlier one is left out, as in the full plan's list
