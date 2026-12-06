@@ -155,6 +155,23 @@ class TalismanFracture(RareBeastFee, Action):
         # It draws nothing, but the fractured copy of a mod is not a mod "named" in advance: `named` stays None.
         return Adds(draws=False, fractures=True)
 
+    def fracture_picks(self) -> int:
+        return self.count  # one result per mod, or per pair of distinct mods, fractured, all equally likely
+
+    def refusal_by_count(self, data: GameData, item: Item) -> str | None:
+        """Every refusal of the recipe: the rarity, a corruption, the influences, a fractured mod, the base and how many mods the item holds."""
+        if item.rarity is not Rarity.RARE:
+            return f"a Talisman fracture works on a rare item only, and this item is {item.rarity}"
+        if item.corrupted:
+            return "the item is corrupted, and a corrupted item takes no Talisman fracture"
+        if item.influences or item.fractured_mods:
+            return "a Talisman fracture cannot be used on an influenced item or on one that already has a fractured mod"
+        if not _is_talisman(data, item):
+            return f"the item is on {item.base_id}, which is not a Talisman base"
+        if len(item.mods) < self._min_mods:
+            return f"fracturing {self.count} mod(s) needs a Talisman with at least {self._min_mods} mods, and this item has {len(item.mods)}"
+        return None
+
     def outcomes(self, data: GameData, item: Item) -> TalismanFractureOutcomes:
         """The outcomes of the recipe on `item`: one result per mod, or per pair of distinct mods, fractured.
 
@@ -162,21 +179,9 @@ class TalismanFracture(RareBeastFee, Action):
         fractured mod, is not on a Talisman base, or has fewer mods than the recipe needs (4, or 6 for
         two). Every explicit mod counts, crafted mods and metamods included.
         """
-        if item.rarity is not Rarity.RARE:
-            raise NotApplicableError(f"a Talisman fracture works on a rare item only, and this item is {item.rarity}")
-        if item.corrupted:
-            raise NotApplicableError("the item is corrupted, and a corrupted item takes no Talisman fracture")
-        if item.influences or item.fractured_mods:
-            raise NotApplicableError(
-                "a Talisman fracture cannot be used on an influenced item or on one that already has a fractured mod"
-            )
-        if not _is_talisman(data, item):
-            raise NotApplicableError(f"the item is on {item.base_id}, which is not a Talisman base")
-        if len(item.mods) < self._min_mods:
-            raise NotApplicableError(
-                f"fracturing {self.count} mod(s) needs a Talisman with at least {self._min_mods} mods, "
-                f"and this item has {len(item.mods)}"
-            )
+        reason = self.refusal_by_count(data, item)
+        if reason is not None:
+            raise NotApplicableError(reason)
         indices = range(len(item.mods))
         picks = [(index,) for index in indices] if self.count == 1 else list(combinations(indices, 2))
         share = Fraction(1, len(picks))

@@ -17,7 +17,7 @@ from crafting_system.rules import get_rule
 from .catalog import kind
 from .contract import Action, Adds, Reads
 from .draw import Outcome, refuse_unmodelled
-from .errors import NotApplicableError
+from .errors import NotApplicableError, OutOfScopeError
 from .finite import Finite
 from .mixture import Fractured
 from .strand_use import CUT_FOLLOWS_SPEND_TABLE, NOT_SPENT_BY, StrandUse
@@ -82,23 +82,36 @@ class FracturingOrb(Action):
         # It draws nothing, but the fractured copy of a mod is not a mod "named" in advance: `named` stays None.
         return Adds(draws=False, fractures=True)
 
+    def fracture_picks(self) -> int:
+        return 1  # one result per explicit mod, that mod fractured, each 1/n
+
+    def refusal_by_count(self, data: GameData, item: Item) -> str | None:
+        """Every refusal of the orb: the rarity, a corruption, the influences, a fractured mod and how many mods the item holds (None on a base
+        the model does not cover, where `outcomes` raises its model gap after the first two)."""
+        if item.rarity is not Rarity.RARE:
+            return f"a Fracturing Orb works on a rare item only, and this item is {item.rarity}"
+        if item.corrupted:
+            return "the item is corrupted, and a corrupted item takes no Fracturing Orb"
+        try:
+            refuse_unmodelled(data, item, jewels=True)
+        except OutOfScopeError:
+            return None
+        if item.influences or item.fractured_mods:
+            return "a Fracturing Orb cannot be used on an influenced item or on one that already has a fractured mod"
+        if len(item.mods) < MIN_MODS:
+            return f"a Fracturing Orb needs a rare item with at least {MIN_MODS} mods, and this item has {len(item.mods)}"
+        return None
+
     def outcomes(self, data: GameData, item: Item) -> FractureOutcomes:
         """The outcomes of using the orb on `item`: one result per explicit mod, that mod fractured.
 
         Raises `NotApplicableError` for an item that is not rare, is corrupted, is influenced or has a
         fractured mod, or has fewer than 4 mods. Crafted mods and metamods are candidates like the rest.
         """
-        if item.rarity is not Rarity.RARE:
-            raise NotApplicableError(f"a Fracturing Orb works on a rare item only, and this item is {item.rarity}")
-        if item.corrupted:
-            raise NotApplicableError("the item is corrupted, and a corrupted item takes no Fracturing Orb")
-        refuse_unmodelled(data, item, jewels=True)  # jewel.fracturing_orb_works_on_jewels
-        if item.influences or item.fractured_mods:
-            raise NotApplicableError("a Fracturing Orb cannot be used on an influenced item or on one that already has a fractured mod")
-        if len(item.mods) < MIN_MODS:
-            raise NotApplicableError(
-                f"a Fracturing Orb needs a rare item with at least {MIN_MODS} mods, and this item has {len(item.mods)}"
-            )
+        reason = self.refusal_by_count(data, item)
+        if reason is not None:
+            raise NotApplicableError(reason)
+        refuse_unmodelled(data, item, jewels=True)  # jewel.fracturing_orb_works_on_jewels; `refusal_by_count` says None where it raises
         share = Fraction(1, len(item.mods))
         results = tuple(
             (share, item.changed(data, mods=tuple(replace(m, fractured=m is entry) for m in item.mods)))

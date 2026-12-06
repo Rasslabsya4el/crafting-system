@@ -109,6 +109,9 @@ def test_a_refusal_met_in_the_class_is_the_refusal_of_the_pair(name, seed):
 
 @pytest.mark.parametrize("tags", [True, False], ids=["tags", "no-tags"])
 def test_the_build_of_the_hand_worked_world_is_the_build_before(tags, monkeypatch):
+    # the count of `kernel_key` calls is #1256's alone: the fractures' picks and the refusals by count (#2343) ask it fewer times again
+    monkeypatch.setattr(_pattern, "SHARE_FRACTURES", False)
+    monkeypatch.setattr(_pattern, "SHARE_COUNT_REFUSALS", False)
     data = pattern_data()
     offers = [*offers_of(), PatternOffer("bench-lock", ACTIONS["bench-lock"], 1.0), PatternOffer("bench-craft", ACTIONS["bench-craft"], 2.0)]
 
@@ -174,7 +177,10 @@ def test_the_actions_that_name_no_family_are_the_orb_and_the_removal():
 def test_a_refusal_of_the_key_is_not_looked_up_at_each_member(tags, monkeypatch):
     """The hand-worked world: the Fracturing Orb is asked at every pure junk assignment of a key (`ALL`) and is refused by most keys (fewer
     than four mods, a fractured mod). With the refusal shared over the key, the same model with the same pairs, refusals and shared refusals,
-    from fewer items made to look a class up."""
+    from fewer items made to look a class up. The refusal by count and the fractures' picks (#2343), which answer these pairs before any class
+    is looked up, are off in both builds (`test_pattern_fractures.py`)."""
+    monkeypatch.setattr(_pattern, "SHARE_FRACTURES", False)
+    monkeypatch.setattr(_pattern, "SHARE_COUNT_REFUSALS", False)
     data = pattern_data()
     offers = [*offers_of(), PatternOffer("bench-lock", ACTIONS["bench-lock"], 1.0), PatternOffer("bench-craft", ACTIONS["bench-craft"], 2.0)]
 

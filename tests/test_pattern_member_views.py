@@ -104,10 +104,12 @@ def _frozen(found):
     return None if found is None else frozenset(found.items())
 
 
-def test_the_whole_model_of_the_hand_worked_world_is_the_model_built_at_every_member():
+def test_the_whole_model_of_the_hand_worked_world_is_the_model_built_at_every_member(monkeypatch):
     """A complete build from several starts, both ways, for a goal that takes any of three prefixes (so several relevant slots give it
     the same, and the Annulment cannot tell them apart): the same keys in the same order, the same rows and kernels (so the same values),
-    exact and approximate, from fewer kernels."""
+    exact and approximate, from fewer kernels. The Fracturing Orb's rows are made from its picks in neither build (#2343 counts its pairs as
+    view pairs too: `test_pattern_fractures.py`)."""
+    monkeypatch.setattr(_pattern, "SHARE_FRACTURES", False)
     data = pattern_data()
     a, b, c = (name for name, _ in EXTRA_PREFIXES)
     goal = Goal((SPEED_TIER_1, Wanted(frozenset({FIRE, a, b}))))
