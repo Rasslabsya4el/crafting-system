@@ -961,6 +961,10 @@ class _StateReader:
         self._below: dict[int, str] = {}
         self._fractured: dict[tuple[str, tuple[Status, ...], tuple[tuple[str, bool], ...] | None], tuple[Side, Slot]] = {}
         self._families: dict[tuple[Side, str], Slot] = {}
+        # the cards drawn, by their items and where the lines are drawn (`within`): a page asks the card of the same items in the same step
+        # many times (a step's result, the next step's row, a look-alike row), and each was drawn anew (#2328: 18 cards of 962,201 items
+        # read on a plan of 183,499 states, 11 distinct). A card is frozen, so the one drawn is the one given again.
+        self.cards: dict[tuple[tuple[CompressedState, ...], tuple[tuple[str, bool], ...] | None], ItemCard] = {}
 
     def within[T](self, scope: Mapping[str, bool], draw: Callable[..., T], *args) -> T:
         """`draw(*args)` with the leaf lines drawn as at one step of the route (#1778): `scope` is that step's of `essence_scopes`, the forced
@@ -1311,6 +1315,15 @@ def card_of_states(abstraction, states: Sequence[CompressedState], reader: _Stat
     if not states:
         raise ValueError("a card needs at least one state")
     reader = reader or _StateReader(abstraction)
+    key = (tuple(states), reader._scope)  # what the card reads: its items, in order, and the step its lines are drawn in (#2328)
+    card = reader.cards.get(key)
+    if card is None:
+        card = reader.cards[key] = _card_of_states(abstraction, key[0], reader)
+    return card
+
+
+def _card_of_states(abstraction, states: Sequence[CompressedState], reader: _StateReader) -> ItemCard:
+    """`card_of_states`, drawn: the reader keeps it."""
     data, base_id = reader.data, abstraction.base_id
     read = [reader.read(state) for state in states]
     # each item's fractured rows, one entry per fractured mod (two "an unwanted mod" are two): the Fracturing Orb leaves one, the model allows more
