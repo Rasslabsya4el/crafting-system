@@ -262,6 +262,9 @@ def main(
             strands=args.strands or config.memory_strands, solver=args.solver, judges_route=bool(args.route),
             route_actions=route_actions(Path(args.route)) if args.route else None,  # they lead the first round of the offers (#1110)
             methods=args.methods, second_limit_seconds=second_limit(config, args.time_limit, args.second_time_limit),
+            # the plan's short recipe, searched once in this run and kept with the plan it saves (#2261, OR-62); this command's own page
+            # does not draw it yet (#2196), so a run that keeps no plan file searches none
+            recipe_share=config.recipe_time_share if args.save_plan else None,
             found=lambda held: show_plan_found(held, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name, time.perf_counter() - began),
         )  # fmt: skip
         planning = True  # a refusal from here to the plan is the planner's: it is answered in a player's words (#1760)

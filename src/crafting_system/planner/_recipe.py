@@ -1262,6 +1262,9 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
 
 MAX_OVER = 0.25  # a recipe dearer than the full plan by more than this share is not offered as the short recipe (#1816; a setting)
 NOT_SEARCHED = "none has been looked for on this target yet"  # no draft and a world the search cannot read (no plan in it)
+# a plan that holds no recipe (`Plan.recipe` None, `held_recipe`): saved before the recipe was searched with its plan (#2261), or made by a run
+# whose setting asks for none (`PlanSettings.recipe_share`)
+NOT_KEPT = "none was searched when this plan was made (it was saved before the planner kept a recipe with its plan, or its run asked for none)"
 
 
 @dataclass(frozen=True)
@@ -1275,6 +1278,15 @@ class NoShortRecipe:
     rule: str | None = None
     over_plan: float | None = None
     searched: tuple[str, ...] = ()
+
+
+def held_recipe(plan) -> ShortRecipe | NoShortRecipe:
+    """The short recipe a plan holds (`Plan.recipe`, searched in the run that made it, #2261), or `NoShortRecipe` with its reason: the
+    search's own, or `NOT_KEPT` for a plan that holds none. Searches nothing."""
+    kept = getattr(plan, "recipe", None)
+    if isinstance(kept, (ShortRecipe, NoShortRecipe)):
+        return kept
+    return NoShortRecipe(NOT_KEPT, float(plan.craft_mean + plan.start_price.chaos))
 
 
 def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,

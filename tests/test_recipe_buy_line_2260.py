@@ -43,9 +43,10 @@ def page(tmp_path, prices_path, capsys):  # noqa: F811
         old, provenance=dataclasses.replace(old.provenance, date="2026-07-31"))}))
     answer = plan(prices_path)
     assert answer.start_price.searched is not None  # the price is a wider item's
+    answer = dataclasses.replace(answer, recipe=recipe_beside(answer))  # the recipe kept with the plan, as a run given a share keeps it (#2261)
     path = save_plan(tmp_path / "r12.plan", answer, load_target(R12, DATA), DATA, "r12.yaml")
     out = tmp_path / "r12.html"
-    assert main(["page", str(path), "--out", str(out)], data=DATA) == 0
+    assert main(["page", str(path), "--out", str(out)], data=DATA) == 0  # the page prints the recipe the plan holds: the start row on it
     return out.read_text(encoding="utf-8"), answer
 
 

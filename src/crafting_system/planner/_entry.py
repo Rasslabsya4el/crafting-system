@@ -73,6 +73,11 @@ class PlanSettings:
       is the cheaper (`plan_target`). None (the default): no group is searched first, and the run is the one with no hint, to the cent.
     * `hint_share`: the share of the craft's time the hint's group may take (`_hint.HINT_SHARE`, a half; above 0 and below 1): of the
       second limit when the run has one, else of the first; time it does not use goes to the usual search.
+    * `recipe_share`: search the plan's short recipe in this run, once the answer is final, and keep it with the plan (`Plan.recipe`, #2261,
+      OR-62): its time is this share (above 0, at most 1) of the run's first time limit, taken after the plan so the plan's search is never
+      shortened for it (OR-39); a run with no time net gives it the recipe finder's own budget (`_recipe_search.SECONDS`). Its memory is the
+      run's own net (OR-40). None (the default): no recipe is searched and `Plan.recipe` is None. A setting of the machine: the command line
+      reads it from the planner settings' `recipe_time_share` (`config.RECIPE_TIME_SHARE`).
     """
 
     recipe_starts: bool = True
@@ -93,6 +98,7 @@ class PlanSettings:
     found: Callable[[Plan], None] | None = None
     hint: tuple[str, ...] | None = None
     hint_share: float = _hint.HINT_SHARE
+    recipe_share: float | None = None
 
 
 def request_budget(budget: Budget | None, seconds: float | None) -> Budget | None:
@@ -267,9 +273,76 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     what is left of the craft's limit (`_break_evens`): nothing of the answer's search, risk or proof waits for it or shares its time."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
     second = second_budget(budget, settings)
+    check_recipe_share(settings.recipe_share)
     began = time.perf_counter()
     plan = _answer(data, target, prices, settings, budget, second, began)
-    return _break_evens(data, target, prices, settings, plan, budget, second, began)
+    plan = _break_evens(data, target, prices, settings, plan, budget, second, began)
+    return _with_recipe(plan, settings.recipe_share, budget)
+
+
+def check_recipe_share(share: float | None) -> None:
+    """Raise `PlanError` for a recipe share (`PlanSettings.recipe_share`) that is neither None nor a number above 0 and at most 1."""
+    if share is None:
+        return
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not (0.0 < float(share) <= 1.0):
+        raise PlanError(f"the short recipe's share of the time limit is a number above 0 and at most 1; got {str(share)[:40]!r}")
+
+
+def recipe_seconds(budget: Budget | None, share: float) -> float:
+    """The seconds the short recipe search of a run may take (#2261): `share` of the run's first time limit, or the recipe finder's own
+    budget (`_recipe_search.SECONDS`, a setting) for a run with no time net (no budget, none set, or one counted in states)."""
+    from ._recipe_search import SECONDS
+
+    if budget is None or budget.seconds is None or budget.counted:
+        return SECONDS
+    return share * float(budget.seconds)
+
+
+def recipe_memory_mb(budget: Budget | None) -> float | None:
+    """The memory net the short recipe search of a run runs under (#2261, OR-40): the run's own (`Budget.memory_mb`, None when the run's
+    setting says "none"); for a run given no budget, the net a caller already set (`parallel.memory_net`), else the default share of the
+    machine (`budget.default_memory_mb`), so the search's memory checks (`_recipe.memory_full`, #2274) always have a net to ask."""
+    if budget is not None:
+        return budget.memory_mb
+    if parallel.active_memory_net() is not None:
+        return None  # `recipe_beside` keeps the caller's net
+    from crafting_system.budget import default_memory_mb
+
+    return default_memory_mb()
+
+
+RECIPE_APPROXIMATE = "none is built for an approximate answer"  # `_with_recipe`: an approximate plan's recipe is not searched
+RECIPE_FAULT = "the search stopped on a fault of this code"  # `_with_recipe`: the search raised; the plan is kept and the fault said
+
+
+def _with_recipe(plan: Plan, share: float | None, budget: Budget | None) -> Plan:
+    """`plan` with its short recipe searched and kept (`Plan.recipe`), under the run's limits (`recipe_seconds`, the run's memory net); the
+    plan itself as it is where no share is set. An approximate answer keeps `RECIPE_APPROXIMATE` (no recipe is built for one, as no route
+    page is), and a search that raises keeps `RECIPE_FAULT` with the error: the plan the run made is never lost to its recipe."""
+    if share is None:
+        return plan
+    from ._recipe import NoShortRecipe, recipe_beside
+
+    plan_mean = float(plan.craft_mean + plan.start_price.chaos)
+    if plan.approximation is not None:
+        return replace(plan, recipe=NoShortRecipe(RECIPE_APPROXIMATE, plan_mean))
+    say = progress()
+    seconds = recipe_seconds(budget, share)
+    if say is not None:
+        say(f"short recipe: searching, within {seconds:,.0f} s")
+    began = time.perf_counter()
+    try:
+        recipe = recipe_beside(plan, seconds=seconds, memory_mb=recipe_memory_mb(budget))
+    except (MemoryError, parallel.MemoryNetReached):  # the memory limit, not a fault: said as the search's own stop says it
+        from ._recipe import MEMORY_RULE, too_large
+
+        recipe = NoShortRecipe(too_large(recipe_memory_mb(budget) or parallel.active_memory_net()).words, plan_mean, MEMORY_RULE)
+    except Exception as error:  # noqa: BLE001  (the recipe is beside the plan: a fault of its search never loses the plan the run made)
+        recipe = NoShortRecipe(f"{RECIPE_FAULT} ({error!r:.200})", plan_mean)
+    if say is not None:
+        found = "found" if not hasattr(recipe, "reason") else f"none ({recipe.reason})"
+        say(f"short recipe: {found}, in {time.perf_counter() - began:,.1f} s")
+    return replace(plan, recipe=recipe)
 
 
 def _answer(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, budget: Budget | None, second: Budget | None, began: float) -> Plan:
