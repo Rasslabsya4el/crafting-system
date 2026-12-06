@@ -666,6 +666,8 @@ WHY = {ISSUE_UNPRICED: f"the fixture price file prices no Harvest good but Prima
 # is dropped, and the limit says so. The three real pages (R05, R10, R11) price those goods from the snapshot of 2026-11-10, whose evidence is poe.ninja and the trade site's offers.
 KNOWN: dict[tuple[str, str], int] = {  # (golden page, check) -> the issue that holds the fault; a strict xfail names it (OR-29)
     **{(name, "check_no_dropped_for_price"): ISSUE_UNPRICED for name in ("given_route_differs", "r12_fixture", "r12_fixture_given_route")},
+    # R11's page, re-recorded at today's code in #2262 after standing at 2026-11-23's (its test is skipped, #1309): two faults of the page itself
+    **{("real_r11", check): 2303 for check in ("check_mod_format", "check_route_not_twice")},
 }
 JUDGES = pl.CHECKS  # check_no_internal_names is one of them since #553: no golden page is a known fault of it
 
