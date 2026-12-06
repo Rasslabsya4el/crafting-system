@@ -160,7 +160,7 @@ def test_a_restart_is_not_decided_by_the_number_the_price_file_holds():
 def test_a_given_route_cannot_restart_a_given_start_item_and_a_bought_one_can(bought_plan, given_plan):
     from crafting_system.cli import RouteError, parse_route
 
-    assert parse_route("rules:\n  - do: restart\n", bought_plan, DATA, "route.yaml").rules[0].do == RESTART
+    assert parse_route("rules:\n  - do: restart\n", bought_plan, DATA, "route.yaml").rules[-1].do == RESTART  # after the draw of a fractured listing (#656)
     with pytest.raises(RouteError, match="never bought again"):
         parse_route("rules:\n  - do: restart\n", given_plan, DATA, "route.yaml")
 

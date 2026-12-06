@@ -18,6 +18,7 @@ import pytest
 from test_fractured_starts import SPEED, SPEED_KEY, STATED_ON, TARGET, fractured_key, hand, row
 from vendor_starts_support import TOY, prices, toy_target
 
+from crafting_system.actions import DRAW_LABEL
 from crafting_system.cli._route_player import not_covered
 from crafting_system.cli._route_view import limit_line
 from crafting_system.items import Rarity
@@ -47,7 +48,7 @@ def price_file(fractured: float | None = None):
 
 
 def crafting():
-    """C = 1 / q: from the fractured start only Chaos Orbs, until a roll keeps the fracture and adds the Life (`test_fractured_starts.hand`)."""
+    """C = 0.1 + (1 - q) / q: the draw of the listing's other mods (#656), then Chaos Orbs until a roll keeps the fracture and adds the Life (`test_fractured_starts.hand`)."""
     return hand()[1]
 
 
@@ -87,7 +88,7 @@ def test_a_stated_price_under_the_break_even_makes_the_fractured_start_the_plan_
     assert plan.starts.total == pytest.approx(unpriced.starts.total - 1.0, rel=1e-9)
     (unreached,) = [limit for limit in plan.limits if limit.kind == NAMED_UNREACHED]
     assert set(unreached.labels) == set(MAGIC_LABELS) and unreached.guarantee.startswith("The plan is unaffected")
-    assert {offer.label for offer in plan.offers} - {"restart"} == {"Chaos Orb"}
+    assert {offer.label for offer in plan.offers} - {"restart"} == {"Chaos Orb", DRAW_LABEL}  # the draw of the listing's other mods (#656)
     view = SimpleNamespace(plan_kinds=lambda: set(), proof=None, page_limit_list=lambda: (unreached,), plain=lambda label: label, limit_line=limit_line)
     (said,) = not_covered(view)  # the page's list of what the plan does not cover: under "Cannot help this target", the plan unaffected
     assert said.startswith("Cannot help this target: ") and "Orb of Transmutation (no item made from this start item takes it)" in said

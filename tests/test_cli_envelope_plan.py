@@ -15,7 +15,7 @@ import re
 from html import escape
 
 import pytest
-from cli_support import R12, price_file, r12_named
+from cli_support import R12, given, price_file, r12_named
 from coarse_support import CRAFTS, REMOVE
 from coarse_support import DATA as COARSE
 from targets_support import DATA, with_methods
@@ -37,7 +37,9 @@ from crafting_system.targets import load_target, parse_target
 
 @pytest.fixture(scope="module")
 def both():
-    target = load_target(R12, DATA)
+    # the start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    # (OR-43); these tests hold the envelope search to the packed walk's plan on the amulet itself
+    target = given(load_target(R12, DATA))
     return make_plan(DATA, target, price_file(), solver="packed"), make_plan(DATA, target, price_file(), solver="envelope")
 
 

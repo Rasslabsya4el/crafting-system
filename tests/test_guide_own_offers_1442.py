@@ -9,7 +9,7 @@ import dataclasses
 from pathlib import Path
 
 import pytest
-from cli_support import R12, TODAY, price_file, read_json
+from cli_support import R12, TODAY, given, price_file, read_json
 from targets_support import DATA
 
 import crafting_system.cli._benchmark as benchmark_module
@@ -72,7 +72,9 @@ def test_a_guide_action_the_model_does_not_hold_is_named_and_the_plan_stands(tmp
 
 
 def test_the_guide_s_plan_offers_its_actions_alone_and_names_each_one_the_model_does_not_hold():
-    target = load_target(R12, DATA)
+    # the start given (OR-6): since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first
+    # (OR-43), and the draw is offered in every plan from it; this test reads the guide's own actions
+    target = given(load_target(R12, DATA))
     plan = guide_plan(DATA, target, price_file(), (REFORGE,))
     assert {priced.label for priced in plan.offers} <= {REFORGE, "restart"} and REFORGE in {priced.label for priced in plan.offers}
     assert plan.policy == {}  # nothing is searched: the route is a fixed policy on its own reach

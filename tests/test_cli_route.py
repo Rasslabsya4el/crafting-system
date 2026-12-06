@@ -13,7 +13,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from cli_support import R12, geometric_p90_clicks, given, price_file, read_json
+from cli_support import R12, geometric_p90_clicks, given, given_file, price_file, read_json
 from cli_support import run as run_command
 from targets_support import DATA, EXAMPLES
 
@@ -60,6 +60,13 @@ def plan(target):
     return make_plan(DATA, target, price_file(), judges_route=True)
 
 
+@pytest.fixture(scope="module")
+def given_plan(target):
+    """R12's plan from its start item given (OR-6), for a test whose subject is a route's rules, not the bought start: since #656 the bought
+    start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first (OR-43), and the route's first state is that draw."""
+    return make_plan(DATA, given(target), price_file(), judges_route=True)
+
+
 def read(text: str, plan, source: str = "route.yaml"):
     return parse_route(textwrap.dedent(text).lstrip("\n"), plan, DATA, source)
 
@@ -104,14 +111,14 @@ def test_a_chaos_orb_route_costs_its_geometric_run_and_names_where_it_leaves_the
         """,
     )
 
-    code, out = run(tmp_path, "--route", str(worse))
+    code, out = run(tmp_path, "--route", str(worse), target=given_file(tmp_path))  # the start given (OR-6): no draw of a bought listing (#656)
 
     assert code == 0
     document = read_json(out)
     given = document["given_route"]
     assert given["success_probability"]["value"] == 1.0
-    assert given["mean_cost"]["value"] == pytest.approx(START_PRICE + 1.0 / q, rel=1e-9)
-    assert given["p90"]["value"] == pytest.approx(START_PRICE + geometric_p90_clicks(q), rel=1e-9)
+    assert given["mean_cost"]["value"] == pytest.approx(1.0 / q, rel=1e-9)  # a given start costs nothing (OR-6): the geometric run alone
+    assert given["p90"]["value"] == pytest.approx(geometric_p90_clicks(q), rel=1e-9)
     assert given["mean_cost"]["value"] > document["totals"]["mean_cost"]["value"]
     divergence = given["first_divergence"]
     assert divergence["state"] == "S1"
@@ -128,7 +135,7 @@ def test_a_chaos_orb_route_costs_its_geometric_run_and_names_where_it_leaves_the
 # --- evaluating a route ------------------------------------------------------------------------------
 
 
-def test_a_state_no_rule_covers_is_a_gap_and_the_route_never_finishes(plan):
+def test_a_state_no_rule_covers_is_a_gap_and_the_route_never_finishes(given_plan):
     route = read(
         f"""
         rules:
@@ -136,13 +143,13 @@ def test_a_state_no_rule_covers_is_a_gap_and_the_route_never_finishes(plan):
               rarity: magic
             do: {REFORGE}
         """,
-        plan,
+        given_plan,
     )
 
-    result = evaluate_route(plan, route, DATA)
+    result = evaluate_route(given_plan, route, DATA)
 
     assert isinstance(result, RouteResult)
-    assert [gap.state for gap in result.gaps] == [plan.start]
+    assert [gap.state for gap in result.gaps] == [given_plan.start]
     assert "no rule" in result.gaps[0].reason
     assert result.policy == {}
     assert result.risk.success_probability.value < 1.0
@@ -162,7 +169,7 @@ def test_the_cli_reports_a_gap_with_its_state_and_a_mean_that_never_comes(tmp_pa
         """,
     )
 
-    code, out = run(tmp_path, "--route", str(gappy))
+    code, out = run(tmp_path, "--route", str(gappy), target=given_file(tmp_path))  # the start given (OR-6): its first state is the item, not a draw (#656)
 
     assert code == 0
     given = read_json(out)["given_route"]
@@ -174,7 +181,7 @@ def test_the_cli_reports_a_gap_with_its_state_and_a_mean_that_never_comes(tmp_pa
     assert "never" in section and "Gaps" in section and "step 2 (Harvest Reforge Lightning)" in section and "no rule" in section
 
 
-def test_the_first_matching_rule_wins(plan):
+def test_the_first_matching_rule_wins(given_plan):
     route = read(
         f"""
         rules:
@@ -183,24 +190,24 @@ def test_the_first_matching_rule_wins(plan):
             do: {REFORGE}
           - do: {CHAOS}
         """,
-        plan,
+        given_plan,
     )
 
-    result = evaluate_route(plan, route, DATA)
+    result = evaluate_route(given_plan, route, DATA)
 
-    assert result.policy[plan.start].label == REFORGE
+    assert result.policy[given_plan.start].label == REFORGE
     assert result.gaps == () and result.divergence is None
 
 
-def test_a_goal_state_is_never_acted_on(plan):
-    route = read(f"rules:\n  - do: {REFORGE}\n", plan)
+def test_a_goal_state_is_never_acted_on(given_plan):
+    route = read(f"rules:\n  - do: {REFORGE}\n", given_plan)
 
-    result = evaluate_route(plan, route, DATA)
+    result = evaluate_route(given_plan, route, DATA)
 
-    assert set(result.policy) == {plan.start}  # the goal reached by the reforge has no entry
+    assert set(result.policy) == {given_plan.start}  # the goal reached by the reforge has no entry
 
 
-def test_fractured_conditions_read_the_fractured_mods_of_the_state(plan):
+def test_fractured_conditions_read_the_fractured_mods_of_the_state(given_plan):
     lines = f"""
         rules:
           - when:
@@ -208,14 +215,14 @@ def test_fractured_conditions_read_the_fractured_mods_of_the_state(plan):
             do: {REFORGE}
         """
 
-    held = evaluate_route(plan, read(lines.replace("{FRACTURED}", "[{family: LightningResistance}]"), plan), DATA)
-    none = evaluate_route(plan, read(lines.replace("{FRACTURED}", "none"), plan), DATA)
+    held = evaluate_route(given_plan, read(lines.replace("{FRACTURED}", "[{family: LightningResistance}]"), given_plan), DATA)
+    none = evaluate_route(given_plan, read(lines.replace("{FRACTURED}", "none"), given_plan), DATA)
 
-    assert set(held.policy) == {plan.start} and held.gaps == ()
+    assert set(held.policy) == {given_plan.start} and held.gaps == ()
     assert none.policy == {} and len(none.gaps) == 1
 
 
-def test_fractured_without_matches_a_state_whose_fractured_mod_is_not_a_listed_family(plan):
+def test_fractured_without_matches_a_state_whose_fractured_mod_is_not_a_listed_family(given_plan):
     lines = """
         rules:
           - when:
@@ -224,10 +231,10 @@ def test_fractured_without_matches_a_state_whose_fractured_mod_is_not_a_listed_f
             do: REFORGE
         """
 
-    other = evaluate_route(plan, read(lines.replace("FAMILY", "IncreasedLife").replace("REFORGE", REFORGE), plan), DATA)
-    same = evaluate_route(plan, read(lines.replace("FAMILY", "LightningResistance").replace("REFORGE", REFORGE), plan), DATA)
+    other = evaluate_route(given_plan, read(lines.replace("FAMILY", "IncreasedLife").replace("REFORGE", REFORGE), given_plan), DATA)
+    same = evaluate_route(given_plan, read(lines.replace("FAMILY", "LightningResistance").replace("REFORGE", REFORGE), given_plan), DATA)
 
-    assert set(other.policy) == {plan.start} and other.gaps == ()  # the start fractures a Lightning Resistance, not a Life
+    assert set(other.policy) == {given_plan.start} and other.gaps == ()  # the start fractures a Lightning Resistance, not a Life
     assert same.policy == {} and len(same.gaps) == 1
 
 
@@ -247,12 +254,12 @@ def test_fractured_without_needs_a_list_of_families(plan):
         ("rarity: normal", False),
     ],
 )
-def test_flag_conditions(plan, when, matches):
-    route = read(f"rules:\n  - when:\n      {when}\n    do: {REFORGE}\n", plan)
+def test_flag_conditions(given_plan, when, matches):
+    route = read(f"rules:\n  - when:\n      {when}\n    do: {REFORGE}\n", given_plan)
 
-    result = evaluate_route(plan, route, DATA)
+    result = evaluate_route(given_plan, route, DATA)
 
-    assert (plan.start in result.policy) is matches
+    assert (given_plan.start in result.policy) is matches
 
 
 @pytest.mark.parametrize(
@@ -264,7 +271,7 @@ def test_flag_conditions(plan, when, matches):
         ("family: LightningResistance", "absent", False),
     ],
 )
-def test_requirement_conditions_read_the_status_of_a_leaf(plan, selector, status, matches):
+def test_requirement_conditions_read_the_status_of_a_leaf(given_plan, selector, status, matches):
     route = read(
         f"""
         rules:
@@ -274,10 +281,10 @@ def test_requirement_conditions_read_the_status_of_a_leaf(plan, selector, status
                   status: {status}
             do: {REFORGE}
         """,
-        plan,
+        given_plan,
     )
 
-    assert (plan.start in evaluate_route(plan, route, DATA).policy) is matches
+    assert (given_plan.start in evaluate_route(given_plan, route, DATA).policy) is matches
 
 
 def test_a_restart_buys_the_start_item_again_at_the_start_price(plan):
@@ -285,10 +292,19 @@ def test_a_restart_buys_the_start_item_again_at_the_start_price(plan):
 
     result = evaluate_route(plan, route, DATA)
 
-    action = result.policy[plan.start]
-    assert action.label == "restart" and action.cost == START_PRICE
-    assert [(state, weight) for state, weight in action.outcomes] == [(plan.start, 1)]
-    assert result.risk.success_probability.value == 0.0 and math.isinf(result.risk.mean.value)
+    # R12's bought start is a listing whose other mods are drawn first (#656, OR-43): the route opens it with the draw, and every drawn item
+    # restarts: it buys the start item again at the start price, back to the listing
+    assert plan.start.flags.unopened and result.policy[plan.start].label == DRAW_LABEL
+    restarts = [action for state, action in result.policy.items() if state != plan.start]
+    assert restarts and all(action.label == "restart" and action.cost == START_PRICE for action in restarts)
+    assert all([(state, weight) for state, weight in action.outcomes] == [(plan.start, 1)] for action in restarts)
+    # a drawn listing that already holds the gem is the goal (#656), so buying again until one does finishes: with p the draw's chance of the
+    # goal and d its cost, V = d + (1 - p) (START_PRICE + V), V = (d + (1 - p) START_PRICE) / p (before #656: never, the clean item restarted forever)
+    draw = result.policy[plan.start]
+    total = sum(weight for _, weight in draw.outcomes)
+    p = sum(weight for state, weight in draw.outcomes if plan.is_goal(state)) / total
+    assert 0.0 < p < 1.0 and result.risk.success_probability.value == 1.0
+    assert result.risk.mean.value == pytest.approx((draw.cost + (1 - p) * START_PRICE) / p, rel=1e-9)
     assert result.divergence.route_action == "restart"
 
 
@@ -367,8 +383,8 @@ def test_the_risk_of_a_route_is_that_of_its_whole_policy_though_it_is_read_on_bl
 # --- the reader's errors -----------------------------------------------------------------------------
 
 
-def test_the_example_route_is_read(plan):
-    route = load_route(ROUTE, plan, DATA)
+def test_the_example_route_is_read(given_plan):
+    route = load_route(ROUTE, given_plan, DATA)
 
     assert route.name == "R12, PoE Vault guide" and len(route.rules) == 1
 
@@ -500,7 +516,8 @@ def test_a_restart_is_refused_for_a_given_start_item_and_the_message_says_why(ta
 
 
 def test_a_restart_is_read_for_a_bought_start_item(plan):
-    assert read("rules:\n  - do: restart\n", plan).rules[0].do == "restart"
+    # the bought listing's draw is the route's first rule, read before the file's (ADR-0064; R12's start is one since #656)
+    assert [rule.do for rule in read("rules:\n  - do: restart\n", plan).rules] == [DRAW_LABEL, "restart"]
 
 
 def test_an_unknown_requirement_selector_lists_the_selectors_of_the_target(plan):
