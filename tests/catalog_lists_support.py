@@ -92,7 +92,9 @@ def page_without(html: str, kinds: Collection[str] = CATALOG_LISTS) -> str:
             html = html[:start] + "".join(f"<div>{line}</div>" for line in lines) + html[end:]
             at = html.find(head, start)
     # the player's one list of what the plan does not cover (#1709 rule 4) names the kinds of these groups by name: written without them
-    return NOT_COVERED_LIST.sub(lambda found: found.group(1) + not_covered_without(found.group(2)) + found.group(3), html)
+    html = NOT_COVERED_LIST.sub(lambda found: found.group(1) + not_covered_without(found.group(2)) + found.group(3), html)
+    # the same list again in the short recipe's block above the full plan (#2196), one "- " line each: written without them alike
+    return RECIPE_LEFT_OUT.sub(lambda found: found.group(1) + recipe_left_out_without(found.group(2)) + found.group(3), html)
 
 
 NOT_COVERED_LIST = re.compile(r'(<div class="cd nc">)(.*?)(</div>(?:<details class="sf">|</section>))', re.S)
@@ -106,6 +108,18 @@ def not_covered_without(body: str) -> str:
     lines = body.removeprefix("<div>").removesuffix("</div>").split("</div><div>") if body else []
     said = [_NC_NO_PRICE.sub(lambda found: found.group(1) + LIST + found.group(2) + LIST + found.group(3), _NAMED.sub(lambda found: found.group(1) + LIST + found.group(2), line)) for line in lines]
     return "".join(f"<div>{line}</div>" for line in dict.fromkeys(said))
+
+
+RECIPE_LEFT_OUT = re.compile(r'(<div class="rp"><b>What this recipe and the full plan leave out</b>)(.*?)(</div></div></section>)', re.S)
+_RI = '<div class="ri">- '
+
+
+def recipe_left_out_without(body: str) -> str:
+    """The short recipe's lines of what it and the plan leave out (`- ` lines, `cli._route_recipe.recipe_html`) as `not_covered_without`
+    writes the full plan's: `LIST` for the kinds each names, a line that then reads as an earlier one left out."""
+    lines = body.removeprefix(_RI).removesuffix("</div>").split("</div>" + _RI) if body else []
+    said = not_covered_without("".join(f"<div>{line}</div>" for line in lines))
+    return "".join(f"{_RI}{line}</div>" for line in said.removeprefix("<div>").removesuffix("</div>").split("</div><div>")) if said else ""
 
 
 _ELEMENT = re.compile(r"(?<=>)(?=<(?:div|section|h[1-6]|details|nav|table|tr|ul|ol|li)\b)")
