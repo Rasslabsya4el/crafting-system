@@ -581,14 +581,19 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     return L
 
 
-def recipe_guide(recipe: ShortRecipe, saved, game) -> RecipeGuide | None:
+RECKON = object()  # `recipe_guide`'s `beside` when the caller has not priced the guide: it is priced here
+
+
+def recipe_guide(recipe: ShortRecipe, saved, game, beside=RECKON) -> RecipeGuide | None:
     """The guide's route of the saved plan's target when it is a reference craft, priced as the route page prices it (`reference_beside`),
     with the page's own lines on where the two spend differently (`against_guide`), read for the recipe's steps in place of the plan's;
-    None for a target that is no reference craft. `saved` is the loaded plan file (its plan and the target as its file states it)."""
+    None for a target that is no reference craft. `saved` is the loaded plan file (its plan and the target as its file states it).
+    `beside` is the guide the page already priced (`reference_beside`'s answer, None for no reference craft), so it is not priced twice."""
     from ._reference_guide import reference_beside
     from ._route_view import AGAINST_GUIDE, StepRow, _View, against_guide, cost_rows, given_route_input, guide_name, route_input
 
-    beside = reference_beside(game, saved.plan, saved.target)
+    if beside is RECKON:
+        beside = reference_beside(game, saved.plan, saved.target)
     if beside is None:
         return None
     from crafting_system.config import find_project_root

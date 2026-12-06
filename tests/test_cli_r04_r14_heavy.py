@@ -90,7 +90,7 @@ def test_the_default_budget_run_reaches_the_packed_solver_and_says_so(cli, route
 
     solved = [limit for limit in document["limits"] if limit["kind"] == "how-solved"]
     assert len(solved) == 1 and "whole search ran" in solved[0]["why"] and "No approximate answer was possible" in solved[0]["why"]
-    if route_id in GOLDEN:  # R14 has no packed record since #1635 (the retired walk no longer ends on it)
+    if route_id in GOLDEN:  # neither R14 (#1635) nor R04 (#2262, #2299) has a packed record now: the retired walk no longer ends on them
         golden_diff.check_objects(
             {"states": GOLDEN[route_id]["states"]}, {"states": document["states_solved"]},
             f"{route_id}: the states solved differ from tests/golden/packed_values.json",
@@ -119,7 +119,7 @@ def test_the_command_returns_the_policy_with_odds_mean_and_a_certified_p90(cli, 
 
     assert code == 0
     assert totals["success_probability"]["value"] == pytest.approx(1.0)
-    if route_id in GOLDEN:  # R14 has no packed record since #1635 (the retired walk no longer ends on it)
+    if route_id in GOLDEN:  # neither R14 (#1635) nor R04 (#2262, #2299) has a packed record now: the retired walk no longer ends on them
         golden_diff.check_objects(
             {"mean_cost": GOLDEN[route_id]["mean_remaining"] + start_price}, {"mean_cost": totals["mean_cost"]["value"]},
             f"{route_id}: the mean cost differs from tests/golden/packed_values.json", rel=1e-9,
@@ -166,7 +166,7 @@ def bench(data, route_id):
 @HEAVY
 def test_benchmark_solves_the_route_and_compares_it_with_the_guides_route_as_written_and_completed(bench, route_id):
     assert bench["error"] is None
-    if route_id in GOLDEN:  # R14 has no packed record since #1635 (the retired walk no longer ends on it)
+    if route_id in GOLDEN:  # neither R14 (#1635) nor R04 (#2262, #2299) has a packed record now: the retired walk no longer ends on them
         golden_diff.check_objects(
             {"mean": GOLDEN[route_id]["mean_remaining"] + FILES[route_id][1]}, {"mean": bench["solver"]["mean"]},
             f"{route_id}: the benchmark's solver mean differs from tests/golden/packed_values.json", rel=1e-9,

@@ -67,12 +67,19 @@ class PlanSettings:
       second limit, every plan the search holds that is usable and the first or cheaper than the one told before (start item included,
       `plan_cost`), as soon as the rounds hold it, in either stage, and the first limit's plan when the run plans on, if it is cheaper still. The plan returned is
       the answer; each one told is the plan in hand then, without its risk and the Lock's foresight, which only the answer is given. A run
-      of one stage tells nothing: its answer comes at its limit; a run given a hint tells the hint's plan, and every cheaper one after it.
+      of one stage on the clock tells the same, as its rounds hold each plan (#2312: a run of one stage whose later search the kernel killed
+      for its memory had held a plan for minutes and gave the user nothing); one with no time net, or counted in states, tells nothing (its
+      answer comes at its end); a run given a hint tells the hint's plan, and every cheaper one after it.
     * `hint`: a group of methods to search first (#1927, `_hint`), in the words of `methods` (the methods of a stored route of the same
       item, or the user's choice); its plan is the first plan, the usual search over every method follows in the time left, and the answer
       is the cheaper (`plan_target`). None (the default): no group is searched first, and the run is the one with no hint, to the cent.
     * `hint_share`: the share of the craft's time the hint's group may take (`_hint.HINT_SHARE`, a half; above 0 and below 1): of the
       second limit when the run has one, else of the first; time it does not use goes to the usual search.
+    * `recipe_share`: search the plan's short recipe in this run, once the answer is final, and keep it with the plan (`Plan.recipe`, #2261,
+      OR-62): its time is this share (above 0, at most 1) of the run's first time limit, taken after the plan so the plan's search is never
+      shortened for it (OR-39); a run with no time net gives it the recipe finder's own budget (`_recipe_search.SECONDS`). Its memory is the
+      run's own net (OR-40). None (the default): no recipe is searched and `Plan.recipe` is None. A setting of the machine: the command line
+      reads it from the planner settings' `recipe_time_share` (`config.RECIPE_TIME_SHARE`).
     """
 
     recipe_starts: bool = True
@@ -93,6 +100,7 @@ class PlanSettings:
     found: Callable[[Plan], None] | None = None
     hint: tuple[str, ...] | None = None
     hint_share: float = _hint.HINT_SHARE
+    recipe_share: float | None = None
 
 
 def request_budget(budget: Budget | None, seconds: float | None) -> Budget | None:
@@ -251,7 +259,8 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     the start of the craft (and every cheaper plan the search holds meanwhile, in either stage, is handed to `found` as it holds it: `_Telling`). It starts over, not on: every group of methods takes a share of the time left (`_rounds`), so a longer net
     changes the first rounds whose share binds, and the first run's rounds cannot be carried on. The plan returned is the second run's when
     it costs less than the first's (or the same and is proved), the first's otherwise, and a record of its limits says which
-    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit.
+    (`plan_stage`). A proved plan at the first limit is returned at once, as with no second limit. A run of one stage on the clock hands each
+    cheaper plan in hand to `found` as its rounds hold it too (#2312), so a later search's death does not take it with it.
 
     **A method hint (#1927, `_hint`).** With `settings.hint`, the hint's methods are checked (`_hint.check_hint`: an unknown or unpriced one,
     or one the run's methods do not offer, is refused by name before anything is searched), and that group alone is searched first, under
@@ -267,15 +276,87 @@ def plan_target(data: GameData, target: Target, prices: PriceFile, settings: Pla
     what is left of the craft's limit (`_break_evens`): nothing of the answer's search, risk or proof waits for it or shares its time."""
     budget = request_budget(settings.budget, settings.time_limit_seconds)
     second = second_budget(budget, settings)
+    check_recipe_share(settings.recipe_share)
     began = time.perf_counter()
     plan = _answer(data, target, prices, settings, budget, second, began)
-    return _break_evens(data, target, prices, settings, plan, budget, second, began)
+    plan = _break_evens(data, target, prices, settings, plan, budget, second, began)
+    return _with_recipe(plan, settings.recipe_share, budget)
+
+
+def check_recipe_share(share: float | None) -> None:
+    """Raise `PlanError` for a recipe share (`PlanSettings.recipe_share`) that is neither None nor a number above 0 and at most 1."""
+    if share is None:
+        return
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not (0.0 < float(share) <= 1.0):
+        raise PlanError(f"the short recipe's share of the time limit is a number above 0 and at most 1; got {str(share)[:40]!r}")
+
+
+def recipe_seconds(budget: Budget | None, share: float) -> float:
+    """The seconds the short recipe search of a run may take (#2261): `share` of the run's first time limit, or the recipe finder's own
+    budget (`_recipe_search.SECONDS`, a setting) for a run with no time net (no budget, none set, or one counted in states)."""
+    from ._recipe_search import SECONDS
+
+    if budget is None or budget.seconds is None or budget.counted:
+        return SECONDS
+    return share * float(budget.seconds)
+
+
+def recipe_memory_mb(budget: Budget | None) -> float | None:
+    """The memory net the short recipe search of a run runs under (#2261, OR-40): the run's own (`Budget.memory_mb`, None when the run's
+    setting says "none"); for a run given no budget, the net a caller already set (`parallel.memory_net`), else the default share of the
+    machine (`budget.default_memory_mb`), so the search's memory checks (`_recipe.memory_full`, #2274) always have a net to ask."""
+    if budget is not None:
+        return budget.memory_mb
+    if parallel.active_memory_net() is not None:
+        return None  # `recipe_beside` keeps the caller's net
+    from crafting_system.budget import default_memory_mb
+
+    return default_memory_mb()
+
+
+RECIPE_APPROXIMATE = "none is built for an approximate answer"  # `_with_recipe`: an approximate plan's recipe is not searched
+RECIPE_FAULT = "the search stopped on a fault of this code"  # `_with_recipe`: the search raised; the plan is kept and the fault said
+
+
+def _with_recipe(plan: Plan, share: float | None, budget: Budget | None) -> Plan:
+    """`plan` with its short recipe searched and kept (`Plan.recipe`), under the run's limits (`recipe_seconds`, the run's memory net); the
+    plan itself as it is where no share is set. An approximate answer keeps `RECIPE_APPROXIMATE` (no recipe is built for one, as no route
+    page is), and a search that raises keeps `RECIPE_FAULT` with the error: the plan the run made is never lost to its recipe."""
+    if share is None:
+        return plan
+    from ._recipe import NoShortRecipe, recipe_beside
+
+    plan_mean = float(plan.craft_mean + plan.start_price.chaos)
+    if plan.approximation is not None:
+        return replace(plan, recipe=NoShortRecipe(RECIPE_APPROXIMATE, plan_mean))
+    say = progress()
+    seconds = recipe_seconds(budget, share)
+    if say is not None:
+        say(f"short recipe: searching, within {seconds:,.0f} s")
+    began = time.perf_counter()
+    try:
+        recipe = recipe_beside(plan, seconds=seconds, memory_mb=recipe_memory_mb(budget))
+    except (MemoryError, parallel.MemoryNetReached):  # the memory limit, not a fault: said as the search's own stop says it
+        from ._recipe import MEMORY_RULE, too_large
+
+        recipe = NoShortRecipe(too_large(recipe_memory_mb(budget) or parallel.active_memory_net()).words, plan_mean, MEMORY_RULE)
+    except Exception as error:  # noqa: BLE001  (the recipe is beside the plan: a fault of its search never loses the plan the run made)
+        recipe = NoShortRecipe(f"{RECIPE_FAULT} ({error!r:.200})", plan_mean)
+    if say is not None:
+        found = "found" if not hasattr(recipe, "reason") else f"none ({recipe.reason})"
+        say(f"short recipe: {found}, in {time.perf_counter() - began:,.1f} s")
+    return replace(plan, recipe=recipe)
 
 
 def _answer(data: GameData, target: Target, prices: PriceFile, settings: PlanSettings, budget: Budget | None, second: Budget | None, began: float) -> Plan:
     """`plan_target`'s answer, before the break-evens of its unpriced start options."""
     if settings.hint is None:
-        tell = _Telling(settings.found if second is not None else None, settings.usable_step_uses)
+        # a run on the clock tells its plans in hand, one stage or two (#2312): a run of one stage that a later search's memory took past
+        # its scope (the kernel's kill, which nothing in the process outlives) had held a plan for minutes and gave nothing, where a plan
+        # told is written by the caller as it is told. A run with no time net, or counted in states (the records and the tests), tells
+        # nothing: its answer comes at its end, and what it prints is the same on every machine
+        timed = budget is not None and budget.seconds is not None and not budget.counted
+        tell = _Telling(settings.found if timed else None, settings.usable_step_uses)
         return _search(data, target, prices, settings, budget, second, began, tell)
     names = _hint.check_hint(data, target, prices, settings.hint, settings.methods, settings.price_source)
     timed = budget is not None and budget.seconds is not None and not budget.counted

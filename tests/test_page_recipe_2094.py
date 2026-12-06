@@ -3,7 +3,7 @@
 Where the planner gives a short recipe beside the plan, the page the `page` command writes opens with it, says its price beside the full
 plan's, and keeps the full plan, complete, in a closed element below it; where the planner gives none, the page opens with one sentence that
 says so and the full plan stays open. The plan comes from the planner's one entry (`plan_target`) on an invented two-mod amulet; the recipe
-from the planner's `recipe_beside`, which the page asks.
+is the one the plan holds, searched in that run (#2261), or the planner's `recipe_beside`, which the page asks with `--recipe-seconds` or a draft.
 """
 
 import re
@@ -12,9 +12,7 @@ from pathlib import Path
 import pytest
 from cli_support import price_file
 from items_support import DATA
-from catalog_lists_support import FIXTURE_WORLD
-from route_view_support import assert_golden
-from test_cli_route_view import TWO_LEAVES, counted_in_states, run_command, stats_cache  # noqa: F401  (fixtures of the stored R12 page)
+from test_cli_route_view import TWO_LEAVES
 
 from crafting_system.cli import main
 from crafting_system.cli._plan_file import save_plan
@@ -22,7 +20,7 @@ from crafting_system.cli._report import build_report
 from crafting_system.cli._route_recipe import FULL_PLAN_TITLE, NO_RECIPE_TITLE, TRADE_WORDS, WHERE_FULL, drafted_words, recipe_view
 from crafting_system.cli._route_view import route_page
 from crafting_system.config import load_config
-from crafting_system.planner import NoShortRecipe, RecipeDraft, ShortRecipe, plan_target, recipe_beside
+from crafting_system.planner import NoShortRecipe, PlanSettings, RecipeDraft, ShortRecipe, plan_target, recipe_beside
 from crafting_system.prices import PriceEntry
 from crafting_system.targets import buy_spec_of, parse_target, start_price_key
 
@@ -32,7 +30,7 @@ def planned():
     target = parse_target(TWO_LEAVES, DATA, source="two.yaml")
     prices = price_file(start=None)
     prices.prices[start_price_key(DATA, target)] = PriceEntry(4.0, "trade-api")
-    return plan_target(DATA, target, prices), target
+    return plan_target(DATA, target, prices, PlanSettings(recipe_share=0.25)), target  # the recipe searched with the plan and kept (#2261)
 
 
 def _policy_section(page: str) -> str:
@@ -175,14 +173,6 @@ def test_a_given_file_dearer_than_the_cap_is_said_as_the_files_not_the_searchs(p
     assert not view.found
     assert "No short recipe for this plan: the routing of the file you gave (my-routing.json) costs" in view.lines[0]
     assert "the shortest recipe found" not in view.lines[0]
-
-
-def test_a_page_given_no_recipe_is_the_stored_page_of_before(tmp_path, stats_cache):  # noqa: F811
-    """The plain command still draws its page with no recipe (#2196): it equals the R12 page recorded before #2094, byte for byte."""
-    code, out = run_command(tmp_path, cache=stats_cache)
-
-    assert code == 0
-    assert_golden("r12_fixture", (out.parent / "r12-lightning-amulet.route.html").read_text(encoding="utf-8"), without=FIXTURE_WORLD)
 
 
 @pytest.mark.parametrize("seconds", ["nan", "inf", "-1"])

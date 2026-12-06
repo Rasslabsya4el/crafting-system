@@ -6,8 +6,11 @@ guide's route priced on the plan's model, or its recorded figure, said in the pr
 (`_reference_guide`, #1596, #1584).
 
 The page opens with the plan's short recipe and the full plan closed below it, or with the sentence that the plan has none above the open
-plan (#2094, the owner's «Короткий + полный», OR-62): the planner routes the recipe by `--recipe DRAFT.json` when given, else searches for one
-within the recipe finder's time budget (`--recipe-seconds`, default the planner's) and the memory limit of the settings (`_route_recipe`).
+plan (#2094, the owner's «Короткий + полный», OR-62). The recipe is the one the plan holds: the planner searched it once, in the run that made
+the plan, and the plan file keeps it with its reason when none is offered (#2261); the page searches nothing. A plan saved before that holds
+none and its page says so in one sentence. `--search-recipe` asks the planner to search again, within the recipe finder's time budget
+(`--recipe-seconds`, default the planner's) and the memory limit of the settings; `--recipe DRAFT.json` has the planner route the recipe
+as the draft says (`_route_recipe`).
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from ._plan_file import PlanFileError, load_plan
 from ._reference_guide import reference_beside, reference_guide
 from ._report import build_report
 from ._route import RouteError, evaluate_route, load_route, route_actions
+from ._recipe_text import RECKON
 from ._route_recipe import page_recipe
 from ._route_view import judged_on, write_route_page
 
@@ -41,7 +45,8 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
     parser.add_argument("--route", metavar="ROUTE.yaml", help="also draw this given route (the guide's) below the plan, as the plain command's --route does; the proof sentence then gives the plan's cost against it, and the goal card where the two costs differ. A route that names actions the saved plan was not offered is priced on the guide's own plan of them, made on the target as its file states it, as the benchmark judges it. Without it, a reference craft's target is compared with the figure its guide's route file records")
     parser.add_argument("--out", metavar="PAGE.html", help="where to write the page (default: beside the plan, named after the target)")
     parser.add_argument("--recipe", metavar="DRAFT.json", help="route the short recipe at the top of the page as this draft says (a recipe file, as the recipe command reads it): the planner prices it and checks its rules, and the page says the routing is this file's; without it the recipe is searched for")
-    parser.add_argument("--recipe-seconds", type=float, default=None, metavar="S", help="the short recipe search's time budget in seconds (default: the planner's, 900 s, a setting of the machine): the search can add that much to the page's time; ignored with --recipe, which searches nothing")
+    parser.add_argument("--search-recipe", action="store_true", help="search the short recipe again instead of printing the one the plan holds (searched in the run that made the plan; a plan saved before that holds none): the search can add its time budget to the page's time")
+    parser.add_argument("--recipe-seconds", type=float, default=None, metavar="S", help="search the short recipe again (as --search-recipe) within this time budget in seconds (default: the planner's, 900 s, a setting of the machine); ignored with --recipe, which searches nothing")
     args = parser.parse_args(list(argv))
     if args.recipe_seconds is not None and not (math.isfinite(args.recipe_seconds) and args.recipe_seconds >= 0):
         parser.error("--recipe-seconds must be a number of seconds, 0 or more")
@@ -70,8 +75,9 @@ def page_main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, data
         # no guide's route given: a reference craft's guide priced on the plan's model (#1584), else its recorded figure (#1596)
         beside = reference_beside(game, saved.plan, saved.target) if route is None else None
         recorded = reference_guide(game, saved.target) if route is None and beside is None else None
-        recipe = page_recipe(saved, game, draft, seconds=args.recipe_seconds, memory_mb=_memory_mb(config),
-                             draft_name=Path(args.recipe).name if args.recipe else "")
+        search = args.search_recipe or args.recipe_seconds is not None  # a time budget named asks for the search
+        recipe = page_recipe(saved, game, draft, search=search, seconds=args.recipe_seconds, memory_mb=_memory_mb(config) if search or draft is not None else None,
+                             draft_name=Path(args.recipe).name if args.recipe else "", beside=beside if route is None else RECKON)
         page = write_route_page(
             out, report, game, route=route, given=given, given_on=judged, buy_spec=spec, cache_dir=config.cache_dir,
             guide=recorded, guide_recorded=recorded is not None, beside=beside, recipe=recipe,

@@ -107,15 +107,44 @@ class CacheStats:
     hits: int
 
 
+PIECE_BITS = 8 * 1024  # `integer_weights` counts a piece of work for each kilobyte of an integer it makes (#2312)
+
+
 def integer_weights(kernel: Mapping[CompressedState, Fraction]) -> dict[CompressedState, int]:
-    """The kernel as integers proportional to its probabilities, with no common factor."""
+    """The kernel as integers proportional to its probabilities, with no common factor.
+
+    Each weight is the common denominator of every outcome over its own, so a kernel of many outcomes whose chances have large coprime
+    denominators gives one very large integer per outcome: a draw kernel's weights took a process from 4.3 to 8 GB in about 30 s, past its
+    6,144 MB net, with no question of the net between (#2312: the kernel's kill took the plan in hand with it). Under a net on the clock
+    (`budget.asking`) the making asks it as it scales and divides the outcomes, one piece of work per kilobyte of each integer made
+    (`PIECE_BITS`; `budget.Allowance.tick`: at most every `budget.ASK_EVERY` pieces and `budget.ASK_SECONDS`), so at most about a megabyte
+    a question for each kind of integer made, so the kernel is left unmade at the net
+    (`budget.NetReached`) and the search stops there with its plan in hand. Nothing is asked outside a net, nor counted in a count."""
     if not kernel:
         return {}
+    allowance = budget.allowed()
+    tick = allowance.tick if allowance is not None and allowance.ask is not None else None
     chances = [(state, chance.numerator, chance.denominator) for state, chance in kernel.items()]
     common = math.lcm(*(denominator for _, _, denominator in chances))
-    scaled = {state: numerator * (common // denominator) for state, numerator, denominator in chances}
-    divisor = reduce(math.gcd, scaled.values())
-    return {state: weight // divisor for state, weight in scaled.items()}
+    if tick is None:
+        scaled = {state: numerator * (common // denominator) for state, numerator, denominator in chances}
+        divisor = reduce(math.gcd, scaled.values())
+        return {state: weight // divisor for state, weight in scaled.items()}
+    # one piece of work per `PIECE_BITS` of an integer made: a weight is about as large as the common denominator, so 1,024 outcomes between
+    # two questions could be gigabytes; counted by size, the questions come about every `budget.ASK_EVERY` such slices whatever the size
+    pieces = 1 + common.bit_length() // PIECE_BITS
+    scaled = {}
+    divisor = 0
+    for state, numerator, denominator in chances:
+        weight = scaled[state] = numerator * (common // denominator)
+        divisor = math.gcd(divisor, weight)
+        tick(pieces)
+    pieces = 1 + (common // divisor).bit_length() // PIECE_BITS
+    out = {}
+    for state, weight in scaled.items():
+        out[state] = weight // divisor
+        tick(pieces)
+    return out
 
 
 def _low_values(mod: Mod) -> tuple[int, ...]:

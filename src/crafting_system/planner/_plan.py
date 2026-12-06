@@ -226,6 +226,10 @@ class Plan:
     quality_finish: QualityFinish | None = None  # the catalyst quality applied after the mods (#159, `_quality_finish`); None when none is asked or it is searched
     implicit_finish: ImplicitFinish | None = None  # the base implicit rolled by Blessed Orbs after the mods (#1231, `_implicit_finish`); None when none is asked or it is searched
     wanted: tuple = ()  # the wanted mods open at the start with their best one-use chance, hardest first, as the rounds' growth table read them (`_no_plan.wanted_odds`, #1760); () when no table was read
+    # the short recipe searched with the plan, in the run that made it (#2261, OR-62): the `_recipe.ShortRecipe`, or `_recipe.NoShortRecipe`
+    # with its reason; None where none was searched (a run whose setting asks none, `PlanSettings.recipe_share`, or a plan saved before #2261:
+    # its pickle holds no such field and reads back as this default)
+    recipe: Any = None
 
     def __post_init__(self) -> None:
         # one place decides what a guarantee of cheapness says: an approximate answer reaches the cheapest only to within its stated gap (OR-13),

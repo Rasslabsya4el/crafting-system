@@ -346,6 +346,10 @@ planner settings of the machine (OR-40; by default `Budget.default()`: an aim of
 Each route's entry then carries its `record` (`src/crafting_system/benchmark_record.py`): the plan's mean cost and its lower bound (the
 start item included), the seconds of the plan, the peak memory the search read, and how the search ended (exact, proved within the gap, or
 stopped by a net); a route with no plan has no cost, and its stop is its error.
+The site's plan also carries its short recipe, searched after the plan as a user's run searches it (`recipe_time_share`, by default a
+quarter of the first time limit more per route, #2196, OR-62): the entry's `recipe` says whether one was found, its steps, its mean and
+its share over the full plan (the price of simplicity), or the planner's reason for none, and a page drawn later from the saved plan opens
+with it. A plain `benchmark` (no net) searches none. The record's seconds are the plan's, without the recipe's.
 
 **Which plan is recorded, and why (#1156).** The site's plan, and only it. A plain `benchmark` (no net) judges each guide's route against a
 *guided* plan: the actions the route file names lead the first round of the offers (#1110), so that plan holds every action the guide takes.

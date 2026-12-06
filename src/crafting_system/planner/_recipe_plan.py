@@ -57,7 +57,6 @@ class PlanWorld:
         self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
         self._laws: dict = {}
         self._built = 0  # kernels `peek` built since the last `let_go`
-        self._builds = 0  # kernels built beyond the walked graph in all
         self._pace = MemoryPace()  # when `peek`'s builds ask the memory net: every 200, and by time (a large craft's kernel takes ~0.5 s, #2274)
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
@@ -120,7 +119,6 @@ class PlanWorld:
             return None
         if (got := self._graph(state, action)) is not None:
             return got
-        self._builds += 1
         try:
             a = offer_action(self.plan.abstraction, o, state, self.plan.start)
         except NotApplicableError:
@@ -147,10 +145,6 @@ class PlanWorld:
             return UNKNOWN
         self._built += 1
         return self.use(state, action)
-
-    def built(self) -> int:
-        """How many kernels this world built beyond the plan's walked graph so far."""
-        return self._builds
 
     @staticmethod
     def memory_full() -> bool:
