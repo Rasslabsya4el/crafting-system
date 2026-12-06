@@ -1,5 +1,5 @@
 """#2074: a pool's fork room charges a worker `parallel.MARGIN` (1.5) times the share of its parent that workers of its kind were measured to
-copy at once, never under `parallel.LEAST_SHARE` (0.20), and a full copy before any was measured; a pool cut to fewer workers says so.
+copy at once, never under `parallel.LEAST_SHARE` (0.20), and a full copy before any worker of the run was measured (#2326: a kind not measured yet is charged the run's figure); a pool cut to fewer workers says so.
 
 Since #1813 a worker was charged a full copy of its parent, while workers of R06 and R24 held 3% to 19% of it (H100: `.claude/scratch/h100`):
 a 7 to 10 GB parent under a 12,288 MB net forked 0 to 2 workers, and the four-hour plans came out dearer (R24 2,184.44 against 2,119.45,
@@ -32,9 +32,7 @@ def _memory(monkeypatch, held: float, own: float) -> None:
 
 
 def test_the_share_starts_at_a_full_copy_then_is_one_and_a_half_times_the_largest_copy_and_never_under_the_least():
-    assert parallel.worker_share("keys") == (1.0, "no worker of this kind measured yet: a full copy")
-    parallel.record_worker("keys", 90.0, 298.0)  # R24's first pool: a parent under 1 GB notes nothing (the interpreter's own pages)
-    assert parallel.worker_share("keys")[0] == 1.0
+    assert parallel.worker_share("keys") == (1.0, "no worker of this run measured yet: a full copy")
     parallel.record_worker("keys", 500.0, 5_290.0)  # 0.095, x 1.5 = 0.142: under the least charge
     share, why = parallel.worker_share("keys")
     assert (parallel.MARGIN, parallel.LEAST_SHARE) == (1.5, 0.20)
@@ -44,7 +42,8 @@ def test_the_share_starts_at_a_full_copy_then_is_one_and_a_half_times_the_larges
     parallel.record_worker("keys", 1_800.0, 5_300.0)  # R14's search of #1813: 0.34 at once, x 1.5 = 0.51
     parallel.record_worker("keys", 620.0, 4_426.0)  # a later, smaller one: the largest stays
     assert parallel.worker_share("keys")[0] == pytest.approx(1.5 * 1_800.0 / 5_300.0)
-    assert parallel.worker_share("search")[0] == 1.0  # another kind is charged its own measure
+    # a kind not measured yet is charged the run's figure, the largest over every kind (#2326; a full copy before)
+    assert parallel.worker_share("search")[0] == pytest.approx(1.5 * 1_800.0 / 5_300.0)
     parallel.forget_workers()
     assert parallel.worker_share("keys")[0] == 1.0
 
@@ -68,7 +67,7 @@ def test_the_share_starts_at_a_full_copy_then_is_one_and_a_half_times_the_larges
         # R20's round 5, in one process since #1813 (parent 6,322 MB), its kind copying what round 3 did (554 of 1,678 MB, 0.330): charged
         # 0.495, 3,131 MB: 1
         ((554.0, 1_678.0), 6_322.0, 6_322.0, 1),
-        # R08 (its peak 644 MB, recount-1204): a parent under 1 GB notes no share, and even a full copy leaves room for 18: all six fork
+        # R08 (its peak 644 MB, recount-1204): noted at any size since #2326 (0.93, charged 1.40 of 644 MB, 900 MB): room for 12, all six fork
         ((600.0, 644.0), 644.0, 644.0, 6),
     ],
 )
@@ -128,7 +127,6 @@ def walks(piece: int) -> int:
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory is read from /proc")
 def test_on_this_machine_a_pool_under_a_net_notes_what_its_workers_held_of_their_own(monkeypatch):
-    monkeypatch.setattr(parallel, "SHARE_FROM_MB", 0.0)  # this test's parent is small: noted all the same
     monkeypatch.setattr(parallel, "COPY_SECONDS", 0.0)  # measured at the wait's first look
     rows = [(i, i, str(i)) for i in range(1_500_000)]  # about 250 MB of objects, which a worker walking them copies in part
     parent = budget.process_mb()
@@ -137,8 +135,8 @@ def test_on_this_machine_a_pool_under_a_net_notes_what_its_workers_held_of_their
             assert pool.map(walks, [0, 1, 2, 3], chunk=1) == [sum(range(1_500_000)) + piece for piece in range(4)]
             kind = pool.kind
     share, why = parallel.worker_share(kind)
-    assert why != "no worker of this kind measured yet: a full copy"
-    assert 0.0 < parallel._shares[kind][0] < 2.0, (parallel._shares[kind], parent)
+    assert why != "no worker of this run measured yet: a full copy"
+    assert all(0.0 < copied < 2.0 for copied, _ in parallel._shares[kind].values()), (parallel._shares[kind], parent)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the memory is read from /proc")
@@ -181,12 +179,11 @@ def test_a_pool_is_measured_once_at_ten_seconds_or_at_its_end_when_it_lived_less
     # a pool looked at 10 s after its fork is measured then (what its workers copied at once and one window of work), once; one that ends
     # sooner is measured at its end, the same figure (R24 on 938e5aa3: short pools of a kind never measured forked 3 of 6 at a full copy); one
     # that lived longer with no look after 10 s is not measured at its end, when its workers hold what they made too
-    monkeypatch.setattr(parallel, "SHARE_FROM_MB", 0.0)
     clock = _Clock()
     monkeypatch.setattr(parallel, "_now", clock)
     noted: list[float] = []
     real = parallel.record_worker
-    monkeypatch.setattr(parallel, "record_worker", lambda kind, own, parent: (noted.append(own), real(kind, own, parent)))
+    monkeypatch.setattr(parallel, "record_worker", lambda kind, own, parent, made=0.0: (noted.append(own), real(kind, own, parent, made)))
     rows = [(i, i, str(i)) for i in range(10_000)]
     with parallel.memory_net(parallel.held_mb() + 40.0 * budget.process_mb()):
         with WorkerPool(lambda: rows, (), workers=2) as pool:
@@ -206,11 +203,10 @@ def test_a_pool_is_measured_once_at_ten_seconds_or_at_its_end_when_it_lived_less
 
 
 def test_a_pool_abandoned_in_its_first_seconds_is_measured(monkeypatch):
-    monkeypatch.setattr(parallel, "SHARE_FROM_MB", 0.0)
     rows = [(i, i, str(i)) for i in range(10_000)]
     with parallel.memory_net(parallel.held_mb() + 40.0 * budget.process_mb()):
         with WorkerPool(lambda: rows, (), workers=2) as pool:
             pool.map(walks, [0, 1], chunk=1)
             kind = pool.kind
             pool.abandon()
-    assert parallel.worker_share(kind)[1] != "no worker of this kind measured yet: a full copy" or not sys.platform.startswith("linux")
+    assert parallel.worker_share(kind)[1] != "no worker of this run measured yet: a full copy" or not sys.platform.startswith("linux")

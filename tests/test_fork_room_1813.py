@@ -7,8 +7,8 @@ that walks the parent's objects copies their pages at about 1.6 GB a second; the
 So the fork itself is asked first: what this process and its live workers hold, plus one copy of this process per worker, stays under the net.
 
 Since #2074 a worker is charged the share of this process its kind of pool was measured to hold of its own (`parallel.worker_share`); before
-any worker of the kind was measured, which is every case here (the suite forgets the shares before each test), the charge is still one full
-copy, so these counts stand (`tests/test_fork_charge_2074.py` holds the measured ones).
+any worker of the run was measured, which is every case here (the suite forgets the shares before each test, and the one search that forks
+twice notes none), the charge is still one full copy, so these counts stand (`tests/test_fork_charge_2074.py` holds the measured ones).
 
 The counts here are hand-made (`held_mb`, `budget.process_mb`) except in the two tests that read this machine's own memory.
 """
@@ -167,6 +167,9 @@ def test_a_pool_with_room_for_one_worker_takes_every_submit(monkeypatch):
 def test_a_search_with_room_for_one_worker_forks_one_and_is_the_search_of_one_process(monkeypatch):
     _memory(monkeypatch, held=500.0, own=500.0)
     net = Net(memory_mb=1_200.0)  # room for one copy
+    # its pools' workers are not noted: the charge stays a full copy (since #2326 a worker beside a parent of any size is noted, and the
+    # measured charge of this hand-sized parent would leave room for all three)
+    monkeypatch.setattr(parallel, "record_worker", lambda *args, **kwargs: None)
     executors = _Executors(monkeypatch)
     with parallel.memory_net(net.memory_mb):
         _, alone = _search(3, net, workers=1)
