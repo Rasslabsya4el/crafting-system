@@ -85,7 +85,12 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   way (#1500): it proved nothing, so the answer counts it closed only once that last round, which holds its offers with every other, closes.
   Before, it joined no later round and kept the last round from ever being due, so no round held every offer: R12's Harvest likelihood
   round stopped at its share and its 9,297 offers were never searched together, though the missing mods' table of that last round reaches the
-  plan's own cost (39.93 c after the 1 c start) at once.
+  plan's own cost (39.93 c after the 1 c start) at once. So is a round its share stopped after it lowered the plan in hand (#2336), the
+  round that made the first plan apart (it is the base, #1135): before, it joined neither, no later round held its offers though the plan in
+  hand was made of them, and the last round was never due. A later round then ended at once, beaten by a plan it could not hold, and said it
+  held the methods of the rounds before it: on a control craft the Exalted Orb's round stopped at a plan of 1.097 X, the Orb of Annulment's
+  round (the base and Annulment, no Exalted Orb) ended at once at that figure, and the plan of both orbs, X, was in no round. A round set
+  aside says it held the methods carried from the rounds before it, not those of a round set aside.
 * **A stopped round read against the final plan** (#1559). A round set aside after its share stopped it was cut against the plan in hand when
   it ran, and a plan found after it can cost less than its lower figure: R09's Augmentation round stopped at 198.73 c against 209.71 c in hand,
   and the run ended at 113.87 c. Once the rounds end, such a round whose stated lower figure reaches the final plan's certified upper figure, by
@@ -106,6 +111,28 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   holds every offer, when it closes, or a run of the group again on the final base, proves those plans. A round carried into the rounds after
   it is never read so: one that stopped with no plan in hand, or with a walked one, is carried without its group joining the base, and read
   as beaten it would count as closed though no later round held its offers.
+* **Rounds cut by their share run again in the time left** (#2298, OR-40). A round its share of the time cut before it finished, whose offers
+  no later round held (set aside, or stopped after lowering the plan), was searched once for good: when the queue then ended with time left,
+  the run ended early, and whether such a round had finished hung on how loaded the machine was (R11's hour: 387.04 and 392.03 c on main at
+  load 12 to 17, 370.30 c when its 87 bench crafts' round ran again). So once the queue ends with a plan in hand and time left, each such
+  round (`cut_by_share`: not one the memory net stopped, nor a blind round that gave way, #1268, nor one the last round held again) runs
+  again, once, on the offers it held then, in `rerun_order`: one whose stated lower figure reaches the plan in hand is not run (on the same
+  offers it can gain nothing; `beaten_later` reads it), the others fewest offers first. Each has the share every round with a plan in hand has,
+  the time left over the reruns left, so a rerun that ends early leaves its time to the ones after it and none takes what the others are owed
+  beyond the overrun rules above. A rerun's plan becomes the plan in hand only when cheaper; it is a round of its own in the answer, set
+  aside (no round after it holds its offers), and changes no base. Its price: a run that ended early with such rounds left now runs to its
+  limit. With no time net no share cuts a round, and nothing runs again.
+  The closing round (#1095) is due at the queue's end before them, and it no longer takes all the time left: with T left and n such rounds
+  waiting, it has one share, T/(n+1), as any round (with n = 0, all of T, as before). Its whole worth is its proof, and in the saved runs every
+  proof it gave came within that share (at most 132 s), while in 15 of 27 runs it was stopped with no cheaper plan after taking every second
+  left (up to 1,790 s), so no rerun ever ran behind it. Ended in its share, it proves the plan over every offer and nothing runs again; cut by
+  it, it is set aside as any round its share stopped, and the rounds waiting run again in their order, then the closing round itself (it holds
+  the most offers, so it comes last), but only when the reruns before it left it at least the share it was cut at (below: in practice when
+  they ended early); should that run of it close, its proof is the whole one, as the closing round's.
+  A rerun starts only when its share is at least what its round had at its cut (`worth_rerunning`): cut sooner than the first time, it could
+  only stop where its round stopped (the saved runs offered most reruns 2 to 61 s against rounds cut at more; the one rerun that lowered a
+  plan had 374 s for a round cut at 117 s). One that does not start leaves its time to those that do, whose shares are worked out again; the
+  closing round's share counts only the reruns that would start beside it. The bar is each round's own spend, not a set figure.
 * **The answer** is the cheapest plan of every round. It is proved the cheapest over every offer only when every round closed (the last round
   then held every offer); otherwise it says over which methods it is proved, and each round set aside or not tried with its reason and the
   figure no plan of its offers costs less than (OR-13). When no round made a plan, the answer says that no plan of the offered methods
@@ -119,6 +146,7 @@ from __future__ import annotations
 
 import gc
 import math
+import re
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -230,6 +258,8 @@ class RoundRecord:
     # a round its share stopped, set aside, whose stated lower figure reaches the certified upper figure of the plan the run ended with (#1559):
     # its status is then beaten, as a round beaten when it ran, and it is no more closed than one (it stays set aside, `closed`)
     beaten_later: bool = False
+    # the place (from 0) of the round this one ran again in the time the run had left once its queue ended (#2298): it held that round's offers
+    rerun: int | None = None
 
     @property
     def closed(self) -> bool:
@@ -244,6 +274,7 @@ class RoundRecord:
             "plan_cost_without_start": self.upper, "seconds": round(self.seconds, 3), "within": self.within, "features": list(self.features),
             "carried": self.carried, **({} if self.states is None else {"states": self.states}), **({} if self.growth is None else {"growth": self.growth}),
             **({"held_again": True} if self.held_again else {}), **({"beaten_later": True} if self.beaten_later else {}),
+            **({} if self.rerun is None else {"rerun_of_round": self.rerun + 1}),
         }  # fmt: skip
 
 
@@ -436,6 +467,22 @@ def widen(
     gave_way: list[tuple[int, Group]] = []  # the rounds with no plan in hand that gave way on a bound not complete (#1268): record's place, group
     again: set[int] = set()  # the places in the queue of the rounds that run them again (no plan in hand once the queue ended)
     over = 0.0  # the seconds the round before ran over its share, on the clock (`NEXT_KEEPS`, #1944)
+    held_at: dict[int, tuple[int, ...]] = {}  # the offers each round of the queue that shared the time held, by its record's place (#2298)
+    joined: set[int] = set()  # the record places of the rounds whose offers became the base
+    rerun_of: dict[int, int] = {}  # the places in the queue of the rounds run again in the time left: the record place of the round each reruns
+    rerun_due = True  # the reruns are added once, when the queue first ends with a plan in hand and time left
+    waiting = 0  # the reruns due behind the closing round when it was added: it shares the time left with them (#2298)
+    closing_place: int | None = None  # the closing round's record place, once it ran
+
+    def cut_rounds() -> list[int]:
+        """The record places of the rounds that run again once the queue ends with time left, in their order (#2298, `rerun_order`)."""
+        cut_places = [n for n in held_at if n not in joined and cut_by_share(records[n])]
+        return rerun_order(cut_places, records, best_upper, 0.0 if end_gap is None else end_gap())
+
+    def had(n: int) -> float:
+        """What the round at record place `n` had when its share cut it, in the run's unit (its states counted in states, else its seconds)."""
+        record = records[n]
+        return float(record.states) if meter is not None and record.states is not None else record.seconds
 
     def floor_of(time_left: float | None, searches: int) -> float | None:
         """The seconds a round with a plan in hand that shares the time left with `searches` rounds keeps at least: `NEXT_KEEPS` of the
@@ -568,13 +615,27 @@ def widen(
         # the last round that holds the set-aside groups again is owed while every round so far closed: it is counted among the rounds left,
         # so the rounds before it keep it its share (#1095)
         owed = closing is None and bool(set_aside) and _all_ended(records)
-        rest = ahead + (1 if owed else 0)
+        # the closing round shares the time left with the reruns due behind it (#2298): one share, as any round, not all of it
+        rest = ahead + (1 if owed else 0) + (waiting if k == closing else 0)
         out_of_time = (time_left := left()) is not None and time_left <= 0.0
         if out_of_time:
             used = "the run's time was used up" if meter is None else "the run's states net was used up"
-            records.extend(RoundRecord(g.kinds, len(g.positions), UNTRIED, f"{used} before this round", None, None, 0.0, states=None if meter is None else 0) for g in queue[k:])
+            # (a rerun not reached is no round of its own: its round's record already says how its share cut it, #2298)
+            records.extend(RoundRecord(g.kinds, len(g.positions), UNTRIED, f"{used} before this round", None, None, 0.0, states=None if meter is None else 0)
+                           for n, g in enumerate(queue[k:], start=k) if n not in rerun_of)  # fmt: skip
             break
-        positions = sorted({*base, *group.positions})
+        again_of = rerun_of.get(k)  # a rerun holds the offers its round held when its share cut it (`rerun_order`, #2298)
+        if again_of is not None:
+            # a rerun starts only when its share is at least what its round had at its cut (`worth_rerunning`): less would cut it sooner than
+            # the first time. The reruns after it that would start share the time left with it; one that does not start leaves them its time
+            later = [rerun_of[n] for n in range(k, len(queue)) if n in rerun_of]
+            starting = worth_rerunning(later, [had(n) for n in later], time_left)
+            if again_of not in starting:
+                records[again_of] = replace(records[again_of], reason=records[again_of].reason + (
+                    "; not run again in the time left: its share there would have been less than it had at its cut"))
+                continue
+            rest = len(starting)
+        positions = sorted({*base, *group.positions}) if again_of is None else list(held_at[again_of])
         chosen = tuple(offers[i] for i in positions)
         began = clock_now()
         counted = began if meter is None else measure()
@@ -613,6 +674,26 @@ def widen(
         known = None if meter is None else meter.ended(touched)  # a round that raised is counted at the states its search knew when it ended
         records.append(RoundRecord(group.kinds, len(chosen), status, reason, lower, upper, clock_now() - began, within, tuple(sorted(group.features)), states=known))
         place = len(records) - 1
+        if again_of is not None:
+            # a rerun (#2298): its plan was kept above only when cheaper; it changes no base, sets nothing aside and adds no round. No round
+            # after it holds its offers, so it is named set aside, as the round it ran again
+            said = f"its round {again_of + 1} ran again in the time the run had left after its last round"
+            records[place] = replace(records[place], carried=False, rerun=again_of, reason=f"{reason}; {said}" if reason else said)
+            records[again_of] = replace(records[again_of], reason=records[again_of].reason + f"; it ran again in the time left, as round {place + 1}")
+            if again_of == closing_place and status in (CLOSED, WITHIN, BEATEN, NONE):
+                # the closing round, its share cut, ran again on every offer and closed: its proof is the whole one, as when the closing round
+                # closes in its share. Every round before it held a part of those offers, so each is held again (#1095, #1500)
+                records[place] = replace(records[place], carried=True)
+                for n in range(place):
+                    old = records[n]
+                    if old.growth is None and not old.closed and old.status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED):
+                        records[n] = replace(old, carried=True, held_again=old.status == STOPPED,
+                                             reason=old.reason + f"; the last round held them again, with every method (round {place + 1})")  # fmt: skip
+            plan = None
+            gc.collect()
+            continue
+        if rest > 1:  # a round with all the time left (the last, or one alone) was cut by the run's net, not by a share: nothing is left to rerun it in
+            held_at[place] = tuple(positions)
         if gave_way and gave_way[-1][0] == -1:
             gave_way[-1] = (place, gave_way[-1][1])
         if status == REFUSED and k > 0 and refused_last is not None:
@@ -623,9 +704,20 @@ def widen(
             positions = sorted({*base, *group.positions})
             records[earlier_place] = replace(records[earlier_place], reason=records[earlier_place].reason + "; set aside, since the round after it was refused too")
         refused_last = (place, group.positions) if status == REFUSED and k > 0 else None
-        if held and not improved and status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED) and ahead > 1:
+        if k == closing:
+            closing_place = place
+        # (the closing round, its share cut with reruns behind it, is set aside as any round its share stopped; one that closed is the proof)
+        # (#2336) a round its share stopped after it lowered a plan in hand (not the first plan: that round is the base, #1135) proved nothing
+        # either, and is set aside the same way, so the last round that holds every offer is due (`_all_ended`) and holds its offers again
+        lowered_then_stopped = not first and improved and status == STOPPED
+        if ((held and not improved and status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED)) or lowered_then_stopped) and (
+            ahead > 1 or (k == closing and status == STOPPED and rest > 1)
+        ):
             # proved unable to beat the plan in hand (beaten, closed with no cheaper plan, or closed with no plan at all), or stopped by its share
-            # without lowering it (#1500: nothing proved, so the last round must hold it again): its group is not carried
+            # without lowering it (#1500: nothing proved, so the last round must hold it again), or stopped after lowering it (#2336: before, it
+            # was neither set aside nor in the base, so no later round held its offers, though the plan in hand was made of them, and the last
+            # round was never due; a later round then ended at once, beaten by that plan it could not hold, and said it held the methods of the
+            # rounds before it: the control craft of #2336 kept 1.097 X where the Exalted Orb with the Orb of Annulment costs X): its group is not carried
             # into the rounds after it (#1080, #1091, #1097). Its proof covers its offers with the base only, not with a later group's, so the
             # answer no longer counts it as closed (`RoundRecord.closed`) and names it with its lower figure. Carrying it kept R05's 1,192 fossil
             # sets (their round closed at the plan in hand's cost) in every later round and in the plan's offers, and the solve after the net
@@ -638,6 +730,7 @@ def widen(
             # widen that plan (R11: the essence round gave way at 52 s, its plan 597.28 c, on 2 of 9 runners, and the Exalted round, without
             # the essences, reached no plan: the answer kept 617.28 c where essences then an Exalted Orb cost 188.03 c)
             base = positions
+            joined.add(place)
         if improved and first and gave_way:
             # the first plan is in hand, and rounds before it gave way with no plan on a bound not complete (#1268): each runs again after the
             # rounds left, with the base the first plan's round closed into and its share of the time, as every round with a plan in hand has.
@@ -657,6 +750,10 @@ def widen(
             queue.append(Group(tuple(sorted({i for _, g in set_aside for i in g.positions})), tuple(sorted({kind for _, g in set_aside for kind in g.kinds})),
                                frozenset().union(*(g.features for _, g in set_aside))))  # fmt: skip
             closing = len(queue) - 1
+            if rerun_due and best is not None and (due := cut_rounds()) and (still := left()) is not None and still > 0.0:
+                # the rounds cut by their share that would run again once the queue ends (#2298): the closing round has one share, the time
+                # left over them and itself. Ended in it, its proof holds and nothing runs again; cut by it, it is set aside and they follow
+                waiting = len(worth_rerunning(due, [had(n) for n in due], still, closing=True))
         if k == len(queue) - 1 and best is None and gave_way and not ((still := left()) is not None and still <= 0.0):
             # the queue ended with no plan in hand, and rounds gave way on a bound not complete (#1268): each runs again, in its order, with the
             # base the rounds after it closed into and all the time left (OR-33: the answer must hold a plan), as it had before the rounds after it
@@ -669,10 +766,70 @@ def widen(
             for aside, _ in set_aside:
                 records[aside] = replace(records[aside], carried=True, held_again=records[aside].status == STOPPED,
                                          reason=records[aside].reason + "; the last round held them again, with every method")  # fmt: skip
+        if rerun_due and k == len(queue) - 1 and best is not None and (still := left()) is not None and still > 0.0:
+            # the queue ended with a plan in hand and time left (#2298): each round its share cut, whose offers no later round held, runs again
+            # in that time, on the offers it held, in `rerun_order`, each with its share of the time left as every round has (`rest`)
+            rerun_due = False
+            for n in cut_rounds():
+                queue.append(Group(held_at[n], records[n].kinds, frozenset(records[n].features)))
+                rerun_of[len(queue) - 1] = n
         plan = None
         gc.collect()  # the round's model goes before the next one is built (memory)
     # (it only relabels the records once every round has ended: no round, no share and no plan reads it, so the plan is the same with it or without)
     return Widened(best, tuple(beaten_later(records, best_upper, 0.0 if end_gap is None else end_gap())), error or proof)
+
+
+def cut_by_share(record: RoundRecord) -> bool:
+    """Whether a round of the queue was cut by its share of the run's time (or states) before it finished (#2298): stopped, not by the memory
+    net (a rerun would meet it again), not a round with no plan in hand that gave way on a bound not complete (it has its own rerun, #1268),
+    and not closed since by the last round that held it again with every offer (#1500). The memory net is the only net counted in MB, and every
+    words of its stop name them (`budget.Binding.words`, `_envelope.Search._memory_words`, `parallel`'s workers' net); a stop of the time or the
+    states never does, so a reason that names MB, its build's stop included (`_plan.round_end`), is the memory net's."""
+    return (record.status == STOPPED and record.growth is None and record.rerun is None and not record.closed and not record.reason.startswith(YIELDED)
+            and _MEGABYTES.search(record.reason) is None)  # fmt: skip
+
+
+_MEGABYTES = re.compile(r"\bMB\b")
+
+
+def worth_rerunning(places: Sequence[int], had: Sequence[float], left: float | None, closing: bool = False) -> list[int]:
+    """Which of the rounds cut by their share (`places`, in their order, `had`: what each had when its share cut it, in the run's unit) start
+    again in `left`, the time (or states) left (#2298): each that starts has an even share of it (with the closing round's, when `closing`:
+    it shares the time left with them, `widen`), and one whose share would be less than it had at its cut does not start; its time goes to
+    the others, whose shares are then worked out again, until none drops. The one that had the most drops first, one at a time (with its
+    equals), so the most rounds start that each fit their share: dropping every short round at once would drop one that a larger one's
+    leaving made fit. Cut again sooner than the first time, a rerun could only stop
+    where its round stopped. No figure is set here: the bar is each round's own spend at its cut. With no net (`left` None), none starts."""
+    if left is None:
+        return []
+    kept = list(places)
+    while kept:
+        share = left / (len(kept) + (1 if closing else 0))
+        spends = {n: spent for n, spent in zip(places, had) if n in kept}
+        most = max(spends.values())
+        if most <= share:
+            break
+        kept = [n for n in kept if spends[n] < most]  # the one that had the most goes first (with its equals): the others' shares then grow
+    return kept
+
+
+def rerun_order(places: Sequence[int], records: Sequence[RoundRecord], upper: float | None, gap: float = 0.0) -> list[int]:
+    """The rounds cut by their share (`places`, record places) that run again once the queue has ended with time left, in the order they run
+    (#2298, module text). A rerun holds the offers its round held, so its round's stated lower figure bounds every plan it can make: a round
+    whose figure reaches `upper`, the plan in hand's certified upper figure (`_envelope.reaches`, to the certified 1e-6, else within `gap`, the
+    run's gap once its aim has passed, OR-39), cannot gain and does not run (`beaten_later` reads it as beaten). The others go by their offers,
+    fewest first, then by their figure, lowest first, then by their place. Not by the figure first: a figure its share cut the build of is the
+    table's or a partial model's, weakest on the largest groups, so lowest first would put the biggest model, the least likely to end within a
+    share, first. Fewest first is the order the queue grows in (`round_groups`): a rerun that ends early leaves its time to the reruns after it
+    (each has its share of the time left), and a cheaper plan it makes cuts their prices and may end them at once."""
+
+    def gains(record: RoundRecord) -> bool:
+        if upper is None or not math.isfinite(upper) or record.lower is None:
+            return True
+        return not (reaches(upper, record.lower) or (gap > 0.0 and reaches(upper, record.lower, gap)))
+
+    kept = [n for n in places if gains(records[n])]
+    return sorted(kept, key=lambda n: (records[n].offers, records[n].lower if records[n].lower is not None else -math.inf, n))
 
 
 def beaten_later(records: Sequence[RoundRecord], upper: float | None, gap: float = 0.0) -> list[RoundRecord]:
@@ -864,7 +1021,10 @@ def group_name(record: RoundRecord) -> str:
 def round_line(n: int, record: RoundRecord) -> str:
     """One round as the answer says it."""
     line = _round_line(n, record)
-    return line if record.carried else line + " (with the methods of the rounds before it; the rounds after it did not hold them)"
+    if record.rerun is not None:  # (#2298) it held the offers of the round it ran again, and no round came after it
+        return line + f" (with the methods round {record.rerun + 1} held)"
+    # (a round set aside before it is not among those methods: no round after it held them, #2336)
+    return line if record.carried else line + " (with the methods carried from the rounds before it, not those of a round set aside; the rounds after it did not hold them)"
 
 
 def _round_line(n: int, record: RoundRecord) -> str:
@@ -1009,6 +1169,6 @@ def judged_route_limit(labels: Sequence[str], first: RoundRecord) -> Limit:
 
 
 __all__ = [
-    "BEATEN", "CLOSED", "FIRST_ROUND", "GAVE_WAY", "Group", "NONE", "NoPlan", "REFUSED", "RoundCall", "RoundRecord", "STOPPED", "Share", "StatesMeter", "Stopped", "UNTRIED", "WITHIN", "Widened", "all_closed", "beaten_later",
-    "judged_route_limit", "no_plan_words", "round_groups", "round_line", "rounds_limits", "widen",
+    "BEATEN", "CLOSED", "FIRST_ROUND", "GAVE_WAY", "Group", "NONE", "NoPlan", "REFUSED", "RoundCall", "RoundRecord", "STOPPED", "Share", "StatesMeter", "Stopped", "UNTRIED", "WITHIN", "Widened", "all_closed", "beaten_later", "cut_by_share",
+    "judged_route_limit", "no_plan_words", "rerun_order", "round_groups", "round_line", "rounds_limits", "widen", "worth_rerunning",
 ]  # fmt: skip
