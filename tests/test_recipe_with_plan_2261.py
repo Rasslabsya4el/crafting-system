@@ -234,3 +234,58 @@ def test_a_recipe_search_that_fails_keeps_the_plan_and_says_the_fault(monkeypatc
     assert isinstance(plan.recipe, NoShortRecipe)
     assert plan.recipe.reason.startswith("the search stopped on a fault of this code (KeyError(")
     assert math.isfinite(plan.craft_mean)  # the plan the run made is the answer all the same
+
+
+def _asked(monkeypatch, raises: BaseException | None = None) -> list:
+    """Replace the search by one that notes the memory net it was given (and raises `raises`, when given)."""
+    from crafting_system.planner import _recipe
+
+    nets: list = []
+
+    def noted(plan, *args, memory_mb=None, **kwargs):
+        nets.append(memory_mb)
+        if raises is not None:
+            raise raises
+        return NoShortRecipe("noted", float(plan.craft_mean + plan.start_price.chaos))
+
+    monkeypatch.setattr(_recipe, "recipe_beside", noted)
+    return nets
+
+
+def test_the_search_runs_under_the_runs_memory_net_or_the_machines_default_share_with_no_budget(monkeypatch):
+    from crafting_system.budget import default_memory_mb
+
+    target, prices = _inputs()
+    nets = _asked(monkeypatch)
+
+    plan_target(DATA, target, prices, PlanSettings(budget=Budget(aim_seconds=None, seconds=300.0, memory_mb=3_000.0), recipe_share=0.5))
+    plan_target(DATA, target, prices, PlanSettings(recipe_share=0.5))  # no budget: the search's memory checks still have a net (#2274)
+
+    assert nets == [3_000.0, default_memory_mb()]
+
+
+def test_a_search_stopped_by_memory_says_the_memory_limit_not_a_fault(monkeypatch):
+    from crafting_system.planner._recipe import MEMORY_RULE
+
+    target, prices = _inputs()
+    _asked(monkeypatch, MemoryError())
+
+    plan = plan_target(DATA, target, prices, PlanSettings(budget=Budget(aim_seconds=None, seconds=300.0, memory_mb=3_000.0),
+                                                          recipe_share=0.5))
+
+    assert isinstance(plan.recipe, NoShortRecipe) and plan.recipe.rule == MEMORY_RULE
+    assert plan.recipe.reason == "too large for the memory limit (3,000 MB)"
+
+
+def test_an_approximate_answer_keeps_the_reason_it_has_no_recipe_and_searches_none(with_recipe, monkeypatch):
+    import dataclasses
+
+    from crafting_system.planner import _entry
+
+    plan, _ = with_recipe
+    nets = _asked(monkeypatch)
+
+    kept = _entry._with_recipe(dataclasses.replace(plan, recipe=None, approximation="a coarser step"), 0.25, None)
+
+    assert nets == []
+    assert isinstance(kept.recipe, NoShortRecipe) and kept.recipe.reason == _entry.RECIPE_APPROXIMATE

@@ -27,6 +27,7 @@ from crafting_system.cli._route_player import PlayerTop
 from crafting_system.cli._route_recipe import RecipeView, with_start_row
 from crafting_system.cli._route_view import Field, Line
 from crafting_system.planner import ShortRecipe, recipe_beside
+from crafting_system.planner import recipe_beside
 from crafting_system.targets import load_target
 from cli_support import LIFEFORCE, R12
 from crafting_system.prices import load_price_file, write_price_file
@@ -43,9 +44,10 @@ def page(tmp_path, prices_path, capsys):  # noqa: F811
         old, provenance=dataclasses.replace(old.provenance, date="2026-07-31"))}))
     answer = plan(prices_path)
     assert answer.start_price.searched is not None  # the price is a wider item's
+    answer = dataclasses.replace(answer, recipe=recipe_beside(answer))  # the recipe kept with the plan, as a run given a share keeps it (#2261)
     path = save_plan(tmp_path / "r12.plan", answer, load_target(R12, DATA), DATA, "r12.yaml")
     out = tmp_path / "r12.html"
-    assert main(["page", str(path), "--out", str(out), "--search-recipe"], data=DATA) == 0  # a plan made with no recipe kept (#2261): searched here
+    assert main(["page", str(path), "--out", str(out)], data=DATA) == 0  # the page prints the recipe the plan holds: the start row on it
     return out.read_text(encoding="utf-8"), answer
 
 

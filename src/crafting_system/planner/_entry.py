@@ -298,6 +298,19 @@ def recipe_seconds(budget: Budget | None, share: float) -> float:
     return share * float(budget.seconds)
 
 
+def recipe_memory_mb(budget: Budget | None) -> float | None:
+    """The memory net the short recipe search of a run runs under (#2261, OR-40): the run's own (`Budget.memory_mb`, None when the run's
+    setting says "none"); for a run given no budget, the net a caller already set (`parallel.memory_net`), else the default share of the
+    machine (`budget.default_memory_mb`), so the search's memory checks (`_recipe.memory_full`, #2274) always have a net to ask."""
+    if budget is not None:
+        return budget.memory_mb
+    if parallel.active_memory_net() is not None:
+        return None  # `recipe_beside` keeps the caller's net
+    from crafting_system.budget import default_memory_mb
+
+    return default_memory_mb()
+
+
 RECIPE_APPROXIMATE = "none is built for an approximate answer"  # `_with_recipe`: an approximate plan's recipe is not searched
 RECIPE_FAULT = "the search stopped on a fault of this code"  # `_with_recipe`: the search raised; the plan is kept and the fault said
 
@@ -319,7 +332,11 @@ def _with_recipe(plan: Plan, share: float | None, budget: Budget | None) -> Plan
         say(f"short recipe: searching, within {seconds:,.0f} s")
     began = time.perf_counter()
     try:
-        recipe = recipe_beside(plan, seconds=seconds, memory_mb=budget.memory_mb if budget is not None else None)
+        recipe = recipe_beside(plan, seconds=seconds, memory_mb=recipe_memory_mb(budget))
+    except (MemoryError, parallel.MemoryNetReached):  # the memory limit, not a fault: said as the search's own stop says it
+        from ._recipe import MEMORY_RULE, too_large
+
+        recipe = NoShortRecipe(too_large(recipe_memory_mb(budget) or parallel.active_memory_net()).words, plan_mean, MEMORY_RULE)
     except Exception as error:  # noqa: BLE001  (the recipe is beside the plan: a fault of its search never loses the plan the run made)
         recipe = NoShortRecipe(f"{RECIPE_FAULT} ({error!r:.200})", plan_mean)
     if say is not None:
