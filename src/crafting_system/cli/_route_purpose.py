@@ -194,6 +194,43 @@ def chances(ab, state: CompressedState, action) -> tuple[list[float], list[float
     return made, lost
 
 
+def _effect_sums(view, step, kind: str, held) -> tuple[dict[str, list[list[float]]], float]:
+    """Per wanted mod, the chance a use of `step` on its items that hold `kind` (`held`, with their weights) makes it and loses it, with
+    the mod on and without it, weighted, and the weight read: the figures `effects` words. Made once per step and mod for the page: each
+    step that crafts `kind` reads them again, and each is up to `MOST_STATES` kernels twice (#2282: R20's page spent 87% of 1,044 s here)."""
+    cache = view.__dict__.setdefault("_effect_sums", {})
+    key = (step.number, kind)
+    if key in cache:
+        return cache[key]
+    leaves = len(view.plan.leaf_labels)
+    sums = {"made": [[0.0, 0.0] for _ in range(leaves)], "lost": [[0.0, 0.0] for _ in range(leaves)]}
+    whole = 0.0
+    for state, weight in _read([s for s, _ in held], [w for _, w in held]):
+        bare = without(state, kind)
+        if not can_hold(view, bare):
+            continue
+        on, off = _chances_of(view, state, step.action.label), _chances_of(view, bare, step.action.label)
+        if on is None or off is None:
+            continue
+        whole += weight
+        for name, part in (("made", 0), ("lost", 1)):
+            for i in range(leaves):
+                sums[name][i][0] += weight * on[part][i]
+                sums[name][i][1] += weight * off[part][i]
+    cache[key] = (sums, whole)
+    return sums, whole
+
+
+def _chances_of(view, state: CompressedState, label: str) -> tuple[list[float], list[float]] | None:
+    """`chances` of `state` and the plan's action of offer `label` on the view's abstraction, made once for the page: an item a step holds
+    with several crafted mods is read once for each of them (#2282)."""
+    cache = view.__dict__.setdefault("_purpose_chances", {})
+    key = (state, label)
+    if key not in cache:
+        cache[key] = chances(view.ab, state, next(priced for priced in view.plan.offers if priced.label == label).offer.action)
+    return cache[key]
+
+
 def effects(view, kind: str) -> tuple[list[str], set[str], bool]:
     """For each step whose items hold `kind`: the wanted mod whose chance to be made or lost moves most with the mod on; the actions of those
     steps (what the craft is made before); and whether at one of them a wanted mod the craft always keeps would be lost on nearly every use
@@ -208,22 +245,7 @@ def effects(view, kind: str) -> tuple[list[str], set[str], bool]:
         if not held:
             continue
         used.add(action.label)
-        acting = view.plan.offer_of(action).offer.action
-        leaves = len(view.plan.leaf_labels)
-        sums = {"made": [[0.0, 0.0] for _ in range(leaves)], "lost": [[0.0, 0.0] for _ in range(leaves)]}
-        whole = 0.0
-        for state, weight in _read([s for s, _ in held], [w for _, w in held]):
-            bare = without(state, kind)
-            if not can_hold(view, bare):
-                continue
-            on, off = chances(view.ab, state, acting), chances(view.ab, bare, acting)
-            if on is None or off is None:
-                continue
-            whole += weight
-            for name, part in (("made", 0), ("lost", 1)):
-                for i in range(leaves):
-                    sums[name][i][0] += weight * on[part][i]
-                    sums[name][i][1] += weight * off[part][i]
+        sums, whole = _effect_sums(view, step, kind, held)
         if not whole:
             continue
         said = []
