@@ -697,8 +697,11 @@ class WorkerPool:
         12,288 MB net (`.claude/scratch/t2289/rows/R06-probe`). By hand (`.claude/scratch/t2304/gil_probe2.py`), eight such results unpacked one
         after the other: each full collection held the interpreter 0.2 s, then 0.7, 0.9, 1.1, 1.3, 1.5 and 2.1 s, and with the collector off
         no other thread waited more than 37 ms, the unpacking itself several times faster. Results are data with no cycles, and nothing else
-        runs in this process while it waits but the caller's `stop`; what was made in the wait is collected once the collector is back, at its
-        usual pace, in the caller's own work. A caller that turned the collector off keeps it off."""
+        runs in this process while it waits but the caller's `stop` (for a caller of one thread: the switch is the process's, so a second thread
+        that waits at once finds it off and does not turn it on). What was made in the wait is collected once the collector is back: one
+        collection of the results, in the caller's own work after the wait (about 2 s after eight of R06's results), where no look of a wait
+        runs; the many collections that each walked them again are gone. A collection in the caller's work while the workers of a `submit` run
+        on is not this wait's (filed as #2329). A caller that turned the collector off keeps it off."""
         deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
         waiting = futures
         pace = _Pace() if _memory_net is not None else None  # the memory net's look by time and its growth before the next look (#2289)
