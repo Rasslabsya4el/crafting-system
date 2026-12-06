@@ -54,7 +54,8 @@ from crafting_system import budget
 WORKERS_ENV = "CRAFTING_WORKERS"
 MIN_CHUNK = 1  # a chunk is never smaller than this many pieces
 ABANDON_SECONDS = 30.0  # the most an abandoned pool waits for its executor's thread to end (it ends at once once its workers are dead; a bound, not a measure)
-WATCH_SECONDS = 0.5  # how often the wait on the workers reads the memory, or asks the caller's `stop`, while one is watched
+WATCH_SECONDS = 0.5  # how often the wait on the workers asks the caller's `stop`, and reads the memory where no memory net is watched
+LOOK_SECONDS = 0.1  # how often the wait on the workers reads the memory while a memory net is watched (#2289: its pace by time, `_Pace`)
 READ_SHARE = 20.0  # a net's question reads the proportional sizes at most once per this many times what the last reading took (`held_mb`, #1252)
 
 MARGIN = 1.5  # a forked worker is charged this many times the most a worker of its kind copied at once (`worker_share`, #2074)
@@ -465,6 +466,50 @@ def _pickle_mapping_proxy(proxy: MappingProxyType) -> tuple:
     return _read_only, (dict(proxy),)
 
 
+def _growth_figure() -> tuple[str, float] | None:
+    """A figure of this process's and its live workers' memory whose growth between two looks of a wait is their growth (`_Pace`, #2289), with
+    its source: the group's figure (`_group_sum`: each anonymous page counted once, so a worker's copy of its parent's page shows), else the
+    resident sum (a worker's new pages show, its copies of shared ones do not), else None. The two are not compared with each other: the
+    resident sum counts each worker's shared pages in full, gigabytes above the group's figure."""
+    group = _group_sum()
+    if group is not None:
+        return "group", group
+    resident = _resident_sum()
+    return None if resident is None else ("resident", resident)
+
+
+class _Pace:
+    """How much the memory of this process and its workers may grow before the wait's next look (#2289): as much as it grew over any one
+    interval between two looks of this wait so far.
+
+    The wait reads the memory every `LOOK_SECONDS`, and stopped at the first reading past the net, so its stop came as late as one interval's
+    growth past it. The intervals are longer than the step: a reading of the proportional sizes takes up to a second and more near a 12 GB net,
+    and while the executor's thread unpacks a worker's result (a label distribution of 330,000 entries) no other thread of this process runs,
+    the wait's included. R06's first plan's chain, six workers making label distributions beside a 3.5 GB parent under a 12,288 MB net
+    (`.claude/scratch/t2289/rows/R06-probe`): the memory grew about 0.9 GB a second, and the looks came 0.5 s apart, then 1.3, 1.9, 2.4, 3.0 and
+    3.2 s apart as the results grew (1.0 GB grown over the longest), so the stop read 12,308 MB, the group's pages at 12,679 MB; another run
+    read 14,096 MB, its scope at 15,974 MiB of 16 GB. Such an interval comes again with the next result, so the wait stops once the memory plus
+    the most it grew over one interval reaches the net (`WorkerPool._wait`), before it is passed. A figure that shrank, the first look, a look
+    with no figure, and a look whose figure has another source than the last (the group's figure unread once, a worker ending) add no growth.
+
+    The trade: once the memory jumped by some amount within one interval (a large result unpacked, a fork's copy), the wait stops the workers
+    when they come within that amount of the net, though the memory may then hold still; such a stop costs speed (the caller goes on alone, as
+    with no workers), never a result."""
+
+    def __init__(self) -> None:
+        self.at, self.figure = _now(), _growth_figure()
+        self.most = 0.0  # the most the memory grew over one interval between two looks of this wait
+        self.seconds = 0.0  # the interval in which it grew so
+
+    def look(self) -> float:
+        """Note a look now; the growth in MB forecast before the next one."""
+        now, figure = _now(), _growth_figure()
+        if figure is not None and self.figure is not None and figure[0] == self.figure[0] and figure[1] - self.figure[1] > self.most:
+            self.most, self.seconds = figure[1] - self.figure[1], max(now - self.at, 0.0)
+        self.at, self.figure = now, figure
+        return self.most
+
+
 class WorkerPool:
     """Workers that each hold `factory(*args)`; `map` runs a function over pieces and returns the results in order.
 
@@ -634,10 +679,14 @@ class WorkerPool:
         stop, at a reason of `stop` `Stopped`, the workers killed in every case."""
         deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
         waiting = futures
+        limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
+        pace = _Pace() if _memory_net is not None else None  # the memory net's look by time and its growth before the next look (#2289)
+        every = LOOK_SECONDS if pace is not None else WATCH_SECONDS
+        asked = time.monotonic()  # the caller's `stop` is asked every `WATCH_SECONDS`, whatever the pace of the memory's looks
         while waiting:
             left = None if deadline is None else max(0.0, deadline - time.monotonic())
             watching = _memory_net is not None or clock is not None or stop is not None
-            step = left if not watching else WATCH_SECONDS if left is None else min(left, WATCH_SECONDS)
+            step = left if not watching else every if left is None else min(left, every)
             _, waiting = wait(waiting, timeout=step, return_when=FIRST_EXCEPTION)
             self._measure()
             failed = next((future for future in futures if future.done() and not future.cancelled() and future.exception() is not None), None)
@@ -648,17 +697,26 @@ class WorkerPool:
                 raise error
             if not waiting:
                 return
-            limits = [limit for limit in (_memory_net, clock.budget.memory_mb if clock is not None else None) if limit is not None]
-            held = held_mb(under=min(limits), paced=False) if limits else None  # an upper figure under both limits, else read in full (#1258)
+            ahead = pace.look() if pace is not None else 0.0
+            # an upper figure under both limits (less what the memory may grow before the next look), else read in full (#1258, #2289)
+            held = held_mb(under=max(min(limits) - ahead, 0.0), paced=False) if limits else None
             if _memory_net is not None and held is not None and held >= _memory_net:
                 self.abandon()
                 raise MemoryNetReached(f"this process and its workers held {held:,.0f} MB, the limit is {_memory_net:,.0f} MB; the workers were stopped")
+            if _memory_net is not None and held is not None and held + ahead >= _memory_net:
+                self.abandon()
+                raise MemoryNetReached(
+                    f"this process and its workers held {held:,.0f} MB and once grew {ahead:,.0f} MB between two looks ({pace.seconds:.1f} s), so they "
+                    f"could pass the limit of {_memory_net:,.0f} MB before the next look; the workers were stopped"
+                )  # fmt: skip
             if clock is not None and (found := clock.over(clock.stage, clock.what, held=held if clock.budget.memory_mb is not None else None)) is not None:
                 self.abandon()
                 raise budget.BudgetExceeded(clock.bind(found))
-            if stop is not None and (reason := stop()) is not None:
-                self.abandon()
-                raise Stopped(reason)
+            if stop is not None and time.monotonic() - asked >= WATCH_SECONDS:
+                asked = time.monotonic()
+                if (reason := stop()) is not None:
+                    self.abandon()
+                    raise Stopped(reason)
             if deadline is not None and time.monotonic() >= deadline:
                 self.abandon()
                 raise TimeoutError(f"{len(waiting)} of {len(futures)} chunks did not come back in {timeout:.0f} s; their workers were stopped")

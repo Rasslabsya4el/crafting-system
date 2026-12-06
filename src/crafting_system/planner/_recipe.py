@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
 from typing import Hashable, Iterable, Mapping, Protocol, Sequence
@@ -79,6 +80,30 @@ def memory_full() -> bool:
         return False
     held = parallel.own_mb(MEMORY_SHARE_FULL * net)
     return held is not None and held >= MEMORY_SHARE_FULL * net
+
+
+MEMORY_ASK_SECONDS = 0.25  # a walk or a weighing asks the memory net at least this often, besides every 200 pairs or looks (#2274: on a
+# large craft one pair's kernel takes about half a second to build, so 200 pairs between two questions grew R06's walk from 10.4 to 14.9 GB
+# past its 12,288 MB net); the pace of the question, never a limit
+
+
+class MemoryPace:
+    """When a walk, a weighing or the world's kernel builds ask the memory net (`memory_full`): every `every` calls of `due` and once at
+    least `MEMORY_ASK_SECONDS` has passed since the last question, so the memory the process grows between two questions is bounded by
+    time as well as by count (#2274)."""
+
+    def __init__(self, every: int = 200) -> None:
+        self.every = every
+        self.calls = 0
+        self.asked = time.monotonic()
+
+    def due(self) -> bool:
+        self.calls += 1
+        now = time.monotonic()
+        if self.calls % self.every == 0 or now - self.asked >= MEMORY_ASK_SECONDS:
+            self.asked = now
+            return True
+        return False
 
 
 class RecipeTooLarge(Exception):
@@ -743,12 +768,13 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
     built0 = built() if built is not None else 0
     builds_cap = walk_builds() if built is not None else 0
     q = 0
+    pace = MemoryPace()
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
-        if q % 200 == 0 and memory_full():
+        if pace.due() and memory_full():  # every 200 pairs, and by time: one pair's kernel can take half a second (#2274)
             from .. import parallel
 
             raise too_large(parallel.active_memory_net())
@@ -823,6 +849,10 @@ def _solve(w: _Walk) -> _Solved:
     import scipy.sparse.linalg as spl
     from scipy.sparse.csgraph import breadth_first_order
 
+    if memory_full():  # the solve's arrays and factors are made in single calls no pace can stop: it starts only under the share (#2274)
+        from .. import parallel
+
+        raise too_large(parallel.active_memory_net())
     n, nk = len(w.pairs), len(w.nodes)
     done = np.array([bool((nd.dst < 0).any()) for nd in w.nodes], bool)
     keep = [nd.dst >= 0 for nd in w.nodes]
