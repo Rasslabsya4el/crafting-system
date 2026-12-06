@@ -53,10 +53,12 @@ PRICES = ROOT / "tests" / "fixtures" / "prices" / "routes-allflame-2026-07-31.js
 # net of 60 stops its search. The benchmark's R05 asks the tier 1 Life alone since #895 and has 6 states, too few to stop anything.
 TARGETS = {
     "R05": ROOT / "tests" / "real_targets" / "r05-life-or-resistance.yaml",
-    "R13": ROOT / "examples" / "targets" / "r13-life-resist-belt.yaml",
+    "R13": ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml",  # without its quality: see TARGET_R13
 }
 ROUTES = {"R05": "r05-strength-ring", "R13": "r13-life-resist-belt"}
-TARGET_R13 = ROOT / "examples" / "targets" / "r13-life-resist-belt.yaml"
+# R13 without its 16% Abrasive quality (`tests/real_targets/mods_alone/r13-life-resist-belt.yaml`): these are tests of the mods search, and
+# the research model they are checked against judges the mods alone
+TARGET_R13 = ROOT / "tests" / "real_targets" / "mods_alone" / "r13-life-resist-belt.yaml"
 TOLERANCE = 1e-9
 
 

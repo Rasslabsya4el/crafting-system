@@ -153,7 +153,7 @@ def test_the_draw_of_a_bought_listing_costs_nothing_and_reads_as_the_items_check
     in step 1 a use; 1 uses on average; free for the step")."""
     text = _page_text()
     row = text[text.index("2. Check the mods the bought item came with", text.index("What you are making")) :]
-    row = row[: row.index("Result 1")]
+    row = row[: row.index("Result of row 1")]
     cost = row[row.index(" Cost ") :]
     assert cost.startswith(" Cost free: nothing is used here; the item was bought in step 1"), cost
     assert " a use" not in cost and "uses on average" not in cost and "for the step" not in cost
@@ -169,6 +169,6 @@ def test_the_draw_of_a_listing_bought_again_by_restarts_says_how_many_items_are_
     page = route_page(build_report(restarting, data), data)
     text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
     row = text[text.index("2. Check the mods the bought item came with", text.index("What you are making")) :]
-    cost = row[row.index(" Cost ") : row.index("Result 1")]
+    cost = row[row.index(" Cost ") : row.index("Result of row 1")]
     said = re.fullmatch(r" Cost free: nothing is used here; the item was bought in step 1 \(and again by each restart\); you check ≈?([\d.]+) items here in a whole craft on average ", cost)
     assert said is not None and float(said.group(1)) > 1, cost

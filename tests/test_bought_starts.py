@@ -60,7 +60,9 @@ def rows(listed):
 
 def test_r13_lists_the_84_85_86_rows_at_the_fixture_prices(data, prices, r13):
     listed = bought_base_starts(StartContext(data, r13, prices))
-    assert rows(listed) == [("base:84-84", 84, 1.7, 176.0), ("base:85-85", 85, 1.0, 275.0), ("base:86-100", 86, 10.0, 37.0)]
+    # the third group is 86 alone since R13 asks quality (each level its own group, `targets/floor.py`); the plain start widens to its window
+    # (#1301), this option does not (filed as #2236)
+    assert rows(listed) == [("base:84-84", 84, 1.7, 176.0), ("base:85-85", 85, 1.0, 275.0), ("base:86-86", 86, 10.0, 37.0)]
     assert listed.refused == ()
     first = listed.candidates[0]
     assert first.source == SOURCE_BOUGHT_BASE
@@ -69,7 +71,7 @@ def test_r13_lists_the_84_85_86_rows_at_the_fixture_prices(data, prices, r13):
     # the Magic start is the belt the market sells (ADR-0064), not a Transmutation's: priced from the Normal row alone, and marked so
     assert first.price == 1.7 and [name for name, *_ in first.goods] == ["Leather Belt (ilvl 84)"]
     assert MAGIC_ROW_MARK in first.bought.input_marks
-    assert listed.candidates[2].bought.group == (86, MAX_ITEM_LEVEL)
+    assert listed.candidates[2].bought.group == (86, 86)
 
 
 def test_r08_lists_the_84_85_86_rows_at_the_fixture_prices(data, prices, r08):
@@ -92,14 +94,14 @@ def test_a_base_with_no_price_from_the_chosen_source_has_no_option(data, prices,
     """`trade` reads no poe.ninja row: no level has a price, so every group is refused and none is offered."""
     listed = bought_base_starts(StartContext(data, r13, prices, price_source="trade"))
     assert listed.candidates == ()
-    assert [(r.recipe, r.reason) for r in listed.refused] == [("base:84-84", NO_PRICE), ("base:85-85", NO_PRICE), ("base:86-100", NO_PRICE)]
+    assert [(r.recipe, r.reason) for r in listed.refused] == [("base:84-84", NO_PRICE), ("base:85-85", NO_PRICE), ("base:86-86", NO_PRICE)]
     assert "Leather Belt (ilvl 84)" in listed.refused[0].detail
 
 
 def test_a_level_without_a_row_drops_only_its_group(data, prices, r13):
     without = dataclasses.replace(prices, prices={k: v for k, v in prices.prices.items() if k != "Leather Belt (ilvl 85)"})
     listed = bought_base_starts(StartContext(data, r13, without))
-    assert [c.key for c in listed.candidates] == ["base:84-84", "base:86-100"]
+    assert [c.key for c in listed.candidates] == ["base:84-84", "base:86-86"]
     assert [(r.recipe, r.reason) for r in listed.refused] == [("base:85-85", NO_PRICE)]
 
 

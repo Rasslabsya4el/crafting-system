@@ -501,7 +501,7 @@ def test_an_offer_that_makes_replaces_or_restores_an_imprint_copies_the_item():
     adds = SimpleNamespace(fractures=False, draws=False, veils=False, crafted=False, named=frozenset(), tag=None)
     reads = SimpleNamespace(needs_veiled=False, needs_crafted=False, families=None)
     for entry, move in zip(table.entries, (SimpleNamespace(restore=False), SimpleNamespace(restore=True), None)):
-        action = SimpleNamespace(adds=lambda data, item: adds, reads=lambda data: reads, imprint_move=lambda move=move: move)
+        action = SimpleNamespace(adds=lambda data, item: adds, reads=lambda data: reads, imprint_move=lambda move=move: move, inputs=lambda data, item=None: ())
         table._read_declarations(entry, SimpleNamespace(offer=SimpleNamespace(action=action)), None)
     assert [entry.fans for entry in table.entries] == [_growth.COPIES, _growth.COPIES, ""]
 

@@ -30,7 +30,7 @@ from crafting_system.items.words import mod_words_of
 from crafting_system.prices import BuySpec, planned_price, price_marks
 from crafting_system.prices.price_marks import provenance_of
 from crafting_system.prices.provenance import HAND_SET, OVERRIDE
-from crafting_system.targets import Requirement, StartBuyError, StartKind, Target, buy_spec_of, plain_base_names
+from crafting_system.targets import Requirement, StartBuyError, StartKind, Target, buy_spec_of, mod_buy_lines, plain_base_names
 
 from ._start_options import StartContext, StartList, leaf_requirements
 from ._start_types import CANNOT_BE_FRACTURED, SOURCE_FRACTURED_MOD, RefusedStart, StartCandidate
@@ -82,10 +82,12 @@ def _asking_roll(data: GameData, spec: BuySpec, mod_id: str, roll: tuple[int, ..
     key says it, so a listing rolled lower is neither found nor priced as this one. Unchanged at the lowest roll."""
     if roll == _lowest_roll(data, mod_id):
         return spec
-    (asked,) = roll  # the buy spec searches one-stat mods only (`targets.buy_spec_of` refuses the others)
+    lines = mod_buy_lines(data.mods[mod_id], roll, fractured=True)  # one filter per line of the mod, each at the roll (#2228)
     mods = list(spec.mods)
-    (index,) = [at for at, each in enumerate(mods) if each.fractured]
-    mods[index] = dataclasses.replace(mods[index], minimum=asked)
+    indexes = [at for at, each in enumerate(mods) if each.fractured]  # the item holds one fractured mod: these are its lines
+    for index, (_, minimum) in zip(indexes, lines, strict=True):
+        mods[index] = dataclasses.replace(mods[index], minimum=minimum)
+    asked = ", ".join(map(str, roll))
     return dataclasses.replace(spec, name=f"{spec.name} (rolled {asked} or more)", mods=tuple(mods))
 
 

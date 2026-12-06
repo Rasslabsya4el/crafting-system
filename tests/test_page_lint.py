@@ -527,7 +527,7 @@ def linked(number: int, title: str, label: str, *lines: tuple[str, int | None], 
 PATH_TAIL = ". (The arrows follow the commonest result of each step; the plan loops, so this is not the whole play.)"
 PICKED = "any of +(55-60) to maximum Life: none is a mod the target asks and none blocks one; taken on ≈65% of unveils; where the item goes then is under "
 DRAW = linked(2, "Check the mods the bought item came with", "Then", ("whatever mods it came with, go on with Chaos Orb", None), caption="After it → step 3")
-LOOP = linked(3, "Chaos Orb", "After each use", ("1. it has +(130-144) to maximum Life · T1: done (≈3.1% of uses)", None), ("2. anything else: go to step 2 (≈97%)", 2))
+LOOP = linked(3, "Chaos Orb", "After each use", ("Row 1. it has +(130-144) to maximum Life · T1: done (≈3.1% of uses)", None), ("Row 2. anything else: go to step 2 (≈97%)", 2))
 fixtures(
     pl.check_in_page_references,
     counter={
@@ -650,7 +650,7 @@ def test_the_lint_reads_the_text_and_the_structure_of_the_v01_page():
     (only,) = read.routes
     assert [s.title for s in only.steps] == ["Vendor recipe: Helmet with +1 to Minion Skill Gems, 1 recipe", "Orb of Augmentation", "Regal Orb", "Restart: make the start item at the vendor again"]
     regal_step = only.steps[2]
-    assert "1. it has +(130-144) to maximum Life · T1: done (≈0.93% of uses)" in [line.text for line in regal_step.lines("After each use")]  # the player's list (#1709)
+    assert "Row 1. it has +(130-144) to maximum Life · T1: done (≈0.93% of uses)" in [line.text for line in regal_step.lines("After each use")]  # the player's list (#1709)
     assert regal_step.after.rarity == "Rare" and len(regal_step.branches) == 2  # its miss as two cards of three mods each (#1885)
     assert only.leaves_out and only.has_leaves_out_heading
     assert [slot_.note for slot_ in only.target.slots[:2]] == ["T2", "T1"]
@@ -666,6 +666,8 @@ WHY = {ISSUE_UNPRICED: f"the fixture price file prices no Harvest good but Prima
 # is dropped, and the limit says so. The three real pages (R05, R10, R11) price those goods from the snapshot of 2026-11-10, whose evidence is poe.ninja and the trade site's offers.
 KNOWN: dict[tuple[str, str], int] = {  # (golden page, check) -> the issue that holds the fault; a strict xfail names it (OR-29)
     **{(name, "check_no_dropped_for_price"): ISSUE_UNPRICED for name in ("given_route_differs", "r12_fixture", "r12_fixture_given_route")},
+    # R11's page, re-recorded at today's code in #2262 after standing at 2026-11-23's (its test is skipped, #1309): two faults of the page itself
+    **{("real_r11", check): 2303 for check in ("check_mod_format", "check_route_not_twice")},
 }
 JUDGES = pl.CHECKS  # check_no_internal_names is one of them since #553: no golden page is a known fault of it
 

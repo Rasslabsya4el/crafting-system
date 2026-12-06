@@ -38,18 +38,23 @@ AUGMENTED = 0.5 * (LIFE_T1 / T * RESIST_T1 / S + RESIST_T1 / T * LIFE_T1 / P)
 AUGMENT_SHARE = 0.5 * (LIFE_T1 + RESIST_T1) / T  # the rolls that leave one wanted mod alone: an Augmentation each
 # The Regal adds one mod from all but the two families on the belt (T - 10,000 - 8,000): one of the two other tier-1 resistances, 2,000.
 REGAL_HITS = 2_000 / (T - 10_000 - 8_000)
+# The bought belt: 17.40 c read on 2026-11-10, brought to the week-one scale by the Divine Orb (176.6 c then 516.2 c) since #2262.
+BELT = 17.40 * 176.6 / 516.2
 
 
 def by_hand(prices) -> tuple[float, float, float]:
-    """(Alterations, Augmentations, guide cost) a finished belt, start included. A belt bought (17.40 c) is a magic belt whose own mods are
+    """(Alterations, Augmentations, guide cost) a finished belt, start included. A belt bought (17.40 c read on 2026-11-10, 5.9528 c on the week-one scale since #2262) is a magic belt whose own mods are
     a free roll (priced at a tenth of the cheapest orb, the planner's stand-in for a draw); then Alterations until a hit: 1/q rolls a
-    belt, of which 1/q - 1 Alterations. Each belt has one Regal; a miss is a restart (another belt). Then the three bench crafts."""
+    belt, of which 1/q - 1 Alterations. Each belt has one Regal; a miss is a restart (another belt). Then the three bench crafts, and the
+    16% Abrasive quality the target asks (the guide's picture): no step of the route makes it, so it is the planner's finish after the mods,
+    one Abrasive Catalyst a percent at the dearest level of the bought belt's window (item level 95, #1301), 16 catalysts."""
     price = {name: prices.prices[name].chaos for name in ("Orb of Alteration", "Orb of Augmentation", "Regal Orb")}
+    catalysts = 16 * prices.prices["Abrasive Catalyst"].chaos  # 16 x 1.42 = 22.72 c at the week-one prices
     belts = 1 / REGAL_HITS  # 50.275
     hit = BOTH + AUGMENTED
     alterations = belts * (1 / hit - 1)
     augmentations = belts * AUGMENT_SHARE / hit
-    start = 17.40
+    start = BELT
     draw = 0.1 * min(price.values())  # the Augmentation's tenth, 0.005186 c
     benches = 353.2 + 5.44 + 0.494  # the multimod and the two damage crafts at the bench
     cost = (
@@ -59,6 +64,7 @@ def by_hand(prices) -> tuple[float, float, float]:
         + (belts - 1) * start
         + benches
         + start
+        + catalysts
     )
     return alterations, augmentations, cost
 
@@ -68,10 +74,12 @@ def data():
     return real_game_data()
 
 
-def test_the_guide_augments_a_lone_wanted_mod_and_costs_11599_86_chaos(data):
+def test_the_guide_augments_a_lone_wanted_mod_and_costs_11047_07_chaos(data):
     # 50.275 belts; 1/(2 x 4.343e-4) = 1,151.28 rolls a belt: 57,830.49 Alterations and 976.48 Augmentations (the file before #1803:
     # 115,711.26 Alterations, none augmented, 21,864.20 c). At the week-one prices: 57,830.49 x 0.1782 + 976.48 x 0.05186 + 50.275 x
-    # (0.1918 + 0.005186) + 49.275 x 17.40 + 359.134 + 17.40 = 11,599.86 c.
+    # (0.1918 + 0.005186) + 49.275 x 17.40 + 359.134 + 17.40 = 11,599.86 c, plus the quality finish, 16 Abrasive Catalysts x 1.42 = 22.72 c
+    # (asked since #1301 made it plannable): 11,622.58 c. Since #2262 the belt is 5.9528 c (17.40 c of 2026-11-10 on the week-one scale): the
+    # 50.275 belts cost 50.275 x 11.4472 = 575.51 c less, 11,047.07 c, and nothing else moved.
     target = load_target(TARGET, data)
     prices = load_price_file(PRICES)
     plan = guide_plan(data, target, prices, route_actions(ROUTE))
@@ -83,9 +91,9 @@ def test_the_guide_augments_a_lone_wanted_mod_and_costs_11599_86_chaos(data):
     uses = expected_uses(chain, [priced.label for priced in plan.offers])
 
     alterations, augmentations, cost = by_hand(prices)
-    assert plan.start_price.chaos == pytest.approx(17.40)
+    assert plan.start_price.chaos == pytest.approx(BELT)
     assert uses["Orb of Alteration"] == pytest.approx(alterations, rel=1e-6) and alterations == pytest.approx(57_830.49, abs=0.01)
     assert uses["Orb of Augmentation"] == pytest.approx(augmentations, rel=1e-6) and augmentations == pytest.approx(976.48, abs=0.01)
     assert uses["Regal Orb"] == pytest.approx(1 / REGAL_HITS, rel=1e-6)
     assert result.risk.mean.value + plan.start_price.chaos == pytest.approx(cost, rel=1e-6)
-    assert cost == pytest.approx(11_599.86, abs=0.01)
+    assert cost == pytest.approx(11_047.07, abs=0.01)

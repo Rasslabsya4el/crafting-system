@@ -151,11 +151,15 @@ class AwakenersOrb(Action):
         return dict(COST.value)
 
     def reads(self, data: GameData) -> Reads:
-        """It keeps the receiver's influenced mods (the junk, every family) and the donor's mod; the rest of the junk goes.
+        """It keeps one of the receiver's influence mods and the donor's mod; every other mod goes (#2247).
 
-        Of the donor it reads its influence and its influence mods by mod id, and whether it is corrupted (`input_influenced`).
+        Of the receiver it reads which influence mods it holds, by mod (`influenced`), and no family of its other mods: `outcomes` keeps only
+        the pair and draws the rest from the pool of the item that holds them, so an ordinary, crafted or veiled mod of the receiver changes
+        nothing (`families` empty, the count only). Declaring every family (None, before #2247) made every state tell every family apart by
+        name, and a bought listing's draw grew from 31 labels to 48. Of the donor it reads its influence and its influence mods by mod id, and
+        whether it is corrupted (`input_influenced`).
         """
-        return Reads(junk=True, families=None, input_mods=True, input_influenced=True, influenced=True)
+        return Reads(junk=True, families=frozenset(), input_mods=True, input_influenced=True, influenced=True)
 
     def adds(self, data: GameData | None = None, item: Item | None = None) -> Adds:
         """The donor's mod and a draw; every crafted mod goes. Implicits, quality and the offer stay as they were."""

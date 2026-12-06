@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
 from typing import Hashable, Iterable, Mapping, Protocol, Sequence
@@ -45,14 +46,26 @@ _COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare hol
 
 CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
 SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
-WALK_BUILDS_PER_MB = 1.143  # kernels beyond the plan's graph one walk may build, per MB of the run's memory net (a memory guard of the
-# machine, not a rule: a built kernel takes up to about 0.4 MB (an essence's, measured), so the walk's builds stay under half the net)
+WALK_SHARE = 0.5  # one walk may grow the process by at most this share of the run's memory net (`_recipe_plan.net_mb`: the run's net,
+# else a share of the machine), and fill it to at most `WALK_FULL` of it; past either that draft is refused ("reach too large") and the search
+# goes on with the next one, before the process reaches `MEMORY_SHARE_FULL`, which ends the search. A memory guard of the machine, not a rule
+# (#2199): it asks the memory the walk holds, where a count of kernels (1.143 per MB of the net, #1967) assumed every kernel took an
+# essence's 0.4 MB and refused a reach of small kernels at a tenth of the net
+WALK_FULL = 0.8
 
 
-def walk_builds() -> int:
+def walk_ceiling(held0: float) -> float | None:
+    """The MB a walk that starts with the process holding `held0` may fill before its draft is refused (`WALK_SHARE`, `WALK_FULL`), or None
+    where the process already holds `WALK_FULL` of the net as the walk starts: then the net's own stop (`memory_full`) is the walk's, and
+    no draft is refused for memory the process kept from an earlier walk."""
     from ._recipe_plan import net_mb
 
-    return int(WALK_BUILDS_PER_MB * net_mb())
+    net = net_mb()
+    if held0 >= WALK_FULL * net:
+        return None
+    return min(held0 + WALK_SHARE * net, WALK_FULL * net)
+
+
 LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
 REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
 
@@ -65,6 +78,7 @@ class RecipeRefused(ValueError):
         self.rule, self.words, self.step = rule, words, step
 
 
+TIME_RULE = "time budget"  # `RecipeRefused.rule` of a walk the search's time budget ended: the draft is not priced, it broke no rule
 MEMORY_RULE = "memory limit"  # `RecipeRefused.rule` of a draft or a search stopped by the run's memory limit
 MEMORY_SHARE_FULL = 0.85  # a walk or a weighing stops once the process holds this share of the run's memory net
 
@@ -79,6 +93,38 @@ def memory_full() -> bool:
         return False
     held = parallel.own_mb(MEMORY_SHARE_FULL * net)
     return held is not None and held >= MEMORY_SHARE_FULL * net
+
+
+def _held_mb() -> float | None:
+    """The memory this process holds now, in MB: its resident size, read in microseconds (`parallel.own_mb` under no limit), the same
+    measure at a walk's start and during it; None where it cannot be read (then no walk is refused by it)."""
+    from .. import parallel
+
+    return parallel.own_mb(math.inf)
+
+
+MEMORY_ASK_SECONDS = 0.25  # a walk or a weighing asks the memory net at least this often, besides every 200 pairs or looks (#2274: on a
+# large craft one pair's kernel takes about half a second to build, so 200 pairs between two questions grew R06's walk from 10.4 to 14.9 GB
+# past its 12,288 MB net); the pace of the question, never a limit
+
+
+class MemoryPace:
+    """When a walk, a weighing or the world's kernel builds ask the memory net (`memory_full`): every `every` calls of `due` and once at
+    least `MEMORY_ASK_SECONDS` has passed since the last question, so the memory the process grows between two questions is bounded by
+    time as well as by count (#2274)."""
+
+    def __init__(self, every: int = 200) -> None:
+        self.every = every
+        self.calls = 0
+        self.asked = time.monotonic()
+
+    def due(self) -> bool:
+        self.calls += 1
+        now = time.monotonic()
+        if self.calls % self.every == 0 or now - self.asked >= MEMORY_ASK_SECONDS:
+            self.asked = now
+            return True
+        return False
 
 
 class RecipeTooLarge(Exception):
@@ -483,6 +529,7 @@ class Otherwise:
 class Refused:
     to: str | int
     times: float  # a craft
+    why: tuple[str, ...] = ()  # the game's reasons for the refusal on the items refused there, most frequent first (the action's own words, #2260)
 
 
 @dataclass(frozen=True)
@@ -615,6 +662,9 @@ class ShortRecipe:
     restart_wipe: tuple[str, ...] = ()  # what a start over takes where it wipes the item in hand (a given start, #1691, #2176): its orbs;
     # () where a start over buys a new start item
     restart_price: float = math.inf  # a start over's price (the orbs of the wipe, or the start item bought again)
+    # the goods the recipe takes in a craft on average, every step, start over and finish counted, as (goods, units), most units first
+    # (#2260: the bulk currency to stock, the recipe's own count, not the full plan's); () where the world cannot say what a use takes
+    stock: tuple[tuple[str, float], ...] = ()
 
     def flag_name(self, flag: str) -> str:
         return dict(self.flag_names).get(flag, flag)
@@ -702,8 +752,9 @@ def _route_code(step: DraftStep, look: Look) -> tuple[Target | None, int]:
     return _resolve(step.otherwise, step.id), OTHERWISE_LINE
 
 
-def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None) -> _Walk:
-    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs."""
+def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None, deadline: float | None = None) -> _Walk:
+    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs.
+    `deadline` (the search's): past it the walk stops, `RecipeRefused` of `TIME_RULE` (no price, no rule broken)."""
     steps = {s.id: s for s in draft.steps}
     by_item = by_item or {}
     w = _Walk([], {}, [], [], [], {})
@@ -735,22 +786,27 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
 
     pair(draft.start_step, world.start)
     let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
-    built = getattr(world, "built", None)  # and counts the kernels it builds beyond the plan's: a walk stops past `walk_builds()`, said, not killed
-    built0 = built() if built is not None else 0
-    builds_cap = walk_builds() if built is not None else 0
+    held0 = _held_mb()  # what the process holds as the walk starts: the walk's own growth is read against it (#2199)
+    ceiling = walk_ceiling(held0) if held0 is not None else None
     q = 0
+    pace = MemoryPace()
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
-        if q % 200 == 0 and memory_full():
-            from .. import parallel
+        if pace.due():  # every 200 pairs, and by time: one pair's kernel can take half a second (#2274)
+            if memory_full():
+                from .. import parallel
 
-            raise too_large(parallel.active_memory_net())
-        if built is not None and q % 200 == 0 and built() - built0 > builds_cap:
-            raise RecipeRefused("reach too large", f"the recipe's reach needs over {builds_cap:,} kernels the plan never built, after {len(w.pairs):,} pairs "
-                                "(a memory guard of the machine: a kernel takes up to about 0.4 MB)")
+                raise too_large(parallel.active_memory_net())
+            if deadline is not None and time.monotonic() > deadline:  # a walk freed of the kernel count can run for minutes (#2199)
+                raise RecipeRefused(TIME_RULE, f"the search's time budget ended while the recipe's reach was walked ({len(w.pairs):,} pairs)")
+            held = _held_mb() if ceiling is not None else None
+            if held is not None and held > ceiling:
+                raise RecipeRefused("reach too large", f"the recipe's reach grew the process from {held0:,.0f} to {held:,.0f} MB in {len(w.pairs):,} "
+                                    f"pairs, past the {ceiling:,.0f} MB one walk may fill (a memory guard of the machine: a walk takes at most half "
+                                    "the run's memory net, and leaves a fifth of it free)")
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:
@@ -819,6 +875,10 @@ def _solve(w: _Walk) -> _Solved:
     import scipy.sparse.linalg as spl
     from scipy.sparse.csgraph import breadth_first_order
 
+    if memory_full():  # the solve's arrays and factors are made in single calls no pace can stop: it starts only under the share (#2274)
+        from .. import parallel
+
+        raise too_large(parallel.active_memory_net())
     n, nk = len(w.pairs), len(w.nodes)
     done = np.array([bool((nd.dst < 0).any()) for nd in w.nodes], bool)
     keep = [nd.dst >= 0 for nd in w.nodes]
@@ -1177,9 +1237,11 @@ def _check_stay(draft: RecipeDraft, w: _Walk, world_use) -> None:
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- entry
-def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP) -> ShortRecipe:
+def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP,
+                 deadline: float | None = None) -> ShortRecipe:
     """The short recipe `draft` describes, run in `world`, priced exactly on its own reach; raises `RecipeRefused` for a draft that breaks
-    a rule (see the module text)."""
+    a rule (see the module text). `deadline` (a `time.monotonic` reading, the search's use) ends a walk still running past it: the draft
+    gets no price (`TIME_RULE`), it breaks no rule."""
     if hasattr(world, "abstraction") and hasattr(world, "offers"):  # a finished Plan
         from ._recipe_plan import plan_world
 
@@ -1189,12 +1251,12 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
         raise RecipeRefused("step twice", "the draft names one step id twice")
     if any(st.id < 0 for st in draft.steps):
         raise RecipeRefused("step id", "a step id is a number from 0 up")
-    w = _walk(world, draft, reach_cap)
+    w = _walk(world, draft, reach_cap, deadline=deadline)
     _check_overlap(draft, w)
     first = _solve(w)
     before = first.mean
     draft = _drop_unused(draft, w)
-    w = _walk(world, draft, reach_cap)  # the line keys of the walk count the catches that are left
+    w = _walk(world, draft, reach_cap, deadline=deadline)  # the line keys of the walk count the catches that are left
     cache: dict = {}
 
     def use(s, a):
@@ -1212,9 +1274,9 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
             break
         notes += got
         draft = new
-        w = _walk(world, draft, reach_cap)
+        w = _walk(world, draft, reach_cap, deadline=deadline)
         draft = _drop_unused(draft, w)
-    w = _walk(world, draft, reach_cap)
+    w = _walk(world, draft, reach_cap, deadline=deadline)
     # the same routing walks to the same pairs and nodes in the same order: without a change of rule 10, the first solve stands
     solved = first if not notes and len(w.pairs) == len(first.V) else _solve(w)
     exact = len(w.nodes) <= DIRECT_NODES  # an iterated solve is good to about 1e-9 of its residual, not to the last digit
@@ -1228,6 +1290,9 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
 
 MAX_OVER = 0.25  # a recipe dearer than the full plan by more than this share is not offered as the short recipe (#1816; a setting)
 NOT_SEARCHED = "none has been looked for on this target yet"  # no draft and a world the search cannot read (no plan in it)
+# a plan that holds no recipe (`Plan.recipe` None, `held_recipe`): saved before the recipe was searched with its plan (#2261), or made by a run
+# whose setting asks for none (`PlanSettings.recipe_share`)
+NOT_KEPT = "none was searched when this plan was made (it was saved before the planner kept a recipe with its plan, or its run asked for none)"
 
 
 @dataclass(frozen=True)
@@ -1241,6 +1306,15 @@ class NoShortRecipe:
     rule: str | None = None
     over_plan: float | None = None
     searched: tuple[str, ...] = ()
+
+
+def held_recipe(plan) -> ShortRecipe | NoShortRecipe:
+    """The short recipe a plan holds (`Plan.recipe`, searched in the run that made it, #2261), or `NoShortRecipe` with its reason: the
+    search's own, or `NOT_KEPT` for a plan that holds none. Searches nothing."""
+    kept = getattr(plan, "recipe", None)
+    if isinstance(kept, (ShortRecipe, NoShortRecipe)):
+        return kept
+    return NoShortRecipe(NOT_KEPT, float(plan.craft_mean + plan.start_price.chaos))
 
 
 def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,
@@ -1469,6 +1543,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
     bfs = [j for j in bfs if j in reached]
     N = solved.N
     uses = defaultdict(float); spend = defaultdict(float); refused_times = defaultdict(float)
+    refused_at = defaultdict(lambda: defaultdict(float))  # per step: the items refused there, with their visits a craft
     line_flow = defaultdict(float); done_flow = defaultdict(float); entries = defaultdict(float)
     arrivals = defaultdict(lambda: defaultdict(float))
     arrivals[draft.start_step][("start", None)] += 1.0
@@ -1478,6 +1553,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         n = float(N[i])
         if w.nodes[w.node_of[i]].kind == "refused":
             refused_times[j] += n
+            refused_at[j][s] += n
         else:
             uses[j] += n
             spend[j] += n * w.cost[i]
@@ -1599,7 +1675,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             ow = Otherwise(to_of(st.otherwise, j), line_flow[("otherwise", j)] / u if u else 0.0, seen, not_all, common,
                            _then_has(took, looks_in[j], tuple(seen) + (common if not_all else ())),
                            _lost(took, looks_in[j], tuple(seen) + (common if not_all else ())))
-        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j])
+        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j], _refusal_reasons(world, st.action, refused_at[j]))
         arr = []
         for a, f in sorted(arrivals[j].items(), key=lambda kv: -kv[1]):
             if a[0] == "start":
@@ -1669,6 +1745,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             rows.append((s.number, s.action, looks_in[j], came, any(a.source == "start over" for a in s.arrivals)))
         finder = _finder(rows)
     flags = sorted({g.value for st in out_steps for g in _all_signs(st) if g.kind == FLAG})
+    stock = _stock(world, out_steps, start_over)
     priced = [s.action for s in out_steps] + ([a for a in start_over.actions] if start_over else [])
     return ShortRecipe(
         flag_names=tuple((f, world.flag_words(f)) for f in flags),
@@ -1677,7 +1754,46 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         price_day=world.price_day, prices=world.prices_of(priced + [f.action for f in world.finish]), outline=outline, finder=finder,
         normalised=tuple(notes), catches_cap=catches, signs_cap=signs, phases=tuple(phases), start_over=start_over,
         price_words=str(getattr(world, "price_words", "") or ""), tables=tuple(tables),
-        restart_wipe=tuple(getattr(world, "restart_wipe", ()) or ()), restart_price=float(world.restart_price))
+        restart_wipe=tuple(getattr(world, "restart_wipe", ()) or ()), restart_price=float(world.restart_price), stock=stock)
+
+
+REASON_ITEMS = 24  # the refused items of a step whose reasons are asked, the most visited first (a bound of the work, not of the reasons)
+
+
+def _refusal_reasons(world: RecipeWorld, action: str, refused: Mapping) -> tuple[str, ...]:
+    """Why the game refuses `action` on the items a step meets and refuses (`refused`: item -> visits a craft), in the action's own words
+    (`world.refusal`), each said once, the most visited first; () where the world cannot say."""
+    refusal = getattr(world, "refusal", None)
+    if refusal is None or not refused:
+        return ()
+    weight: dict[str, float] = {}
+    for state, n in sorted(refused.items(), key=lambda kv: -kv[1])[:REASON_ITEMS]:
+        why = refusal(state, action)
+        if why:
+            weight[why] = weight.get(why, 0.0) + n
+    return tuple(sorted(weight, key=lambda why: -weight[why]))
+
+
+def _stock(world: RecipeWorld, steps: Sequence[RecipeStep], start_over: StartOver | None) -> tuple[tuple[str, float], ...]:
+    """The goods the recipe takes in a craft on average (`ShortRecipe.stock`): each step's uses, each start over and each finish's uses
+    times what one use takes (`parts_of`, the world's); () where the world does not say what a use takes."""
+    parts_of = getattr(world, "parts_of", None)
+    if parts_of is None:
+        return ()
+    units: dict[str, float] = {}
+
+    def add(action: str, uses: float) -> None:
+        for goods, count in parts_of(action):
+            units[goods] = units.get(goods, 0.0) + count * uses
+
+    for s in steps:
+        add(s.action, s.uses)
+    if start_over is not None:
+        for action in start_over.actions:
+            add(action, start_over.uses)
+    for f in world.finish:
+        add(f.action, f.uses)
+    return tuple(sorted(((g, u) for g, u in units.items() if u > 0), key=lambda gu: -gu[1]))
 
 
 def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved: _Solved, to_of, num: Mapping) -> PhaseTable | None:

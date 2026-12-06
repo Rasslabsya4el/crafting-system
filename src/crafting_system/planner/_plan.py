@@ -226,6 +226,10 @@ class Plan:
     quality_finish: QualityFinish | None = None  # the catalyst quality applied after the mods (#159, `_quality_finish`); None when none is asked or it is searched
     implicit_finish: ImplicitFinish | None = None  # the base implicit rolled by Blessed Orbs after the mods (#1231, `_implicit_finish`); None when none is asked or it is searched
     wanted: tuple = ()  # the wanted mods open at the start with their best one-use chance, hardest first, as the rounds' growth table read them (`_no_plan.wanted_odds`, #1760); () when no table was read
+    # the short recipe searched with the plan, in the run that made it (#2261, OR-62): the `_recipe.ShortRecipe`, or `_recipe.NoShortRecipe`
+    # with its reason; None where none was searched (a run whose setting asks none, `PlanSettings.recipe_share`, or a plan saved before #2261:
+    # its pickle holds no such field and reads back as this default)
+    recipe: Any = None
 
     def __post_init__(self) -> None:
         # one place decides what a guarantee of cheapness says: an approximate answer reaches the cheapest only to within its stated gap (OR-13),
@@ -934,6 +938,8 @@ def bind_search(clock: Clock | None, info: EnvelopeInfo, given_states: int | Non
         given = clock.budget
         if given.states is not None and info.touched >= given.states:
             found = Binding(SEARCH_STAGE, STATES, given.states, info.touched, what)
+        elif given.memory_mb is not None and info.memory_kept is not None:  # the net kept room for the stop's pricing (#2243)
+            found = Binding(SEARCH_STAGE, "memory", given.memory_mb, info.memory_kept[0], what, kept=info.memory_kept[1])
         elif given.memory_mb is not None and info.peak_mb is not None and info.peak_mb >= given.memory_mb:
             found = Binding(SEARCH_STAGE, "memory", given.memory_mb, info.peak_mb, what)
         elif given.seconds is None and given.states is not None:  # a run counted in states names no seconds (`Budget.in_states`)
@@ -1369,7 +1375,7 @@ def _make_plan(
             except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
                 if round_call is None and clock is not None:  # a round's states are counted by the rounds (`_rounds.StatesMeter`)
                     clock.spend(getattr(error, "states", 0))
-                raise PlanError(envelope_refusal(solver, error)) from error
+                raise PlanError(envelope_refusal(solver, error) + start_refusals(abstraction, start, offered, error)) from error
             except Beaten as beaten:  # the caller's `beaten_at` (a round's `Beaten` is the rounds', counted there): the states it knew are spent
                 if round_call is None and clock is not None:
                     clock.spend(getattr(beaten, "states", 0))
@@ -1627,7 +1633,13 @@ def widened_plan(
         raise widened.error if widened.error is not None else PlanError("no round of the offers made a plan")
     plan, records = widened.plan, widened.records
     closed = _rounds.all_closed(records)
-    if not closed and clock is not None and (spent := clock.over(SEARCH_STAGE, SEARCH_KEPT)) is not None:
+    spent = None if closed or clock is None else clock.over(SEARCH_STAGE, SEARCH_KEPT)
+    kept = None if plan.search is None else plan.search.memory_kept
+    if spent is None and not closed and clock is not None and kept is not None and clock.budget.memory_mb is not None:
+        # the memory net stopped the plan's own search to keep room for its pricing (#2243): the process held less than the net then and after,
+        # so the clock does not see it; the search's figure names it
+        spent = Binding(SEARCH_STAGE, "memory", clock.budget.memory_mb, kept[0], SEARCH_KEPT, kept=kept[1])
+    if spent is not None:
         # the run's net ended the rounds with a plan in hand: the answer is that plan, and it says the net stopped the run (OR-13, OR-33, #1566).
         # Each round's line says how it ended; this is the run's own stop, listed with the stages a limit stopped. Rounds that all closed were
         # not stopped, even when the clock is past the net by the time they are read
@@ -1854,7 +1866,8 @@ def reading_search(
         except (OutOfScopeError, NoPolicy, BoundError, ConvergenceError) as error:
             if clock is not None:
                 clock.spend(getattr(error, "states", 0))
-            raise PlanError(envelope_refusal(solver, error)) from error
+            said = start_refusals(model, state, priced, error) if first else ""  # (a reading searched from another state says the search's words)
+            raise PlanError(envelope_refusal(solver, error) + said) from error
         info = found.info["envelope"]
         bind_search(clock, info, None if net is None else net.states)
         if clock is not None:
@@ -1996,6 +2009,43 @@ def envelope_refusal(solver: str, error: Exception) -> str:
         return f"no policy of the offered actions reaches the goal from the start item ({error})"
     cause = getattr(error, "player", None) or str(error)
     return f"the search for the cheapest route could not give an answer: {cause}"  # (no advice to walk: the full walk is retired, #1380)
+
+
+REFUSALS_SHOWN = 6  # the most refusals of the start item one answer names (the rest are counted)
+
+
+def start_refusals(abstraction: Abstraction, start: CompressedState, offered: Sequence[PricedOffer], error: Exception) -> str:
+    """Why no plan exists, when the reason is at the start item itself (#2222, OR-13): a search that proved no plan of the offers reaches the
+    goal (a `NoPolicy` no net stopped) while the game refuses every offered method at the start item says each method and the game's reason,
+    so a user reads "the top Fire tier has no Cold equivalent in the game's table" and not only "no policy reaches the goal". Empty when an
+    offered method can be used at the start (the reason is further on, and the search's words stand), when one cannot be told (a model gap),
+    and for any other error. The restart is no method: it is left out."""
+    if not isinstance(error, NoPolicy) or isinstance(error.__cause__, ConvergenceError):
+        return ""
+    chain: BaseException | None = error
+    while isinstance(chain, NoPolicy):
+        if chain.stopped is not None:  # a net stopped it: no plan found yet, which proves nothing of the start
+            return ""
+        chain = chain.__cause__
+    said: dict[str, list[str]] = {}
+    for each in offered:
+        action = each.offer.action
+        if isinstance(action, BuyStartItem):
+            continue
+        try:
+            abstraction.kernel_key(start, action)  # the search's own refusal of the offer at the start, cheaper than its kernel
+        except NotApplicableError as refusal:
+            said.setdefault(str(refusal), []).append(each.label)
+            continue
+        except (OutOfScopeError, ValueError):
+            return ""
+        return ""  # this method can be used at the start item
+    if not said:
+        return ""
+    lines = [f"{', '.join(sorted(labels))}: {reason}" for reason, labels in sorted(said.items(), key=lambda pair: sorted(pair[1]))]
+    more = len(lines) - REFUSALS_SHOWN
+    shown = lines[:REFUSALS_SHOWN] + ([f"and {more} more"] if more > 0 else [])
+    return ". The start item takes none of the offered methods: " + "; ".join(shown)
 
 
 def finished(plan: Plan) -> Plan:

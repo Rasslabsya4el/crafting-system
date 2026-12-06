@@ -157,7 +157,8 @@ from .model import (
     Target,
 )
 from .parse import parse_target_text
-from .start_buy import StartBuyError, base_in_words, base_item_line_name, base_line_name, buy_spec_of, is_name_only_source, ninja_line_name, page_buy_spec, plain_base_names, shared_name_refusal, start_price_key
+from .start_buy import StartBuyError, base_in_words, base_item_line_name, base_line_name, buy_spec_of, is_name_only_source, mod_buy_lines, ninja_line_name, page_buy_spec, plain_base_names, shared_name_refusal, start_price_key
+from .start_mods import start_mod_notes
 
 __all__ = [
     "Condition",
@@ -182,6 +183,7 @@ __all__ = [
     "base_line_name",
     "is_name_only_source",
     "buy_spec_of",
+    "mod_buy_lines",
     "floor_of",
     "item_level_options",
     "level_groups",
@@ -192,6 +194,7 @@ __all__ = [
     "plain_base_names",
     "refusal_at",
     "shared_name_refusal",
+    "start_mod_notes",
     "start_price_key",
     "target_at_level",
 ]

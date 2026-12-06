@@ -91,7 +91,7 @@ from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats, re
 from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
-from crafting_system.targets import KOfN, Target, plain_base_names
+from crafting_system.targets import KOfN, Target, plain_base_names, start_mod_notes
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
@@ -114,7 +114,7 @@ from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
 from ._route_html import render_page
-from ._route_recipe import RecipeView
+from ._route_recipe import RecipeView, with_start_row
 from ._limit_words import display_text, fossil_name, group_words, page_limits, player_words, state_line_text
 from ._route_proof import PROOF, Proof, group_title, page_line, page_words, proof_of
 from ._route_tiers import TierLine, tier_lines
@@ -693,8 +693,11 @@ LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts a
 LOWER_IN_ROW = " (a lower tier of {names} counts as an unwanted {side})"
 # a failure line tied to the line of the step's list that takes its item (#1806, part B of #1805: R20 step 8's "one of these lost ... (≈16%) → step 4" was matched
 # by its share to line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's other result; the list's line 8 takes it)
-FAILURE_ROW = "; line {rows} of the list above takes it"
-FAILURE_ROWS = "; lines {rows} of the list above take it"
+# a row of a step's list has a mark of its own, never a bare number a player reads as a step's ("4. ... go to step 4", #2205); every place
+# that names a row says "row N" (the failure lines, the item cards' captions)
+ROW_MARK = "Row {at}."
+FAILURE_ROW = "; row {rows} of the list above takes it"
+FAILURE_ROWS = "; rows {rows} of the list above take it"
 KEPT_IN_ROW = " (such an item still holds {names})"
 SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
@@ -2597,7 +2600,7 @@ class _View:
         for at, (without, rows) in enumerate(order):
             names = _and([self.tier_named(i) for i in without], "and")
             lines = sorted(rows)
-            where = f"line {lines[0]}" if len(lines) == 1 else f"lines {_and([str(n) for n in lines], 'and')}"
+            where = f"row {lines[0]}" if len(lines) == 1 else f"rows {_and([str(n) for n in lines], 'and')}"
             parts.append(f"{'an item' if at == 0 else 'one'} left without {names}, {where}")
         return _rows_said(taken) + ": " + "; ".join(parts)
 
@@ -3373,7 +3376,7 @@ class _View:
                 words += "; " + "; ".join(reasons)
         else:
             words = price.source
-        words = _player_source(words)
+        words = plain_base_names(self.data, _player_source(words))  # a base by its game name, never its id (#553, #2260: R09's "[BootsAtlas1]")
         if not _DATE.search(words):
             words += "; no date recorded: check the trade site before you buy"
         return words
@@ -4316,7 +4319,7 @@ class _View:
             rare_share, rare_count, stage = 0.0, 0, None
             for at, outcome in enumerate(outcomes, 1):
                 words = outcome.words or ("anything else" if outcome.stage is None else "any item of this group" if _alone(outcomes, at - 1) else "anything else in this group")
-                text = f"{at}. {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
+                text = f"{ROW_MARK.format(at=at)} {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
                 line = Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text)
                 if outcome.stage is not stage and outcome.stage is not None:
                     stage = outcome.stage
@@ -5129,6 +5132,7 @@ class _View:
             _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
+            _plain("Start item mods", *start_mod_notes(self.data, plan.target.start_item), tone="warn"),  # a start mod of one source only (#2256)
             self.unpriced_field(),
             _plain("Mean", mean),
             _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
@@ -5479,7 +5483,7 @@ def _parting(given: RouteSection, shared: dict[int, StepRow], prefix: str) -> di
 
 
 AGAINST_GUIDE = "Against the guide's route"
-START_SPEND = "the start item (row 1 and every restart)"
+START_SPEND = "the start item (step 1 and every restart)"  # "row" names a list row (#2205, crafter)
 SHOWN_DIFFERENCES = 3  # the kinds of step named one by one; the rest is one line
 SAME_COST = 0.01  # under this share of the guide's cost apart, the two routes cost the same and no step is named
 # what was added to the guide's words to price them, said in the block (#1584 point 4; crafter on R04 and R17: no "route file", no "restart")
@@ -5815,6 +5819,8 @@ def route_page(
     wider = any_base_words(buy) if plan.start_price.searched is not None else None
     if recipe is not None and buy is not None:  # the recipe's buy line links the same trade search as the full plan's buy step
         recipe = replace(recipe, buy_url=buy.url)
+    if recipe is not None:  # and names the item that search and its price are of, with the full plan's figures a player acts on (#2260)
+        recipe = with_start_row(recipe, policy)
     return render_page(Page(page_title(data, plan.asked_target, wider), sections, recipe))
 
 

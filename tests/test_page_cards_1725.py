@@ -84,7 +84,7 @@ def test_a_result_of_several_kinds_draws_a_captioned_card_per_kind(toy_plan):
     for row in section.rows:
         for at, outcome in enumerate(row.outcomes, 1):
             if outcome.looks:
-                assert f"Result {at}, kind 1 of {len(outcome.looks)} (" in html
+                assert f"Result of row {at}, kind 1 of {len(outcome.looks)} (" in html
                 assert "kinds of item, each its card below" in html
 
 

@@ -22,11 +22,12 @@
 #     says "Rare Belt"), because the start item is priced for a Magic Leather Belt only. The two bases share the belt's mods.
 #     Named for the owner and filed (see #1289's pull request).
 #   * The quality: the picture shows 16% of the Abrasive type ("Attack Modifiers"); the post's three steps name no catalyst. The
-#     file does NOT ask it yet (the `quality:` block at the end is commented out), for a reason of the planner and not of the item:
-#     a target with catalyst quality is planned at its exact item level (a catalyst's gain depends on the level,
-#     `targets/floor.py`), so the start belt's price key becomes "Leather Belt, magic, item level 86", and the price files hold
-#     only "... item level 86-100": the belt would have no start price and R13 no plan at all. Whether the picture's quality
-#     belongs to the target is asked of the owner, and the missing price is filed (both named in #1289's pull request).
+#     file asks it (the `quality:` block at the end): the guide's item has it, and the target, the buy spec and the price agree
+#     (OR-3). The planner plans it as a finish after the mods (`planner/_quality_finish.py`), and the guide's route gets the same
+#     finish, since none of its steps touches the quality. The start belt keeps its price key "Leather Belt, magic, item level
+#     86-100": the catalysts are counted at the dearest level of that window, where a catalyst adds the least (#1301). Until #1301
+#     a target with catalyst quality was planned at its exact item level only, the key became "... item level 86", which no price
+#     file holds, and R13 had no plan, so the block was commented out.
 
 # The base item: a Leather Belt, written by its English name as in the game. (When the game
 # data has several bases with one name, the planner skips the Battle Royale copies; if that still
@@ -84,8 +85,7 @@ requirements:
   - family: ItemGenerationCanHaveMultipleCraftedMods
     mod: StrIntMasterItemGenerationCanHaveMultipleCraftedMods
 
-# The catalyst quality of the picture's belt: "Quality (Attack Modifiers): +16%", the Abrasive type. Not asked yet (see the readings above):
-# uncomment once the owner has said the picture's quality is part of the target and the start belt has a price at its exact item level.
-# quality:
-#   type: abrasive
-#   min_percent: 16
+# The catalyst quality of the picture's belt: "Quality (Attack Modifiers): +16%", the Abrasive type (see the readings above).
+quality:
+  type: abrasive
+  min_percent: 16

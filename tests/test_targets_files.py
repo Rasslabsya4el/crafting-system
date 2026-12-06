@@ -10,7 +10,7 @@ from trade_support import key_in_older_file
 
 from crafting_system.items import CatalystType, ExplicitMod, Quality, Rarity, mod_tier
 from crafting_system.prices import load_price_file
-from crafting_system.targets import KOfN, Requirement, TargetError, buy_spec_of, load_target, parse_target, start_price_key
+from crafting_system.targets import KOfN, QualityRequirement, Requirement, TargetError, buy_spec_of, load_target, parse_target, start_price_key
 
 R12 = EXAMPLES / "r12-lightning-amulet.yaml"
 R13 = EXAMPLES / "r13-life-resist-belt.yaml"
@@ -66,7 +66,8 @@ def test_the_r13_example_parses_into_the_route():
     # the post's picture names the second craft and the multimod that lets both stand (OR-58, #1289)
     assert (elemental.family, elemental.mod_ids) == ("IncreasedWeaponElementalDamagePercent", frozenset({"EinharMasterWeaponElementalDamage2"}))
     assert multimod.mod_ids == frozenset({"StrIntMasterItemGenerationCanHaveMultipleCraftedMods"})
-    assert target.quality is None  # the picture's 16% Abrasive quality is not asked yet: it would leave the start belt with no price (the file says why)
+    # the picture's 16% Abrasive quality, asked since #1301 made a target with quality plannable at its window's price (the file says why)
+    assert target.quality == QualityRequirement(type=CatalystType.ABRASIVE, min_percent=16)
 
 
 def test_the_r13_damage_craft_is_a_damage_prefix_the_bench_offers_on_a_belt():
@@ -83,6 +84,11 @@ def test_the_r13_damage_craft_is_a_damage_prefix_the_bench_offers_on_a_belt():
     assert damage.mod_ids <= offered
 
 
+def r13_belt(*mods):
+    """A belt of R13 with `mods` and the 16% Abrasive quality its target asks (#1301)."""
+    return belt(*mods).changed(DATA, quality=Quality(type=CatalystType.ABRASIVE, percent=16))
+
+
 def test_the_r13_belt_is_met_by_life_two_resists_and_the_named_damage_craft_and_no_other_damage_mod():
     target = load_target(R13, DATA)
     life = roll("IncreasedLife3")  # tier 1
@@ -93,7 +99,7 @@ def test_the_r13_belt_is_met_by_life_two_resists_and_the_named_damage_craft_and_
     lower_elemental = roll("EinharMasterWeaponElementalDamage1_", crafted=True)  # the (15-23)% rank: not the picture's
     multimod = roll("StrIntMasterItemGenerationCanHaveMultipleCraftedMods", crafted=True)
 
-    made = belt
+    made = r13_belt
 
     assert target.is_met_by(made(life, damage, elemental, fire, cold, multimod))
     assert target.is_met_by(made(life, damage, elemental, cold, roll("LightningResist8"), multimod))
@@ -104,6 +110,7 @@ def test_the_r13_belt_is_met_by_life_two_resists_and_the_named_damage_craft_and_
     assert not target.is_met_by(made(life, damage, elemental, fire, multimod))
     assert not target.is_met_by(made(damage, elemental, fire, cold, multimod))
     assert target.unmet(made(life, damage, elemental, fire, multimod)) == (target.requirements[1],)
+    assert not target.is_met_by(belt(life, damage, elemental, fire, cold, multimod))  # the mods without the quality: not the picture's belt
 
 
 def test_the_r13_resists_must_be_tier_one():
@@ -114,8 +121,8 @@ def test_the_r13_resists_must_be_tier_one():
 
     second_tier = roll("LightningResist7")  # tier 2 in the data, whatever an item marks
 
-    assert target.is_met_by(belt(life, damage, elemental, roll("FireResist1"), roll("LightningResist8"), multimod))
-    assert not target.is_met_by(belt(life, damage, elemental, roll("FireResist1"), second_tier, multimod))
+    assert target.is_met_by(r13_belt(life, damage, elemental, roll("FireResist1"), roll("LightningResist8"), multimod))
+    assert not target.is_met_by(r13_belt(life, damage, elemental, roll("FireResist1"), second_tier, multimod))
 
 
 def alias_bomb(levels: int) -> str:
