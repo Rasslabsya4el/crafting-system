@@ -135,7 +135,7 @@ def test_integer_weights_are_the_same_with_a_net_or_without(every_piece_asks):
     with budget_module.asking(lambda: asked.append(1)):
         under = integer_weights(KERNEL)
     assert under == integer_weights(KERNEL) == {"a": 2, "b": 1, "c": 3}
-    assert len(asked) == 2 * len(KERNEL)  # once per outcome scaled, once per outcome divided
+    assert len(asked) == 3 * len(KERNEL)  # once per denominator folded, per quotient made and per outcome scaled (#2318; the gcd is 1: no division)
 
 
 def test_integer_weights_stop_at_the_net_and_make_nothing(every_piece_asks):
@@ -147,7 +147,7 @@ def test_integer_weights_stop_at_the_net_and_make_nothing(every_piece_asks):
 
     with pytest.raises(budget_module.NetReached, match="7,000 MB"), budget_module.asking(net):
         integer_weights(KERNEL)
-    assert len(asked) == 2  # stopped at the question that said so, inside the scaling
+    assert len(asked) == 2  # stopped at the question that said so, inside the common denominator's fold (#2318)
 
 
 def test_integer_weights_count_their_pieces_by_the_size_of_the_integers(monkeypatch):
@@ -163,7 +163,7 @@ def test_integer_weights_count_their_pieces_by_the_size_of_the_integers(monkeypa
     small = []
     with budget_module.asking(lambda: small.append(1)):
         integer_weights({i: Fraction(1, 5) for i in range(5)})
-    assert len(small) == 2  # 10 pieces, a question every 4
+    assert len(small) == 1  # 7 pieces (one denominator folded, its quotient, 5 outcomes; #2318), a question every 4
     assert len(asked) >= 4 * len(small)  # the same count of outcomes, several times the questions
 
 
