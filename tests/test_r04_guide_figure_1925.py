@@ -11,6 +11,10 @@ Since #1928 the completed route's step 8 also gives its second Exalted Orb only 
 damage: after a first one below the top tier the quiver can no longer become the target by adding mods, and rule (a) takes the craft off for
 step 5's reroll at once. 22.88 Exalted Orbs a run went, and nothing else: the guide figure went from 90,102.08 c to 90,070.97 c.
 
+Since #2262 the quiver's price read on 2026-11-10 (3.20 c) enters on the week-one scale, by the Divine Orb (176.6 c on 2026-07-31,
+516.2 c on 2026-11-10): 1.0948 c. The route buys 4 quivers a finished one (the first and 3 restarts), so the guide figure went from
+90,070.97 c to 90,062.55 c (4 x 2.1052 c = 8.42 c less) and nothing else moved.
+
 Priced as the benchmark prices a guide: the guide's own plan (`guide_plan`) at the week-one price file (OR-44), the completed route evaluated
 exactly on it. Nothing is solved: about 40 s. Skips without the cached dump.
 """
@@ -41,6 +45,8 @@ BEFORE = {"total": 96_329.85, METAMOD: 64.269, "Exalted Orb": 90.666, "Remove Cr
 # The file after #1925 and before #1928, priced the same way (`.claude/scratch/t1928/price-r04.log`, 2026-12-04): 90,102.08 c with 55.739
 # Exalted Orbs; every other count is the one below.
 BEFORE_1928 = {"total": 90_102.0845, "Exalted Orb": 55.7387}
+# The quiver: 3.20 c read on 2026-11-10, on the week-one scale since #2262 (the two figures above were priced at 3.20 c a quiver).
+QUIVER = 3.20 * 176.6 / 516.2
 
 
 @pytest.fixture(scope="module")
@@ -55,11 +61,13 @@ def priced():
     return plan, result, uses
 
 
-def test_the_completed_guide_costs_90070_97_chaos(priced):
+def test_the_completed_guide_costs_90062_55_chaos(priced):
     plan, result, uses = priced
     assert not result.gaps
-    assert plan.start_price.chaos == pytest.approx(3.20)
-    assert result.risk.mean.value + plan.start_price.chaos == pytest.approx(90_070.97, abs=0.01)
+    assert plan.start_price.chaos == pytest.approx(QUIVER)
+    assert uses["restart"] == pytest.approx(3.0, abs=1e-9)  # 4 quivers bought a finished one
+    assert result.risk.mean.value + plan.start_price.chaos == pytest.approx(90_070.97 - 4 * (3.20 - QUIVER), abs=0.01)
+    assert result.risk.mean.value + plan.start_price.chaos == pytest.approx(90_062.55, abs=0.01)
     assert uses[METAMOD] == pytest.approx(29.342, abs=1e-3)
 
 
@@ -86,7 +94,9 @@ def test_only_the_second_exalted_orbs_on_a_ruined_quiver_went(priced):
     price = {offer.label: offer.cost for offer in plan.offers}
     gone = BEFORE_1928["Exalted Orb"] - uses["Exalted Orb"]
     assert gone == pytest.approx(22.877, abs=2e-3)
-    assert BEFORE_1928["total"] - (result.risk.mean.value + plan.start_price.chaos) == pytest.approx(gone * price["Exalted Orb"], abs=0.01)
+    quivers = 1 + uses["restart"]  # BEFORE_1928 paid 3.20 c for each (#2262)
+    before = BEFORE_1928["total"] - quivers * (3.20 - plan.start_price.chaos)
+    assert before - (result.risk.mean.value + plan.start_price.chaos) == pytest.approx(gone * price["Exalted Orb"], abs=0.01)
     # every metamod gets its first Exalted Orb, and the second only after a first that landed the target's top tier
     assert uses[METAMOD] <= uses["Exalted Orb"] <= 2 * uses[METAMOD]
 
