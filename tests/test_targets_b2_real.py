@@ -146,3 +146,24 @@ def test_real_unveiled_mods_valid_for_velour_boots_validate_and_others_are_refus
     assert Item.build(real, veil_offer=(wanted,), **build).veil_offer == (wanted,)
     with pytest.raises(VeilOfferError, match=f"{blocked} has spawn weight 0"):
         Item.build(real, veil_offer=(blocked,), **build)
+
+
+def test_a_stat_tier_leaf_accepts_the_elevated_version_whose_text_has_a_line_more(real, tmp_path):
+    """#1225 (ADR-0030): a tier leaf accepts the Elevated version of each mod it accepts. The Shaper helmet's top "Regenerate # Mana per second"
+    (AddedManaRegenerationUber2) has an Elevated version with a second line, so the stat text does not select it: the parser adds it to the leaf.
+    `mod:` names one mod (OR-2), with a tier too, and is never widened."""
+    def leaf(lines: str):
+        path = tmp_path / "helmet.yaml"
+        path.write_text(
+            "base: Eternal Burgonet\nitem_level: 86\ninfluence: [shaper]\nrequirements:\n" + lines
+            + "start_item:\n  rarity: rare\n  mods: []\nstart: bought\n",
+            encoding="utf-8",
+        )
+        (requirement,) = load_target(path, real).requirements
+        return requirement
+
+    stat = leaf('  - stat: "Regenerate # Mana per second"\n    min_tier: 1\n')
+    assert "AddedManaRegenerationUberMaven_" not in leaf('  - stat: "Regenerate # Mana per second"\n    min_roll: 6\n').mod_ids
+    assert {"AddedManaRegenerationUber2", "AddedManaRegenerationUberMaven_"} <= stat.tier_ok <= stat.mod_ids
+    named = leaf('  - stat: "Regenerate # Mana per second"\n    mod: AddedManaRegenerationUber2\n    min_tier: 1\n')
+    assert named.mod_ids == named.tier_ok == {"AddedManaRegenerationUber2"}

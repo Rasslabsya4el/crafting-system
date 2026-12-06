@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,12 +162,27 @@ def _not_twice(recipe: ShortRecipe, signs: Sequence[Sign]) -> list[Sign]:
 
 
 def _text(line: str) -> str:
-    return line.split(" · ")[0]
+    """A mod line without its marks and its numbers: "+(6-11)% to Lightning Resistance · T8 · fractured" -> "+#% to Lightning Resistance"."""
+    return re.sub(r"\(?[\d.]+-[\d.]+\)?|[\d.]+", "#", line.split(" · ")[0])
 
 
 def _same_mod(words: str, held) -> bool:
-    """Whether a flag's words ("X · T2 · fractured", "X · crafted") name a mod among `held` wanted mods' names (the same mod line)."""
+    """Whether a flag's words ("X · T2 · fractured", "X · crafted") name a mod among `held` wanted mods' names (the same mod line, its
+    roll aside: a fractured mod at one tier is the wanted mod the item holds, said once, #2260)."""
     return any(_text(words) == _text(name) for name in held)
+
+
+def _fractured_leaves(recipe: ShortRecipe, signs: Sequence[Sign]) -> set[int]:
+    """The wanted mods held at their tier whose mod on the item is fractured (a fractured flag of the same mod line): said once, as the
+    wanted mod with its mark (#2260)."""
+    out = set()
+    for g in signs:
+        if g.kind == "mod" and g.state == "pass":
+            name = _wanted(recipe, g.leaf)[0]
+            if any(x.kind == "flag" and x.present and x.value.startswith("fractured") and _same_mod(recipe.flag_name(x.value), {name})
+                   for x in signs):
+                out.add(g.leaf)
+    return out
 
 
 def _row_mods(recipe: ShortRecipe, r) -> list[str]:
@@ -183,6 +199,7 @@ def _row_mods(recipe: ShortRecipe, r) -> list[str]:
 
 
 def _entering(recipe: ShortRecipe, signs: Sequence[Sign]) -> str:
+    fractured = _fractured_leaves(recipe, signs)
     signs = _not_twice(recipe, signs)
     if any(g.kind == "rarity" and g.value == "normal" for g in signs):
         rest = [g for g in signs if g.kind == "flag" and g.value.split(":")[0] in ("influence", "corrupted")]
@@ -194,14 +211,26 @@ def _entering(recipe: ShortRecipe, signs: Sequence[Sign]) -> str:
             if g.state == "present":
                 out.append(_mods_of(recipe, g.leaf, (1,)))
             continue
-        out.append(sign_words(recipe, g))
+        out.append(sign_words(recipe, g) + (" · fractured" if g.kind == "mod" and g.state == "pass" and g.leaf in fractured else ""))
     return "; ".join(out) or "nothing common to every item"
 
 
-def _to(to, here: int) -> str:
+def _table_of(recipe: ShortRecipe | None, number) -> object | None:
+    """The phase table (`PhaseTable`) that stands for step `number`, if one does."""
+    if recipe is None or not isinstance(number, int):
+        return None
+    return next((t for t in recipe.tables if number in t.steps), None)
+
+
+def _to(to, here: int, recipe: ShortRecipe | None = None) -> str:
+    t = _table_of(recipe, to)
+    if t is not None:
+        return f"phase {t.phase}: its table"
     if to == RECIPE_AGAIN:
         return f"step {here} again"
     if to == RECIPE_START_OVER:
+        if recipe is not None and recipe.restart_wipe:  # a given start wiped back by its orb (#1691, #2176), never bought again
+            return f"start over: {' and '.join(recipe.restart_wipe)} on this item ({recipe.restart_price:,.3f} c), back to the start item"
         return "start over with a new start item"
     if to == RECIPE_WIPE:
         return "start over with this item"
@@ -221,15 +250,44 @@ def _start(recipe: ShortRecipe) -> str:
     if s.influences:
         parts.append(" and ".join(i.capitalize() for i in s.influences) + " influence")
     parts += [f"{f} · fractured" for f in s.fractured]
-    if s.as_listed:
-        parts.append("as listed (the recipe does not look at what else the listing holds)")
-    elif s.rarity != "normal" or s.fractured:
-        first = recipe.steps[0].guarantee if recipe.steps else None
-        if s.other_mods == "none" and first is not None and first.rerolls_rest:
-            parts.append(f"any other mods (step 1, {recipe.steps[0].action}, rolls them anew)")
-        else:
-            parts.append("no other mods" if s.other_mods == "none" else s.other_mods)
+    other = other_mods_words(recipe)
+    if other:
+        parts.append(other)
     return f"Buy: {', '.join(parts)}. Price {s.price:,.2f} c."
+
+
+def other_mods_words(recipe: ShortRecipe, rerolled: bool = False) -> str:
+    """What the start item holds beside the mods the Buy line names, in words; "" for a plain Normal item. `rerolled`: the caller knows
+    step 1 rolls them anew (the route page reads it from the full plan's start row, #2260)."""
+    s = recipe.start
+    if s.as_listed:
+        return "as listed (the recipe does not look at what else the listing holds)"
+    if s.rarity == "normal" and not s.fractured:
+        return ""
+    first = recipe.steps[0].guarantee if recipe.steps else None
+    if s.other_mods == "none" and (rerolled or (first is not None and first.rerolls_rest)):
+        return f"any other mods (step 1, {recipe.steps[0].action}, rolls them anew)"
+    return "no other mods" if s.other_mods == "none" else s.other_mods
+
+
+STOCK_HEAD = "Stock up: a craft takes on average"
+
+
+def units_words(units: float) -> str:
+    """A count of goods to three figures, as the route page's shopping list says it: 1,580, 18.8, 9.53."""
+    r = float(f"{units:.3g}")
+    return f"{r:,.0f}" if r >= 100 else f"{r:g}"
+
+
+def stock_line(recipe: ShortRecipe) -> str:
+    """The goods the recipe takes in a craft on average, in one line (#2260: the bulk currency to stock); "" where the planner gave none."""
+    if not recipe.stock:
+        return ""
+    # a price's own caveat (a stand-in, a vendor recipe's share, no market count) beside the count; its age is the stale-price line's
+    marks = {p.name: tuple(m for m in p.marks if not re.match(r"price of \d{4}-\d\d-\d\d", m)) for p in recipe.prices}
+    said = [f"{units_words(u)} {g}" + (f" (its price is approximate: {'; '.join(marks[g])})" if marks.get(g) else "") for g, u in recipe.stock]
+    return (f"{STOCK_HEAD} about " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1])
+            + ". These are means: many crafts take more, so keep more at hand.")
 
 
 def _numbers(ns: Sequence[int]) -> str:
@@ -261,8 +319,21 @@ def _phase_line(recipe: ShortRecipe, phase) -> str:
         head = f"finish the target: {goal}" if goal != "the next phase's item" else "finish the target"
     else:
         head = f"until the item has {goal}" if any(g.kind == "mod" for g in phase.makes) else f"until the item is: {goal}"
+    table = next((t for t in recipe.tables if t.phase == phase.number), None)
+    if table is not None:
+        acts = ", ".join(dict.fromkeys(r.action for r in table.rows if r.action))
+        return f"Phase {phase.number} (one table; {acts}): {head}; after every action look at the item again and take the row that fits"
+    shown = [n for n in phase.steps if _table_of(recipe, n) is None]
+    # Every step of this phase taken into another phase's table: a road step (a phase of its own) that a later loop sends items back
+    # to, whose every line leads into that loop (test_a_road_step_a_later_loop_sends_items_back_to_joins_its_table_and_its_phase_is_said_by_it).
+    if not shown:
+        held = sorted({_table_of(recipe, n).phase for n in phase.steps})
+        acts = ", ".join(dict.fromkeys(s.action for s in recipe.steps if s.number in phase.steps))
+        return f"Phase {phase.number} ({acts}): {head}; its steps are rows of the table of phase {', '.join(map(str, held))}"
+    if len(shown) < len(phase.steps):  # a step of this phase that a table stands for is said with the table
+        acts = ", ".join(dict.fromkeys(s.action for s in recipe.steps if s.number in shown))
     loop = "; its steps send the item back among themselves until it is there" if phase.loops else ""
-    return f"Phase {phase.number} ({_numbers(phase.steps)}; {acts}): {head}{loop}"
+    return f"Phase {phase.number} ({_numbers(shown)}; {acts}): {head}{loop}"
 
 
 def no_recipe_text(no: NoShortRecipe) -> str:
@@ -290,9 +361,11 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
     if isinstance(recipe, NoShortRecipe):
         return no_recipe_text(recipe)
     L: list[str] = []
-    n_steps = len(recipe.steps) + len(recipe.finish)
+    in_tables = {n for t in recipe.tables for n in t.steps}
+    n_steps = len([s for s in recipe.steps if s.number not in in_tables]) + len(recipe.finish)
     phased = len(recipe.phases) > 1 and bool(recipe.outline)
-    L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}" + (f", in {len(recipe.phases)} phases." if phased else "."))
+    tables = f" and {len(recipe.tables)} table{'s' if len(recipe.tables) != 1 else ''}" if recipe.tables else ""
+    L.append(f"Short recipe: {n_steps} step{'s' if n_steps != 1 else ''}{tables}" + (f", in {len(recipe.phases)} phases." if phased else "."))
     if recipe.over_plan > 0.0005:
         cheaper = (recipe.mean - recipe.plan_mean) / recipe.mean
         L.append(f"Price: {recipe.mean:,.2f} c a craft, the start item included. The full plan costs {recipe.plan_mean:,.2f} c: this recipe is "
@@ -319,10 +392,13 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
         L.append(f"- {f.goal} (the last step, after the mods)")
     L.append("")
     L.append(_start(recipe))
+    if stock_line(recipe):
+        L.append(stock_line(recipe))
     if recipe.start_over is not None:
         o = recipe.start_over
-        L.append(f"Start over with this item (where a line says so): {', then '.join(o.actions)} ({o.price:,.3f} c), then go on by the lines of "
-                 f"step {o.then}. Done {o.uses:.2f} times a craft ({o.cost:,.2f} c a craft).")
+        then = f"the table of phase {_table_of(recipe, o.then).phase}" if _table_of(recipe, o.then) is not None else f"the lines of step {o.then}"
+        L.append(f"Start over with this item (where a line says so): {', then '.join(o.actions)} ({o.price:,.3f} c), then go on by "
+                 f"{then}. Done {o.uses:.2f} times a craft ({o.cost:,.2f} c a craft).")
     if phased:
         L.append("")
         L.append("The idea:")
@@ -335,7 +411,9 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
         L.append("")
         L.append("Where is my item (find the row that fits the item in hand):")
         for r in recipe.finder:
-            came = ", ".join(f"step {k}" for k in r.came_from) or ("a start over" if r.after_start_over else "the start")
+            if r.step in in_tables:  # a table is its own finder
+                continue
+            came = ", ".join(dict.fromkeys(_to(k, -1, recipe) for k in r.came_from)) or ("a start over" if r.after_start_over else "the start")
             if r.after_start_over and r.came_from:
                 came += ", a start over"
             said = [_rarity_words(r.rarity)] if r.rarity != "any" else []
@@ -346,17 +424,30 @@ def recipe_text(recipe: ShortRecipe | NoShortRecipe, guide: RecipeGuide | None =
                 held = {_wanted(recipe, leaf)[0] for leaf, states in r.statuses if tuple(states) == (2,)}
                 said += [sign_words(recipe, g) for g in r.holds if g.kind not in ("mod", "rarity") and not (g.kind == "flag" and _same_mod(recipe.flag_name(g.value), held))]
             said += [sign_words(recipe, g) for g in r.apart]
-            tie = f"; an item that also fits {_numbers(r.ties)}: the step it came from decides" if r.ties else ""
+            ties = [k for k in r.ties if _table_of(recipe, k) is None]
+            ties_said = ", ".join(([_numbers(ties)] if ties else []) + list(dict.fromkeys(_to(k, -1, recipe) for k in r.ties if _table_of(recipe, k) is not None)))
+            tie = f"; an item that also fits {ties_said}: the step it came from decides" if r.ties else ""
             L.append(f"- step {r.step} ({r.action}): {'; '.join(said)}; comes from {came}{tie}")
-    rare_steps = [s for s in recipe.steps if s.uses < RARE_STEP]
+        for t in recipe.tables:  # a table is its own finder: one line says where its items are
+            L.append(f"- any other item of phase {t.phase} (the item between its rows' actions): phase {t.phase}: its table")
+    rare_steps = [s for s in recipe.steps if s.uses < RARE_STEP and s.number not in in_tables]
     phase_of = {ph.number: ph for ph in recipe.phases}
     shown_phase = None
+    shown_tables: set = set()
     for s in recipe.steps:
         if s in rare_steps:
             continue
-        if phased and s.phase != shown_phase:
+        t = _table_of(recipe, s.number)
+        if t is not None and t.phase in shown_tables:
+            continue
+        if phased and s.phase != shown_phase and not (s.number in in_tables and _table_of(recipe, s.number).phase != s.phase):
             shown_phase = s.phase
             L += ["", f"== {_phase_line(recipe, phase_of[s.phase])}"]
+        if t is not None:
+            if t.phase == s.phase and t.phase not in shown_tables:
+                shown_tables.add(t.phase)
+                L += [""] + _table_lines(recipe, t)
+            continue
         L += [""] + _step_lines(recipe, s)
     for n, f in recipe.finish:
         L.append("")
@@ -418,6 +509,36 @@ def _tag_lock_lines(recipe: ShortRecipe, s) -> list[str]:
     return out
 
 
+def _table_lines(recipe: ShortRecipe, t) -> list[str]:
+    """A phase written as one table (#1816, board line D): the rows in order, each with what it is taken for a craft."""
+    letter = chr(ord("A") + [x.phase for x in recipe.tables].index(t.phase))
+    L = ["Look at the item and take the FIRST row that fits (the order matters); after the row's action, look at the item again."]
+    members = [s for s in recipe.steps if s.number in t.steps]  # none of them finishes the item: a phase that does stays as steps
+    for n, r in enumerate(t.rows, 1):
+        cond = _signs(recipe, r.signs) if r.signs else "otherwise"
+        if r.action:
+            needs = next((s.needs for s in members if s.action == r.action and s.needs), "")
+            what = f"{r.action}" + (f" (one use takes {needs})" if needs else "")
+            count = f"(about {r.times:.2f} uses a craft, {r.cost:,.2f} c a craft)"
+        else:
+            what = _to(r.to, -1, recipe)
+            count = f"(about {r.times:.2f} times a craft)"
+        L.append(f"- {letter}{n}. {'if ' if r.signs else ''}{cond} -> {what} {count}")
+    for s in members:
+        for line in _tag_lock_lines(recipe, s):
+            if line not in L:
+                L.append(line)
+    # where the table is left for steps: from there the steps lead, even where the item would also fit a row of the table (#2170)
+    exits = [(n, r.to) for n, r in enumerate(t.rows, 1) if not r.action and isinstance(r.to, int) and _table_of(recipe, r.to) is None]
+    if exits:  # said once a table
+        rows = " and ".join(f"{letter}{n}" for n, _ in exits)
+        to = " and ".join(dict.fromkeys(f"step {k}" for _, k in exits))
+        verb = "leaves" if len(exits) == 1 else "leave"
+        L.append(f"Row{'s' if len(exits) > 1 else ''} {rows} {verb} the table for {to}; from there follow the steps' own lines, even where "
+                 "the item would also fit a row of this table.")
+    return L
+
+
 def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     L = [f"Step {s.number}: {s.action}, {s.price:,.3f} c a use" + (f" (one use takes {s.needs})" if s.needs else "")]
     L.append(f"The item here: {_entering(recipe, s.entering)}.")
@@ -438,7 +559,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
         else:
             L.append(f"- if the item is the target{what} -> {where} ({percent(s.done_chance)} a use)")
     for c in s.catches:
-        lines.append((c.chance, f"if {_line_signs(recipe, s, c)} -> {_to(c.to, s.number)}{_then(recipe, c, c.signs, s.guarantee.mod if s.guarantee else "")}"))
+        lines.append((c.chance, f"if {_line_signs(recipe, s, c)} -> {_to(c.to, s.number, recipe)}{_then(recipe, c, c.signs, s.guarantee.mod if s.guarantee else "")}"))
     if s.otherwise is not None:
         seen = _seen_words(recipe, s.entering, s.otherwise.seen)
         if s.otherwise.not_all:  # no one sign says what is left: say what every such item holds
@@ -446,7 +567,7 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
                 " or ".join(sign_words(recipe, n) if (n := x.negation()) is not None else f"not {sign_words(recipe, x)}" for x in grp)
                 for grp in s.otherwise.not_all]
         seen = list(dict.fromkeys(seen))
-        lines.append((s.otherwise.chance, "otherwise" + (f" ({'; '.join(seen)})" if seen and s.catches else "") + f" -> {_to(s.otherwise.to, s.number)}"
+        lines.append((s.otherwise.chance, "otherwise" + (f" ({'; '.join(seen)})" if seen and s.catches else "") + f" -> {_to(s.otherwise.to, s.number, recipe)}"
                        + _then(recipe, s.otherwise, s.otherwise.seen, s.guarantee.mod if s.guarantee else "")))
     rare = [x for x in lines if x[0] < RARE_CHANCE]
     for ch, text in lines:
@@ -455,7 +576,8 @@ def _step_lines(recipe: ShortRecipe, s) -> list[str]:
     if rare:
         L.append(f"- very rare, under {percent(RARE_CHANCE)} a use each: " + "; ".join(t for _, t in rare))
     if s.refused is not None:
-        L.append(f"- if the game refuses {s.action} on the item -> {_to(s.refused.to, s.number)} ({s.refused.times:.2f} times a craft)")
+        why = f": {'; or '.join(s.refused.why[:3])}" if s.refused.why else ""
+        L.append(f"- if the game refuses {s.action} on the item{why} -> {_to(s.refused.to, s.number, recipe)} ({s.refused.times:.2f} times a craft)")
     return L
 
 
@@ -495,11 +617,11 @@ def recipe_guide(recipe: ShortRecipe, saved, game) -> RecipeGuide | None:
             for _, f in recipe.finish:
                 ours.append(StepRow(len(ours) + 1, f.action, (), None, "", cost=f.cost, uses=f.uses))
             spent = sum(row.cost for row in ours)
-            if recipe.mean - spent > 0.005:  # the new start items a "start over with a new start item" line buys
+            if recipe.mean - spent > 0.005:  # what the "start over" lines spend: new start items, or the wipe of a given one
                 ours.append(StepRow(len(ours) + 1, "Restart", (), None, "", cost=recipe.mean - spent))
             block = against_guide(tuple(ours), theirs, (recipe.mean, cost), beside.reading)
             if block is not None and block.label == AGAINST_GUIDE:
-                lines = tuple(line.text.replace("this plan", "this recipe").replace(" (row 1 and every restart)", "") for line in block.lines[1:])
+                lines = tuple(line.text.replace("this plan", "this recipe").replace(" (step 1 and every restart)", "") for line in block.lines[1:])
         except Exception:  # noqa: BLE001  (the lines are for the comparison only: without them the two costs are said alone)
             lines = ()
     return RecipeGuide(name, cost, beside.reading, recorded, lines, beside.refused)

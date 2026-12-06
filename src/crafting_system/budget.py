@@ -175,6 +175,7 @@ class Binding:
     given: float
     reached: float
     what: str = ""
+    kept: float = 0.0  # MB a memory limit kept free for what follows the stage (the pricing of the plan after a search's stop, #2243)
 
     @property
     def early(self) -> bool:
@@ -189,7 +190,9 @@ class Binding:
         elif self.limit == TIME:
             figure = f"the time limit of {self.given:,.0f} s ({self.reached:,.0f} s spent)"
         elif self.limit == MEMORY:
-            figure = f"the memory limit of {self.given:,.0f} MB ({self.reached:,.0f} MB held)"
+            figure = f"the memory limit of {self.given:,.0f} MB ({self.reached:,.0f} MB held" + (
+                f", and {self.kept:,.0f} MB kept free to work out the cost of the plan after the stop)" if self.kept else ")"
+            )
         else:
             figure = f"the limit of {self.given:,.0f} {self.limit} ({self.reached:,.0f} reached)"
         return f"{self.stage} stopped {'' if self.early else 'at '}{figure}" + (f": {self.what}" if self.what else "")

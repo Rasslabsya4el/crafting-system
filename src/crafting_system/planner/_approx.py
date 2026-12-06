@@ -37,7 +37,7 @@ from crafting_system.solver import (
 )
 
 from ._decide import TOLERANCE, Candidate, Decision, exact_offer
-from ._offers import BuyStartItem, PricedOffer
+from ._offers import BuyStartItem, PricedOffer, WipeToStart, restarts_at
 
 NO_PLAN_TO_FOLLOW = "it gave no plan to follow"
 DID_NOT_SETTLE = "its values did not settle"
@@ -131,8 +131,11 @@ class BlockModel:
         for priced in self.offers:
             if isinstance(priced.offer.action, BuyStartItem):
                 if block != self.start:
-                    for actions in found.values():
-                        actions.append(Action(priced.label, priced.cost, (Outcome(self.start, 1),)))
+                    # the wipe of a given start (#1691) is legal at some states of a block only: the lower model offers it (a superset of the
+                    # game, still a lower bound), the upper never (a plan it holds is legal)
+                    for bound, actions in found.items():
+                        if bound == "lower" or not isinstance(priced.offer.action, WipeToStart):
+                            actions.append(Action(priced.label, priced.cost, (Outcome(self.start, 1),)))
                 continue
             for bound, actions in found.items():
                 try:
@@ -189,7 +192,7 @@ class ExactModel:
             found = []
             for priced in self.offers:
                 if isinstance(priced.offer.action, BuyStartItem):
-                    if state != self.start:
+                    if restarts_at(self.abstraction, priced.offer.action, state, self.start):  # a wipe only where one Orb of Scouring gives the start back (#1691)
                         found.append(Action(priced.label, priced.cost, (Outcome(self.start, 1),)))
                     continue
                 try:

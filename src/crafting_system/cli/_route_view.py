@@ -55,6 +55,7 @@ what `_route_card` already reads.
 """
 
 import dataclasses
+import functools
 import json
 import math
 import re
@@ -82,7 +83,7 @@ from crafting_system.solver._packed import expand_ranges
 from crafting_system.abstraction import AtLeast, CompressedState, Status, Wanted
 from crafting_system.abstraction._kinds import kind_families, kind_tags, protected_tags
 from crafting_system.data import GameData
-from crafting_system.items import Item, Rarity, Side
+from crafting_system.items import ExplicitMod, Item, Rarity, Side
 from crafting_system.items.model import UNVEILED_DOMAIN, VEILED_DOMAIN
 from crafting_system.prices.query_compare import searched_spec
 from crafting_system.prices import BuySpec
@@ -90,10 +91,11 @@ from crafting_system.prices.trade_stats import TradeStats, parse_trade_stats, re
 from crafting_system.risk import RiskReport
 from crafting_system.solver import Action
 from crafting_system.prices.price_names import canonical_influences
-from crafting_system.targets import KOfN, Target, plain_base_names
+from crafting_system.targets import KOfN, Target, plain_base_names, start_mod_notes
 from crafting_system.planner import PROOF_PROVED, guide_plan, proof_words
 from crafting_system.planner import FINISH_QUALITY as QUALITY
 from crafting_system.planner import KINDS_NOT_NAMED, kind_title
+from crafting_system.planner import WipeToStart
 from crafting_system.planner import GIVEN_SOURCE, REACHED, SHOWN_LABELS, STRANDS, Plan, grouped, limit_text, more_labels, not_shown, spent_kinds_named
 
 from ._interval import IntervalAnswer
@@ -107,11 +109,12 @@ from ._report import Report
 from ._report_net import ask
 from ._route import RESTART, Route, RouteResult, finish_labels
 from ._route_card import ANY_MOD, ANY_OR_EMPTY, EMPTY, FAMILY_TYPE_TEXT, ItemCard, Slot, _capacity, _StateReader, card_of_item, card_of_states, card_of_target, essence_notes, essence_scopes, mod_text
-from ._route_card import _below_text, _spanned, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
+from ._route_card import _below_text, _spanned, eldritch_wishes, implicit_row_words, implicit_side_name, one_of_members, short_mod, with_group_slots, with_implicits, with_quality, with_shown
 from ._route_chain import chain_of_packed_policy
 from ._route_flow import _blocks as _route_flow_blocks
 from ._route_flow import Chain, Edge, Flow, LossReader, Step, arrived, chain_of_policy, flow_limits, flow_of
 from ._route_html import render_page
+from ._route_recipe import RecipeView, with_start_row
 from ._limit_words import display_text, fossil_name, group_words, page_limits, player_words, state_line_text
 from ._route_proof import PROOF, Proof, group_title, page_line, page_words, proof_of
 from ._route_tiers import TierLine, tier_lines
@@ -170,6 +173,7 @@ REACHED_FROM = "Reached from"  # the rows that lead to a row the row above does 
 DOES, COST = "What it does", "Cost"  # the player's fields a start over in two orbs adds its second orb to (#1885)
 SECOND_ORB = ", the second orb of the start over of step "  # the title of the row of a start over's second orb, before its senders (#1885)
 START_OVER = "Start over on the same item"  # a wipe that takes the item back to the start (OR-42; the words of #1595, #1600)
+WIPE_WORDS = "Orb of Scouring, back to the start item"  # the restart of a given start, which wipes the same item (OR-42, #1691)
 
 # --- the model of the page -------------------------------------------------------------------------------
 
@@ -249,6 +253,15 @@ def _group_letter(index: int) -> str:
 
 def _and(parts: list[str], word: str = "and") -> str:
     return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {word} {parts[-1]}"
+
+
+def has_then_lacks(parts: list[str]) -> str:
+    """A row's conditions joined as a player reads them: what the item has first, then what it lacks, each lack with its own "no" ("+(13-14)%
+    chance to Suppress Spell Damage · T1, all three prefixes full and no (25-30)% increased Movement Speed · T1"). A lack said first read as
+    the negation of the whole list, "no A, B and C" as "no A, no B and no C" (#1800, R24 step 6, a strict reader's NO)."""
+    lacks = [part for part in parts if part.startswith(("no ", "none of "))]
+    ordered = [part for part in parts if part not in lacks] + lacks
+    return _and(ordered)
 
 
 def loss_figures(step, edge) -> tuple[float, ...]:
@@ -349,6 +362,7 @@ class RouteSection:
 class Page:
     title: str
     sections: tuple[RouteSection, ...]
+    recipe: RecipeView | None = None  # the short recipe above the plan, or the sentence that there is none (#2094); None: the page as before
 
 
 # --- what is drawn -----------------------------------------------------------------------------------------
@@ -367,15 +381,20 @@ class RouteInput:
     chain: Chain | None = None  # the policy on item states as arrays, when `policy` is a lumped view (then the rows are made from this, not from the shown members of blocks)
     guide: float | None = None  # the guide's route's cost with the start item, when one was given: the proof sentence says the plan's against it (OR-59)
     guide_recorded: bool = False  # `guide` is the figure the route file records, since its rules do not finish (#1596)
+    guide_completed: bool = False  # `guide` is the guide's steps priced with steps added where its words stop (#1677)
 
 
-def route_input(plan: Plan, interval: IntervalAnswer | None = None, guide: float | None = None, guide_recorded: bool = False) -> RouteInput:
+def route_input(
+    plan: Plan, interval: IntervalAnswer | None = None, guide: float | None = None, guide_recorded: bool = False, guide_completed: bool = False
+) -> RouteInput:
     """The planner's own policy, with the interval of the plan when the answer read a rule axis.
 
     A packed plan shown by its lumped chain (`Plan.lumped`) gets the chain of its item states too: the page is made from that.
     """
     chain = chain_of_packed_policy(plan.policy) if plan.lumped else None
-    return RouteInput(PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded)
+    return RouteInput(
+        PLANNER_LABEL, plan, plan.view_policy, plan.risk, interval=interval, chain=chain, guide=guide, guide_recorded=guide_recorded, guide_completed=guide_completed
+    )
 
 
 PLAN_SHOWN = "Best plan found"  # the planner's plan as the page heads it: no planner word (#1885, #1793)
@@ -566,8 +585,11 @@ REROLLING_KINDS = frozenset({"fossil-set", "chaos-orb", "alteration-orb", *HARVE
 # --- telling the branches of a step apart by the item (#1442) ---------------------------------------------------
 
 # the order of the conditions on an item: wanted mods first, a wanted family at too low a tier last
-_ORDER = {"leaf": 0, "group": 0, "blocks": 1, "crafted": 1, "imprint": 1, "imprinted": 1, "fractured": 1, "rarity": 2, "junk": 3, "tag": 3, "veiled": 3, "open": 4, "below": 5}
-_BINARY = ("leaf", "group", "blocks", "imprint", "imprinted", "below", "fractured", "crafted", "rarity")
+_ORDER = {
+    "leaf": 0, "group": 0, "implicit": 0, "blocks": 1, "crafted": 1, "imprint": 1, "imprinted": 1, "fractured": 1, "rarity": 2, "eldritch": 2,
+    "junk": 3, "tag": 3, "veiled": 3, "open": 4, "below": 5, "implicit-below": 5,
+}
+_BINARY = ("leaf", "group", "blocks", "imprint", "imprinted", "below", "fractured", "crafted", "rarity", "implicit", "implicit-below")
 _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Exalted Orb": "Adds one random mod.",
     "Chaos Orb": "Rerolls every mod of a rare item (a fractured mod stays).",
@@ -590,6 +612,13 @@ _DOES = {  # what one use of an orb does, in a player's words (#1709 rule 5)
     "Beastcraft Add Suffix Remove Prefix": "A Bestiary recipe: adds one random suffix and removes one random prefix.",
 }
 _TAGGED_REFORGES = frozenset(str(tag).lower() for tag in get_rule("harvest_reforge.tagged_rare_reforge_exists").value) - {"influence"}  # the tagged reforges of a rare: Influence guarantees no tag's mod
+# what the plan guarantees on every item a step is used on, where the action needs it (#1718: readers took R13's Fracturing Orb and R11's bench
+# craft for illegal steps, though no item the plan sends there breaks the rule)
+FRACTURING_ORB = "Fracturing Orb"
+FRACTURE_MIN_MODS = 4  # claim fracturing_orb.needs_four_mods, as the step's own words above say it (no concrete action is read outside `actions`)
+FRACTURE_MET = "Every item that comes here holds {held} mods (the orb needs at least {need}) and no fractured mod."
+BENCH_JOINED = "; every item that comes here has a free one."
+ROOM_FOR_ONE = "Every item that comes here has a free prefix or suffix for the mod it adds."
 _ADDS_ONE = ("Exalted Orb", "Regal Orb", "Orb of Augmentation")  # an orb that adds one mod: which side it takes, where the item leaves one (rule 20)
 
 
@@ -607,6 +636,29 @@ def _uses_words(text: str) -> str:
         unit = "use" if lead and lead.group(0) == "≈ 1" else "uses"
         text = f"{lead.group(0)} {unit} on average{text[lead.end():]}" if lead else text
     return text
+
+
+# the item's imprint in a list's words (#2073 point 3: "an imprint of the item kept" stood on 86 lines of R17's page, defined nowhere); the
+# legend says once what it is and what restoring does (`_View.imprint_lines`)
+IMPRINT_SAVED = "an imprint saved"
+IMPRINT_HOLDS = "an imprint that holds "
+IMPRINT_LEGEND = (
+    "In the lists, \"an imprint saved\" means the item has an imprint: a copy of the item as it was at {made}. \"An imprint that "
+    "holds X\" names a wanted mod that copy holds; \"no imprint that holds X\" fits an item with no imprint and one whose imprint lacks X; "
+    "\"no imprint saved\" an item that has none. {restore} brings the item back to that copy, whatever happened to it since, and uses the "
+    "imprint up."
+)
+
+
+def _one_imprint(parts: list[str]) -> list[str]:
+    """A row's conditions with what the one imprint holds said once: "an imprint that holds A, B and C", never "an imprint that holds A, an
+    imprint that holds B and an imprint that holds C", which read as three imprints (#2073 point 3, crafter on R17)."""
+    held = [part.removeprefix(IMPRINT_HOLDS) for part in parts if part.startswith(IMPRINT_HOLDS)]
+    if len(held) < 2:
+        return parts
+    at = next(n for n, part in enumerate(parts) if part.startswith(IMPRINT_HOLDS))
+    rest = [part for part in parts if not part.startswith(IMPRINT_HOLDS)]
+    return [*rest[:at], IMPRINT_HOLDS + _and(held), *rest[at:]]
 
 
 def _steps_list(rows: list[int]) -> str:
@@ -641,8 +693,11 @@ LOWER_AS_UNWANTED = " Here a lower tier of {names} than the target asks counts a
 LOWER_IN_ROW = " (a lower tier of {names} counts as an unwanted {side})"
 # a failure line tied to the line of the step's list that takes its item (#1806, part B of #1805: R20 step 8's "one of these lost ... (≈16%) → step 4" was matched
 # by its share to line 6, "no unwanted suffix and exactly one free suffix" (≈16%), the same item's other result; the list's line 8 takes it)
-FAILURE_ROW = "; line {rows} of the list above takes it"
-FAILURE_ROWS = "; lines {rows} of the list above take it"
+# a row of a step's list has a mark of its own, never a bare number a player reads as a step's ("4. ... go to step 4", #2205); every place
+# that names a row says "row N" (the failure lines, the item cards' captions)
+ROW_MARK = "Row {at}."
+FAILURE_ROW = "; row {rows} of the list above takes it"
+FAILURE_ROWS = "; rows {rows} of the list above take it"
 KEPT_IN_ROW = " (such an item still holds {names})"
 SHORT_NOT_UNWANTED = "{names} is no lower tier and not unwanted: it is the tier asked, rolled under the roll asked."
 LOWER_AS_UNWANTED_LEGEND = (
@@ -774,6 +829,14 @@ def _conditions(key: tuple, values: np.ndarray, noun):
         yield "with", words, values == 1
         yield "without", re.sub(r"^one of(:?) ", r"any of\1 ", words, count=1) if kind == "group" else words, values == 0
         return
+    if kind == "eldritch":  # the grade of an Eldritch side's implicit, 0 for none (#1056): each grade found, then the ranges, by the grades held
+        found = sorted(set(values.tolist()))
+        held = [(values == grade, [grade]) for grade in found]
+        held += [(values >= grade, [g for g in found if g >= grade]) for grade in found[1:]]
+        held += [(values <= grade, [g for g in found if g <= grade]) for grade in found[:-1] if grade]
+        for test, grades in held:
+            yield ("without", noun((kind, key[1], ())), test) if grades == [0] else ("with", noun((kind, key[1], tuple(grades))), test)
+        return
     side = key[1]
     what = f"open {side}" if kind == "open" else f"unwanted {side}" if kind == "junk" else f"veiled {side}" if kind == "veiled" else f"unwanted {side} mod"
     article = "an" if what[0] in "aeiou" else "a"
@@ -892,10 +955,22 @@ def _player_source(words: str) -> str:
     return words
 
 
+_LACKS = re.compile(r"(?:^|, | and )(?=no |none of )")  # where a row's lacks begin: `has_then_lacks` says them last
+
+
 def _joined_said(said: str, named: str) -> str:
     """A row's words with what parts it (`_View._split_by_mods`): "... and an unwanted prefix that is A or B"; where the row already counts
     the unwanted mods of that side, the named one is one of them: "an unwanted prefix, the unwanted prefix being A", "two unwanted
-    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three)."""
+    prefixes, one of them A" (readers and checker: "an unwanted prefix ... and an unwanted prefix that is" read as two, three). What the
+    row's items lack stays last, after what they have and the mod named (`has_then_lacks`): "no A and an unwanted prefix that is B" read as
+    two negations (#1800, checker)."""
+    lacks = _LACKS.search(said)
+    if lacks is not None and named:
+        has, lacked = said[: lacks.start()], said[lacks.end() :]
+        commas = [m.start() for m in re.finditer(", ", has) if has.count("(", 0, m.start()) == has.count(")", 0, m.start())]
+        if commas:  # what the item has, said alone: "A and B" (a comma inside a part's brackets is the part's own), the mod named then joined
+            has = f"{has[: commas[-1]]} and {has[commas[-1] + 2 :]}"
+        return f"{_joined_said(has, named)}, and {lacked}"
     if not said:
         return named
     pair = re.fullmatch(r"an unwanted (prefix|suffix) that is (.*) and another that is (.*)", named)
@@ -909,7 +984,7 @@ def _joined_said(said: str, named: str) -> str:
     side, names = found.group(1), found.group(2)
     wanted = named[: found.start()].removesuffix(" and ")
     head = f"{said} and {wanted}" if wanted else said
-    if re.search(rf"\b(?:an|exactly one) unwanted {side}\b", said):
+    if re.search(rf"\b(?:an|exactly one|at most one) unwanted {side}\b", said):  # "at most one" holding the named one holds it alone (#1768)
         return f"{head}, the unwanted {side} being {names}"
     if re.search(rf"\b(?:two|three|\d+) unwanted {side}es\b", said):
         return f"{head}, one of the unwanted {side}es being {names}"
@@ -1355,6 +1430,8 @@ class _View:
                 return f"every mod asked, then {finish_title(self.finishing[0])}", False
             return "the target", False
         if edge.kind == "failure" and step.action is not None and step.action.label == RESTART:
+            if self.wiped():
+                return "the same item, back to the start item", False
             again = "made again at the vendor" if self.first is not None else "made again" if self.plan.start_price.made is not None else "bought again"
             return f"the start item {again}", False
         if edge.kind == "again":  # the item a use leaves in the step, told from those it sends on to another step (R14 step 9's Exalted Orb)
@@ -1474,9 +1551,9 @@ class _View:
         if kind == "crafted":
             return f"{self._mod(key[1])} · crafted"
         if kind == "imprint":
-            return "an imprint of the item kept"
+            return IMPRINT_SAVED
         if kind == "imprinted":
-            return f"an imprint that holds {self.leaf_text(key[1])}"
+            return f"{IMPRINT_HOLDS}{self.leaf_text(key[1])}"
         if kind == "group":  # a k-of-n group of the target met (#1526): "one of Fire Resistance / Cold Resistance / Lightning Resistance · T2 or better"
             k, members = key[1]
             names = list(dict.fromkeys(self.leaf_name(leaf) for leaf in members))
@@ -1489,7 +1566,19 @@ class _View:
                 why = f"of the family of the crafted {short} asked: the bench will not craft that while this one is on the item"
                 return f"{key[2]} ({why})" if key[2] else f"a {short} mod of another tier than asked ({why})"
             return f"{key[2]} (it takes the place of the {short} asked)" if key[2] else f"a {short} mod of another tier than asked (it takes the place of the one asked)"
+        if kind in ("implicit", "implicit-below"):  # a wanted Eldritch implicit, held as asked or below it (#1056): the card's words
+            words = implicit_row_words(self.data, self.ab.goal.implicits[key[2]], key[1], "met" if kind == "implicit" else "below")
+            if sum(index == key[2] for _, index, _ in self._eldritch_wishes) > 1:  # a wish of mods on both sides: which side holds it (checker)
+                text, sep, note = words.partition(" · ")
+                words = f"{text} ({implicit_side_name(key[1])}){sep}{note}"
+            return words
+        if kind == "eldritch":  # any implicit of a side at the grades held ("an Eater of Worlds implicit · grade 4 to 6 (Exceptional to Perfect)"); none: no grades
+            return implicit_row_words(self.data, None, key[1], "side", key[2])
         return key[1]  # a fractured mod's words, a rarity
+
+    @functools.cached_property
+    def _eldritch_wishes(self) -> tuple:
+        return eldritch_wishes(self.data, self.ab)
 
     def crafted_leaf(self, index: int) -> bool:
         """Whether the target asks wanted mod `index` as a bench craft (its line's note is "crafted")."""
@@ -1510,7 +1599,13 @@ class _View:
         for entry in state.fractured:
             traits[("fractured", self._fractured_text(entry))] = 1
         traits[("rarity", state.flags.rarity.value)] = 1
-        if self.plan_imprints:  # an imprint of the item kept: what a Restore brings back (R17, H63's key)
+        if len(state.implicits) >= 2:  # the Eldritch pair the state keeps (#1056): each side's grade, and each implicit asked of it as held
+            for at in range(2):
+                traits[("eldritch", at)] = state.implicits[at].grade
+            for at, index, _ in self._eldritch_wishes:
+                traits[("implicit", at, index)] = int(state.implicits[at].contribution[index] is Status.PASSING)
+                traits[("implicit-below", at, index)] = int(state.implicits[at].contribution[index] is Status.BELOW)
+        if self.plan_imprints:  # an imprint saved: what a Restore brings back (R17, H63's key)
             traits[("imprint", "")] = int(bool(state.imprints))
             for i in range(len(state.status)):  # what the imprint would bring back: a wanted mod it holds (a player knows what he imprinted)
                 traits[("imprinted", i)] = int(any(kept.status[i] is Status.PASSING for kept in state.imprints))
@@ -1702,7 +1797,8 @@ class _View:
         return {
             (slot.side.value, slot.kind.split("%")[0].split("@")[0])
             for slot in state.slots
-            if not slot.crafted and slot.kind and not slot.kind.startswith(("$", "^", "=")) and not self._veiled(slot.kind)
+            if not slot.crafted and slot.kind and not slot.kind.startswith(("^", "=")) and not self._veiled(slot.kind)
+            and (not slot.kind.startswith("$") or slot.kind.split("%")[0].split("@")[0][1:] in self.data.mods)
             and all(status is Status.ABSENT for status in slot.contribution)
         }
 
@@ -1861,7 +1957,15 @@ class _View:
         """The mods of the family types `kinds` on `side`, each by its short name ("Accuracy Rating"), as a player reads them on the item."""
         domain = self.data.base_items[self.ab.base_id].domain
         found: list[str] = []
+        told = [kind for kind in kinds if kind.startswith("$")]  # mods the plan tells apart by themselves: named by their own texts
+        if told:
+            named = self._told_names(told)
+            if not named:
+                return []
+            found.extend(named)
         for kind in sorted(kinds):
+            if kind.startswith("$"):
+                continue
             kinds_of = getattr(self.ab, "_kinds", None)  # a family type ("~n") by its families; a family the plan tells apart by name by its own
             if kind.startswith("~") and kinds_of is None:
                 return []
@@ -1885,6 +1989,46 @@ class _View:
             if not named:
                 return []
         return list(dict.fromkeys(found))
+
+    def _told_names(self, kinds: list[str]) -> list[str]:
+        """The texts of the mods the kinds `kinds` ("$" + mod id: a mod the plan tells apart by itself, a Harvest swap's or a reroll's, or the
+        first mod of a group of influence mods, `abstraction._kinds._influence_groups`, standing for every mod of the group) stand for, as the
+        item shows them (#1768). The tiers of one ladder that lie next to each other are one line with their whole span ("+(6-17)% to Fire
+        Resistance" for its first two tiers); tiers apart on the ladder stay apart, so no line spans a tier none of the kinds stands for."""
+        groups = self.ab._kinds._influence_groups() if getattr(self.ab, "_kinds", None) is not None else {}
+        held: list = []
+        for kind in kinds:
+            first = self.data.mods.get(kind[1:])
+            if first is None:
+                return []
+            members = [self.data.mods[mod_id] for mod_id, head in groups.items() if head == first.id and mod_id in self.data.mods] or [first]
+            held.extend(mod for mod in members if mod not in held)
+        shape = lambda mod: re.sub(r"\(-?[\d.]+--?[\d.]+\)|(?<![\w#])-?\d+(?:\.\d+)?(?![\w])", "#", mod_text(mod))  # noqa: E731
+        spawning = getattr(self.reader, "tiers", None)
+        found: list[str] = []
+        for hashed in dict.fromkeys(shape(mod) for mod in held):
+            mine = [mod for mod in held if shape(mod) == hashed]
+            families = set().union(*(set(mod.families) for mod in mine))
+            # the ladder: every mod of the same text and family on that side, in the game's tier order (its required level)
+            ladder = sorted(
+                (
+                    mod for mod in self.data.mods.values()
+                    if mod.generation_type == mine[0].generation_type and families & set(mod.families) and shape(mod) == hashed
+                    and (mod in mine or spawning is None or mod.id in spawning)  # a mod this base rolls, as the "~" names read it (#2125)
+                ),
+                key=lambda mod: (mod.required_level, mod.id),
+            )
+            at = sorted(ladder.index(mod) for mod in mine if mod in ladder)
+            runs: list[list] = []
+            for n in at:
+                if runs and n == runs[-1][-1] + 1:
+                    runs[-1].append(n)
+                else:
+                    runs.append([n])
+            for run in runs:
+                texts = [mod_text(ladder[n]) for n in run]
+                found.append((_spanned(texts) if len(texts) > 1 else texts[0]) or hashed)
+        return found
 
     def _type_families(self, side: Side, kind: str) -> list[str]:
         """The families of the family type `kind` ("~n"): in the pool of an item without influence, else in the pool of the influences an
@@ -1944,7 +2088,7 @@ class _View:
         stages = []
         for key, share, rare, mask, split in found:
             words = self._stage_words([(units[u], v) for u, v in zip(varying, key)])
-            said = [self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split]
+            said = _one_imprint([self._player_noun(table.columns[c], [states[i] for i in np.flatnonzero(mask)]) for c, _ in split])
             # a stage none of whose items holds X fractured, where other stages of the step part on it, says so: R04 step 4's Group F
             # read "with Projectiles Pierce ..." and sent the item to the Fracturing Orb, while Groups B and E parted on the Pierce
             # fractured, so a player holding a fractured Pierce read "go to step 3" and was refused (#1955)
@@ -2079,9 +2223,9 @@ class _View:
             text = self._player_noun(column, states)
             if text not in parts:
                 parts.append(text)
-        parts = list(dict.fromkeys(parts))  # a condition said once (#1747: "a lower tier of Armour" twice)
+        parts = _one_imprint(list(dict.fromkeys(parts)))  # a condition said once (#1747: "a lower tier of Armour" twice)
         parts = self._lower_in_row(parts, states)
-        return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+        return has_then_lacks(parts)
 
     def _absent_said(self, index: int, states: list) -> bool:
         """Whether a row may say "no X mod of any roll" of leaf `index`: none of its items meets it at any roll, and the leaf is no member of a
@@ -2201,6 +2345,10 @@ class _View:
         if kind == "crafted":
             text = column.noun.removesuffix(" · crafted")
             return f"the crafted {text}" if column.sign == "with" else f"no crafted {text}"
+        if kind in ("implicit", "implicit-below") and column.sign == "without" and states:
+            at, index = column.key[1], column.key[2]
+            if all(state.implicits[at].contribution[index] is Status.ABSENT for state in states):  # another implicit, or none (#1056)
+                return f"no {column.noun.partition(' · ')[0]} implicit of any grade or roll"  # the side named where both may hold it
         if kind == "fractured" and column.sign == "without":  # "no X · fractured" was read as "X gone" (readers on R04)
             text = column.noun.removesuffix(" · fractured")
             # "X not fractured (or not there)" was read as "has not X" (#1758, R13): said by what the row's items hold, when they agree
@@ -2354,8 +2502,17 @@ class _View:
                 lines.append(Line(text) if edge.kind in ("goal", "again") else self.link(text, edge.to + 1))
         return lines
 
+    def wiped(self) -> bool:
+        """Whether the plan's restart wipes the same item (one Orb of Scouring, the restart of a given start: OR-42, #1691), not a new one."""
+        found = self.__dict__.get("_wiped")
+        if found is None:
+            found = self.__dict__["_wiped"] = any(priced.label == RESTART and isinstance(priced.offer.action, WipeToStart) for priced in self.plan.offers)
+        return found
+
     def lost_item(self) -> str:
         """What a use that sends the item to the restart does to it, in a player's words: the item is given up and a new one bought (#1602)."""
+        if self.wiped():
+            return f"the item is started over: {WIPE_WORDS}"
         again = "made at the vendor" if self.first is not None else "made" if self.plan.start_price.made is not None else "bought"
         return f"the item is given up: a new one is {again}"
 
@@ -2443,7 +2600,7 @@ class _View:
         for at, (without, rows) in enumerate(order):
             names = _and([self.tier_named(i) for i in without], "and")
             lines = sorted(rows)
-            where = f"line {lines[0]}" if len(lines) == 1 else f"lines {_and([str(n) for n in lines], 'and')}"
+            where = f"row {lines[0]}" if len(lines) == 1 else f"rows {_and([str(n) for n in lines], 'and')}"
             parts.append(f"{'an item' if at == 0 else 'one'} left without {names}, {where}")
         return _rows_said(taken) + ": " + "; ".join(parts)
 
@@ -2671,6 +2828,8 @@ class _View:
         return tuple(found)
 
     def cost_lines(self, action: Action, uses: float | None = None) -> list[str]:
+        if action.label == RESTART and self.wiped():  # the wipe's Orb of Scouring (#1691)
+            return priced_lines(self.data, self.plan.offer_of(action), self.supply() if uses is not None else None, uses)
         if action.label == RESTART:
             mark = self.plan.start_price.mark
             return [money(self.plan.start_price.chaos), *([mark] if mark else [])]  # OR-8: a thin market's price carries its mark
@@ -2782,6 +2941,8 @@ class _View:
         if over is not None:
             return over[0]
         if action.label == RESTART:
+            if self.wiped():
+                return f"{START_OVER}: {WIPE_WORDS}"
             if self.first is not None:
                 return "Restart: make the start item at the vendor again"
             if self.plan.start_price.made is not None:
@@ -2985,15 +3146,24 @@ class _View:
         held = [i for i in leaves if any(state.status[i] is Status.PASSING for state in landing)]
         if not held:
             return None
-        names = " and ".join(self.leaf_text(i) for i in held)
         if self._kind(action) == "unveil":
+            names = " and ".join(self.leaf_text(i) for i in held)
             return (
                 f"{names} exists only as an unveiled mod: no orb, essence or beast adds it, only this Unveil does; the ordinary mod of the same "
                 "family that an Exalted or a Veiled Chaos Orb rolls takes the same place and blocks it (the game data)"
             )
+        # where the items that hold it got it, as the plan has it (#2210): from an Unveil step of the plan, from the item the route starts from,
+        # or both; a plan with neither says nothing (R03's research plan read "from the Unveil" with no Unveil step: the item was given holding it)
         unveils = [other.number + 1 for other in self.flow.steps if other.action is not None and self._kind(other.action) == "unveil"]
-        where = f" (step {unveils[0]})" if unveils else ""
-        return f"an item here that holds {names} already had it from the Unveil{where}: this step never adds it, only the Unveil does"
+        held = [i for i in held if unveils or self.plan.start.status[i] is Status.PASSING]
+        if not held or all(state.status[i] is Status.PASSING for state in (*step.states, *landing) for i in held):
+            return None  # every item comes here holding it and leaves holding it: on this plan the step neither adds nor removes it
+        names = " and ".join(self.leaf_text(i) for i in held)
+        started = all(self.plan.start.status[i] is Status.PASSING for i in held)  # the start item holds every one named (checker: not one of two)
+        source = " or ".join(part for part in (f"the Unveil (step {unveils[0]})" if unveils else "", "the item the route starts from" if started else "") if part)
+        if not unveils:
+            return f"an item here that holds {names} already had it from {source}: no step of this plan adds it"
+        return f"an item here that holds {names} already had it from {source}: this step never adds it, only the Unveil does"
 
     def bench_not_matron_note(self, action: Action, step: Step) -> str | None:
         """At a bench craft of a metamod the Wild Bristle Matron could add (#1743, rule 3): why the plan pays the bench here."""
@@ -3206,7 +3376,7 @@ class _View:
                 words += "; " + "; ".join(reasons)
         else:
             words = price.source
-        words = _player_source(words)
+        words = plain_base_names(self.data, _player_source(words))  # a base by its game name, never its id (#553, #2260: R09's "[BootsAtlas1]")
         if not _DATE.search(words):
             words += "; no date recorded: check the trade site before you buy"
         return words
@@ -3504,6 +3674,8 @@ class _View:
         if to == step.number:
             return "use it again", None
         if self._restarts_to(to):
+            if self.wiped():  # the restart wipes the same item (#1691)
+                return f"start over on the same item: step {to + 1}", to + 1
             return f"give the item up and start again: step {to + 1}", to + 1
         return f"go to step {to + 1}", to + 1
 
@@ -3592,10 +3764,16 @@ class _View:
             twins = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other != at and theirs and each == card and place != where]
             if not twins:
                 continue
-            others = set().union(*(self._junk_types(state) for theirs in twins for state in theirs))
+            # the list is read from the top: an item a row above took is no twin of this row's sign (#1768: an amulet with both Fire and
+            # Cold Resistance goes by the Fire row, so the Cold row's card names Cold Resistance all the same)
+            below = [theirs for other, (each, place, theirs, _) in enumerate(entries) if other > at and theirs and each == card and place != where]
+            others = set().union(*(self._junk_types(state) for theirs in below for state in theirs))
             held = [self._junk_types(state) for state in states]
             for side, field in (("prefix", "prefixes"), ("suffix", "suffixes")):
                 kinds = {kind for each in held for own, kind in each if own == side} - {kind for own, kind in others if own == side}
+                # the sign is what the row names: a mod its items hold that the row does not name is no sign (#1768: with only the rows below
+                # read, the last row's other unwanted mods are left too, and a card must not name them)
+                kinds = {kind for kind in kinds if (single := self._type_names(Side(side), {kind})) and all(name in words for name in single)}
                 if not kinds or not all(any((side, kind) in each for kind in kinds) for each in held):
                     continue
                 names = self._type_names(Side(side), kinds)
@@ -3737,6 +3915,25 @@ class _View:
             self.__dict__["_lower_lines"] = lines
         return self.__dict__["_lower_lines"]
 
+    def imprint_lines(self) -> list[str]:
+        """The legend's line on the item's imprint where the plan's lists read it (`plan_imprints`) and the item keeps one imprint: what "an
+        imprint saved" is, at which steps it is made, and what the restore does (#2073 point 3: R17's "an imprint of the item kept" stood on
+        86 lines, defined nowhere). Empty otherwise."""
+        if not self.plan_imprints:
+            return []
+        made, restore = [], []
+        for step in self.flow.steps:
+            if step.action is None or step.action.label in (RESTART, DRAW_LABEL):
+                continue
+            move = self.plan.offer_of(step.action).offer.action.imprint_move()
+            if move is not None:
+                (restore if move.restore else made).append(step.number + 1)
+        steps = lambda numbers: f" (step {numbers[0]})" if len(numbers) == 1 else f" (one of steps {_and([str(n) for n in numbers], 'or')})" if numbers else ""  # noqa: E731
+        line = IMPRINT_LEGEND.format(made=f"the imprint{steps(sorted(set(made)))}", restore=f"The restore{steps(sorted(set(restore)))}")
+        if not self._one_imprint_held():  # several imprints held: the steps' titles number them, and a restore brings back the one it names
+            line = line.replace("an imprint: a copy", "an imprint (or several, numbered by the steps that make them): a copy")
+        return [line]
+
     def tagged_mods(self) -> list[str]:
         """Per tag the plan's lists and cards tell mods apart by ("an unwanted attack mod", "any attack mod"), the mods of that tag that roll
         on this base, by side (#1725: readers on R14 could not tell which of the bow's mods are attack mods; the game's tooltip shows no tag).
@@ -3745,7 +3942,8 @@ class _View:
             return self.__dict__["_tagged_mods"]
         kinds = {slot.kind or "" for step in self.flow.steps for state in step.states for slot in state.slots}
         tags: set[str] = {tag for kind in kinds for tag in kind_tags(kind)}  # every step's: an attack mod in one and a caster mod in another (checker)
-        lines = self.__dict__["_tagged_mods"] = []
+        # the legend's line on the item's imprint, said once on the page (#2073 point 3); the legend reads these lines (`_route_player.player_top`)
+        lines = self.__dict__["_tagged_mods"] = self.imprint_lines()
         if not tags:
             return lines
         from crafting_system.actions import drawable_mod_ids
@@ -3911,11 +4109,39 @@ class _View:
         found = [[kind[0], kind[1], kind[2], part, math.fsum(landing.get(state, (0.0, None))[0] for state in part), kind[5]] for part in parts.values()]
         return sorted(found, key=lambda each: -each[4])
 
+    def finished_start(self) -> Item:
+        """The start item with the fractured mods every finished item holds and it does not: what the goal card ("What you are making") and the
+        finished card draw the target on. `card_of_target` marks a wanted mod "fractured" where the item it is given holds it fractured (its
+        fractured-start rule, #895); a mod the route fractures itself (R04's Pierce, by the Fracturing Orb) is held fractured by every finished
+        item, and the goal card drew it plain (#1800, t1718's read of R04). A fractured mod only some finished items hold is no fact of the
+        finished item and is not added; one the plan holds by a family type, not by its mod, has no text to add."""
+        if "_finished_start" in self.__dict__:
+            return self.__dict__["_finished_start"]
+        finished = [state for step in self.flow.steps for edge in step.edges if edge.kind == "goal" for state in edge.states]
+        start = self.start_item
+        common = set.intersection(*(set(state.fractured) for state in finished)) if finished else set()
+        held = {mod.mod_id for mod in start.fractured_mods}
+        added = []
+        leaves = self.ab.goal.leaves
+        for entry in sorted(common, key=lambda entry: (entry.mod_id, entry.contribution)):
+            mod = self.data.mods.get(entry.mod_id)
+            met = [i for i, status in enumerate(entry.contribution) if status is Status.PASSING]
+            # only a leaf that asks this one mod: a fractured mod of a family the plan holds by name keeps one id for the family (`_kinds`),
+            # which is no tier a player holds (R12's fractured Lightning Resistance T7 read as T8 by its first id), so it is not drawn
+            if mod is None or entry.mod_id in held or not met or any(leaves[i].mod_ids != frozenset({entry.mod_id}) for i in met):
+                continue
+            added.append(ExplicitMod(entry.mod_id, tuple(stat.max for stat in mod.stats), fractured=True))
+            held.add(entry.mod_id)
+        # an unopened listing holds no mod (#640): the card reads only the mods held fractured, never whether the item was opened
+        found = replace(start, mods=(*start.mods, *added), unopened=False) if added else start
+        self.__dict__["_finished_start"] = found
+        return found
+
     def finished_card(self) -> ItemCard:
         """The finished item as the target card draws it (rule H6): a joined card of the last step drew wanted mods made earlier as "any mod"."""
         if "_finished_card" not in self.__dict__:
             asked = getattr(self.plan, "asked_target", self.plan.target)
-            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked)
+            self.__dict__["_finished_card"] = with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked)
         return self.__dict__["_finished_card"]
 
     def finished_or(self, card: ItemCard | None) -> ItemCard:
@@ -3991,7 +4217,8 @@ class _View:
             if adds.crafted and adds.named and len(adds.named) == 1:
                 mod_id = next(iter(adds.named))
                 side = self.data.mods[mod_id].generation_type if mod_id in self.data.mods else "slot"
-                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}.")
+                room = side in ("prefix", "suffix") and self._all_free(step, 0 if side == "prefix" else 1)
+                lines.append(f"Crafts {self._mod(mod_id)} at the crafting bench, in a free {side}" + (BENCH_JOINED if room else "."))
         move = priced.offer.action.imprint_move() if priced.offer.action is not None else None
         if move is not None and self._one_imprint_held():  # one imprint held (#2119): the joined step and the restore say what the imprint is
             lines.append(IMPRINT_RESTORE_DOES if move.restore else IMPRINT_DOES)
@@ -4002,7 +4229,33 @@ class _View:
                     lines.append("On every item that comes here the suffixes are full, so it adds a prefix.")
                 elif all(slots[0] == 0 and slots[1] > 0 for slots in free):
                     lines.append("On every item that comes here the prefixes are full, so it adds a suffix.")
+                elif label != "Regal Orb" and all(sum(slots) > 0 for slots in free):  # the orb's need, met on every item (#1718: readers doubted it was)
+                    lines.append(ROOM_FOR_ONE)
+        lines += self.guaranteed_lines(step, priced)
         return lines
+
+    def guaranteed_lines(self, step: Step, priced) -> list[str]:
+        """What the plan guarantees on every item that comes to `step`, where the step's action needs it and a player may doubt it: the mods a
+        Fracturing Orb needs (at least 4, none fractured) by the count the items hold (#1718: readers called R13's and R04's Fracturing Orb
+        steps illegal as written, though the plan only sends items that meet the rule; a bench craft's free slot is said on its own line,
+        `BENCH_JOINED`, and an added mod's room by `ROOM_FOR_ONE`). Empty where the items are not known mod by mod or the rule does not hold
+        on all of them."""
+        states = list(step.states)
+        if not states or not self.reader.tracked:
+            return []
+        if priced.label == FRACTURING_ORB:
+            counts = [len(state.slots) + len(state.fractured) for state in states]
+            if min(counts) >= FRACTURE_MIN_MODS and not any(state.fractured for state in states):
+                low, high = min(counts), max(counts)
+                held = f"{low}" if low == high else f"{low} to {high}"
+                return [FRACTURE_MET.format(held=held, need=FRACTURE_MIN_MODS)]
+            return []
+        return []
+
+    def _all_free(self, step: Step, at: int) -> bool:
+        """Whether every item that comes to `step` has a free slot on side `at` (0 prefix, 1 suffix), known mod by mod (`_free_slots`)."""
+        free = [self._free_slots(state) for state in step.states]
+        return bool(free) and all(slots is not None and slots[at] > 0 for slots in free)
 
     def _leaf_mod_ids(self) -> list[frozenset[str]]:
         found = self.__dict__.get("_leaf_ids")
@@ -4066,7 +4319,7 @@ class _View:
             rare_share, rare_count, stage = 0.0, 0, None
             for at, outcome in enumerate(outcomes, 1):
                 words = outcome.words or ("anything else" if outcome.stage is None else "any item of this group" if _alone(outcomes, at - 1) else "anything else in this group")
-                text = f"{at}. {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
+                text = f"{ROW_MARK.format(at=at)} {words}: {outcome.place} ({chance_text(outcome.chance)}{(' of items' if sure else ' of uses') if at == 1 else ''})"
                 line = Line(text, f"#{self.anchor(outcome.to)}", f"→ step {outcome.to}") if outcome.to is not None else Line(text)
                 if outcome.stage is not stage and outcome.stage is not None:
                     stage = outcome.stage
@@ -4795,7 +5048,7 @@ class _View:
         JSON's; None for a given route."""
         if self.inp.label != PLANNER_LABEL:
             return None
-        words = proof_words(self.plan, self.inp.guide, recorded=self.inp.guide_recorded)
+        words = proof_words(self.plan, self.inp.guide, recorded=self.inp.guide_recorded, completed=self.inp.guide_completed)
         return _plain(PROOF, words.sentence, tone="" if words.case == PROOF_PROVED else "warn")
 
     @property
@@ -4879,6 +5132,7 @@ class _View:
             _plain("Route", shown_label(self.inp.label)) if self.route_field else None,
             self.proof_field(),
             self.start_field(),
+            _plain("Start item mods", *start_mod_notes(self.data, plan.target.start_item), tone="warn"),  # a start mod of one source only (#2256)
             self.unpriced_field(),
             _plain("Mean", mean),
             _plain("Not shown near the best", self.not_near_best(), tone="warn") if self.walked() else None,
@@ -4898,7 +5152,7 @@ class _View:
             for title, group in grouped(limits)
         )
         asked = getattr(plan, "asked_target", plan.target)  # the target as asked, its quality and implicit wishes with it (#1234)
-        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.start_item, self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
+        return GoalCard(fields, with_shown(card_of_target(self.data, asked, self.finished_start(), self.forced, self.reader.finished_either()), self.data, asked), leaves_out)
 
 
 def _leaf_count(node) -> int:
@@ -5229,11 +5483,10 @@ def _parting(given: RouteSection, shared: dict[int, StepRow], prefix: str) -> di
 
 
 AGAINST_GUIDE = "Against the guide's route"
-START_SPEND = "the start item (row 1 and every restart)"
+START_SPEND = "the start item (step 1 and every restart)"  # "row" names a list row (#2205, crafter)
 SHOWN_DIFFERENCES = 3  # the kinds of step named one by one; the rest is one line
 SAME_COST = 0.01  # under this share of the guide's cost apart, the two routes cost the same and no step is named
 # what was added to the guide's words to price them, said in the block (#1584 point 4; crafter on R04 and R17: no "route file", no "restart")
-COMPLETED_READING = "its steps as written do not finish on this item: priced with steps added where its words stop, which the guide does not name"
 RESTART_READING = "its steps as written do not finish on this item: priced with a new item bought wherever its words stop"
 
 
@@ -5252,6 +5505,8 @@ class GuideBeside:
     recorded: bool = False  # the guide's cost is the route file's recorded figure (its rules do not finish), `given` priced them with a restart
     refused: str = ""
     figure: float | None = None  # with `refused`: the figure the route file records, or None
+    completed: bool = False  # `route` is the reference's completed route (the guide's steps with steps added where its words stop, `reading`
+    # COMPLETED_READING): the proof sentence marks its cost so, as it marks a recorded figure (#1677)
 
     def cost(self) -> tuple[float | None, bool]:
         """The guide's cost with the start item and whether it is the route file's recorded figure (`guide_figure`): the proof sentence says
@@ -5482,10 +5737,12 @@ def write_route_page(
     given_on: Plan | None = None,
     guide_recorded: bool = False,
     beside: GuideBeside | None = None,
+    recipe: RecipeView | None = None,
 ) -> Path:
     """Write the route view of `report`'s plan to `path` (and of the given route, stacked below) and return `path` (`route_page`)."""
     page = route_page(
-        report, data, route=route, given=given, buy_spec=buy_spec, cache_dir=cache_dir, guide=guide, given_on=given_on, guide_recorded=guide_recorded, beside=beside
+        report, data, route=route, given=given, buy_spec=buy_spec, cache_dir=cache_dir, guide=guide, given_on=given_on, guide_recorded=guide_recorded, beside=beside,
+        recipe=recipe,
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8", newline="\n")
@@ -5504,6 +5761,7 @@ def route_page(
     given_on: Plan | None = None,
     guide_recorded: bool = False,
     beside: GuideBeside | None = None,
+    recipe: RecipeView | None = None,
 ) -> str:
     """The route view of `report`'s plan (and of the given route, stacked below) as one self-contained HTML page: the page
     `write_route_page` writes and the website serves (#961).
@@ -5515,7 +5773,9 @@ def route_page(
     plan the given route was evaluated on when it is not `report.plan` (the guide's own plan of its actions, `guide_plan`, #1305). `beside`
     is the guide's route of a reference craft priced on the plan's model when no given route is drawn (`reference_beside`): its cost takes
     the place of `guide`. Either way the goal card says the plan's cost against the guide's and the steps where the two part, right under the
-    proof sentence (`against_guide`, #1584); with no guide (a site user's own target) it says nothing of a guide.
+    proof sentence (`against_guide`, #1584); with no guide (a site user's own target) it says nothing of a guide. `recipe` is the short recipe
+    the planner gave beside the plan (`_route_recipe.page_recipe`, #2094): the page opens with it and the full plan sits closed below it, or
+    with the sentence that there is none above the open plan; None draws the page as before.
     """
     ask(fresh=True)  # the report's memory net, read at the page's start (#1381)
     plan = report.plan
@@ -5531,12 +5791,14 @@ def route_page(
     judged = plan if given_on is None else given_on
     recorded = guide_recorded
     reading = ""
+    completed = False
     if given is not None:
         guide, recorded = guide_figure(judged, given, route)
     elif beside is not None:
         guide, recorded = beside.cost()
         reading = beside.reading
-    policy = build_section(route_input(plan, report.interval, guide, recorded), data, buy, anchor="policy", route_field=not stacked)
+        completed = beside.completed
+    policy = build_section(route_input(plan, report.interval, guide, recorded, completed), data, buy, anchor="policy", route_field=not stacked)
     drawn = None
     if route is not None and given is not None:
         drawn = build_section(given_route_input(judged, route, given), data, buy, prefix="g-", anchor="given", route_field=False)
@@ -5555,7 +5817,11 @@ def route_page(
     if route is not None and given is not None and drawn is not None:
         sections = merge_sections(policy, drawn, route.name or Path(route.source).name)
     wider = any_base_words(buy) if plan.start_price.searched is not None else None
-    return render_page(Page(page_title(data, plan.asked_target, wider), sections))
+    if recipe is not None and buy is not None:  # the recipe's buy line links the same trade search as the full plan's buy step
+        recipe = replace(recipe, buy_url=buy.url)
+    if recipe is not None:  # and names the item that search and its price are of, with the full plan's figures a player acts on (#2260)
+        recipe = with_start_row(recipe, policy)
+    return render_page(Page(page_title(data, plan.asked_target, wider), sections, recipe))
 
 
 def given_cost(plan: Plan, given: RouteResult | None) -> float | None:

@@ -53,6 +53,7 @@ a{color:var(--text-link)}
 details{margin:6px 0}summary{cursor:pointer;color:var(--text-link)}
 .cards{display:flex;flex-direction:column;gap:8px}
 """
+RECIPE_CSS = ".rc h2{margin:0 0 8px}.rc h3{font-size:14px;font-weight:500;margin:10px 0 4px}.rp{margin:0 0 10px}.ri{padding-left:12px;text-indent:-12px}\n"  # only on a page with a recipe (#2094)
 
 _TONES = {"wanted": "w", "mod": "m", "crafted": "c", "any": "a", "empty": "e", "implicit": "i"}
 
@@ -215,28 +216,28 @@ def _place_short(outcome) -> str:
 
 def _look_cards(at: int, caption: str, looks, chance_text) -> str:
     """The cards of one result whose items are of several kinds (`_route_view.Look`): its caption once, then a card per kind under its own
-    caption ("Result 24, kind 1 of 4 (≈4.7% of uses)"), the kinds under 5% of the result in one closed element."""
+    caption ("Result of row 24, kind 1 of 4 (≈4.7% of uses)"), the kinds under 5% of the result in one closed element."""
     n = len(looks)
     cards = []
     for k, look in enumerate(looks, 1):
         where = f" → step {look.to}" if look.to is not None else f" → {look.place}" if look.place else ""
-        cards.append((look.folded, _item(look.card, caption=f"Result {at}, kind {k} of {n} ({chance_text(look.chance)}){where}")))
+        cards.append((look.folded, _item(look.card, caption=f"Result of row {at}, kind {k} of {n} ({chance_text(look.chance)}){where}")))
     head = f'<div class="cd"><div class="cap">{escape(caption)}: {n} kinds of item, each its card below</div></div>'
     shown = "".join(card for folded, card in cards if not folded)
     rest = [card for folded, card in cards if folded]
     told = "the rarer kind" if len(rest) == 1 else f"the {len(rest)} rarer kinds"
-    more = f"<details><summary>{escape(f'{told} of result {at}')}</summary>{''.join(rest)}</details>" if rest else ""
+    more = f"<details><summary>{escape(f'{told} of the result of row {at}')}</summary>{''.join(rest)}</details>" if rest else ""
     return head + shown + more
 
 
 def _outcome_cards(row) -> str:
-    """Each result of a step as its own card, its caption inside it ("Result 2 (≈66%): ... → step 3"); a result with no card is a one-line
+    """Each result of a step as its own card, its caption inside it ("Result of row 2 (≈66%): ... → step 3"); a result with no card is a one-line
     box (#1709 rule 7). The rarer middle results sit in one closed element, as the step's list folds them."""
     from ._route_view import chance_text  # the page's one chance format
 
     drawn = []
     for at, outcome in enumerate(row.outcomes, 1):
-        caption = f"Result {at} ({chance_text(outcome.chance)}): {outcome.words or 'anything else'} → {_place_short(outcome)}"
+        caption = f"Result of row {at} ({chance_text(outcome.chance)}): {outcome.words or 'anything else'} → {_place_short(outcome)}"
         if outcome.card is None:
             drawn.append(f'<div class="cd"><div class="cap">{escape(caption)} (no card)</div></div>')
         elif outcome.looks:  # items the plan goes on with differently: a card per kind (#1725), the rarer kinds closed
@@ -336,9 +337,18 @@ def render_page(page) -> str:
     if several:
         nav = "<nav>" + "".join(_link(f"#{section.anchor}", section.title) for section in page.sections) + "</nav>"
     body = "".join(_player_section(section, several) if getattr(section, "top", None) is not None else _section(section, several) for section in page.sections)
+    recipe = getattr(page, "recipe", None)
+    css = CSS if recipe is None else CSS + RECIPE_CSS
+    if recipe is not None:  # the short recipe first, the full plan closed below it; no recipe: the sentence above the open plan (#2094, OR-62)
+        from ._route_recipe import FULL_NUMBERS, FULL_PLAN_TITLE, recipe_html
+
+        top = getattr(page.sections[0], "top", None) if page.sections else None
+        head = recipe_html(recipe, tuple(top.not_covered) if top is not None and recipe.found else ())
+        body = head + (f'<details id="full-plan"><summary>{escape(FULL_PLAN_TITLE)}</summary><div class="sd">{escape(FULL_NUMBERS)}</div>{nav}{body}</details>' if recipe.found else body)
+        nav = "" if recipe.found else nav
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{escape(document_title(page.title))}</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n<main>\n"
+        f"<title>{escape(document_title(page.title))}</title>\n<style>\n{css}</style>\n</head>\n<body>\n<main>\n"
         f"<h1>{escape(page.title)}</h1>\n{nav}\n{body}\n</main>\n</body>\n</html>\n"
     )

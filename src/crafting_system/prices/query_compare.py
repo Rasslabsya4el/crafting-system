@@ -26,6 +26,12 @@ def _level_words(low: int | None, high: int | None) -> str:
     return f"item level {low}" if low == high else f"item level {low} to {high}"
 
 
+
+def _by_group_then_minimum(pair: tuple[str, float | None]) -> tuple[str, bool, float]:
+    """A stat filter's order: its group, then no minimum before any minimum (a hybrid's line with no rolled number has none, #2228)."""
+    group, minimum = pair
+    return (group, minimum is not None, minimum or 0.0)
+
 def other_item(spec: BuySpec, stored: Mapping[str, Any]) -> str | None:
     """One phrase saying how the stored search differs from `spec`, or None when it asked for the same item.
 
@@ -66,11 +72,12 @@ def other_item(spec: BuySpec, stored: Mapping[str, Any]) -> str | None:
         another = True
     ids = [found for group in query.get("stats") or [] for found in group.get("filters") or []]
     stored_stats = sorted(
-        (str(found["id"]).split(".", 1)[0], (found.get("value") or {}).get("min")) for found in ids if not str(found["id"]).startswith("pseudo.")
+        ((str(found["id"]).split(".", 1)[0], (found.get("value") or {}).get("min")) for found in ids if not str(found["id"]).startswith("pseudo.")),
+        key=_by_group_then_minimum,
     )
     stored_pseudo = {str(found["id"]) for found in ids if str(found["id"]).startswith("pseudo.")}
     wanted_stats = sorted(
-        ("implicit" if mod.implicit else "fractured" if mod.fractured else "explicit", mod.minimum) for mod in spec.mods
+        (("implicit" if mod.implicit else "fractured" if mod.fractured else "explicit", mod.minimum) for mod in spec.mods), key=_by_group_then_minimum
     )
     if [group for group, _ in stored_stats] != [group for group, _ in wanted_stats]:
         own = any(mod.own for mod in spec.mods)

@@ -9,6 +9,12 @@ The file is committed and read offline by `load_equivalences`; `for_data` gives 
 the ids of another export may mean other mods. The patch-update skill rebuilds it when the pin moves (`python -m crafting_system.data
 equivalences <saved page>`, `build_equivalences`), and a test fails until it has.
 
+A mod in no row is swapped into nothing: the table pairs mods by id, never by tier index, so a tier it leaves out is a tier the game's
+table leaves out. Checked for #2222 (`docs/research/2026-12-05-harvest-swap-top-tier.md`): the eleventh local added Fire tier,
+`LocalAddedFireDamage11`, Adds (102-140) to (207-242), is in no row of poedb's page (read 2026-12-03, 3.30.0E), spawns in 3.29.3.3 only
+on the tag `deepwater_sword` that no base carries, and is not in Craft of Exile's data; every other mod of a kind the rows use that has
+no row is a single-element influence mod or rolls nowhere.
+
 How a cell is named. poedb's page shows the mod's text and a hover link `?s=LZ4<base64>`; the base64 is a ten-byte header and the
 mod id, XORed with one fixed key. `build_equivalences` learns the key from the cells whose text is the text of exactly one mod of the
 export with an id of the cell's length, checks that every such cell agrees with it, then reads each cell's id; a cell whose id is not

@@ -165,9 +165,26 @@ bare item, gives the rarities of every state of the shape where the offer applie
 the bare item refuses is refused at every state of the shape (the bare item has the most room and holds the fewest families; what refuses it
 there is the rarity or the class, a Regal Orb on a Rare item, an Exalted Orb on a Magic one) (one that both refuse leaves none, as `_offers.reached_items`
 reads it); an erasing reroll's `Fixed` result (an Orb of Scouring) keeps of the state only what a reroll's kept mods are (`reach_bound` reads
-it at the bare item as it reads a reroll's kept mods: a side a lock metamod keeps is not read there, as it is not for a Chaos Orb or a
-reforge, whose kept mods are the same `kept_by_reroll`; #1243 tracks it); an addition that leaves the shape draws as one that keeps it does (the contract of
-`Reads.pool_weight`, read by `add_bound` at the bare item). Floats: rho is lowered by 1e-12 of itself.
+it at the bare item as it reads a reroll's kept mods, `kept_by_reroll`: the fractured mods, and no locked side, since no state of a claim holds
+a lock: THE LOCKS); an addition that leaves the shape draws as one that keeps it does (the contract of `Reads.pool_weight`, read by `add_bound`
+at the bare item). (8) Only a bench craft of a lock makes a lock (`metamods.is_lock`; the missing mods' table takes the same, `_missing_mods`).
+Floats: rho is lowered by 1e-12 of itself.
+
+THE LOCKS (#1243). A lock metamod (Prefixes or Suffixes Cannot Be Changed) keeps every mod of its side through an erasing reroll (a Chaos Orb, a
+Harvest reforge, an Alteration) and through the Orb of Scouring (`metamods.kept_by_reroll`). At a state holding a lock and a mod that passes a leaf
+of U on the locked side, such an offer lands in E with a chance above the one read at the bare item: on the fixture belt whose goal is a Life
+prefix and a Lightning suffix, a Chaos Orb lands in E with chance 0.0369 at the bare item and 0.1206 from the Life prefix under the prefix
+lock, so its floor there (c / 0.0369 = 27.13 Chaos) stood above a plan's mean from there (one Chaos Orb, then Chaos Orbs alone: at most
+1 + (1 - 0.1206) 27.13 = 24.86), and the search left the lock line out (26.15 Chaos planned with the floors, 20.93 without them;
+`tests/test_lock_floors.py`). Two things keep the claims sound: a state that holds a lock is of no shape the floors are stated for
+(`_offer_floor.OfferFloors.klass`: class OTHER, every offer's floor its price), and a craft that may add a lock is TERMINAL to the floors
+(`floor_kind`), so that from a state of a claim no state with a lock is reached before the first terminal use (premise (8)): the argument is cut
+at the lock, and rho is at most the lock's price. Before, the lock was a craft of pbar 0 (it passes no leaf), and a policy that crafts it and
+then rerolls the other side escaped the Wald argument at every state of the shape, not only at the locked ones.
+Both hold only where an offer erases the junk (`erases`). With none, no offer the argument runs through reads a lock: a craft, a veiled choice
+and a veil are bounded by the mods they add, an addition over every state of the shape (a lock leaves the open slots of its side to a draw,
+`metamods.locks_protect_existing_mods`), an implicit change and a restart do not read the mods; so the claims hold at a locked state as at any
+other, the lock stays a craft of pbar 0, and a set of offers none of which can enter E keeps its infinite rho (UNREACHABLE, #1190).
 """
 
 import heapq
@@ -187,7 +204,7 @@ from crafting_system.abstraction import (
     declared_bounds,
     reach_bound,
 )
-from crafting_system.actions import NotApplicableError, OutOfScopeError, holds_placeholder, placeholder_mods, unveil_pool_mods
+from crafting_system.actions import NotApplicableError, OutOfScopeError, holds_placeholder, is_lock, placeholder_mods, unveil_pool_mods
 from crafting_system.data import GameData
 from crafting_system.items import Item
 
@@ -597,6 +614,27 @@ def shape_rhos(entries: Sequence[Sequence[_Entry]], raise_level: Callable[[int, 
             if settled[source] is None and (found := through(entries[source][at])) is not None:
                 heapq.heappush(heap, (found, source, at, True))
     return [math.inf if value is None else value for value in settled], math.inf
+
+
+def erases(data, priced: Sequence[PricedOffer]) -> bool:
+    """Whether an offer of `priced` erases the junk (`Reads.junk` False, a restart and a listing's draw aside): a Chaos Orb, a reforge, an essence,
+    a fossil set, an Alteration, an Orb of Scouring. Only such an offer keeps of an item what `metamods.kept_by_reroll` keeps, so only with one
+    does a lock change an outcome the floors bound (THE LOCKS)."""
+    return any(
+        not offer.offer.action.reads(data).junk
+        for offer in priced
+        if not isinstance(offer.offer.action, BuyStartItem) and not getattr(offer.offer.action, "opens_listing", False)
+    )
+
+
+def floor_kind(data, item: Item, offer: PricedOffer, erasing: bool) -> tuple[str, frozenset[str]]:
+    """The kind of an offer to the floors: `_kind_of`'s, but TERMINAL for a craft that may add a lock when an offer erases the junk (`erasing`,
+    `erases`; THE LOCKS, #1243). The growth reads `_kind_of` as it is: a lock craft is a craft to it."""
+    kind, named = _kind_of(data, item, offer)
+    # a veiled choice's mods are its named ones or the unveiled pool (`_kind_of`), in which no lock is (a lock is a bench craft's, premise (8))
+    if erasing and kind in NAMING and any(is_lock(data.mods[mod_id]) for mod_id in named if mod_id in data.mods):
+        return TERMINAL, frozenset()
+    return kind, named
 
 
 def _kind_of(data, item: Item, offer: PricedOffer) -> tuple[str, frozenset[str]]:

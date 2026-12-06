@@ -85,7 +85,7 @@ def test_a_start_over_in_two_orbs_gives_the_step_with_both_orbs():
     # one Transmutation (0.2 c) to each Scouring (1 c): the step's Scourings and as many Transmutations
     assert math.isclose(_figure(both.group(1)), _figure(six) * 1.2, rel_tol=0.01)  # each Scouring (1 c) and its Transmutation (0.2 c)
     seven = row[row.index("7. Orb of Transmutation") :]
-    seven = seven[: seven.index("Result 1")]
+    seven = seven[: seven.index("Result of row 1")]
     # the second orb's row has no figure of its own: its orbs are in step 6's (#1961, OR-18)
     assert "free: nothing is used here; the Orb of Transmutation was used in step 6, and its cost is in the figure for both orbs there" in seven
     assert " c for the step" not in seven and " a use" not in seven and "you come to this step" not in seven

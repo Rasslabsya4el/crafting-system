@@ -45,7 +45,7 @@ from crafting_system.config import MEMORY_SHARE_SETTING, NO_LIMIT, PRICE_SOURCES
 from crafting_system.data import DataError, GameData, load_game_data
 from crafting_system.prices import PriceFile, PriceFileNotFound, stale_warning
 from crafting_system.solver import ConvergenceError
-from crafting_system.targets import StartKind, TargetError, buy_spec_of, load_target
+from crafting_system.targets import TargetError, load_target, page_buy_spec
 from crafting_system.budget import NO_PLAN
 from crafting_system.planner import DETAIL_HEADING, NO_PLAN_REFUSED, answer_of, no_plan_words
 from crafting_system.planner import BUDGET_SECONDS, SOLVERS, PlanError, PlanSettings, UnusablePlan, plan_cost, plan_target, progress, say_progress_to
@@ -262,6 +262,9 @@ def main(
             strands=args.strands or config.memory_strands, solver=args.solver, judges_route=bool(args.route),
             route_actions=route_actions(Path(args.route)) if args.route else None,  # they lead the first round of the offers (#1110)
             methods=args.methods, second_limit_seconds=second_limit(config, args.time_limit, args.second_time_limit),
+            # the plan's short recipe, searched once in this run and kept with the plan it saves (#2261, OR-62); this command's own page
+            # does not draw it yet (#2196), so a run that keeps no plan file searches none
+            recipe_share=config.recipe_time_share if args.save_plan else None,
             found=lambda held: show_plan_found(held, Path(args.json) if args.json else config.output_dir / f"{target_path.stem}.policy.json", target_path.name, time.perf_counter() - began),
         )  # fmt: skip
         planning = True  # a refusal from here to the plan is the planner's: it is answered in a player's words (#1760)
@@ -296,17 +299,19 @@ def main(
 
                 guide, recorded = guide_figure(plan, given, route)  # the guide's cost with the start item, or its file's recorded figure (OR-59, #1596)
                 beside = None
+                completed = False
                 if route is None:  # no guide's route given: a reference craft's guide priced on the plan's model (#1584), else its recorded figure (#1596)
                     beside = reference_beside(game, plan, target)
                     if beside is not None:
                         guide, recorded = beside.cost()
+                        completed = beside.completed  # the guide's steps priced with steps added where its words stop (#1677)
                     else:
                         guide = reference_guide(game, target)
                         recorded = guide is not None
-                print(render_text(report, check, target_name=name, guide=guide, guide_recorded=recorded), end="")
+                print(render_text(report, check, target_name=name, guide=guide, guide_recorded=recorded, guide_completed=completed), end="")
                 printed = True
                 stage("text written")
-                document = policy_document(report, check, target_name=name, guide=guide, guide_recorded=recorded)
+                document = policy_document(report, check, target_name=name, guide=guide, guide_recorded=recorded, guide_completed=completed)
                 if route_path is not None and route is not None and given is not None:
                     print()
                     print(render_route_text(report, route, given, game, file_name=route_path.name), end="")
@@ -317,13 +322,15 @@ def main(
                 if plan.approximation is not None:
                     print("Route view not written: it is not built for an approximate answer yet.")
                 else:
-                    spec = buy_spec_of(game, target) if target.start is StartKind.BOUGHT else None  # computed from the target: the buy step's link and filter
+                    spec, unsearched = page_buy_spec(game, target)  # computed from the target: the buy step's link and filter
                     page = write_route_page(
                         page_path, report, game, route=route, given=given,
                         buy_spec=spec, cache_dir=config.cache_dir, guide=guide if route is None and beside is None else None, guide_recorded=recorded,
                         beside=beside,
                     )  # fmt: skip
                     print(f"Route view written to {page}")
+                    if unsearched is not None:  # the buy step is drawn with no trade link: what it cannot spell out is said (#2221, OR-13)
+                        print(f"The route view's buy step has no trade link: {unsearched}")
         except BudgetExceeded as stop:  # the memory net, met while the outputs of a finished plan were built: said, and the record kept (#1381)
             words = stop.binding.words()
             page_path.unlink(missing_ok=True)  # a page of an earlier run would stand beside this plan's record

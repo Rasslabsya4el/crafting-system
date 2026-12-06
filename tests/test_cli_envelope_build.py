@@ -526,7 +526,7 @@ def test_the_floor_of_an_offer_is_below_its_exact_q_at_every_state_of_the_world_
             floors._raise(entry, 2)  # the exact chance, the tightest floor
     seen = set()
     for state, value in exact.items():
-        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints)
+        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints, state.slots)
         seen.add(klass)
         if ab.is_goal(state):
             continue
@@ -546,7 +546,7 @@ def test_the_floor_of_an_offer_is_below_its_exact_q_at_every_state_of_the_world_
             q = priced.cost + float(sum(chance * exact[successor] for successor, chance in successors.items()))
             assert floors.lower(position, klass) <= q * (1 + 1e-9), (priced.label, klass, state)
     assert seen == {OTHER, INSIDE, OUTSIDE} or seen == {INSIDE, OUTSIDE}, seen  # the world has states in E and outside it
-    assert floors.klass(start.flags, start.fractured, start.status, start.imprints) == OUTSIDE
+    assert floors.klass(start.flags, start.fractured, start.status, start.imprints, start.slots) == OUTSIDE
 
 
 def listing_world(restart_price: float = 3.0):
@@ -575,7 +575,7 @@ def test_the_floors_of_an_unopened_start_are_those_of_the_item_it_opens_into_and
         assert floors.rho == pytest.approx(plain.rho, rel=1e-12)
     else:  # the restart and its draw are the cheapest way into E, below the Chaos Orb's cost / chance
         assert floors.rho < plain.rho
-    assert floors.klass(start.flags, start.fractured, start.status, start.imprints) == UNOPENED
+    assert floors.klass(start.flags, start.fractured, start.status, start.imprints, start.slots) == UNOPENED
     for position, priced in enumerate(offers):  # at the listing only the draw works, and the restart buys it again: every other offer is refused there
         action = priced.offer.action
         if getattr(action, "opens_listing", False):
@@ -587,14 +587,14 @@ def test_the_floors_of_an_unopened_start_are_those_of_the_item_it_opens_into_and
             with pytest.raises(NotApplicableError):
                 ab.kernel(start, action)
     shape = ab.compress(opened)
-    assert floors.klass(shape.flags, shape.fractured, shape.status, shape.imprints) == OUTSIDE
+    assert floors.klass(shape.flags, shape.fractured, shape.status, shape.imprints, shape.slots) == OUTSIDE
     for entry in floors.entries:
         if entry.kind == "reroll":
             floors._raise(entry, 2)
     for state, value in exact.items():
         if ab.is_goal(state):
             continue
-        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints)
+        klass = floors.klass(state.flags, state.fractured, state.status, state.imprints, state.slots)
         if klass == OUTSIDE:
             assert value >= floors.rho * (1 - 1e-9), (state, value, floors.rho)
         for position, priced in enumerate(offers):
@@ -1001,7 +1001,7 @@ def test_a_class_of_another_shape_found_binding_builds_its_offers_at_as_many_mor
 
     klass = {1: OTHER, 2: OTHER, 3: OTHER, 4: OTHER, 5: OTHER, 6: INSIDE}
     model = SimpleNamespace(
-        keys=[SimpleNamespace(flags=k, fractured=False, status=None, held=defaultdict(lambda: None)) for k in range(7)], expanded=[True] * 7
+        keys=[SimpleNamespace(flags=k, fractured=False, status=None, held=defaultdict(lambda: None), crafted=()) for k in range(7)], expanded=[True] * 7
     )
     floors = SimpleNamespace(klass=lambda flags, *_: klass.get(flags, OTHER))
     ratio = {2: 0.5, 3: 0.3, 4: 0.9, 5: 0.1, 6: 0.05}.get
@@ -1028,7 +1028,7 @@ def test_the_floor_action_of_a_key_is_the_least_floor_of_the_offers_it_does_not_
         classes=(0,), klass=lambda *_: 0, lower=lambda position, klass: floor_of[position],
         floor=lambda names, klass: min((floor_of[p] for p in names), default=float("inf")),
     )  # fmt: skip
-    key = SimpleNamespace(flags=0, fractured=False, status=None, held=defaultdict(lambda: None))
+    key = SimpleNamespace(flags=0, fractured=False, status=None, held=defaultdict(lambda: None), crafted=())
     floor = _floor_of(floors, [0], [None] * 4, {1: {7}, 2: {7, 8}})
     assert [floor(k, key, True) for k in (7, 8, 9)] == [5.0, 1.0, 1.0]
     assert floor(7, key, False) == 1.0

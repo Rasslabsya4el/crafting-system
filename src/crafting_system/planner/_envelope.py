@@ -75,7 +75,9 @@ lowered by what the solver cannot certify.
 **The upper side (ticket #826).** `U` is the value of a policy that can be executed: the best policy of the *upper graph*, which holds the realized
 actions plus, at every state but the start, the restart (buy the start item again) when the start item is bought. A tip then restarts (its cost is
 the start price plus the start value, a fixed point of the same graph). A start that is given has no restart: a tip has no executable action, and
-`U` is infinite until some policy of the realized actions closes (reaches no tip). Every action of the upper graph is a real action with its exact
+`U` is infinite until some policy of the realized actions closes (reaches no tip). A given Normal start with no mod has the wipe of the same item
+as its restart (one Orb of Scouring, #1691), legal only where the Scouring gives the start back (`Problem.restarts_at`): a tip restarts there,
+and is a dead end elsewhere. Every action of the upper graph is a real action with its exact
 kernel, so its best policy is a policy of the real game and `U`, solved with a certified residual and taken `(1 + error)` higher, is at least that
 policy's exact mean, which is at least `V*(root)`. The upper graph only gains actions, so `U` only falls.
 
@@ -138,6 +140,11 @@ same way, as a stop: the plan in hand, and the lower figure of the last round th
 because `L` only rises. A search that holds no plan (no net: it keeps none) refuses as before, and so does every search on a refusal with no
 certified figure at all (an infinite error: a singular policy system, values that are not finite, a merge that did not settle), which is a fault and
 not the limit of the arithmetic.
+The memory net keeps room for what follows a stop (#2243): the pricing of the plan in hand over the graph the search walked to, and the merge
+of the answer, take memory of their own (a stop at 12,289 MB of a 12,288 MB net went on to 15,135 MB in them). So the net is reached when what
+the process holds and the room those stages take on the graph as it stands (`Search._after_mb`) reach it, and the stop line says which; and the
+stop's pricing is asked before it is built (`Search._roomless`): when it would pass the net and an earlier plan was priced, that plan is the
+answer (`SearchResult.held`), as after a pricing the solver could not certify.
 """
 
 import bisect
@@ -173,6 +180,28 @@ POLL_SECONDS = 0.5  # how often a round that expands many states, or the first p
 # how often a round's walk of its tips says where it is (#1076: R12's round 4 walked 20,858 tips for 6 minutes, grew the process from 0.7 to
 # 12.6 GB and was stopped by the memory net with no line said): the pace of the log, never a limit
 SAY_SECONDS = 60.0
+# What the stages after a stop take above what the process holds, per state and per action of the graph the search holds (#2243): the pricing
+# of the plan in hand (its upper graph built, `_graph`, and solved, `solve_graph`: some fifty arrays of a state's or an action's length at its
+# peak), then the merge of the answer over the same graph (`solver.packed_of_core`, a tenth of it). Asked with the memory net
+# (`Search._after_mb`), so a walk stops while the stages after it still fit under the net, and not before them only. Measured on a walk stopped
+# at its net (the probe of #2243, `.claude/scratch/t2243/logs`): the pricing took 247 MB on 669,816 states and 1,176,858 actions, 515 MB on
+# 1,293,790 and 1,804,138 (the merge 17 and 45 MB more); a stop on 4,868,873 states and about 8.9 million actions (the actions realized at its
+# last round and one a tip walked since, not logged) took 2,832 MB (15,135 MB against a net of 12,288). These figures give about 463, 833 and
+# 3,417 MB (the actions counted as the realized ones and one a state): 1.9 and 1.6 times the measure on the probes' graphs, 1.2 times on the
+# largest, so the room is loose on a small graph and close on a large one. A stop the figure misjudges is still asked again before its pricing (`Search._roomless`).
+AFTER_STATE_BYTES = 480
+AFTER_ACTION_BYTES = 140
+# the walk keeps this share more free than the pricing asks for at the stop (`Search._roomless`): what the process grows between two questions of
+# the net, so that a walk the memory net stopped is not then refused its own pricing
+AFTER_SLACK = 0.1
+# the share by which the figure above was over what the stages took on the largest graph measured (1.2; more on smaller ones, `AFTER_*`): the
+# stop's pricing gives way (`Search._roomless`) only when what they would take at that share passes the net, not at the figure itself, so a walk
+# the memory net stopped late on the figure (its readings are paced, `parallel.held_mb`, and a round's workers grow between them) is still
+# priced. Measured: a walk on 2,866,759 states stopped at 10,626 MB, 285 MB past where the figure (1,947 MB with its slack) stops it; refused
+# its pricing at the figure itself, its answer was the plan priced before, 471.99 c, where its own was 278.21 c; priced, its pricing and
+# merge took 936 MB (the figure says 1,770). On a graph where the figure is only 1.2 times the need, the pricing allowed at the share can end
+# at the net plus the merge's tens of MB
+AFTER_SPARE = 1.2
 # Whether every kernel the search shares by its key is built again and compared (`Search._kernel`). Off in a run: equal keys give equal kernels at
 # any two states by construction (`Abstraction.kernel_key`, its three steps, #886), so no check is owed; the tests turn it on over small
 # worlds (`tests/test_planner_blocking_crafts.py`: an Exalted Orb with bench crafts; R12 with its essences and Harvest reforges), where it compares
@@ -201,7 +230,9 @@ class Problem[S](Protocol):
     """What the search asks of a problem. States are hashable; positions are the offers' indexes."""
 
     start: S
-    restart: int | None  # the position of the offer that returns to `start` for its price, None when the start item is given
+    restart: int | None  # the position of the offer that returns to `start` for its price, None when the start item has no way back
+    # A problem whose restart is legal at some states only (the wipe of a given start, #1691) also has `restart_everywhere` False and
+    # `restarts_at(state)`, which says where it is; without them the restart is legal at every state but the start.
 
     def is_goal(self, state: S) -> bool: ...
 
@@ -317,6 +348,12 @@ class SearchStats:
     verified: int = 0  # shared kernels built again and compared (`CHECK_SHARED`): 0 in a run
     cut: int = 0  # a search counted in states: the outcomes the kernel it was making when its net stopped it had made, or its new states (#1105); 0 when none was cut
     peak_mb: float | None = None
+    # (MB held, MB kept free) when the memory net stopped the search because what it held left too little of the net for the pricing of the plan
+    # and its merge after the stop (`Search._after_mb`, #2243): the process itself held less than the net, so the report names the room kept
+    memory_kept: tuple[float, float] | None = None
+    # why the plan returned is an earlier one (`SearchResult.held`): "time" (its pricing met the time net), "memory" (it would have passed the
+    # memory net, #2243) or "certified" (the solver could not certify it); None when the plan is the one in hand at the stop
+    held_why: str | None = None
     solve_info: dict = field(default_factory=dict)  # the solver's counts and seconds, summed over the rounds
 
 
@@ -669,6 +706,7 @@ class Search[S]:
         self.tags: np.ndarray | None = None  # the tag (offer position, or FAKE) of the action the last solve chose at each node, NO_ACTION where none
         self.n_solved = 0
         self.restart_kernel: int | None = None
+        self._restart_ok: dict[int, bool] = {}  # node -> whether the restart is legal there, where it is not everywhere (`_restarts`)
         # the rounds' tips realized ahead in forked workers (`_ahead`, #1340): the worker count is the machine's (`CRAFTING_WORKERS`, OR-40); none
         # where there is no fork (OR-57); `ahead_always` forks at every round, whatever the measures (the tests)
         count = 1 if self.counted else parallel.worker_count() if workers is None else workers  # a count forks no pool: the setting is not read
@@ -1095,10 +1133,22 @@ class Search[S]:
         if chosen is None:
             return self._by_la(i)
         chosen = list(chosen)
-        if self.p.restart is not None and i != 0:
+        if self._restarts(i):
             return chosen  # none the problem would take: the state is left to the restart of the upper graph (a tip of the first plan)
         taken = set(chosen)
         return itertools.chain(chosen, (position for position in self._by_la(i) if position not in taken))
+
+    def _restarts(self, i: int) -> bool:
+        """Whether the restart is legal at node `i`, so that it can stand in at a tip: never at the start; at every other node where the
+        problem's restart is legal everywhere (a re-buy); else where the problem says so (`restarts_at`: the wipe of a given start, #1691)."""
+        if self.p.restart is None or i == 0:
+            return False
+        if getattr(self.p, "restart_everywhere", True):
+            return True
+        found = self._restart_ok.get(i)
+        if found is None:
+            found = self._restart_ok[i] = bool(self.p.restarts_at(self.states[i]))
+        return found
 
     def _by_la(self, i: int) -> Iterator[int]:
         """The offers of node `i` by least `la`, each offer's `la` first raised by the problem's `tighten` against the next one's (#829), lazily: the
@@ -1133,6 +1183,8 @@ class Search[S]:
         n = len(self.states)
         lower = mode == "lower"
         upper = mode == "upper" and self.p.restart is not None
+        # where the restart is legal at some nodes only (the wipe of a given start, #1691), the nodes it is legal at; None where it is everywhere
+        ok = None if not upper or getattr(self.p, "restart_everywhere", True) else np.fromiter((self._restarts(i) for i in range(n)), dtype=bool, count=n)
         goal = np.frombuffer(bytes(self.goal), dtype=np.uint8).astype(bool)
         expanded = np.frombuffer(bytes(self.expanded), dtype=np.uint8).astype(bool)
         nodes = n + 1 if lower else n
@@ -1142,7 +1194,7 @@ class Search[S]:
         if lower:
             counts[:n][tip & np.isfinite(bound)] = 1
         if upper:
-            counts[:n][tip] = 1
+            counts[:n][tip if ok is None else tip & ok] = 1
             counts[0] = 0
         ids = np.fromiter(self.rows.keys(), dtype=np.int64, count=len(self.rows))
         ids.sort()
@@ -1172,7 +1224,7 @@ class Search[S]:
                         kernels.append(fake_kernel)
                         selves.append(0.0)
                         made += 1
-                elif upper and i != 0 and not any(position == restart for position, _, _, _ in rows):
+                elif upper and i != 0 and (ok is None or ok[i]) and not any(position == restart for position, _, _, _ in rows):
                     tags.append(restart)
                     costs.append(self.p.cost(restart))
                     kernels.append(self.restart_kernel)
@@ -1199,6 +1251,8 @@ class Search[S]:
             act_tag[at], act_cost[at], act_kernel[at] = FAKE, np.maximum(bound[tip_ids], FLOOR), fake_kernel
         elif upper:
             tip_ids = tip_ids[tip_ids != 0]
+            if ok is not None:
+                tip_ids = tip_ids[ok[tip_ids]]  # a tip the restart cannot leave is a dead end
             at = ptr[tip_ids]
             act_tag[at], act_cost[at], act_kernel[at] = restart, self.p.cost(restart), self.restart_kernel
         self.self_mass = act_self
@@ -1368,10 +1422,36 @@ class Search[S]:
         if states and net.states is not None and len(self.states) >= net.states:
             return f"{len(self.states):,} states were known, the limit is {net.states:,}"
         if memory and net.memory_mb is not None:
-            used = resident_mb(under=net.memory_mb)
-            if used is not None and used >= net.memory_mb:
-                return f"the process held {used:,.0f} MB, the limit is {net.memory_mb:,.0f} MB"
+            after = self._after_mb() * (1.0 + AFTER_SLACK)
+            used = resident_mb(under=net.memory_mb - after)
+            if used is not None and used + after >= net.memory_mb:
+                if used < net.memory_mb:
+                    self.stats.memory_kept = (used, after)
+                return self._memory_words(used, after)
         return None
+
+    def _after_mb(self) -> float:
+        """The memory, in MB, that the stages after a stop take above what the process holds (`AFTER_STATE_BYTES`, `AFTER_ACTION_BYTES`, #2243):
+        the pricing of the plan in hand over the graph as it stands (its states, the actions realized and one restart or fake action a state),
+        and the merge of the answer after it. The memory net keeps it free, so a search stopped at its net still has room to price and merge
+        the plan it gives."""
+        states = len(self.states)
+        return (AFTER_STATE_BYTES * states + AFTER_ACTION_BYTES * (self.stats.realized + states)) / 2**20
+
+    def _memory_words(self, used: float, after: float, growth: float = 0.0) -> str:
+        """Why the memory net is reached: the process holds the net already, or what it holds and the arrays' next growth leave too little of it
+        for the pricing of the plan and its merge after the stop (`_after_mb`)."""
+        limit = self.net.memory_mb
+        if growth:
+            if used + growth >= limit:
+                return f"the process held {used:,.0f} MB and the search's arrays were to grow by {growth:,.0f} MB, past the limit of {limit:,.0f} MB"
+            return (
+                f"the process held {used:,.0f} MB and the search's arrays were to grow by {growth:,.0f} MB, which would leave less than the "
+                f"{after:,.0f} MB the pricing of the plan after the stop takes under the limit of {limit:,.0f} MB"
+            )
+        if used >= limit:
+            return f"the process held {used:,.0f} MB, the limit is {limit:,.0f} MB"
+        return f"the process held {used:,.0f} MB and the pricing of the plan after the stop takes about {after:,.0f} MB more, the limit is {limit:,.0f} MB"
 
     def _held_words(self) -> str:
         """What the process holds now, as a round's line says it (`resident_mb`, read in full), and how many label distributions its
@@ -1385,16 +1465,35 @@ class Search[S]:
         """The caller's reason to stop where the search stands now (`Net.give_way`), or None."""
         return self.net.give_way(self.standing) if self.net.give_way is not None and self.standing is not None else None
 
+    def _roomless(self) -> None:
+        """Raise `Roomless` when the pricing of the plan in hand after a stop would take the process past its memory net and an earlier plan was
+        priced (`held`, #2243): that plan is then the answer, as after a pricing the solver could not certify, and the stop says so. The net
+        keeps room for the pricing while the search walks (`_after_mb`), and the pricing gives way only past the figure's spare (`AFTER_SPARE`); but a stop that is not the memory net's (the time net, a kernel past it)
+        or a graph the figure misjudges can leave less: the pricing is asked before its graph is built, not after it has passed the net. With
+        no plan priced before, the pricing runs, since without it the search has no plan to give: the room the walk kept is then its only guard.
+        The same graph priced already costs nothing."""
+        net = self.net
+        if net.memory_mb is None or self.held is None or (self._priced is not None and self._priced[0] == self._grown()):
+            return
+        after = self._after_mb() / AFTER_SPARE
+        used = resident_mb()
+        if used is not None and used + after >= net.memory_mb:
+            raise Roomless(
+                f"the process held {used:,.0f} MB and the pricing of the plan over its {len(self.states):,} states takes about {after:,.0f} MB more, "
+                f"past the limit of {net.memory_mb:,.0f} MB"
+            )
+
     def _room_check(self, growth_mb: float) -> None:
         """Raise `MemoryNet` when the kernel arrays' next growth of `growth_mb` would take the process past the memory net (#839): the net is
         asked before the arrays grow, not after, so a search stops under its memory setting and not past it."""
         if self._round is not None:  # a round's workers hold memory of their own: they are stopped first if they take the search past its net
             self._round.give_room(self.net.memory_mb, growth_mb)
         used = resident_mb()  # read in full, never paced: asked only before the arrays grow, and it must not come late (#1252)
-        if used is not None and used + growth_mb >= self.net.memory_mb:
-            raise MemoryNet(
-                f"the process held {used:,.0f} MB and the search's arrays were to grow by {growth_mb:,.0f} MB, past the limit of {self.net.memory_mb:,.0f} MB"
-            )
+        after = self._after_mb() * (1.0 + AFTER_SLACK)  # and the room the pricing of the plan after the stop takes stays free (#2243)
+        if used is not None and used + growth_mb + after >= self.net.memory_mb:
+            if used + growth_mb < self.net.memory_mb:
+                self.stats.memory_kept = (used + growth_mb, after)
+            raise MemoryNet(self._memory_words(used, after, growth_mb))
 
     def _beaten(self, lower: float, began: float) -> None:
         """Raise `Beaten` when `lower` (a certified lower figure of every plan of the offers) reaches the certified upper figure of the plan the
@@ -1646,11 +1745,17 @@ class Search[S]:
                 # not spend its share past the net on the same graph again (#1566: R17 spent 204 s past its net re-pricing a graph that had taken
                 # 507 s to the net, and kept the plan priced before it anyway)
                 raise Late(f"{self._late[2]} (the same graph, not priced again at the stop)", 0.0, "the pricing")
+            self._roomless()
             plan, _, upper = self._upper(self._deadline(began, final=True))
         except ConvergenceError as error:  # the plan of a stopped search over a big, stiff graph can be beyond what the solver certifies, or its pricing met the time net (`Late`, #1516)
             if self.held is not None:  # an earlier plan was certified: it is the answer (OR-33), over the states it knew
                 plan, upper = self.held
-                how = "priced within the time limit" if isinstance(error, Late) else "solved to a certified cost"
+                self.stats.held_why = "time" if isinstance(error, Late) else "memory" if isinstance(error, Roomless) else "certified"
+                how = (
+                    "priced within the time limit" if isinstance(error, Late)
+                    else "priced within the memory limit" if isinstance(error, Roomless)
+                    else "solved to a certified cost"
+                )  # fmt: skip
                 self.say(f"  the plan in hand at the stop could not be {how} ({error}): the last plan that could is kept, at most {upper!r}")
                 self._stand(lower, began)
                 known = plan.n
@@ -1757,6 +1862,14 @@ class NoPolicy(ValueError):
         self.stopped = stopped
         self.lower = lower
         self.states = states
+
+
+class Roomless(ConvergenceError):
+    """The pricing of the plan in hand after a stop would pass the memory net (`Search._roomless`, #2243): read as a pricing that could not be
+    made, so the last plan priced is the answer."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, math.inf)
 
 
 class MemoryNet(Exception):

@@ -44,7 +44,7 @@ def test_a_loss_of_one_of_two_mods_on_two_list_lines_pairs_each_mod_with_its_lin
     lost = edge([NO_AREA, NO_BURNING], lost=(2, 3))
     fake = view([[], [NO_AREA], [], [], [NO_BURNING]], ["a", "b", "c", "d", "e"])
     said = _View.rows_said(fake, STEP, lost, {id(lost): (2, 5)}, [lost])
-    assert said == "; lines 2 and 5 of the list above take it: an item left without Area Damage T1, line 2; one left without Burning Damage T1, line 5"
+    assert said == "; rows 2 and 5 of the list above take it: an item left without Area Damage T1, row 2; one left without Burning Damage T1, row 5"
 
 
 def test_an_item_left_without_both_is_said_so_and_not_paired_with_one_lost_mod():
@@ -53,11 +53,11 @@ def test_an_item_left_without_both_is_said_so_and_not_paired_with_one_lost_mod()
     lost = edge([NO_AREA, both, both_too], lost=(2, 3))
     fake = view([[NO_AREA, both], [both_too]], ["a", "b"])
     assert _View.rows_said(fake, STEP, lost, {id(lost): (1, 2)}, [lost]) == (
-        "; lines 1 and 2 of the list above take it: an item left without Area Damage T1, line 1; "
-        "one left without Burning Damage T1 and Area Damage T1, lines 1 and 2"
+        "; rows 1 and 2 of the list above take it: an item left without Area Damage T1, row 1; "
+        "one left without Burning Damage T1 and Area Damage T1, rows 1 and 2"
     )
     same = edge([both, both_too], lost=(2, 3))  # every item left without the same mods: the plain words
-    assert _View.rows_said(fake, STEP, same, {id(same): (1, 2)}, [same]) == "; lines 1 and 2 of the list above take it"
+    assert _View.rows_said(fake, STEP, same, {id(same): (1, 2)}, [same]) == "; rows 1 and 2 of the list above take it"
 
 
 def test_two_failure_lines_of_one_lost_mod_say_the_words_of_their_list_lines():
@@ -69,11 +69,11 @@ def test_two_failure_lines_of_one_lost_mod_say_the_words_of_their_list_lines():
     fake = view([[], [], [no_either], [no_mine]], ["a", "b", "no Mine Damage T1, no Burning Damage T1 and all three prefixes full",
                                                     "no Mine Damage mod of any roll and all three prefixes full"])
     assert _View.rows_said(fake, STEP, mine, rows, [mine, either]) == (
-        "; line 4 of the list above takes it (its items: no Mine Damage mod of any roll and all three prefixes full)"
+        "; row 4 of the list above takes it (its items: no Mine Damage mod of any roll and all three prefixes full)"
     )
     assert _View.rows_said(fake, STEP, either, rows, [mine, either]).endswith("(its items: no Mine Damage T1, no Burning Damage T1 and all three prefixes full)")
     alone = {id(mine): (4,)}
-    assert _View.rows_said(fake, STEP, mine, alone, [mine]) == "; line 4 of the list above takes it"
+    assert _View.rows_said(fake, STEP, mine, alone, [mine]) == "; row 4 of the list above takes it"
 
 
 def test_the_pairs_count_the_target_as_line_1_where_the_step_can_make_it():
@@ -81,4 +81,4 @@ def test_the_pairs_count_the_target_as_line_1_where_the_step_can_make_it():
     fake = view([[NO_AREA], [], [NO_BURNING]], ["a", "b", "c"])
     goal = SimpleNamespace(edges=(SimpleNamespace(kind="goal"),))
     said = _View.rows_said(fake, goal, lost, {id(lost): (2, 4)}, [lost])
-    assert said == "; lines 2 and 4 of the list above take it: an item left without Area Damage T1, line 2; one left without Burning Damage T1, line 4"
+    assert said == "; rows 2 and 4 of the list above take it: an item left without Area Damage T1, row 2; one left without Burning Damage T1, row 4"

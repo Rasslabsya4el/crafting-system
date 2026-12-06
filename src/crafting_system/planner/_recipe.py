@@ -19,7 +19,9 @@ Pure: no file, no clock, no print.
 
 from __future__ import annotations
 
+import itertools
 import math
+import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
 from typing import Hashable, Iterable, Mapping, Protocol, Sequence
@@ -44,14 +46,26 @@ _COUNTS = range(0, 9)  # the open slots an item can show on one side (a rare hol
 
 CATCHES = 3  # the owner's form, 2026-12-03: at most three catches a step (a setting of the call; his answer on longer crafts is open)
 SIGNS = 1  # one sign a catch (dispatcher, 2026-12-03, from the owner's rule "named by the one sign the decision turns on"); two when asked
-WALK_BUILDS_PER_MB = 1.143  # kernels beyond the plan's graph one walk may build, per MB of the run's memory net (a memory guard of the
-# machine, not a rule: a built kernel takes up to about 0.4 MB (an essence's, measured), so the walk's builds stay under half the net)
+WALK_SHARE = 0.5  # one walk may grow the process by at most this share of the run's memory net (`_recipe_plan.net_mb`: the run's net,
+# else a share of the machine), and fill it to at most `WALK_FULL` of it; past either that draft is refused ("reach too large") and the search
+# goes on with the next one, before the process reaches `MEMORY_SHARE_FULL`, which ends the search. A memory guard of the machine, not a rule
+# (#2199): it asks the memory the walk holds, where a count of kernels (1.143 per MB of the net, #1967) assumed every kernel took an
+# essence's 0.4 MB and refused a reach of small kernels at a tenth of the net
+WALK_FULL = 0.8
 
 
-def walk_builds() -> int:
+def walk_ceiling(held0: float) -> float | None:
+    """The MB a walk that starts with the process holding `held0` may fill before its draft is refused (`WALK_SHARE`, `WALK_FULL`), or None
+    where the process already holds `WALK_FULL` of the net as the walk starts: then the net's own stop (`memory_full`) is the walk's, and
+    no draft is refused for memory the process kept from an earlier walk."""
     from ._recipe_plan import net_mb
 
-    return int(WALK_BUILDS_PER_MB * net_mb())
+    net = net_mb()
+    if held0 >= WALK_FULL * net:
+        return None
+    return min(held0 + WALK_SHARE * net, WALK_FULL * net)
+
+
 LET_GO_EVERY = 20_000  # pairs walked between two calls of the world's `let_go`
 REACH_CAP = 2_000_000  # pairs step x state: a guard of the walk; a reach past it is said, not cut (a setting, OR-39)
 
@@ -64,6 +78,7 @@ class RecipeRefused(ValueError):
         self.rule, self.words, self.step = rule, words, step
 
 
+TIME_RULE = "time budget"  # `RecipeRefused.rule` of a walk the search's time budget ended: the draft is not priced, it broke no rule
 MEMORY_RULE = "memory limit"  # `RecipeRefused.rule` of a draft or a search stopped by the run's memory limit
 MEMORY_SHARE_FULL = 0.85  # a walk or a weighing stops once the process holds this share of the run's memory net
 
@@ -78,6 +93,38 @@ def memory_full() -> bool:
         return False
     held = parallel.own_mb(MEMORY_SHARE_FULL * net)
     return held is not None and held >= MEMORY_SHARE_FULL * net
+
+
+def _held_mb() -> float | None:
+    """The memory this process holds now, in MB: its resident size, read in microseconds (`parallel.own_mb` under no limit), the same
+    measure at a walk's start and during it; None where it cannot be read (then no walk is refused by it)."""
+    from .. import parallel
+
+    return parallel.own_mb(math.inf)
+
+
+MEMORY_ASK_SECONDS = 0.25  # a walk or a weighing asks the memory net at least this often, besides every 200 pairs or looks (#2274: on a
+# large craft one pair's kernel takes about half a second to build, so 200 pairs between two questions grew R06's walk from 10.4 to 14.9 GB
+# past its 12,288 MB net); the pace of the question, never a limit
+
+
+class MemoryPace:
+    """When a walk, a weighing or the world's kernel builds ask the memory net (`memory_full`): every `every` calls of `due` and once at
+    least `MEMORY_ASK_SECONDS` has passed since the last question, so the memory the process grows between two questions is bounded by
+    time as well as by count (#2274)."""
+
+    def __init__(self, every: int = 200) -> None:
+        self.every = every
+        self.calls = 0
+        self.asked = time.monotonic()
+
+    def due(self) -> bool:
+        self.calls += 1
+        now = time.monotonic()
+        if self.calls % self.every == 0 or now - self.asked >= MEMORY_ASK_SECONDS:
+            self.asked = now
+            return True
+        return False
 
 
 class RecipeTooLarge(Exception):
@@ -412,7 +459,7 @@ class RecipeWorld(Protocol):
 
     start: Hashable
     start_price: float
-    restart_price: float
+    restart_price: float  # what starting over costs: the plan's restart offer (a re-buy, or a given start's wipe); inf where it has none (#2154)
     plan_mean: float  # the full plan's mean, start and finish included
     finish: tuple[FinishLine, ...]
     start_item: StartItem
@@ -430,6 +477,26 @@ class RecipeWorld(Protocol):
     def guarantee(self, action: str) -> Guarantee | None: ...
 
     def flag_words(self, flag: str) -> str: ...
+
+
+def start_over_cost(world: RecipeWorld, state: Hashable) -> float | None:
+    """What sending `state` to "start over" costs: the world's restart price, None where it has none (a given start item with no restart: it
+    is never bought again, #2154) or where its restart cannot be used on that item (`restarts_at`: the wipe of a given start, one Orb of
+    Scouring, only where it gives the start back, #1691). A world that does not say `restarts_at` restarts every item."""
+    price = float(world.restart_price)
+    if not math.isfinite(price):
+        return None
+    at = getattr(world, "restarts_at", None)
+    if at is not None and not at(state):
+        return None
+    return price
+
+
+def no_start_over(world: RecipeWorld) -> RecipeRefused:
+    """The refusal of a recipe that starts an item over where the plan cannot (`start_over_cost`)."""
+    if not math.isfinite(float(world.restart_price)):
+        return RecipeRefused("no start over", "the start item is given and the plan has no way to start it over, so no line may start over")
+    return RecipeRefused("no start over", "a line starts over an item the plan's restart cannot be used on (one Orb of Scouring does not give the start back)")
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- result
@@ -462,6 +529,7 @@ class Otherwise:
 class Refused:
     to: str | int
     times: float  # a craft
+    why: tuple[str, ...] = ()  # the game's reasons for the refusal on the items refused there, most frequent first (the action's own words, #2260)
 
 
 @dataclass(frozen=True)
@@ -509,6 +577,33 @@ class Phase:
     loops: bool
     actions: tuple[str, ...]
     last: bool = False
+
+
+@dataclass(frozen=True)
+class TableRow:
+    """A row of a phase's table: the signs an item fits it by (() for the last row, "otherwise"), the action the player then takes (and
+    looks at the item again), or where the item leaves the phase (`to`: a step number, START_OVER or WIPE; `action` empty); how often a
+    craft the row is taken and what it costs a craft."""
+
+    signs: tuple[Sign, ...]
+    action: str
+    to: str | int | None
+    times: float  # a craft: uses of the action on items that fit the row, or items that leave by it
+    cost: float  # a craft
+
+
+@dataclass(frozen=True)
+class PhaseTable:
+    """A looping phase written as one table (#1816, board line D): after every action the player looks at the item and takes the first
+    row that fits. It is given only where the recipe routes every item of the phase by what the item looks like (the same look goes to the
+    same action, or leaves to the same place, from every step of the phase and from every line that enters it), so the table is the
+    recipe's own routing and its price is the recipe's to the cent."""
+
+    phase: int
+    steps: tuple[int, ...]  # the step numbers the table stands for
+    rows: tuple[TableRow, ...]
+    entries: tuple[int, ...] = ()  # the steps the table is entered at (the lines that lead to them now lead to the table)
+    members: frozenset = frozenset()  # the draft's step ids it stands for
 
 
 @dataclass(frozen=True)
@@ -563,6 +658,13 @@ class ShortRecipe:
     phases: tuple[Phase, ...] = ()
     start_over: StartOver | None = None
     price_words: str = ""  # where the prices come from, as the route page says it ("league Allflame, fetched 2026-07-31")
+    tables: tuple[PhaseTable, ...] = ()  # the looping phases written as one table each (`PhaseTable`)
+    restart_wipe: tuple[str, ...] = ()  # what a start over takes where it wipes the item in hand (a given start, #1691, #2176): its orbs;
+    # () where a start over buys a new start item
+    restart_price: float = math.inf  # a start over's price (the orbs of the wipe, or the start item bought again)
+    # the goods the recipe takes in a craft on average, every step, start over and finish counted, as (goods, units), most units first
+    # (#2260: the bulk currency to stock, the recipe's own count, not the full plan's); () where the world cannot say what a use takes
+    stock: tuple[tuple[str, float], ...] = ()
 
     def flag_name(self, flag: str) -> str:
         return dict(self.flag_names).get(flag, flag)
@@ -574,6 +676,8 @@ class ShortRecipe:
 
 
 LONG = 10  # a recipe over this many steps opens with an outline and a finder (rule 14: "over about 10 steps")
+TABLE_ROWS = 15  # a looping phase is written as one table only within this many rows (#1816, board line D: the fold's bound of a page a player reads, 15 lines; a setting)
+TABLE_SIGNS = 2  # at most this many signs on one row of a table
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- walk
@@ -648,8 +752,9 @@ def _route_code(step: DraftStep, look: Look) -> tuple[Target | None, int]:
     return _resolve(step.otherwise, step.id), OTHERWISE_LINE
 
 
-def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None) -> _Walk:
-    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs."""
+def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item: Mapping | None = None, deadline: float | None = None) -> _Walk:
+    """The recipe's reach. `by_item` (the search's use only): steps routed item by item, step id -> (item -> target), not by their signs.
+    `deadline` (the search's): past it the walk stops, `RecipeRefused` of `TIME_RULE` (no price, no rule broken)."""
     steps = {s.id: s for s in draft.steps}
     by_item = by_item or {}
     w = _Walk([], {}, [], [], [], {})
@@ -681,28 +786,36 @@ def _walk(world: RecipeWorld, draft: RecipeDraft, cap: int = REACH_CAP, by_item:
 
     pair(draft.start_step, world.start)
     let_go = getattr(world, "let_go", None)  # a plan's world drops the kernels it built now and then (a big reach builds many)
-    built = getattr(world, "built", None)  # and counts the kernels it builds beyond the plan's: a walk stops past `walk_builds()`, said, not killed
-    built0 = built() if built is not None else 0
-    builds_cap = walk_builds() if built is not None else 0
+    held0 = _held_mb()  # what the process holds as the walk starts: the walk's own growth is read against it (#2199)
+    ceiling = walk_ceiling(held0) if held0 is not None else None
     q = 0
+    pace = MemoryPace()
     while q < len(w.pairs):
         j, s = w.pairs[q]
         q += 1
         if let_go is not None and q % LET_GO_EVERY == 0:
             let_go()
-        if q % 200 == 0 and memory_full():
-            from .. import parallel
+        if pace.due():  # every 200 pairs, and by time: one pair's kernel can take half a second (#2274)
+            if memory_full():
+                from .. import parallel
 
-            raise too_large(parallel.active_memory_net())
-        if built is not None and q % 200 == 0 and built() - built0 > builds_cap:
-            raise RecipeRefused("reach too large", f"the recipe's reach needs over {builds_cap:,} kernels the plan never built, after {len(w.pairs):,} pairs "
-                                "(a memory guard of the machine: a kernel takes up to about 0.4 MB)")
+                raise too_large(parallel.active_memory_net())
+            if deadline is not None and time.monotonic() > deadline:  # a walk freed of the kernel count can run for minutes (#2199)
+                raise RecipeRefused(TIME_RULE, f"the search's time budget ended while the recipe's reach was walked ({len(w.pairs):,} pairs)")
+            held = _held_mb() if ceiling is not None else None
+            if held is not None and held > ceiling:
+                raise RecipeRefused("reach too large", f"the recipe's reach grew the process from {held0:,.0f} to {held:,.0f} MB in {len(w.pairs):,} "
+                                    f"pairs, past the {ceiling:,.0f} MB one walk may fill (a memory guard of the machine: a walk takes at most half "
+                                    "the run's memory net, and leaves a fifth of it free)")
         if j == ("restart",):
             k = node_index.get(("restart",))
             if k is None:
                 k = node_index[("restart",)] = len(w.nodes)
                 w.nodes.append(_Node(j, "restart", [pair(draft.start_step, world.start)], [1.0], [RESTART_LINE]))
-            w.node_of.append(k); w.cost.append(float(world.restart_price))
+            paid = start_over_cost(world, s)
+            if paid is None:
+                raise no_start_over(world)
+            w.node_of.append(k); w.cost.append(paid)
             continue
         if j not in steps:
             raise RecipeRefused("unknown step", f"a line leads to step id {j}, which the draft does not hold")
@@ -762,6 +875,10 @@ def _solve(w: _Walk) -> _Solved:
     import scipy.sparse.linalg as spl
     from scipy.sparse.csgraph import breadth_first_order
 
+    if memory_full():  # the solve's arrays and factors are made in single calls no pace can stop: it starts only under the share (#2274)
+        from .. import parallel
+
+        raise too_large(parallel.active_memory_net())
     n, nk = len(w.pairs), len(w.nodes)
     done = np.array([bool((nd.dst < 0).any()) for nd in w.nodes], bool)
     keep = [nd.dst >= 0 for nd in w.nodes]
@@ -1120,9 +1237,11 @@ def _check_stay(draft: RecipeDraft, w: _Walk, world_use) -> None:
 
 
 # ----------------------------------------------------------------------------------------------------------------------------------- entry
-def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP) -> ShortRecipe:
+def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCHES, signs: int = SIGNS, reach_cap: int = REACH_CAP,
+                 deadline: float | None = None) -> ShortRecipe:
     """The short recipe `draft` describes, run in `world`, priced exactly on its own reach; raises `RecipeRefused` for a draft that breaks
-    a rule (see the module text)."""
+    a rule (see the module text). `deadline` (a `time.monotonic` reading, the search's use) ends a walk still running past it: the draft
+    gets no price (`TIME_RULE`), it breaks no rule."""
     if hasattr(world, "abstraction") and hasattr(world, "offers"):  # a finished Plan
         from ._recipe_plan import plan_world
 
@@ -1132,12 +1251,12 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
         raise RecipeRefused("step twice", "the draft names one step id twice")
     if any(st.id < 0 for st in draft.steps):
         raise RecipeRefused("step id", "a step id is a number from 0 up")
-    w = _walk(world, draft, reach_cap)
+    w = _walk(world, draft, reach_cap, deadline=deadline)
     _check_overlap(draft, w)
     first = _solve(w)
     before = first.mean
     draft = _drop_unused(draft, w)
-    w = _walk(world, draft, reach_cap)  # the line keys of the walk count the catches that are left
+    w = _walk(world, draft, reach_cap, deadline=deadline)  # the line keys of the walk count the catches that are left
     cache: dict = {}
 
     def use(s, a):
@@ -1155,9 +1274,9 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
             break
         notes += got
         draft = new
-        w = _walk(world, draft, reach_cap)
+        w = _walk(world, draft, reach_cap, deadline=deadline)
         draft = _drop_unused(draft, w)
-    w = _walk(world, draft, reach_cap)
+    w = _walk(world, draft, reach_cap, deadline=deadline)
     # the same routing walks to the same pairs and nodes in the same order: without a change of rule 10, the first solve stands
     solved = first if not notes and len(w.pairs) == len(first.V) else _solve(w)
     exact = len(w.nodes) <= DIRECT_NODES  # an iterated solve is good to about 1e-9 of its residual, not to the last digit
@@ -1171,6 +1290,9 @@ def short_recipe(world: RecipeWorld, draft: RecipeDraft, *, catches: int = CATCH
 
 MAX_OVER = 0.25  # a recipe dearer than the full plan by more than this share is not offered as the short recipe (#1816; a setting)
 NOT_SEARCHED = "none has been looked for on this target yet"  # no draft and a world the search cannot read (no plan in it)
+# a plan that holds no recipe (`Plan.recipe` None, `held_recipe`): saved before the recipe was searched with its plan (#2261), or made by a run
+# whose setting asks for none (`PlanSettings.recipe_share`)
+NOT_KEPT = "none was searched when this plan was made (it was saved before the planner kept a recipe with its plan, or its run asked for none)"
 
 
 @dataclass(frozen=True)
@@ -1184,6 +1306,15 @@ class NoShortRecipe:
     rule: str | None = None
     over_plan: float | None = None
     searched: tuple[str, ...] = ()
+
+
+def held_recipe(plan) -> ShortRecipe | NoShortRecipe:
+    """The short recipe a plan holds (`Plan.recipe`, searched in the run that made it, #2261), or `NoShortRecipe` with its reason: the
+    search's own, or `NOT_KEPT` for a plan that holds none. Searches nothing."""
+    kept = getattr(plan, "recipe", None)
+    if isinstance(kept, (ShortRecipe, NoShortRecipe)):
+        return kept
+    return NoShortRecipe(NOT_KEPT, float(plan.craft_mean + plan.start_price.chaos))
 
 
 def recipe_beside(world, draft: RecipeDraft | None = None, *, catches: int = CATCHES, signs: int = SIGNS, max_over: float = MAX_OVER,
@@ -1412,6 +1543,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
     bfs = [j for j in bfs if j in reached]
     N = solved.N
     uses = defaultdict(float); spend = defaultdict(float); refused_times = defaultdict(float)
+    refused_at = defaultdict(lambda: defaultdict(float))  # per step: the items refused there, with their visits a craft
     line_flow = defaultdict(float); done_flow = defaultdict(float); entries = defaultdict(float)
     arrivals = defaultdict(lambda: defaultdict(float))
     arrivals[draft.start_step][("start", None)] += 1.0
@@ -1421,6 +1553,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         n = float(N[i])
         if w.nodes[w.node_of[i]].kind == "refused":
             refused_times[j] += n
+            refused_at[j][s] += n
         else:
             uses[j] += n
             spend[j] += n * w.cost[i]
@@ -1542,7 +1675,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             ow = Otherwise(to_of(st.otherwise, j), line_flow[("otherwise", j)] / u if u else 0.0, seen, not_all, common,
                            _then_has(took, looks_in[j], tuple(seen) + (common if not_all else ())),
                            _lost(took, looks_in[j], tuple(seen) + (common if not_all else ())))
-        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j])
+        rf = None if st.refused is None else Refused(to_of(st.refused, j), refused_times[j], _refusal_reasons(world, st.action, refused_at[j]))
         arr = []
         for a, f in sorted(arrivals[j].items(), key=lambda kv: -kv[1]):
             if a[0] == "start":
@@ -1574,6 +1707,33 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             steps[j].otherwise == AGAIN or any(c.to == AGAIN for c in steps[j].catches) for j in g)
         acts = tuple(dict.fromkeys(steps[j].action for j in sorted(g, key=lambda j: num[j])))
         phases.append(Phase(i + 1, tuple(sorted(num[j] for j in g)), makes, loops, acts, nxt is None))
+    tables = []
+    lines_of = {j: len(steps[j].catches) + (steps[j].otherwise is not None) for j in steps}
+    for ph, g in zip(phases, played):
+        # a long recipe's looping phase of three steps or more (where its steps send the item back and forth: a graph, #2137) is
+        # written as a table when that takes fewer rows than its steps have lines
+        taken = {j for tb in tables for j in tb.members}
+        if len(phases) > 1 and len(out_steps) + len(world.finish) > LONG and ph.loops and len(g) >= 3 and not taken & set(g):
+            grown = list(g)
+            tb = _phase_table(ph.number, grown, steps, w, solved, to_of, num)
+            # a step the table leaves to whose every line leads back into the table (or to a start over) is one more row of it, not a
+            # step of its own: the player who takes it looks at the item again as after any other row (the table must stay a table)
+            id_of = {n: j for j, n in num.items()}
+            while tb is not None:
+                for r in tb.rows:
+                    k = id_of.get(r.to) if isinstance(r.to, int) else None
+                    if k is None or k in grown or k in taken:
+                        continue
+                    tos = [_resolve(x, k) for x in _lines_of(steps[k]) if x is not None]
+                    if tos and all(t in grown or t == k or t == START_OVER or t in folded for t in tos):
+                        bigger = _phase_table(ph.number, grown + [k], steps, w, solved, to_of, num)
+                        if bigger is not None:
+                            grown.append(k); tb = bigger
+                            break
+                else:
+                    break
+            if tb is not None and len(tb.rows) < sum(lines_of[j] for j in grown):
+                tables.append(tb)
     outline: tuple[str, ...] = ()
     finder: tuple[FinderRow, ...] = ()
     if len(out_steps) + len(world.finish) > LONG:
@@ -1585,6 +1745,7 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
             rows.append((s.number, s.action, looks_in[j], came, any(a.source == "start over" for a in s.arrivals)))
         finder = _finder(rows)
     flags = sorted({g.value for st in out_steps for g in _all_signs(st) if g.kind == FLAG})
+    stock = _stock(world, out_steps, start_over)
     priced = [s.action for s in out_steps] + ([a for a in start_over.actions] if start_over else [])
     return ShortRecipe(
         flag_names=tuple((f, world.flag_words(f)) for f in flags),
@@ -1592,7 +1753,158 @@ def _build(world: RecipeWorld, draft: RecipeDraft, w: _Walk, solved: _Solved, no
         finish=tuple((len(common_order) + 1 + i, f) for i, f in enumerate(world.finish)), mean=mean, plan_mean=float(world.plan_mean),
         price_day=world.price_day, prices=world.prices_of(priced + [f.action for f in world.finish]), outline=outline, finder=finder,
         normalised=tuple(notes), catches_cap=catches, signs_cap=signs, phases=tuple(phases), start_over=start_over,
-        price_words=str(getattr(world, "price_words", "") or ""))
+        price_words=str(getattr(world, "price_words", "") or ""), tables=tuple(tables),
+        restart_wipe=tuple(getattr(world, "restart_wipe", ()) or ()), restart_price=float(world.restart_price), stock=stock)
+
+
+REASON_ITEMS = 24  # the refused items of a step whose reasons are asked, the most visited first (a bound of the work, not of the reasons)
+
+
+def _refusal_reasons(world: RecipeWorld, action: str, refused: Mapping) -> tuple[str, ...]:
+    """Why the game refuses `action` on the items a step meets and refuses (`refused`: item -> visits a craft), in the action's own words
+    (`world.refusal`), each said once, the most visited first; () where the world cannot say."""
+    refusal = getattr(world, "refusal", None)
+    if refusal is None or not refused:
+        return ()
+    weight: dict[str, float] = {}
+    for state, n in sorted(refused.items(), key=lambda kv: -kv[1])[:REASON_ITEMS]:
+        why = refusal(state, action)
+        if why:
+            weight[why] = weight.get(why, 0.0) + n
+    return tuple(sorted(weight, key=lambda why: -weight[why]))
+
+
+def _stock(world: RecipeWorld, steps: Sequence[RecipeStep], start_over: StartOver | None) -> tuple[tuple[str, float], ...]:
+    """The goods the recipe takes in a craft on average (`ShortRecipe.stock`): each step's uses, each start over and each finish's uses
+    times what one use takes (`parts_of`, the world's); () where the world does not say what a use takes."""
+    parts_of = getattr(world, "parts_of", None)
+    if parts_of is None:
+        return ()
+    units: dict[str, float] = {}
+
+    def add(action: str, uses: float) -> None:
+        for goods, count in parts_of(action):
+            units[goods] = units.get(goods, 0.0) + count * uses
+
+    for s in steps:
+        add(s.action, s.uses)
+    if start_over is not None:
+        for action in start_over.actions:
+            add(action, start_over.uses)
+    for f in world.finish:
+        add(f.action, f.uses)
+    return tuple(sorted(((g, u) for g, u in units.items() if u > 0), key=lambda gu: -gu[1]))
+
+
+def _phase_table(number: int, g: Sequence[int], steps: Mapping, w: _Walk, solved: _Solved, to_of, num: Mapping) -> PhaseTable | None:
+    """The looping phase of draft steps `g` as one table, or None where the recipe does not route its items by look alone.
+
+    Every item a step of the phase makes, and every item a line from outside brings in, is labelled by what happens to it next: the
+    action of the step it goes to (inside the phase) or where it leaves to. The phase is a table when each look has one label: then
+    "look at the item, do what its row says" walks exactly the recipe's own reach, at its price. The rows are found greedily: each row the
+    conjunction of at most `TABLE_SIGNS` signs that fits only items of one label and the most items a craft among those not yet taken; the
+    last row is "otherwise". A phase that needs more than `TABLE_ROWS` rows, or holds a refused line, stays as steps."""
+    members = set(g)
+    label: dict = {}
+    weight: dict = defaultdict(float)
+    leave: list = []
+
+    def put(lk, lab) -> bool:
+        return label.setdefault(lk, lab) == lab
+
+    j0, s0 = w.pairs[0]
+    for kk, t in w.pairs:  # every item a step of the phase meets, however it came there (a line, a refused line, the start)
+        if isinstance(kk, int) and kk in members and not put(w.looks[t], ("do", steps[kk].action)):
+            return None
+    for k, nd in enumerate(w.nodes):
+        j = nd.step
+        if not isinstance(j, int):
+            continue
+        if j in members and nd.kind == "refused":
+            return None
+        if nd.kind != "use":
+            continue
+        z = float(solved.Z[k])
+        if j in members and bool((nd.dst < 0).any()):  # a goal item has no look in the walk: a phase that finishes items stays as steps
+            return None
+        for d, p in zip(nd.dst.tolist(), nd.p.tolist()):
+            if d < 0:
+                continue
+            kk, t = w.pairs[d]
+            lk = w.looks[t]
+            inside = isinstance(kk, int) and kk in members
+            if j in members:
+                if inside:
+                    lab = ("do", steps[kk].action)
+                else:
+                    lab = ("go", START_OVER if kk == ("restart",) else to_of(kk, j))
+                    leave.append((lk, z * p))
+            elif inside:
+                lab = ("do", steps[kk].action)
+            else:
+                continue
+            if not put(lk, lab):
+                return None
+    if len({lab for lab in label.values()}) < 2:
+        return None
+    for i, (j, s) in enumerate(w.pairs):
+        if j in members:
+            weight[w.looks[s]] += float(solved.N[i])
+    for lk, f in leave:
+        weight[lk] += f
+    looks = sorted(label, key=lambda lk: (-weight[lk], repr(lk)))
+    cands = candidate_signs(looks)
+    conj = [(c,) for c in cands] + (list(itertools.combinations(cands, 2)) if TABLE_SIGNS >= 2 else [])
+    left = list(looks)
+    found: list = []
+    bought = Sign(FLAG, value="unopened")
+    as_bought = [lk for lk in left if bought.holds(lk)]
+    if as_bought and len({label[lk] for lk in as_bought}) == 1:  # the item as bought is said first, by that sign alone: no other
+        found.append(((bought,), label[as_bought[0]]))           # row then has to tell it apart
+        left = [lk for lk in left if not bought.holds(lk)]
+    while left:
+        labs = {label[lk] for lk in left}
+        if len(labs) == 1:
+            found.append(((), labs.pop()))
+            break
+        if len(found) >= TABLE_ROWS - 1:
+            return None
+        best = None
+        for c in conj:
+            cov = [lk for lk in left if all(x.holds(lk) for x in c)]
+            if not cov or len({label[lk] for lk in cov}) != 1:
+                continue
+            score = (sum(weight[lk] for lk in cov), len(cov), -len(c))
+            if best is None or score > best[0]:
+                best = (score, c, label[cov[0]], set(cov))
+        if best is None:
+            return None
+        found.append((best[1], best[2]))
+        left = [lk for lk in left if lk not in best[3]]
+
+    def row_of(lk) -> int:
+        return next(n for n, (c, _) in enumerate(found) if all(x.holds(lk) for x in c))
+
+    times = [0.0] * len(found)
+    cost = [0.0] * len(found)
+    for i, (j, s) in enumerate(w.pairs):
+        if j in members:
+            r = row_of(w.looks[s])
+            times[r] += float(solved.N[i]); cost[r] += float(solved.N[i]) * w.cost[i]
+    for lk, f in leave:
+        times[row_of(lk)] += f
+    rows = tuple(TableRow(tuple(c), lab[1] if lab[0] == "do" else "", lab[1] if lab[0] == "go" else None, times[n], cost[n])
+                 for n, (c, lab) in enumerate(found))
+    entries = set()
+    pstep = w.pair_steps()
+    for nd in w.nodes:
+        if isinstance(nd.step, int) and nd.step not in members:
+            for d in nd.dst[nd.dst >= 0].tolist():
+                if int(pstep[d]) in members:
+                    entries.add(num[int(pstep[d])])
+    if j0 in members:
+        entries.add(num[j0])
+    return PhaseTable(number, tuple(sorted(num[j] for j in g)), rows, tuple(sorted(entries)), frozenset(g))
 
 
 def _wanted_of(world, actions) -> tuple[WantedMod, ...]:
@@ -1700,7 +2012,7 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
     flags = sorted({f for x in looks for f in x["flags"]})
     plan = [[world.plan_action(s), world.plan_value(s)] for s in ids] if draft is None else None
     return ({"plan": plan, "peeks": peeks} if plan is not None else {}) | {
-        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price, "plan_mean": world.plan_mean,
+        "start": ids[world.start], "start_price": world.start_price, "restart_price": world.restart_price if math.isfinite(world.restart_price) else None, "plan_mean": world.plan_mean,
         "finish": [vars(f) | {} for f in world.finish], "start_item": vars(world.start_item) | {}, "wanted": [vars(m) | {} for m in (_wanted_of(world, [x.action for x in draft.steps]) if draft is not None else world.wanted)],
         "price_day": world.price_day,
         "prices": {a: [vars(p) | {} for p in world.prices_of([a])] for a in actions + [f.action for f in world.finish]},
@@ -1709,7 +2021,17 @@ def record_world(world: RecipeWorld, draft: RecipeDraft | None, *, catches: int 
         "needs": {a: needs(a) for a in actions if (needs := getattr(world, "needs", None)) is not None and needs(a)},
         "price_words": str(getattr(world, "price_words", "") or ""),
         "states": looks, "laws": [[list(x) for x in law] for law in laws], "uses": uses,
-    }
+    } | _restarts_record(world, ids)
+
+
+def _restarts_record(world: RecipeWorld, ids) -> dict:
+    """Where the restart can be used, by state number, for `RecordedWorld` (#2154); nothing where it can be used on every item recorded (a
+    re-buy), so a record of such a plan is what it was before."""
+    at = getattr(world, "restarts_at", None)
+    if at is None:
+        return {}
+    found = [bool(at(s)) or s == world.start for s in ids]  # (the start is never restarted: it says nothing)
+    return {} if all(found) else {"restarts": found}
 
 
 class RecordedWorld:
@@ -1718,7 +2040,8 @@ class RecordedWorld:
     def __init__(self, d: Mapping) -> None:
         self.start = int(d["start"])
         self.start_price = float(d["start_price"])
-        self.restart_price = float(d["restart_price"])
+        self.restart_price = math.inf if d["restart_price"] is None else float(d["restart_price"])  # None: no restart (strict JSON has no inf)
+        self._restarts = d.get("restarts")  # where the restart can be used, by state number; None: everywhere (#2154)
         self.plan_mean = float(d["plan_mean"])
         self.finish = tuple(FinishLine(**f) for f in d["finish"])
         si = dict(d["start_item"])
@@ -1745,6 +2068,9 @@ class RecordedWorld:
 
     def use(self, state, action):
         return self._uses.get(f"{state}|{action}")
+
+    def restarts_at(self, state) -> bool:
+        return self._restarts is None or bool(self._restarts[int(state)])
 
     def is_goal(self, state) -> bool:
         return bool(self._states[state]["goal"])

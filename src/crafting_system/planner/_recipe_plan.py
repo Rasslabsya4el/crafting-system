@@ -4,6 +4,7 @@ and the prices in a player's words."""
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Hashable
 
@@ -13,9 +14,9 @@ from ..items.model import MAX_ITEM_LEVEL, Rarity, capacity
 from ..items.tiers import mod_tier
 from ..items.words import base_words, mod_words_of
 from ..prices.price_marks import price_marks
-from ._offers import RESTART
+from ._offers import RESTART, WipeToStart, restarts_at
 from ._plan import Plan, offer_action
-from ._recipe import FinishLine, Guarantee, Look, PriceNote, RecipeRefused, StartItem, WantedMod
+from ._recipe import FinishLine, Guarantee, Look, MemoryPace, PriceNote, RecipeRefused, StartItem, WantedMod
 
 UNKNOWN = "unknown"  # `peek`: the walked graph does not say (not a refusal)
 LET_GO_SHARE = 0.6  # `let_go` drops the abstraction's memos once the process holds this share of its memory net
@@ -56,12 +57,18 @@ class PlanWorld:
         self._walked = getattr(plan.policy, "walked", None)  # a packed plan's policy keeps the graph it was solved on
         self._laws: dict = {}
         self._built = 0  # kernels `peek` built since the last `let_go`
-        self._builds = 0  # kernels built beyond the walked graph in all
+        self._pace = MemoryPace()  # when `peek`'s builds ask the memory net: every 200, and by time (a large craft's kernel takes ~0.5 s, #2274)
         self._tag_label = [str(o.label) for o in self._walked.offers] if self._walked is not None else []
         self.start = plan.start
         self.start_price = float(plan.start_price.chaos)
-        r = self.offers.get(RESTART)
-        self.restart_price = float(r.cost) if r is not None else self.start_price
+        # starting over is the plan's restart offer, at its price: a given start item has none (it is never bought again), and then no line
+        # starts over (#2154: the start price, 0 for a given item, made 'start over' free); where the offer is the wipe of a given start (one
+        # Orb of Scouring, #1691) it is used only where the plan's own kernel takes it (`restarts_at`)
+        r = self._restart = self.offers.get(RESTART)
+        self.restart_price = float(r.cost) if r is not None else math.inf
+        # how the recipe says its start over (#2176): the wipe of the item in hand (its orb), or () for a new start item bought again
+        self.restart_wipe = tuple(r.offer.resources) if r is not None and isinstance(r.offer.action, WipeToStart) else ()
+        self._restarts: dict = {}
         self.finish = tuple(FinishLine(f.label, f.goal, float(f.uses), float(f.priced.cost), f.approximate) for f in plan.finish_steps)
         self.plan_mean = float(plan.craft_mean) + self.start_price
         self._caps = {}
@@ -73,6 +80,17 @@ class PlanWorld:
         self.price_day = plan.prices.fetched_at.date().isoformat()
         self.price_words = f"league {plan.prices.league}, fetched {self.price_day}"  # as the route page's "Prices" field says it
         self._notes = self._prices()
+
+    def restarts_at(self, state) -> bool:
+        """Whether the plan's restart can be used on `state`, by the planner's own law (`_offers.restarts_at`, the one the search keeps): never
+        at the start itself, a re-buy everywhere else, a wipe where one Orb of Scouring gives the start back; False where the plan has none."""
+        r = self._restart
+        if r is None:
+            return False
+        found = self._restarts.get(state)
+        if found is None:
+            found = self._restarts[state] = restarts_at(self.plan.abstraction, r.offer.action, state, self.plan.start)
+        return found
 
     # -- the kernel
     def _graph(self, state, action: str):
@@ -101,7 +119,6 @@ class PlanWorld:
             return None
         if (got := self._graph(state, action)) is not None:
             return got
-        self._builds += 1
         try:
             a = offer_action(self.plan.abstraction, o, state, self.plan.start)
         except NotApplicableError:
@@ -123,15 +140,11 @@ class PlanWorld:
             return got
         if self._built >= peek_builds():
             return UNKNOWN
-        if self._built % 200 == 199 and self._over_share():  # a memory net, not only a count: an essence's kernel is large
+        if self._pace.due() and self._over_share():  # a memory net, not only a count: an essence's kernel is large
             self._built = peek_builds()
             return UNKNOWN
         self._built += 1
         return self.use(state, action)
-
-    def built(self) -> int:
-        """How many kernels this world built beyond the plan's walked graph so far."""
-        return self._builds
 
     @staticmethod
     def memory_full() -> bool:
@@ -145,8 +158,9 @@ class PlanWorld:
     def _over_share() -> bool:
         from .. import parallel
 
-        held = parallel.own_mb()
-        return held is not None and held >= LET_GO_SHARE * net_mb()
+        share = LET_GO_SHARE * net_mb()
+        held = parallel.own_mb(share)  # the resident size, read in microseconds, answers while under the share (#2274: asked by time now)
+        return held is not None and held >= share
 
     def let_go(self) -> None:
         """Between a search's stages and every so many pairs of a walk: start counting `peek`'s builds again, and drop the abstraction's
@@ -392,6 +406,37 @@ class PlanWorld:
                 parts.append(f"{count:g} × {resource}")
         named = any(resource not in action for resource, *_ in o.parts)  # a bench craft paid in Divine or Chaos Orbs: its label names none
         return " and ".join(parts) if len(parts) > 1 or stand or named else ""
+
+    def refusal(self, state, action: str) -> str:
+        """Why the game refuses `action` on `state`, in the action's own words (its `NotApplicableError`), a mod id in them said as the mod's
+        line (#2260); "" where it does not refuse it or says nothing."""
+        o = self.offers.get(action)
+        if o is None:
+            return ""
+        try:
+            offer_action(self.plan.abstraction, o, state, self.plan.start)
+        except NotApplicableError as error:
+            return re.sub(r"\b[A-Za-z_][A-Za-z0-9_]{5,}\b", lambda m: _first_line(mod_words_of(self.data, m.group(0))) if m.group(0) in self.data.mods else m.group(0), str(error))
+        except Exception:  # noqa: BLE001  (a reason is words for the player; a model gap is said elsewhere)
+            return ""
+        return ""
+
+    def parts_of(self, action: str) -> tuple[tuple[str, float], ...]:
+        """What one use of `action` (a step's or a finish's) takes, unit by unit: (goods, count) of each part, goods paid as another
+        resource said as the goods (#2135 c), as the full plan's shopping list counts them; () for an action that takes nothing."""
+        o = self.offers.get(action)
+        if o is None:
+            o = next((f.priced for f in self.plan.finish_steps if f.label == action), None)
+        if o is None:
+            return ()
+        stand = self._stand_ins(o) if hasattr(o, "offer") else {}
+        out: dict[str, float] = {}
+        for resource, count, _, _ in o.parts:
+            if resource in stand:
+                out[stand[resource].goods] = out.get(stand[resource].goods, 0.0) + float(stand[resource].count)
+            else:
+                out[resource] = out.get(resource, 0.0) + float(count)
+        return tuple(out.items())
 
     def _prices(self) -> dict:
         pf = self.plan.prices

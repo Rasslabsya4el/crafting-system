@@ -8,18 +8,20 @@ missing price is dropped and reported (ADR-0007), never guessed.
 """
 
 import random
+import weakref
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations, product
 
 from crafting_system.abstraction import Goal, Status, status_of
-from crafting_system.actions import Action, Axis, ListingGap, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
+from crafting_system.actions import Action, Axis, ListingGap, item_tags, Need, NotApplicableError, OutOfScopeError, Reads, StrandUse, UnmodelledBase, base_refusal, catalog, catalog_kinds, crafted_limit_of, default_actions, drawable_mod_ids, holds_placeholder, kinds, open_listing, unveil_pool_families
 from crafting_system.actions import without_ranges  # noqa: F401  (the report reads it from here)
 from crafting_system.data import GameData
 from crafting_system.items import ExplicitMod, Influence, Item, ItemError, Metamod, Rarity, eldritch_grade, eldritch_side, spawn_weight
 from crafting_system.prices import CHAOS_ORB, DIVINE_ORB, PriceFile, planned_price, standing_defaults
 from crafting_system.prices.price_source import DEFAULT_PRICE_SOURCE
+from crafting_system.targets import base_item_line_name
 
 from . import _limits
 from ._limits import Limit, claim, kind_title
@@ -61,6 +63,20 @@ class Offer:
     axes: tuple[Axis, ...] = ()
     kind: str = ""  # the name of the catalog kind that lists the action ("" for an offer made by hand); the unpriced limit groups by it (#487)
     blocks: Hashable | None = None  # a craft offered by `blocking_crafts`: its class, of which only the cheapest is kept once priced (`cheapest_per_class`)
+    # the price names of the Normal base one use's second item is bought as, in the order they are read (`second_base_names`: an Awakener's
+    # Orb's donor, #1002); empty for every other action. Not a resource: a base with no price leaves the offer standing (`SecondBase`)
+    second_bases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SecondBase:
+    """The price of the Normal base an offer's second item is bought as (#1002): `chaos` None when the price file has none under any of its
+    names, `name` then its first name; `mark` the OR-8 mark of a thin market's price."""
+
+    name: str
+    chaos: float | None
+    source: str = ""
+    mark: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +87,7 @@ class PricedOffer:
     cost: float
     parts: tuple[tuple[str, int, float, str], ...]  # (resource, count, chaos for all of them, source)
     marks: tuple[tuple[str, str], ...] = ()  # (resource, mark) of the parts whose price is a thin market's (OR-8); empty when none is marked
+    second_base: SecondBase | None = None  # the price of the base its second item is bought as (`Offer.second_bases`), not in `cost`
 
     @property
     def label(self) -> str:
@@ -94,7 +111,45 @@ def offer_of(action: Action, label: str, data: GameData | None = None, item: Ite
     adds = action.adds(data, item)
     inputs = action.inputs(data, item) if data is not None else ()
     axes = action.rule_axes(data) if data is not None else ()
-    return Offer(label, action, dict(action.resources(data)), tag=adds.tag, shares=adds.single_draw if shares is None else shares, inputs=inputs, axes=axes, kind=kind)
+    bases = second_base_names(data, action) if data is not None and kind == AWAKENER_KIND else ()
+    return Offer(
+        label, action, dict(action.resources(data)), tag=adds.tag, shares=adds.single_draw if shares is None else shares, inputs=inputs, axes=axes,
+        kind=kind, second_bases=bases,
+    )  # fmt: skip
+
+
+def second_base_names(data: GameData, action: Action) -> tuple[str, ...]:
+    """The price names of the Normal base an Awakener's Orb's second item is bought as (#1002), empty for an action that names no one second
+    item (`donor_wants`).
+
+    The second item is a Normal base of the receiver's base and item level and of the donor's one influence (the orb's `inputs`), named as
+    every bought base is (`targets.base_item_line_name`: "Leather Belt (ilvl 86, Shaper)"). A base row goes no higher than `TOP_ROW_LEVEL`, the
+    highest level a drawn mod needs (`_bought_starts`), so above it the row of that level is read next: its pool is the same."""
+    found = donor_wants(data, action)
+    if found is None:
+        return ()
+    from ._bought_starts import TOP_ROW_LEVEL  # here: `_bought_starts` reads the planner's start options, which read this module
+
+    bare = found[0].start
+    levels = (bare.item_level,) if bare.item_level <= TOP_ROW_LEVEL else (bare.item_level, TOP_ROW_LEVEL)
+    try:
+        return tuple(base_item_line_name(data, bare.base_id, level, bare.influences) for level in levels)
+    except KeyError:  # a base the data does not hold: its orb says so where its donor is searched (`_awakener.solve_donors`)
+        return ()
+
+
+def second_base_price(prices: PriceFile, names: Sequence[str], price_source: str = DEFAULT_PRICE_SOURCE) -> SecondBase:
+    """The price of a second item's Normal base under the first of `names` the price file prices, by the rules of a bought base start
+    (`_bought_starts`): a poe.ninja row on fewer than `MIN_COUNT` recorded observations is not a row (ADR-0061), and the price is read by
+    `planned_price` under the profile's `price_source` (OR-8: a thin market is priced, with its mark). None of them priced: `chaos` None."""
+    from ._bought_starts import _without_thin_row  # here: see `second_base_names`
+
+    for name in names:
+        view, _, _ = _without_thin_row(prices, name)
+        planned = planned_price(view, name, price_source)
+        if planned is not None:
+            return SecondBase(name, planned.chaos, planned.source, planned.mark)
+    return SecondBase(names[0], None)
 
 
 RECOMBINATOR_KIND = "recombinator"
@@ -370,7 +425,8 @@ def price_offers(
         if missing:
             dropped.append(DroppedOffer(offer.label, tuple(sorted(missing)), offer.kind))
         else:
-            priced.append(PricedOffer(offer, sum(part[2] for part in parts), tuple(parts), tuple(marks)))
+            base = second_base_price(prices, offer.second_bases, price_source) if offer.second_bases else None
+            priced.append(PricedOffer(offer, sum(part[2] for part in parts), tuple(parts), tuple(marks), base))
     if any(_costs_nothing(entry) for entry in priced):
         paid = [entry.cost for entry in priced if entry.cost > 0]
         free_cost = FREE_ACTION_SHARE * min(paid) if paid else FREE_ACTION_SHARE
@@ -454,6 +510,68 @@ class BuyStartItem(Action):
 
     def sample(self, rng: random.Random) -> Item:
         return self.item
+
+
+SCOURING_KIND = "scouring-orb"  # the catalog kind whose one action the wipe uses (no module outside `actions` names it, #108)
+SCOURING = "Orb of Scouring"  # its price-file name
+
+
+@dataclass(frozen=True)
+class WipeToStart(BuyStartItem):
+    """Start over by wiping the item in hand with one Orb of Scouring (OR-42, #1691): the restart of a given start (OR-6) that is a Normal
+    item with no mod, which is never bought again. Its label is the restart's, so every reader of a plan takes it as the way back to the start;
+    it differs from buying the start again in two things: its price is the Orb of Scouring's, and it is legal only where one Orb of Scouring
+    takes the item exactly back to the start (`restarts_at`).
+
+    That law is read at each state by the model's own Scouring (`scour`), never per craft: the wipe is refused on a corrupted item (the orb
+    takes none), on an item with a fractured mod or a side a metamod locks (the Scouring keeps them), and where the item's influences, implicits,
+    quality, unveil offer, Memory Strands or imprints differ from the start's (the Scouring keeps them, so it does not land on the start). At a
+    state holding an imprint the Scouring lands on the start with that imprint, a state the wipe does not go to: the wipe is left out there,
+    which can make a plan dearer and never cheaper than the game (the Orb of Scouring offered as a method, where the run names it, still lands
+    where it does).
+    """
+
+    scour: Action = None  # type: ignore[assignment]  # the Orb of Scouring of the catalog (`SCOURING_KIND`)
+
+
+_WIPE_BACK: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()  # abstraction -> {(start, state): whether the wipe lands on the start}
+
+
+def restarts_at(abstraction, action: Action, state, start) -> bool:
+    """Whether the restart `action` (a `BuyStartItem`) can be used at `state` to go back to `start`: never at the start itself; a re-buy at
+    every other state; a wipe (`WipeToStart`) only where one Orb of Scouring of the model takes the item exactly to `start`. Read once a state."""
+    if state == start:
+        return False
+    if not isinstance(action, WipeToStart):
+        return True
+    memo = _WIPE_BACK.get(abstraction)
+    if memo is None:
+        memo = _WIPE_BACK[abstraction] = {}
+    found = memo.get((start, state))
+    if found is None:
+        try:
+            kernel = abstraction.kernel(state, action.scour)
+        except (NotApplicableError, OutOfScopeError):
+            kernel = {}
+        found = memo[(start, state)] = len(kernel) == 1 and next(iter(kernel)) == start
+    return found
+
+
+def wipe_offer(data: GameData, start_item: Item, prices: PriceFile, price_source: str) -> "PricedOffer | str | None":
+    """The restart of a given start item (OR-6, OR-42, #1691) as a priced offer: one Orb of Scouring wipes the item in hand back to the start
+    (`WipeToStart`). None where one Orb of Scouring cannot give the start back: a start that is not Normal, holds a mod, is corrupted or is an
+    unopened listing. The name of the missing price, a string, where the Orb of Scouring has none: the plan says so (OR-13)."""
+    if start_item.rarity is not Rarity.NORMAL or start_item.mods or start_item.corrupted or start_item.unopened:
+        return None
+    scour = next(iter(next(entry for entry in kinds() if entry.name == SCOURING_KIND).members(data, start_item)), None)
+    if scour is None:
+        return None
+    paid = planned_price(prices, SCOURING, price_source)
+    if paid is None:
+        return SCOURING
+    action = WipeToStart(start_item, scour=scour)
+    marks = ((SCOURING, paid.mark),) if paid.mark is not None else ()  # a thin market's price carries its mark (OR-8)
+    return PricedOffer(Offer(RESTART, action, {SCOURING: 1}, shares=False), float(paid.chaos), ((SCOURING, 1, float(paid.chaos), paid.source),), marks)
 
 
 def _allowing(data: GameData, start_item: Item, action: Action) -> Action:
@@ -751,12 +869,54 @@ def offers_for(
     if unusable:
         limits += unusable_limits(data, ((told_apart(action), action) for action in unusable))
     if unreached:
-        limits += (unreached_limit(unreached, start_item),)
+        # the listing is by rarity, one item of each (`reached_items`): a label only an item of a reached rarity with another influence takes
+        # (an influence's Harvest reforge, an Awakener's Orb) is not proved out of reach; it is said as a listing gap, not as "no item takes it"
+        # (#2128 point 1; #1219 lists by influence too)
+        doubtful = taken_with_influence(data, start_item, kind_names, label_names, unreached)
+        if doubtful:
+            limits += (by_rarity_limit(doubtful),)
+        exact = tuple(label for label in unreached if label not in doubtful)
+        if exact:
+            limits += (unreached_limit(exact, start_item),)
     return OfferSet(tuple(offers), limits)
 
 
 UNREACHED_WHY = "the run's methods setting names it, but no item this start item can be turned into with the methods named takes it"
 FRACTURED_WHY = " (an item that holds a fractured mod is never Normal again, and an Orb of Scouring leaves it Magic at most)"
+
+
+BY_RARITY_WHY = (
+    "the run's methods setting names it, and no item this start item can be turned into takes it as the listing reads them (one item of each"
+    " rarity), but an item of one of those rarities with another influence does: the listing does not follow how an influence is added"
+)
+
+
+def taken_with_influence(
+    data: GameData, start_item: Item, kind_names: frozenset[str] | None, label_names: frozenset[str], labels: Iterable[str]
+) -> tuple[str, ...]:
+    """Of `labels` (named, and taken by no item `reached_items` lists), those an item of a reached rarity with one more influence takes
+    (#2128 point 1): the listing by rarity cannot say they are out of reach. Each reached item is asked with each influence it lacks added."""
+    wanted = frozenset(labels)
+    found: set[str] = set()
+    for probe in _influenced(data, reached_items(data, start_item, kind_names, label_names)):
+        try:
+            found |= {action.label(data) for action in _listed_at(data, probe, frozenset(), wanted)} & wanted
+        except (NotApplicableError, OutOfScopeError, ItemError, ValueError):  # a probe the model cannot list: it proves nothing either way
+            continue
+        if found >= wanted:
+            break
+    return tuple(sorted(found))
+
+
+def by_rarity_limit(labels: tuple[str, ...]) -> Limit:
+    """The limit of the named actions the listing by rarity leaves out though an influenced item of a reached rarity takes them (#2128)."""
+    return Limit(
+        _limits.LISTING_GAP,
+        "Not offered",
+        BY_RARITY_WHY,
+        "A plan that gives the item that influence and then uses one of them could be cheaper.",
+        labels,
+    )
 
 
 def unreached_limit(labels: tuple[str, ...], start_item: Item) -> Limit:
@@ -998,16 +1158,39 @@ def _strand_kinds_absent(start_item: Item) -> frozenset[str]:
     return frozenset(entry.name for entry in kinds() if entry.needs_strands)
 
 
-def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str]) -> tuple[str, ...]:
+def unmodelled_labels(data: GameData, start_item: Item, labels: Iterable[str], *, influenced: bool = True) -> tuple[str, ...]:
     """The labels of `labels` that no planner action of the catalog bears on the start item or on an empty item of its base at any rarity
     (`_probe_items`), sorted: the actions the model does not hold for this item, such as a deferred method (OR-37) or a misspelt label.
-    The kind name of Hinekora's Lock is left out: the plan offers it as a Peek (`_foresight`), not as an action of the catalog."""
+    The kind name of Hinekora's Lock is left out: the plan offers it as a Peek (`_foresight`), not as an action of the catalog. With
+    `influenced` (the run's methods, #2128) a label an item of the base with one more influence bears is known too; a guide's route is read
+    without it (`_entry.guide_plan`): its steps are evaluated on this item, which never bears that label, so it is 'not modelled' there."""
     asked = {label for label in labels if label != LOCK_KIND}
     if not asked:
         return ()
     usable = {entry.name for entry in kinds(planner_only=True)}
     known = {action.label(data) for probe in _probe_items(data, start_item) for action in catalog(data, probe, planner_only=True, names=usable)}
+    if influenced and asked - known:  # an action listed for an item's influences (a Harvest Reforge Influence) is one of the base's too (#2128 point 1)
+        for probe in _influenced(data, _probe_items(data, start_item)):
+            try:
+                known |= {action.label(data) for action in catalog(data, probe, planner_only=True, names=usable)}
+            except (NotApplicableError, OutOfScopeError, ItemError, ValueError):  # a probe the model cannot list: it proves nothing either way
+                continue
     return tuple(sorted(asked - known))
+
+
+def _influenced(data: GameData, items: Iterable[Item]) -> Iterator[Item]:
+    """Each of `items` with each influence it lacks added, where the item can hold it: the item model takes it and the item's class takes an
+    influence (`actions.pool.item_tags`: a flask or a jewel holds none, so it yields nothing)."""
+    for each in items:
+        for influence in Influence:
+            if influence in each.influences:
+                continue
+            try:
+                probe = each.changed(data, influences=each.influences | {influence})
+                item_tags(data, probe)  # refuses a class that takes no influence
+            except (ItemError, ValueError, OutOfScopeError):  # an item that cannot hold this influence
+                continue
+            yield probe
 
 
 def _split_names(data: GameData, start_item: Item, names: Collection[str] | None) -> tuple[frozenset[str] | None, frozenset[str]]:

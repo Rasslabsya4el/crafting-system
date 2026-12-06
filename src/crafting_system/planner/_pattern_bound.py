@@ -357,7 +357,7 @@ def offers_floor(
         floors = OfferFloors(abstraction, start, priced, item, stop if tally is None else tally, tally)
     except FloorsStopped:
         return None
-    return floors.rho if floors.klass(start.flags, start.fractured, start.status, start.imprints) == OUTSIDE else 0.0
+    return floors.rho if floors.klass(start.flags, start.fractured, start.status, start.imprints, start.slots) == OUTSIDE else 0.0
 
 
 def _pieces_words(done: int, cap: int) -> str:
@@ -387,7 +387,7 @@ def _floor_of(
     ranked = {klass: sorted((floors.lower(p, klass), p) for p in held) for klass in floors.classes} if held else {}
 
     def floor(k: int, key: PatternKey, expanded: bool) -> float | None:
-        klass = floors.klass(key.flags, key.fractured, key.status, key.held[IMPRINTS])
+        klass = floors.klass(key.flags, key.fractured, key.status, key.held[IMPRINTS], key.crafted)
         if not expanded:
             cost = table[klass][1]
         else:
@@ -440,7 +440,7 @@ def _binding(
     binding = fake < best * (1.0 - BINDING)
     reached = np.zeros(n, dtype=bool)
     reached[policy_reach(graph, np.asarray(solved.action), 0)] = True  # a key the policy of the model reaches from the start can change the value of the start
-    shaped = np.array([not isinstance(key, ChoiceNode) and floors.klass(key.flags, key.fractured, key.status, key.held[IMPRINTS]) in (INSIDE, OUTSIDE) for key in model.keys] + [False] * (n - len(model.keys)), dtype=bool)
+    shaped = np.array([not isinstance(key, ChoiceNode) and floors.klass(key.flags, key.fractured, key.status, key.held[IMPRINTS], key.crafted) in (INSIDE, OUTSIDE) for key in model.keys] + [False] * (n - len(model.keys)), dtype=bool)
     unreached = binding & ~(reached | shaped)  # binding keys of another shape the policy does not reach: some get the offers all the same (`_spread`)
     binding &= reached | shaped  # and so do the keys of the start's shape, where the floors are strong: the search goes there; a key of another shape (OTHER: the cost of an offer as its floor; SHAPED + S: rho_S, #973) is left to the search unless the policy reaches it
     if not binding[: len(model.keys)].any():
@@ -451,7 +451,7 @@ def _binding(
         key = model.keys[k]
         if not model.expanded[k]:
             continue
-        klass = floors.klass(key.flags, key.fractured, key.status, key.held[IMPRINTS])
+        klass = floors.klass(key.flags, key.fractured, key.status, key.held[IMPRINTS], key.crafted)
         by_class.setdefault(klass, []).append(k)
     _spread(by_class, np.flatnonzero(unreached[: len(model.keys)]).tolist(), lambda k: fake[k] / best[k], model, floors, held)
     for klass, keys in by_class.items():
@@ -497,7 +497,7 @@ def _spread(by_class: dict[int, list[int]], unreached: list[int], ratio, model: 
     holders = Held.of(holders)
     if not unreached or not holders:
         return
-    klass_of = lambda k: floors.klass(model.keys[k].flags, model.keys[k].fractured, model.keys[k].status, model.keys[k].held[IMPRINTS])  # noqa: E731
+    klass_of = lambda k: floors.klass(model.keys[k].flags, model.keys[k].fractured, model.keys[k].status, model.keys[k].held[IMPRINTS], model.keys[k].crafted)  # noqa: E731
     wanted = {klass for klass in by_class if klass not in (INSIDE, OUTSIDE)}
     if not wanted:
         return

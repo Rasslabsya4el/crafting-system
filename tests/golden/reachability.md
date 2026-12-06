@@ -20,8 +20,8 @@ What a plan can reach today, read from the planner's own code (ticket #414, audi
 | - the planner entry plans them | 16 |
 | - the planner entry refuses them | 2 |
 | - not measured, too slow | 0 |
-| Settings and flags the planner accepts | 47 |
-| - read by some code | 47 |
+| Settings and flags the planner accepts | 51 |
+| - read by some code | 51 |
 | - never read | 0 |
 | - read, and turned on they make `make_plan` refuse every plan | 2 |
 
@@ -70,7 +70,7 @@ One row per kind of `actions.catalog`, in catalog order. *Offered by* lists the 
 | `beast-influence-recipe` | yes |  | none | not named in the target's `actions:` (12 of 19 entries); the kind lists no action for this start item nor for the items of the other rarities its actions reach (5 of 19 entries); the target is refused by `make_plan` (section 3) (r03, r06) |  |
 | `blessed-orb` | yes | burns, only: an item with a ranged implicit, reads: any | none | not named in the target's `actions:` (12 of 19 entries); not offered (removed by `usable_actions`, which needs a crafted mod) (r05, r12); the kind lists no action for this start item nor for the items of the other rarities its actions reach (r10-fractured-boots, r10-fractured-boots-70-life, r11); the target is refused by `make_plan` (section 3) (r03, r06) |  |
 | `recombinator` | yes | opt-in, reads: any | none | an opt-in kind and the target has no `actions:` key (5 of 19 entries); not named in the target's `actions:` (12 of 19 entries); the target is refused by `make_plan` (section 3) (r03, r06) | ACT2-11 |
-| `catalyst` | yes | reads: any | none | not named in the target's `actions:` (11 of 19 entries); not offered (it only sets the quality, and the target asks for none of its type) (r05, r12, r17); the kind lists no action for this start item nor for the items of the other rarities its actions reach (r10-fractured-boots, r10-fractured-boots-70-life, r11); the target is refused by `make_plan` (section 3) (r03, r06) |  |
+| `catalyst` | yes | reads: any | none | not named in the target's `actions:` (10 of 19 entries); not offered (it only sets the quality, and the target asks for none of its type) (4 of 19 entries); the kind lists no action for this start item nor for the items of the other rarities its actions reach (r10-fractured-boots, r10-fractured-boots-70-life, r11); the target is refused by `make_plan` (section 3) (r03, r06) |  |
 | `eldritch-implicit-currency` | yes | only: armour | r10-fractured-boots, r10-fractured-boots-70-life, r11 |  |  |
 | `eldritch-chaos-orb` | yes | only: armour | r10-fractured-boots, r10-fractured-boots-70-life, r11 |  |  |
 | `eldritch-exalted-orb` | yes | only: armour | r10-fractured-boots, r10-fractured-boots-70-life, r11 |  |  |
@@ -112,7 +112,7 @@ One row per kind of `actions.catalog`, in catalog order. *Offered by* lists the 
 | r10-fractured-boots-70-life | plans | no key | 10874 | 0 | 0 | 32 | alteration-orb, annulment-orb, augmentation-orb, beast-side-swap, bench-craft, chaos-orb, corrupted-essence, divine-orb, eldritch-annulment-orb, eldritch-chaos-orb, eldritch-exalted-orb, eldritch-implicit-currency, essence, exalted-orb, fossil-set, fracturing-orb, harvest-add-remove, harvest-damage-swap, harvest-reforge, harvest-reforge-likelihood, harvest-resistance-swap, imprint, orb-of-conflict, pick, regal-orb, remove-crafted-mods, restore, scouring-orb, unveil, veiled-chaos-orb, veiled-exalted-orb, wild-bristle-matron |
 | r11 | plans | no key | 10894 | 0 | 0 | 31 | alteration-orb, annulment-orb, augmentation-orb, beast-side-swap, bench-craft, chaos-orb, corrupted-essence, eldritch-annulment-orb, eldritch-chaos-orb, eldritch-exalted-orb, eldritch-implicit-currency, essence, exalted-orb, fossil-set, fracturing-orb, harvest-add-remove, harvest-damage-swap, harvest-reforge, harvest-reforge-likelihood, harvest-resistance-swap, imprint, orb-of-conflict, pick, regal-orb, remove-crafted-mods, restore, scouring-orb, unveil, veiled-chaos-orb, veiled-exalted-orb, wild-bristle-matron |
 | r12 | plans | no key | 9297 | 0 | 0 | 26 | alteration-orb, annulment-orb, augmentation-orb, beast-side-swap, bench-craft, chaos-orb, corrupted-essence, essence, exalted-orb, fossil-set, fracturing-orb, harvest-add-remove, harvest-damage-swap, harvest-reforge, harvest-reforge-likelihood, harvest-resistance-swap, imprint, pick, regal-orb, remove-crafted-mods, restore, scouring-orb, unveil, veiled-chaos-orb, veiled-exalted-orb, wild-bristle-matron |
-| r13 | plans | 5 names | 51 | 0 | 0 | 5 | alteration-orb, augmentation-orb, bench-craft, regal-orb, remove-crafted-mods |
+| r13 | plans | 6 names | 51 | 0 | 0 | 5 | alteration-orb, augmentation-orb, bench-craft, regal-orb, remove-crafted-mods |
 | r14 | plans | 9 names | 78 | 0 | 0 | 7 | alteration-orb, annulment-orb, augmentation-orb, bench-craft, exalted-orb, regal-orb, remove-crafted-mods |
 | r17 | plans | 14 names | 16 | 0 | 0 | 11 | alteration-orb, annulment-orb, augmentation-orb, bench-craft, exalted-orb, harvest-add-remove, imprint, regal-orb, remove-crafted-mods, restore, transmutation-orb |
 | r20 | plans | 6 names | 7 | 0 | 0 | 6 | annulment-orb, bench-craft, corrupted-essence, harvest-reforge, harvest-reforge-influence, wild-bristle-matron |
@@ -153,9 +153,10 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `max_imprints` | [planner] | `1` | read | cli/_benchmark.py: benchmark_main (passed to `imprints_held_at_most` (outside src); on the planning path); cli/_benchmark.py: render_summary (used as an index or container; on the planning path); and 2 more |
 | `price_source` | [planner] | `both` | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `price_gap_percent` | [planner] | `20.0` | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
-| `time_limit_seconds` | [planner] | `600.0` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 21 more |
-| `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 12 more |
+| `time_limit_seconds` | [planner] | `600.0` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 23 more |
+| `memory_limit_mb` | [planner] | `share` | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 15 more |
 | `second_time_limit_seconds` | [planner] | `14400.0` | read | planner/_entry.py: request_budget (compared; on the planning path); planner/_entry.py: request_budget (formatted into text; on the planning path); and 4 more |
+| `recipe_time_share` | [planner] | `0.25` | read | planner/_entry.py: _with_recipe (compared; on the planning path); planner/_entry.py: check_recipe_share (compared; on the planning path); and 4 more |
 | `--budget` | command `plan` |  | read | cli/_benchmark.py: render_summary (used as an index or container; on the planning path); cli/_inputs.py: write_json (passed to `json.dumps` (outside src); on the planning path); and 7 more |
 | `--catches` | command `plan` |  | read | planner/_recipe.py: _check_caps (compared; on the planning path); planner/_recipe.py: _check_caps (formatted into text; on the planning path); and 3 more |
 | `--exact` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
@@ -163,10 +164,10 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--heavy` | command `benchmark` |  | read | cli/_benchmark.py: run_route (used in an operation; on the planning path) |
 | `--indexed` | command `trade` |  | read | cli/_trade.py: trade_main (compared; on the planning path); prices/trade_pricing.py: _window_hint (compared; on the planning path); and 6 more |
 | `--json` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path) |
-| `--k` | command `trade` |  | read | prices/deepen.py: _deep_reading (an attribute or method of it is used; not on the planning path); prices/essence_recipe.py: _replaced (an attribute or method of it is used; on the planning path); and 16 more |
+| `--k` | command `trade` |  | read | prices/day_scale.py: _scaled (an attribute or method of it is used; on the planning path); prices/day_scale.py: _scaled (compared; on the planning path); and 19 more |
 | `--max-over` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
 | `--max-requests` | command `trade` |  | read | prices/trade_http.py: RequestBudget.__init__ (compared; on the planning path); prices/trade_http.py: RequestBudget.remaining (used in an operation; not on the planning path); and 2 more |
-| `--memory-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 10 more |
+| `--memory-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 13 more |
 | `--memory-mb` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (compared; on the planning path); planner/_recipe.py: recipe_beside (compared; on the planning path) |
 | `--methods` | command `plan` |  | read | planner/_hint.py: check_hint (compared; on the planning path); planner/_hint.py: check_hint (passed to `set` (outside src); on the planning path); and 9 more |
 | `--min-listings` | command `trade` |  | read | prices/trade_market.py: classify (compared; on the planning path); prices/trade_pricing.py: market_of_listings (compared; on the planning path); and 1 more |
@@ -177,11 +178,14 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--plan-of-older-code` | command `plan` |  | read | cli/_recipe_text.py: recipe_main (used in an operation; on the planning path) |
 | `--price-source` | command `plan` |  | read | planner/_plan.py: no_start_price_words (compared; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 5 more |
 | `--progress` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
+| `--recipe` | command `plan` |  | read | cli/_page_main.py: _draft (passed to `Path` (outside src); on the planning path); cli/_page_main.py: _draft (used in an operation; on the planning path); and 3 more |
+| `--recipe-seconds` | command `plan` |  | read | cli/_page_main.py: page_main (compared; on the planning path); cli/_page_main.py: page_main (passed to `math.isfinite` (outside src); on the planning path); and 3 more |
 | `--refresh-stats` | command `trade` |  | read | prices/trade_pricing.py: _stats (decides a branch; on the planning path) |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
 | `--route` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path); and 4 more |
 | `--runs` | command `plan` |  | read | cli/_marking.py: verification_lines (formatted into text; on the planning path); cli/_report.py: _verification_lines (formatted into text; on the planning path); and 9 more |
 | `--save-plan` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path); cli/_main.py: main (passed to `Path` (outside src); on the planning path) |
+| `--search-recipe` | command `plan` |  | read | cli/_page_main.py: page_main (decides a branch; on the planning path); cli/_route_recipe.py: page_recipe (used in an operation; on the planning path) |
 | `--second-time-limit` | command `plan` |  | read | cli/_main.py: second_limit (compared; on the planning path); planner/_entry.py: request_budget (compared; on the planning path); and 5 more |
 | `--seconds` | command `plan` |  | read | planner/_recipe.py: recipe_beside (compared; on the planning path); planner/_recipe_search.py: find_recipe (formatted into text; on the planning path); and 1 more |
 | `--seed` | command `plan` |  | read | cli/_marking.py: verification_lines (formatted into text; on the planning path); cli/_report.py: _verification_lines (formatted into text; on the planning path); and 4 more |
@@ -189,7 +193,7 @@ Every key `crafting.toml` accepts and every flag of the plan and `benchmark` com
 | `--solver` | command `plan` |  | read | planner/_packed.py: packed_result (compared; on the planning path); planner/_packed.py: packed_result (formatted into text; on the planning path); and 9 more |
 | `--start-price` | command `plan` |  | read | planner/_plan.py: _override (compared; on the planning path); planner/_plan.py: _override (formatted into text; on the planning path); and 2 more |
 | `--strands` | command `plan` |  | read | planner/_plan.py: strand_setting (decides a branch; on the planning path); planner/_plan.py: widened_plan (read from `**kwargs`; on the planning path); and 4 more; turned on, it makes `make_plan` refuse every plan (section 3) |
-| `--time-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 23 more |
+| `--time-limit` | command `plan` |  | read | budget.py: Binding.early (used in an operation; not on the planning path); budget.py: Binding.words (formatted into text; on the planning path); and 25 more |
 | `--verify` | command `plan` |  | read | cli/_main.py: main (decides a branch; on the planning path) |
 
 ## 5. Built modules
@@ -203,12 +207,12 @@ The public names of the modules the audit says are built and not wired (of a mod
 | the market rule | `age_in_days` | `prices/trade_market.py` | prices/trade_pricing.py: trade_price_age_days | **no** | INPUTS-2 |
 | the market rule | `classify` | `prices/trade_market.py` | prices/trade_exchange.py: read_offers, prices/trade_pricing.py: is_deep, prices/trade_pricing.py: market_of_listings | yes | INPUTS-2 |
 | the market rule | `offer` | `prices/trade_market.py` | prices/price_source.py: source_price | **no** | INPUTS-2 |
-| the market rule | `planned_price` | `prices/trade_market.py` | cli/_benchmark.py: _missing_start_price, cli/_trade.py: _priced_as, cli/_trade.py: _trade, and 9 more | yes | INPUTS-2 |
+| the market rule | `planned_price` | `prices/trade_market.py` | cli/_benchmark.py: _missing_start_price, cli/_trade.py: _priced_as, cli/_trade.py: _trade, and 11 more | yes | INPUTS-2 |
 | the price-source rule | `SourcedPrice` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
 | the price-source rule | `check_gap_percent` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
 | the price-source rule | `check_price_source` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
 | the price-source rule | `gap_percent` | `prices/price_source.py` | nothing | **no** | INPUTS-2, PLANNING-6 |
-| the price-source rule | `ninja_row` | `prices/price_source.py` | planner/_bought_starts.py: _Level.__init__, planner/_bought_starts.py: _without_thin_row | **no** | INPUTS-2, PLANNING-6 |
+| the price-source rule | `ninja_row` | `prices/price_source.py` | planner/_bought_starts.py: _Level.__init__, planner/_bought_starts.py: _without_thin_row | yes | INPUTS-2, PLANNING-6 |
 | the price-source rule | `source_price` | `prices/price_source.py` | planner/_bought_starts.py: _Level.__init__ | **no** | INPUTS-2, PLANNING-6 |
 | the item-level floor | `ItemLevelFloor` | `targets/floor.py` | nothing | **no** | TARGETS-3, PLANNING-8, ROUTES-13 |
 | the item-level floor | `ItemLevelOptions` | `targets/floor.py` | nothing | **no** | TARGETS-3, PLANNING-8, ROUTES-13 |
@@ -234,7 +238,7 @@ The fields of the `Target` a YAML file fills in, and the modules outside `target
 | `influences` | cli/_route_card.py, cli/_route_view.py, planner/_bought_starts.py, planner/_made_start.py |  |
 | `requirements` | abstraction/_goal.py, cli/_benchmark.py, cli/_route_card.py, planner/_bought_starts.py, planner/_plan.py, and 1 more |  |
 | `start_item` | cli/_benchmark_outcomes.py, cli/_route_card.py, planner/_bought_starts.py, planner/_entry.py, planner/_finish.py, and 9 more |  |
-| `start` | cli/_benchmark.py, cli/_main.py, cli/_trade.py, planner/_fractured_starts.py, planner/_made_start.py, and 2 more |  |
+| `start` | cli/_benchmark.py, cli/_trade.py, planner/_fractured_starts.py, planner/_made_start.py, planner/_plan.py, and 2 more |  |
 | `price_file` | cli/_benchmark.py, cli/_main.py |  |
 | `implicits` | abstraction/_goal.py, cli/_route_card.py, planner/_entry.py, planner/_implicit_finish.py, planner/_plan.py |  |
 | `quality` | abstraction/_goal.py, cli/_route_card.py, planner/_entry.py, planner/_plan.py, planner/_quality_finish.py |  |

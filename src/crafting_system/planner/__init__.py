@@ -26,7 +26,7 @@ from ._approx import Approximation
 from ._axes import axis_name, axis_what, reading_pair, value_text
 from ._bought_starts import bought_base_starts
 from ._decide import BUDGET_SECONDS
-from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, guide_plan, plan_cost, plan_hint, plan_stage, plan_target, progress, request_budget, say_progress_to
+from ._entry import FIRST_STAGE, SECOND_STAGE, NotModelled, PlanSettings, check_recipe_share, recipe_seconds, guide_plan, plan_cost, plan_hint, plan_stage, plan_target, progress, request_budget, say_progress_to
 from ._envelope import Standing
 from ._finish_steps import QUALITY as FINISH_QUALITY
 from ._finish_steps import FinishChainMissing, FinishStep
@@ -73,6 +73,7 @@ from ._limits import (
 from ._offers import (
     RESTART,
     BuyStartItem,
+    WipeToStart,
     DroppedOffer,
     Offer,
     OfferSet,
@@ -129,13 +130,18 @@ from ._recipe import (
     Sign,
     StartItem,
     StartOver as RecipeStartOver,
+    PhaseTable as RecipePhaseTable,
+    TableRow as RecipeTableRow,
     WantedMod,
     recipe_beside,
+    held_recipe,
+    NOT_KEPT as RECIPE_NOT_KEPT,
     record_world,
     short_recipe,
 )
 from ._recipe_plan import PlanWorld, plan_world
 from ._proof_words import BEST_FOUND as PROOF_BEST_FOUND
+from ._proof_words import COMPLETED_READING
 from ._proof_words import NAMED_OUT as PROOF_NAMED_OUT
 from ._proof_words import NO_PLAN as PROOF_NO_PLAN
 from ._proof_words import NO_USABLE as PROOF_NO_USABLE
@@ -163,11 +169,11 @@ from ._no_plan import DETAIL_HEADING, NoPlanAnswer, answer_of, WantedOdds, chanc
 from ._plan import NotPlannedYet
 
 __all__ = [
-    "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
+    "RECIPE_AGAIN", "RECIPE_START_OVER", "RECIPE_WIPE", "RECIPE_RARE_STEP", "RecipePhase", "RecipeStartOver", "RecipePhaseTable", "RecipeTableRow", "Arrival", "Catch", "DraftLine", "DraftStep", "FinderRow", "FinishLine", "Guarantee", "Look", "Otherwise",
     "PriceNote", "RecipeDraft", "RecipeRefused", "RecipeStep", "RecipeWorld", "RecordedWorld", "Refused", "ShortRecipe", "Sign", "StartItem",
-    "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "PlanWorld", "plan_world",
+    "WantedMod", "record_world", "short_recipe", "NoShortRecipe", "recipe_beside", "held_recipe", "check_recipe_share", "recipe_seconds", "RECIPE_NOT_KEPT", "PlanWorld", "plan_world",
     "DETAIL_HEADING", "NO_PLAN_REFUSED", "answer_of", "NoPlanAnswer", "NotPlannedYet", "WantedOdds", "chance_words", "no_plan_answer", "wanted_odds",
-    "PROOF_BEST_FOUND", "PROOF_NAMED_OUT", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "method_name", "method_of", "named_only", "no_plan_words", "proof_words", "searched_methods",
+    "COMPLETED_READING", "PROOF_BEST_FOUND", "PROOF_NAMED_OUT", "PROOF_NO_PLAN", "PROOF_NO_USABLE", "PROOF_OUT_OF_TIME", "PROOF_PROVED", "USABLE_STEP_USES", "DominantStep", "UnusablePlan", "dominant_step", "ProofWords", "method_name", "method_of", "named_only", "no_plan_words", "proof_words", "searched_methods",
     "KINDS_NOT_TRIED", "PROVED_UNNEEDED", "ROUNDS", "ROUND_BEATEN", "ROUND_CLOSED", "ROUND_GAVE_WAY", "ROUND_NONE", "ROUND_REFUSED", "ROUND_STOPPED",
     "ROUND_WITHIN", "WITHIN_GAP", "kind_title", "KINDS_NOT_BUILT", "KINDS_NOT_NAMED", "LIMIT_DISPLAY", "LIMIT_SOLVE", "SOLVE_WITHIN_HEAD",
     "BUDGET_SECONDS",
@@ -195,6 +201,7 @@ __all__ = [
     "stopped_figure",
     "Approximation",
     "BuyStartItem",
+    "WipeToStart",
     "ConsideredStart",
     "DroppedOffer",
     "Limit",

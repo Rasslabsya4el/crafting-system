@@ -66,8 +66,8 @@ def test_a_failure_line_names_the_line_of_the_list_that_takes_its_item_where_the
     fake = listing([[KEPT], [LOST, OTHER_LAST]], ["no unwanted suffix and exactly one free suffix", ""], [0.159, 0.45])
     assert _View.failure_rows(fake, step, [lost]) == {id(lost): (3,)}  # line 1 is the target, so "anything else" is line 3
     assert _View.kept_words(fake, step, [lost]) == ""  # the last line takes the failure item: that line names it
-    assert _rows_said((3,)) == FAILURE_ROW.format(rows=3) == "; line 3 of the list above takes it"
-    assert _rows_said((2, 3)) == "; lines 2 and 3 of the list above take it" and _rows_said(()) == ""
+    assert _rows_said((3,)) == FAILURE_ROW.format(rows=3) == "; row 3 of the list above takes it"
+    assert _rows_said((2, 3)) == "; rows 2 and 3 of the list above take it" and _rows_said(()) == ""
     # no target on the step: the list starts with the rows
     assert _View.failure_rows(fake, SimpleNamespace(edges=(lost,), number=7), [lost]) == {id(lost): (2,)}
     # no line of another share alike: the player has nothing to match wrongly, the failure line is left as it was
@@ -120,7 +120,7 @@ def test_the_failure_line_as_printed_ends_with_the_line_that_takes_its_item():
     )  # fmt: skip
     wire(fake)
     (line,) = _View.failure_lines(fake, step, [lost])
-    assert line.text == "Mine Damage T1 lost, this step again (≈0.6% of uses); line 3 of the list above takes it" and line.href == "#s4"
+    assert line.text == "Mine Damage T1 lost, this step again (≈0.6% of uses); row 3 of the list above takes it" and line.href == "#s4"
 
 
 def test_a_loss_with_several_ways_on_names_each_way_s_list_line_in_its_place():
@@ -140,6 +140,6 @@ def test_a_loss_with_several_ways_on_names_each_way_s_list_line_in_its_place():
     wire(fake)
     (line,) = _View.failure_lines(fake, step, ways)
     assert line.text == (
-        "Life T1 lost; the item then goes on: then Essence (50.00% of uses; line 6 of the list above takes it); then Benchcraft (0.18% of uses; "
-        "line 4 of the list above takes it); then Matron (0.00% of uses; line 5 of the list above takes it)"
+        "Life T1 lost; the item then goes on: then Essence (50.00% of uses; row 6 of the list above takes it); then Benchcraft (0.18% of uses; "
+        "row 4 of the list above takes it); then Matron (0.00% of uses; row 5 of the list above takes it)"
     )

@@ -38,6 +38,7 @@ from crafting_system.items import (
     Sockets,
     VeilOfferError,
     accepted_by_tier,
+    elevated_versions,
     class_maximum,
     eldritch_grade,
     eldritch_side,
@@ -69,6 +70,7 @@ from .model import (
     Target,
 )
 from .resolve import Resolver, Unresolved, close_matches, normalise_stat_text, quoted
+from .start_mods import start_mod_words
 
 TOP_KEYS = (
     "base",
@@ -197,9 +199,12 @@ class _Ladder:
             self._read = True
         return self._table
 
-    def accepted(self, mod_ids: frozenset[str], min_tier: int | str | None) -> frozenset[str]:
-        """The mods of `mod_ids` whose natural tier the leaf accepts (`items.accepted_by_tier`)."""
-        return accepted_by_tier(self.data, self.base_id, self.item_level, mod_ids, min_tier, self.tiers())
+    def accepted(self, mod_ids: frozenset[str], min_tier: int | str | None, *, named: bool = False) -> frozenset[str]:
+        """The mods a tier leaf accepts (`items.accepted_by_tier`): those of `mod_ids` whose natural tier the leaf accepts, and the Elevated
+        version of each (#1225), which joins the leaf's mods also where its selector does not name it (a stat text: the Elevated mod's text
+        often has a line more). A leaf whose `mod:` names its one mod (`named`) is never widened (OR-2)."""
+        widened = mod_ids if named else mod_ids | elevated_versions(self.data, mod_ids)
+        return accepted_by_tier(self.data, self.base_id, self.item_level, widened, min_tier, self.tiers())
 
 
 class _Reader:
@@ -478,6 +483,8 @@ class _Reader:
         if "min_roll" in entry:
             min_roll = self.read_min_roll(entry, f"{path}.min_roll", mod_ids)
         tier_ok = self.tier_ok(entry, mod_ids, stat, min_tier, any_tier, min_roll)
+        if tier_ok is not None:  # the Elevated versions a tier leaf accepts are mods of the leaf (#1225): `status_of` reads `mod_ids` first
+            mod_ids = mod_ids | tier_ok
         return Requirement(family, stat, mod_ids, min_tier, min_roll, not_crafted, tier_ok, any_tier)
 
     def tier_ok(
@@ -496,7 +503,7 @@ class _Reader:
         `min_roll` is a roll with no tier (OR-4), and a stat text that states its value (no `#`) is the guide's wording.
         """
         if min_tier is not None:
-            return self.ladder.accepted(mod_ids, min_tier)
+            return self.ladder.accepted(mod_ids, min_tier, named="mod" in entry)
         if any_tier:
             return None if "mod" in entry else self.ladder.accepted(mod_ids, ANY_TIER)
         if "mod" in entry or min_roll is not None:
@@ -1108,7 +1115,7 @@ class _Reader:
         try:
             # an item carries every implicit of its base, at the low end, but those a listed implicit took (#484, #449, #528)
             held = implicits if base is None else with_base_implicits(self.data, base, implicits)
-            return Item.build(
+            built = Item.build(
                 self.data,
                 base_id=base_id,
                 item_level=item_level,
@@ -1143,6 +1150,17 @@ class _Reader:
                 if index is not None:
                     self.fail(implicit_lines[index], f"start_item.implicits[{index}]", message)
             self.fail(line, "start_item", message)
+        self.check_start_mods(built, mods, mod_lines)
+        return built
+
+    def check_start_mods(self, item: Item, mods: tuple[ExplicitMod, ...], mod_lines: list[int]) -> None:
+        """Refuse a start mod the item cannot hold by the game data (#2256, OR-13), on the mod's own line of the file (`mods` is in the
+        file's order). A mod that comes from one source only is read; its note is said with the plan (`start_mod_notes`)."""
+        written = [entry.mod_id for entry in mods]
+        refused = sorted((written.index(word.mod_id), word.refusal) for word in start_mod_words(self.data, item) if word.refusal is not None)
+        if refused:  # the first in the file's order
+            index, refusal = refused[0]
+            self.fail(mod_lines[index], f"start_item.mods[{index}]", refusal)
 
     def read_rarity(self, start: LineMap, line: int) -> Rarity:
         allowed = [rarity.value for rarity in Rarity]

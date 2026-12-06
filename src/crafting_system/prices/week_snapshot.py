@@ -24,7 +24,8 @@ overview). For each name of the templates, in order:
    better. A scaled stand-in keeps its reading's day (marked as a later day's) and no depth (marked as such), and its `detail`
    holds the reading, the divisor and the sample.
 4. A **hand-set** entry (OR-44, #483: a number the tests' file sets by hand and marks, with its own note) is kept exactly as the
-   template holds it, note included, and named in the notes. So a rebuild that keeps the hand-set start prices of a file passes
+   template holds it, note included, and named in the notes. The templates' Divine Orb readings of other days are kept with it, so a kept
+   price of another day is still brought to the snapshot's scale when the file is read again (`day_scale.py`, #2262). So a rebuild that keeps the hand-set start prices of a file passes
    that file itself as its first template.
 
 A **wanted** name (what a method spends, `spends.py`, #885) that no template holds is read by steps 1 and 2 only: with no template
@@ -153,7 +154,9 @@ def build_snapshot(
             unpriced.append(name)
         else:
             prices[name] = found
-    snapshot, recipe = apply_upgrade_recipe(PriceFile(league, datetime(as_of.year, as_of.month, as_of.day, tzinfo=UTC), divine.chaos, prices), wanted)
+    readings = tuple({(each.league, each.date): each for _, template in reversed(templates) for each in template.divine_readings}.values())  # the first template's wins (#2262)
+    dated = PriceFile(league, datetime(as_of.year, as_of.month, as_of.day, tzinfo=UTC), divine.chaos, prices, divine_readings=readings)
+    snapshot, recipe = apply_upgrade_recipe(dated, wanted)
     notes = [note for name, note in stand_ins.items() if snapshot.prices[name] is prices[name]]  # a stand-in the recipe replaced is one no longer
     notes += [f"{name}: no price, no poe.ninja daily row in {league} {_window(as_of)}" + ("" if back is None else f" nor in {back[0]} {_window(back[2])}") + " and no template holds it" for name in unpriced if name not in snapshot.prices]
     notes += [note.replace(": ", ": vendor recipe, ", 1) for note in recipe]  # a row the rule wrote, or a type it kept as it is
@@ -320,4 +323,4 @@ def _stand_in(
     if _is_day(day):  # a reading with no recorded day has none to give: never the words that stand in for it in the note
         detail = {"league": reading_league, "date": day, **{k: v for k, v in detail.items() if k != "league"}}
     kept = None if entry.provenance is None else Provenance(entry.provenance.kind, entry.provenance.league, entry.provenance.date)
-    return replace(entry, chaos=entry.chaos / ratio, note=note, detail=detail, provenance=kept)
+    return replace(entry, chaos=entry.chaos / ratio, note=note, detail=detail, provenance=kept, scaled=None)  # scaled by its kind, not by the Divine Orb (#2262)

@@ -92,10 +92,11 @@ def _item_words(spec: BuySpec, mods: tuple[Mod, ...]) -> str:
 def buy_mod_text(mod: BuyMod, game_mods: Iterable[Mod]) -> str:
     """The mod a buy spec asks for as the game words it, with `#` for the roll; a minimum is appended."""
     text = _named_text(mod.stat, named_mods(mod, game_mods)) or mod.stat
+    two = "\n" not in text and len(RANGE.findall(text)) == 2  # "Adds (1-3) to (33-34) ...": the trade site filters the average of the two (#2228)
     text = RANGE.sub("#", MARKUP.sub(r"\1", MARKUP_LABEL.sub(r"\1", text))).replace("\n", " / ")
     if mod.minimum is not None:
         shown = shown_minimum(mod, game_mods)
-        text += f" (at least {(shown if shown is not None else mod.minimum):g})"
+        text += f" ({'average ' if two else ''}at least {(shown if shown is not None else mod.minimum):g})"
     return text
 
 

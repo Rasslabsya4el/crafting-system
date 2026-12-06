@@ -44,7 +44,7 @@ from . import _limits
 from ._envelope import ACCEPT_BOUND, BoundError, Net, NoPolicy, Refused, Search, Standing, figure_error, reaches, resident_mb, solve_info_records
 from ._limits import Limit, claim
 from ._offer_floor import OTHER, OUTSIDE
-from ._offers import RESTART, BuyStartItem, PricedOffer
+from ._offers import RESTART, BuyStartItem, PricedOffer, WipeToStart, restarts_at
 from ._packed import PackedResult, Walked, solve_walked
 from ._pattern_bound import PatternBound, lowering, pack_pattern_model, pattern_lower_bound, pattern_offers
 from ._prune import corrupting_offer_pruned
@@ -112,6 +112,8 @@ class CraftingProblem:
         self.expected = _expected(model, values)  # the lowered value of each pushed kernel of the model, in expectation
         self._lowest: tuple | None = None  # the last key `lowest` read, with what it read it under, and its answer
         self.restart = next((p for p, priced in enumerate(self.offers) if isinstance(priced.offer.action, BuyStartItem)), None)
+        # a re-buy is legal at every state but the start; the wipe of a given start only where one Orb of Scouring gives it back (#1691)
+        self.restart_everywhere = self.restart is None or not isinstance(self.offers[self.restart].offer.action, WipeToStart)
         self.start_lower = float(values[0])  # key 0 is the start's
         self.keys_missing = 0
         self.bound_error = float(bound.error_bound)  # what the values below are lowered by: the search's consistency guard allows for it above 1e-6 (#867)
@@ -148,10 +150,15 @@ class CraftingProblem:
         k = self._key(state)
         found = {} if k is None else self.lowest(k, self.closed_expected, finite=True)
         ranked = sorted((q, position) for position, q in found.items())
-        if self.restart is not None and state != self.start and self.restart not in found:
+        if self.restart is not None and self.restart not in found and self.restarts_at(state):
             ranked.append((self.offers[self.restart].cost + self.closed_start, self.restart))
             ranked.sort()
         return [position for _, position in ranked]
+
+    def restarts_at(self, state: CompressedState) -> bool:
+        """Whether the restart can be used at `state` (`_offers.restarts_at`): a re-buy at every state but the start, a wipe where one Orb of
+        Scouring gives the start back (#1691). The search puts the restart at a tip only where this holds."""
+        return self.restart is not None and restarts_at(self.ab, self.offers[self.restart].offer.action, state, self.start)
 
     def lowest(self, k: int, expected: np.ndarray, finite: bool = False) -> dict[int, float]:
         """Offer position -> the least backup of key number `k`'s abstract actions for that offer (its cost plus the `expected` value of its
@@ -188,7 +195,7 @@ class CraftingProblem:
         return k
 
     def _klass(self, state: CompressedState) -> int:
-        return OTHER if self.floors is None else self.floors.klass(state.flags, state.fractured, state.status, state.imprints)
+        return OTHER if self.floors is None else self.floors.klass(state.flags, state.fractured, state.status, state.imprints, state.slots)
 
     def lower(self, state: CompressedState) -> float:
         k = self._key(state)
@@ -241,6 +248,8 @@ class CraftingProblem:
             restart = isinstance(action, BuyStartItem)
             if priced.label == RESTART and state == self.start:
                 continue
+            if restart and not restarts_at(self.ab, action, state, self.start):
+                continue  # a wipe one Orb of Scouring cannot make here (`WipeToStart`, #1691)
             if k is not None and k == self.ruined and not restart:
                 continue  # a ruined key: every other offer leads to the restart all the same, at a cost (its value is the restart's backup)
             if self.prune_corrupting and corrupting_offer_pruned(self.ab, priced, state):
@@ -521,6 +530,8 @@ class EnvelopeInfo:
     bound_pieces: int = 0  # a run counted in states (#1101): the pieces of work the bound's build did (`_pattern_bound.PatternBound.pieces`)
     bound_share: int | None = None  # and the pieces it was given; None for a build on the clock
     reached: int = 0  # actions built walking toward the goal because the first plan's chain reached none (`Search._reach`, #1142)
+    memory_kept: tuple[float, float] | None = None  # `SearchStats.memory_kept` (#2243): the net stopped the search to keep room for the stop's pricing
+    held_why: str | None = None  # `SearchStats.held_why`: why the plan shown is an earlier one (`held`)
     offered: int = 0  # the actions offered over every round (#1576: "N of the M actions open to this craft"); 0 for one search, whose plan's offers are all of them
 
 
@@ -661,7 +672,7 @@ def _envelope_run(
         problem.keys_missing, incumbent is not None, stats.first_upper, bound.model.stats.keys, bound.build_seconds + bound.solve_seconds,
         time.perf_counter() - began, stats.peak_mb, bound.stopped, expanded, len(bound.positions), stats.tightened,
         result.within, result.restarts, stats.seeded, stats.upper_refused, stats.upper_seconds, result.held, float(packed.solution.error_bound),
-        None if result.exact else result.upper, bound.rounds, (), bound.pieces, bound.share, stats.reached,
+        None if result.exact else result.upper, bound.rounds, (), bound.pieces, bound.share, stats.reached, memory_kept=stats.memory_kept, held_why=stats.held_why,
     )  # fmt: skip
     return packed
 
@@ -749,13 +760,20 @@ def envelope_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:
             _limits.SOLVE,
             "The search was stopped",
             f"{info.stopped}, after {info.rounds:,} rounds and {info.expanded:,} states looked at"
-            + ("; the plan restarts from the start item wherever the search had not looked" if info.restarts else "")
-            + ("; the cost of the last plan it had could not be worked out to a certified figure, so the plan shown is the one before it" if info.held else ""),
+            + ("; the plan restarts from the start item wherever the search had not looked and the restart can be used" if info.restarts else "")
+            + (f"; {HELD_WHY.get(info.held_why, HELD_WHY['certified'])}, so the plan shown is the one before it" if info.held else ""),
             f"The plan is not shown to be the best: it costs {info.upper:,.2f} Chaos on average after the start item, the average of the plan shown itself. "
             + mean_error_text(info)
             + certificate_text(info),
         ),
     )
+
+
+HELD_WHY = {  # why the plan shown is an earlier one than the plan the search held at its stop (`EnvelopeInfo.held_why`)
+    "certified": "the cost of the last plan it had could not be worked out to a certified figure",
+    "time": "the cost of the last plan it had could not be worked out within the time limit",
+    "memory": "working out the cost of the last plan it had would have passed the memory limit",
+}
 
 
 def reached_limits(info: EnvelopeInfo) -> tuple[Limit, ...]:

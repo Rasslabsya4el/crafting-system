@@ -84,7 +84,7 @@ def test_a_result_of_several_kinds_draws_a_captioned_card_per_kind(toy_plan):
     for row in section.rows:
         for at, outcome in enumerate(row.outcomes, 1):
             if outcome.looks:
-                assert f"Result {at}, kind 1 of {len(outcome.looks)} (" in html
+                assert f"Result of row {at}, kind 1 of {len(outcome.looks)} (" in html
                 assert "kinds of item, each its card below" in html
 
 
@@ -141,7 +141,7 @@ def test_the_legend_lists_every_tag_any_step_tells_apart_with_its_mods_by_side(m
     def step(*kinds):
         return SimpleNamespace(states=(SimpleNamespace(slots=tuple(SimpleNamespace(kind=kind) for kind in kinds)),))
 
-    view = SimpleNamespace(data=SimpleNamespace(mods=mods), start_item=None, flow=SimpleNamespace(steps=(step("~1"), step("~3@attack"), step("~4@caster"))))
+    view = SimpleNamespace(data=SimpleNamespace(mods=mods), start_item=None, flow=SimpleNamespace(steps=(step("~1"), step("~3@attack"), step("~4@caster"))), imprint_lines=lambda: [])  # no imprint on this plan (#2073: the legend's imprint line comes first)
     lines = _View.tagged_mods(view)
     assert lines == [
         "attack mods on this base (the ones a 'Cannot roll Attack Modifiers' craft blocks): prefixes: Adds # to # Fire Damage to Attacks; suffixes: #% increased Attack Speed",
@@ -235,8 +235,20 @@ def test_an_unveil_only_mod_says_only_the_unveil_gives_it_and_elsewhere_that_the
     view.ab = SimpleNamespace(goal=SimpleNamespace(leaves=(SimpleNamespace(mod_ids=("MSOnslaught",)), SimpleNamespace(mod_ids=("Life",)))))
     view._unveiled_leaves = lambda: _View._unveiled_leaves(view)
     view.leaf_text = lambda i: "(25-30)% increased Movement Speed / Onslaught · T1"
-    holding = SimpleNamespace(edges=(SimpleNamespace(states=(SimpleNamespace(status=(Status.PASSING, Status.ABSENT)),)),))
-    lacking = SimpleNamespace(edges=(SimpleNamespace(states=(SimpleNamespace(status=(Status.ABSENT, Status.PASSING)),)),))
+    has, lacks = SimpleNamespace(status=(Status.PASSING, Status.ABSENT)), SimpleNamespace(status=(Status.ABSENT, Status.PASSING))
+    holding = SimpleNamespace(states=(lacks, has), edges=(SimpleNamespace(states=(has,)),))  # some items come without it
+    lacking = SimpleNamespace(states=(lacks,), edges=(SimpleNamespace(states=(lacks,)),))
+    view.plan.start = lacks
     assert "only this Unveil does" in _View.unveiled_note(view, unveil, holding)
     assert "already had it from the Unveil (step 9)" in _View.unveiled_note(view, annul, holding)  # R24 step 6
     assert _View.unveiled_note(view, annul, lacking) is None
+    # #2210: where it came from as the plan has it, and nothing where the step neither adds nor removes it
+    kept = SimpleNamespace(states=(has,), edges=(SimpleNamespace(states=(has,)),))
+    assert _View.unveiled_note(view, annul, kept) is None  # every item comes and leaves holding it
+    view.plan.start = has
+    assert "already had it from the Unveil (step 9) or the item the route starts from" in _View.unveiled_note(view, annul, holding)
+    view.flow = SimpleNamespace(steps=())  # no Unveil step
+    said = _View.unveiled_note(view, annul, holding)
+    assert said.endswith("already had it from the item the route starts from: no step of this plan adds it") and "Unveil" not in said
+    view.plan.start = lacks
+    assert _View.unveiled_note(view, annul, holding) is None  # no Unveil and a start without it: no source to name
