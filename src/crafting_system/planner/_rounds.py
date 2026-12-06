@@ -85,7 +85,12 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
   way (#1500): it proved nothing, so the answer counts it closed only once that last round, which holds its offers with every other, closes.
   Before, it joined no later round and kept the last round from ever being due, so no round held every offer: R12's Harvest likelihood
   round stopped at its share and its 9,297 offers were never searched together, though the missing mods' table of that last round reaches the
-  plan's own cost (39.93 c after the 1 c start) at once.
+  plan's own cost (39.93 c after the 1 c start) at once. So is a round its share stopped after it lowered the plan in hand (#2336), the
+  round that made the first plan apart (it is the base, #1135): before, it joined neither, no later round held its offers though the plan in
+  hand was made of them, and the last round was never due. A later round then ended at once, beaten by a plan it could not hold, and said it
+  held the methods of the rounds before it: on a control craft the Exalted Orb's round stopped at a plan of 1.097 X, the Orb of Annulment's
+  round (the base and Annulment, no Exalted Orb) ended at once at that figure, and the plan of both orbs, X, was in no round. A round set
+  aside says it held the methods carried from the rounds before it, not those of a round set aside.
 * **A stopped round read against the final plan** (#1559). A round set aside after its share stopped it was cut against the plan in hand when
   it ran, and a plan found after it can cost less than its lower figure: R09's Augmentation round stopped at 198.73 c against 209.71 c in hand,
   and the run ended at 113.87 c. Once the rounds end, such a round whose stated lower figure reaches the final plan's certified upper figure, by
@@ -702,9 +707,17 @@ def widen(
         if k == closing:
             closing_place = place
         # (the closing round, its share cut with reruns behind it, is set aside as any round its share stopped; one that closed is the proof)
-        if held and not improved and status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED) and (ahead > 1 or (k == closing and status == STOPPED and rest > 1)):
+        # (#2336) a round its share stopped after it lowered a plan in hand (not the first plan: that round is the base, #1135) proved nothing
+        # either, and is set aside the same way, so the last round that holds every offer is due (`_all_ended`) and holds its offers again
+        lowered_then_stopped = not first and improved and status == STOPPED
+        if ((held and not improved and status in (CLOSED, WITHIN, BEATEN, NONE, STOPPED)) or lowered_then_stopped) and (
+            ahead > 1 or (k == closing and status == STOPPED and rest > 1)
+        ):
             # proved unable to beat the plan in hand (beaten, closed with no cheaper plan, or closed with no plan at all), or stopped by its share
-            # without lowering it (#1500: nothing proved, so the last round must hold it again): its group is not carried
+            # without lowering it (#1500: nothing proved, so the last round must hold it again), or stopped after lowering it (#2336: before, it
+            # was neither set aside nor in the base, so no later round held its offers, though the plan in hand was made of them, and the last
+            # round was never due; a later round then ended at once, beaten by that plan it could not hold, and said it held the methods of the
+            # rounds before it: the control craft of #2336 kept 1.097 X where the Exalted Orb with the Orb of Annulment costs X): its group is not carried
             # into the rounds after it (#1080, #1091, #1097). Its proof covers its offers with the base only, not with a later group's, so the
             # answer no longer counts it as closed (`RoundRecord.closed`) and names it with its lower figure. Carrying it kept R05's 1,192 fossil
             # sets (their round closed at the plan in hand's cost) in every later round and in the plan's offers, and the solve after the net
@@ -1010,7 +1023,8 @@ def round_line(n: int, record: RoundRecord) -> str:
     line = _round_line(n, record)
     if record.rerun is not None:  # (#2298) it held the offers of the round it ran again, and no round came after it
         return line + f" (with the methods round {record.rerun + 1} held)"
-    return line if record.carried else line + " (with the methods of the rounds before it; the rounds after it did not hold them)"
+    # (a round set aside before it is not among those methods: no round after it held them, #2336)
+    return line if record.carried else line + " (with the methods carried from the rounds before it, not those of a round set aside; the rounds after it did not hold them)"
 
 
 def _round_line(n: int, record: RoundRecord) -> str:

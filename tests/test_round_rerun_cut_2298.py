@@ -142,14 +142,17 @@ def test_a_round_the_memory_net_stopped_is_not_run_again(words):
 
 
 def test_a_round_stopped_after_lowering_the_plan_runs_again():
-    # #2141's second finding: a round its share stopped after it lowered the plan joins no base and is not set aside; its group is in no later
-    # round. It runs again once the queue ends
+    # #2141's second finding: a round its share stopped after it lowered the plan joins no base; its group is in no later round. Since #2336
+    # it is set aside, so the closing round holds it again with every offer; that round's share stops it here too, and the round runs again
+    # once the queue ends
     seen = []
 
     def search(chosen, call):
         seen.append(chosen)
         if chosen == (0,):
             return _plan(10.0)
+        if chosen == (0, 1, 2):
+            raise _rounds.Stopped("the search stopped at the time limit of 150 s", 2.0)
         if chosen == (0, 1):
             return SimpleNamespace(search=SimpleNamespace(lower=2.0, touched=None), mean_remaining=8.0 if seen.count((0, 1)) == 1 else 5.0, cut=True)
         raise _rounds.Beaten(call.upper)
@@ -160,7 +163,7 @@ def test_a_round_stopped_after_lowering_the_plan_runs_again():
         ended=lambda plan: (_rounds.STOPPED, "the search stopped at the time limit of 150 s") if getattr(plan, "cut", False) else (_rounds.CLOSED, ""),
         left=lambda: LEFT, clock_now=lambda: 0.0,
     )  # fmt: skip
-    assert seen == [(0,), (0, 1), (0, 2), (0, 1)] and widened.plan.mean_remaining == 5.0
+    assert seen == [(0,), (0, 1), (0, 2), (0, 1, 2), (0, 1), (0, 1, 2)] and widened.plan.mean_remaining == 5.0
 
 
 def test_the_reruns_go_fewest_offers_first_and_share_the_time_left():
