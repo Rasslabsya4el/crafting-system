@@ -6,9 +6,11 @@ offer on every state, and on a route whose plan takes seconds it can meet the ne
 
 * **The growth first** (`_growth`, #1414; research note 2026-11-22-rounds-design-2, section 4). Before the groups below, the rounds grow from
   the plan in hand: a seed of the offers of least cost over chance on each wanted mod, then, with a plan in hand, each round holds that plan's
-  support, the run's named offers and the offers the plan's dearest step names by role (`_growth.Grower`), never the union of the rounds
-  before it. A growth round has half the time left (`GROWTH_SHARES`: it, and everything after it), its build the whole of that share once a
-  plan is in hand; one that does not finish within it ends the growth and says so, its plan kept only when cheaper. Each growth round's proof
+  support, the run's named offers and one piece of the roles the plan's dearest step names (`_growth.Grower`, #2259), never the union of
+  the rounds before it. A growth round has half the time left (`GROWTH_SHARES`: it, and everything after it), its build the whole of that
+  share once a plan is in hand; one that does not finish within it ends the growth once the other pieces of its step were tried, and says
+  so, its plan kept only when cheaper. A round that began with no plan and ends with one, on a bound whose build did not complete (the seed,
+  or a round reading the start item's roles), read no plan's step and ends nothing: the growth reads its plan. Each growth round's proof
   covers its own offers only (`RoundRecord.growth`), so the claim over every method rests on the rounds below alone (`all_closed`), which then
   begin with the growth's plan in hand and its support as their base (each group less the offers the base holds).
 * **Groups.** An offer adds to the model the features beyond the target's own that a model of that offer alone has (`Abstraction.features`).
@@ -345,6 +347,7 @@ class Share:
     def __init__(self, left: float, rounds: int, began: float, clock_now: Callable[[], float], unit: str = "seconds", gap: float = 0.0) -> None:
         self.share, self.began, self.clock_now, self.gap = left / max(rounds, 1), began, clock_now, max(gap, 0.0)
         self.upper: float | None = None  # the cheapest plan its search held when it last asked
+        self.quiet = False  # at the last ask its search held a plan that had not fallen by more than the gap: only the share kept it going
         whole = "the time" if unit == "seconds" else f"the {unit}"  # `StatesMeter`: the run's net is in states, and so is the share
         fell = "made no cheaper plan" if self.gap == 0.0 else f"lowered its plan by no more than the run's gap of {self.gap:.2%}"
         self.said = (
@@ -358,7 +361,16 @@ class Share:
         fell = upper is not None and (self.upper is None or upper < self.upper * (1.0 - self.gap))  # by more than the gap: still falling
         if upper is not None and (self.upper is None or upper < self.upper):
             self.upper = upper
-        return self.said if upper is not None and not fell and self.clock_now() - self.began >= self.share else None
+        self.quiet = upper is not None and not fell
+        return self.said if self.quiet and self.clock_now() - self.began >= self.share else None
+
+    def inside(self) -> str | None:
+        """The same rule asked inside a search round's walk, between two standings (`_envelope.Search`, #2259): the round gives way there once
+        its share is used, when at the standing before the walk its plan in hand had not fallen by more than the gap. A walk of millions of
+        tips could otherwise keep the round going for all the time left: with every method on, a round that began with no plan walked from
+        898 s, its share, to 1,747 s of an 1,800 s run, and no later round had time. A plan still falling at that standing (the first plan
+        included) is not cut inside the walk; it is read again at the next standing, as before."""
+        return self.said if self.quiet and self.clock_now() - self.began >= self.share else None
 
 
 class StatesMeter:
@@ -545,6 +557,7 @@ def widen(
             call = RoundCall(searches, best_upper, best is None, asked, None if meter is None else meter.net(searches), held, best is not None and not held,
                              blind=GROWTH_SHARES if best is None else None, floor=least)  # fmt: skip
             share = give_way.share if give_way is not None else (share_of(time_left, searches, least) if best is not None else None)
+            blind = best is None  # the round began with no plan in hand
             plan, status, reason, lower, upper, within, touched, failed, shown = attempt(chosen, call, give_way)
             over = overran(share, began)
             error, proof = error or failed, proof or shown
@@ -559,11 +572,16 @@ def widen(
             # a round whose bound's build did not complete in its share, or that a net stopped before any plan, ends the growth (#1414, OR-12,
             # OR-40): the sets the plan names are past what its share builds, and no size of set says so beforehand. Its plan is kept when
             # cheaper, and the rounds of the remaining groups have the time left. A round whose build completed and whose search its share cut
-            # has a plan read on a whole bound: the growth goes on from it
-            ends = status not in (CLOSED, WITHIN, BEATEN, NONE, REFUSED) and not built
+            # has a plan read on a whole bound: the growth goes on from it. A round that began with no plan in hand and ended with one on a bound
+            # not complete ends nothing either (#2259): the seed, or a round reading the start item's roles, read no plan's step, so no step's
+            # sets are past its share; its plan is read like any plan in
+            # hand, from its dearest step's first piece. Ended so, a veiled seed whose build a loaded machine did not complete in its quarter
+            # left the run at its plan of 1,934.84 c where the next round's first piece gives 1,262.33 c
+            ends = status not in (CLOSED, WITHIN, BEATEN, NONE, REFUSED) and not built and not (blind and plan is not None)
             if ends:
                 # a lock group that did not finish ends nothing: the growth reads on, with the next lock group or the later group (`_growth.Grower.stop`, #1420)
-                what = "the growth reads on with the next lock group or the later group" if getattr(grow, "lock_round", False) else "the growth of the methods ended here"
+                what = "the growth reads on with the next lock group or the later group" if getattr(grow, "lock_round", False) else "the growth of the methods ended here" + (
+                    ", once the other pieces of the same step's roles are tried" if getattr(grow, "step", None) is not None else "")  # (#2259)
                 reason += ("; " if reason else "") + f"{what}: this round did not finish within its share" + (
                     " (its bound's build did not complete)" if plan is not None else "")
             known = None if meter is None else meter.ended(touched)
