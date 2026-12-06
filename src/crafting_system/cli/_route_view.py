@@ -1863,11 +1863,15 @@ class _View:
         named = 0  # the rows the picks read as so far
         while len({state_to[state] for state in left}) > 1:
             best = None
-            holding: dict[tuple[str, str], list] = {}  # each unwanted mod -> the items left that hold it, in the order of `left`
+            holding: dict[tuple[str, str], set] = {}  # each unwanted mod -> the items left that hold it
             for state in left:
                 for feature in held[state]:
-                    holding.setdefault(feature, []).append(state)
+                    holding.setdefault(feature, set()).add(state)
             features = sorted(holding)
+            everyone = set(left)
+            # each companion -> the items left that hold it, made once when first asked, so that a pick is an intersection of two sets, not
+            # a check of every holder of every mod beside every other mod (#2328: the pairs of unwanted mods read their holders for each pair)
+            having: dict[tuple | None, set] = {None: everyone}
             levels = [  # one mod alone first, then a count alone, then with a count, a wanted mod held, another unwanted mod held
                 [(None, feature) for feature in features],
                 [(("count", side, n), None) for side, n in counted],
@@ -1881,12 +1885,15 @@ class _View:
                 unions: dict[tuple, tuple[set, list]] = {}
                 for leaf, feature in level:
                     # only the items that hold the mod are read for it, not every item left for every mod (#2226)
-                    takers = [
-                        state for state in (left if feature is None else holding[feature])
-                        if self._companion_holds(leaf, state, held, wanted, counts)
-                    ]
+                    companions = having.get(leaf)
+                    if companions is None:
+                        companions = having[leaf] = (
+                            holding.get(leaf[1:], set()) if leaf[0] == "mod"
+                            else {state for state in left if self._companion_holds(leaf, state, held, wanted, counts)}
+                        )  # fmt: skip
+                    takers = (everyone if feature is None else holding[feature]) & companions
                     places = {state_to[state] for state in takers}
-                    if not takers or len(places) != 1 or len(takers) == len(left):
+                    if not takers or len(places) != 1 or len(takers) == len(everyone):
                         continue
                     key = (leaf, None if feature is None else feature[0], next(iter(places)))
                     kinds, taken = unions.setdefault(key, (set(), set()))
@@ -2387,6 +2394,14 @@ class _View:
         that no slot of the card names: under the card, as on the goal card (#1657; R06's finished belt read "any mod" where it holds one of
         Life, Armour or a resistance). A group whose members sit on one side is said in that side's slots instead, as the target card says it
         (`with_group_slots`, #1787); a group whose members sit on both sides has no slot of its own to say it in."""
+        key = (tuple(states), self.reader._scope)  # one card of the same items in the same step for the page (#2328)
+        cards = self.__dict__.setdefault("_cards", {})
+        if key not in cards:
+            cards[key] = self._card(states)
+        return cards[key]
+
+    def _card(self, states: list) -> ItemCard:
+        """`card`, drawn."""
         card = card_of_states(self.ab, states, self.reader)
         groups = sorted(self._groups(), key=lambda group: group[1][0])  # in the target's order, as `card_of_target` lists them (checker)
         if not groups or not states:
