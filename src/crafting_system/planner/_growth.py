@@ -28,6 +28,12 @@ named here. Every choice is read from what the offers declare (`_offer_kinds._ki
   holds it is the one offer that brings it: with every method on, the 32 rounds before its own could make no plan and the run's time ended
   before it (no plan in 600 s from a Normal start); in the seed, a first plan at 270 s and 278.21 c by 567 s. It ranks nothing and cuts nothing
   (OR-12): it only says the offer is searched in the first round, where the plan can be made.
+  For such a mod the seed also holds every offer the table reads as TERMINAL at some shape the offers reach whose exact outcomes at that
+  shape's item hold a passing mod of it (`terminal_makers`, #2287), with what it needs: an offer that reads the item's state (an influenced
+  Exalted Orb reads the influence) gets no chance from the table, so no role ranks it, and its group, which adds the most to the model,
+  came last. On a belt with no influence that asks one mod of an influence, only that influence's Exalted Orb makes it (the beast that adds
+  an influence's mod and the plain Exalted Orb draw from the belt's own pool): with every method on, 30 rounds before its own made no plan
+  and the run's 600 s ended before it; in the seed, a first plan at 64 s. The seed's words name such an offer.
 * **The diagnosis of a plan in hand** (`Grower.next`). Its steps are its actions by their cost share (expected uses times price, read on the
   plan's lumped chain, `step_shares`); the dearest step `D` not diagnosed yet is read at the states where it acts: `W`, the wanted mods not
   passing there that some outcome of `D` makes pass (what `D` waits for), and `K`, the wanted mods passing there that some outcome of `D` loses
@@ -176,7 +182,7 @@ from crafting_system.items import ExplicitMod, Item, Metamod, Rarity, Side
 from crafting_system.solver import linear_solve
 
 from ._awakener import donor_abstraction
-from ._offer_kinds import ADD, CRAFT, FINISHING, REFUSED, REROLL, RESTART_KIND, _kind_of, finishes
+from ._offer_kinds import ADD, CRAFT, FINISHING, REFUSED, REROLL, RESTART_KIND, TERMINAL, _kind_of, finishes
 from ._offers import BuyStartItem, PricedOffer, reached_by, takes_inputs
 
 GROWS = True  # every run grows its rounds from the plan in hand; the tests of the widening rounds' own mechanism set it off (`_plan.rounds_grower`)
@@ -250,6 +256,7 @@ class OfferTable:
     _reset: dict[frozenset[int], frozenset[int]] | None = None  # `reset_closure`, read once for each set of offers held back
     _fills: dict | None = None  # `_filled`, read once per item
     _brought: frozenset[int] | None = None  # `brought`, read once
+    makers: frozenset[int] = frozenset()  # the terminal offers `brought` seeds because they alone make a wanted mod (`terminal_makers`, #2287)
     ask: Callable[[], None] | None = None  # the run's net, asked while a table is read (`growth_table`: the planner's checkpoint)
 
     def __init__(self, data: GameData, abstraction: Abstraction, start: CompressedState, item: Item, priced: Sequence[PricedOffer],
@@ -485,8 +492,9 @@ class OfferTable:
 
     def brought(self) -> set[int]:
         """The offers that name in what one use consumes a wanted mod not passing at the start that no offer of the table makes (no offer has a
-        finite cost over chance on it at any shape the offers reach): every such offer, whatever its price (module text, the seed; #2208). A
-        mod some offer of the table makes brings none: the roles rank its makers. Read on the passing mods of the wanted mod (its tiers), once
+        finite cost over chance on it at any shape the offers reach): every such offer, whatever its price (module text, the seed; #2208), and
+        the offers read as terminal that make such a mod in one use (`terminal_makers`, #2287). A mod some offer of the table makes brings
+        none: the roles rank its makers. Read on the passing mods of the wanted mod (its tiers), once
         (`growth_table` reads it where the run's net is asked, so its donors' tables are read under the net as the table is)."""
         if self._brought is not None:
             return set(self._brought)
@@ -499,8 +507,37 @@ class OfferTable:
             for entry in self.entries:
                 if entry.brings & wanted and entry.position not in found:
                     found |= {entry.position, *self.donor_seed(entry.position)}
+            makers = self.terminal_makers(leaf, wanted) - found  # (a bringer is often terminal too: an Awakener's Orb; it is in already)
+            self.makers |= makers
+            found |= makers
         self._brought = frozenset(found)
         return found
+
+    def terminal_makers(self, leaf: int, wanted) -> frozenset[int]:
+        """The offers that make `leaf` (passing on `wanted`, its passing mods) in one use though the table reads them as no kind it ranks (module
+        text, the seed; #2287): every offer read as TERMINAL at some shape the offers reach (it reads the item's state, an influenced Exalted Orb
+        reads its influence, so `_read_shape` gives it no chance) whose exact outcomes at that shape's item hold a passing mod of the leaf
+        (`ActionOutcomes.chance_all`), else whose exact results there make the leaf PASSING (`_chance_at_item`, the reading of #1888).
+        Whatever its price; `closure` adds what it needs. Read only for a wanted mod no offer of the table makes (`brought`)."""
+        if not hasattr(self, "abstraction"):  # a table read with no model (a hand-made one): no outcome to read
+            return frozenset()
+        found: set[int] = set()
+        for entry in self.entries:
+            for shape, kind in entry.kinds.items():
+                if kind != TERMINAL or shape not in self.views:
+                    continue
+                if self.ask is not None:
+                    self.ask()
+                action, view = self.actions[entry.position], self.views[shape]
+                try:  # the exact chance that the finished item holds a passing mod of the leaf
+                    chance_all = getattr(action.outcomes(self.data, view), "chance_all", None)
+                    makes = chance_all is not None and any(chance_all((mod_id,)) > 0 for mod_id in sorted(wanted))
+                except (NotApplicableError, OutOfScopeError, ValueError):
+                    makes = False
+                if makes or self._chance_at_item(self.abstraction, action, view).get(leaf, 0) > 0:
+                    found.add(entry.position)
+                    break
+        return frozenset(found)
 
     def donor_seed(self, position: int) -> set[int]:
         """What a bringer needs (module text, the seed): the seed of the table of each item one use consumes, read on that item's own search
@@ -1017,7 +1054,10 @@ class Grower:
         chosen = self.table.closure(self.table.seed() | self.asked)
         if not chosen:
             return None
-        return tuple(sorted(chosen)), "the seed: the cheapest methods for each wanted mod, by cost over chance"
+        words = "the seed: the cheapest methods for each wanted mod, by cost over chance"
+        if makers := sorted(self.table.entries[i].label for i in self.table.makers & chosen):  # (#2287, module text)
+            words += f"; and the methods that alone make a wanted mod no method is ranked on: {', '.join(makers)}"
+        return tuple(sorted(chosen)), words
 
     def support(self, plan) -> frozenset[int]:
         if plan is None:
