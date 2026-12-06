@@ -312,3 +312,56 @@ def test_a_closing_round_that_lowers_the_plan_and_is_cut_runs_again_and_its_clos
     assert seen == [(0,), (0, 1), (0, 2), (0, 3), every, (0, 1), every] and calls[4].searches == 2
     assert widened.plan.mean_remaining == 8.0 and widened.records[4].status == _rounds.STOPPED and widened.records[4].carried
     assert calls[6].upper == 8.0 and _rounds.all_closed(widened.records)
+
+
+# A rerun starts only when its share is at least what its round had at its cut (audit 194 order 5: shares of 6 to 61 s against rounds cut at
+# more than that; the one rerun that ever lowered a plan had 374 s for a round cut at 117 s)
+
+
+def test_worth_rerunning_drops_what_its_share_would_cut_sooner_and_gives_its_time_to_the_others():
+    # 660 s over three (the closing round's share with two reruns): 220 s, under g1's 300 s at its cut; g1 drops, and 660 s over two is 330 s
+    assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 660.0, closing=True) == [2]
+    assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 660.0) == [2, 1]  # 330 s each, without the closing round
+    assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], 50.0) == [2] and _rounds.worth_rerunning([2, 1], [20.0, 300.0], 30.0) == []
+    assert _rounds.worth_rerunning([2, 1], [20.0, 300.0], None) == []
+
+
+def test_a_rerun_whose_share_is_less_than_its_round_had_at_its_cut_does_not_start():
+    # 1,000 s. base 10 s (plan 10), g1 (2 offers) cut at 300 s, g2 (1 offer) cut at 20 s, g3 beaten in 10 s: 660 s left at the queue's end.
+    # Shared three ways (the closing round, g1, g2) each would get 220 s, under g1's 300 s: g1 drops, and the closing round has 330 s (two
+    # shares). Cut there, it leaves 330 s: g2 runs again (330 s is its share, it needs 20) and lowers the plan to 6; then g1 would get 310 s
+    # over itself and the closing round, 155 s, and the closing round itself 310 s, under its 330 s: neither starts
+    now, seen, calls, tries = [0.0], [], [], {}
+    groups = (_rounds.Group((0,), ("base",), frozenset()), _rounds.Group((1, 2), ("g1",), frozenset()), _rounds.Group((3,), ("g2",), frozenset()),
+              _rounds.Group((4,), ("g3",), frozenset()))  # fmt: skip
+    every = (0, 1, 2, 3, 4)
+
+    def search(chosen, call):
+        seen.append(chosen)
+        calls.append(call)
+        tries[chosen] = tries.get(chosen, 0) + 1
+        if chosen == (0,):
+            now[0] += 10.0
+            return _plan(10.0)
+        if chosen == (0, 4):
+            now[0] += 10.0
+            raise _rounds.Beaten(call.upper)
+        if chosen == every:
+            now[0] += 330.0
+            raise _rounds.Stopped("the search stopped at the time limit of 330 s", 3.0)
+        if tries[chosen] == 1:
+            now[0] += 300.0 if chosen == (0, 1, 2) else 20.0
+            raise _rounds.Stopped("the search stopped at the time limit", 4.0)
+        now[0] += 20.0
+        return _plan(6.0)
+
+    widened = _rounds.widen(
+        groups, tuple(range(5)), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
+        ended=lambda plan: (_rounds.CLOSED, ""), left=lambda: 1000.0 - now[0], clock_now=lambda: now[0],
+    )  # fmt: skip
+    assert seen == [(0,), (0, 1, 2), (0, 3), (0, 4), every, (0, 3)]
+    assert calls[4].searches == 2 and calls[5].searches == 1  # the closing round's two shares; g2 alone starts
+    assert widened.plan.mean_remaining == 6.0 and now[0] == 690.0
+    for place in (1, 4):  # g1 and the closing round: not run again, and their records say so
+        assert "not run again in the time left: its share there would have been less than it had at its cut" in widened.records[place].reason
+    assert len(widened.records) == 6 and not _rounds.all_closed(widened.records)
