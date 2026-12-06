@@ -150,6 +150,23 @@ def test_integer_weights_stop_at_the_net_and_make_nothing(every_piece_asks):
     assert len(asked) == 2  # stopped at the question that said so, inside the scaling
 
 
+def test_integer_weights_count_their_pieces_by_the_size_of_the_integers(monkeypatch):
+    # a weight as large as the common denominator is many pieces of work: the questions come by kilobytes made, not by outcomes (checker)
+    monkeypatch.setattr(budget_module, "ASK_EVERY", 4)
+    monkeypatch.setattr(budget_module, "ASK_SECONDS", 0.0)
+    primes = [1_000_003, 1_000_033, 1_000_037, 1_000_039]
+    big = {i: Fraction(1, p**700) for i, p in enumerate(primes)}  # coprime denominators: the common one has about 56,000 bits
+    big[len(primes)] = 1 - sum(big.values())
+    asked = []
+    with budget_module.asking(lambda: asked.append(1)):
+        integer_weights(big)
+    small = []
+    with budget_module.asking(lambda: small.append(1)):
+        integer_weights({i: Fraction(1, 5) for i in range(5)})
+    assert len(small) == 2  # 10 pieces, a question every 4
+    assert len(asked) >= 4 * len(small)  # the same count of outcomes, several times the questions
+
+
 def test_integer_weights_under_a_count_ask_nothing(every_piece_asks):
     # a run counted in states keeps its stop points on every machine: the weights count no state and ask no net
     with budget_module.counting(0):
