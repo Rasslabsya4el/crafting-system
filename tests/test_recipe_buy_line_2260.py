@@ -27,7 +27,6 @@ from crafting_system.cli._route_player import PlayerTop
 from crafting_system.cli._route_recipe import RecipeView, with_start_row
 from crafting_system.cli._route_view import Field, Line
 from crafting_system.planner import ShortRecipe, recipe_beside
-from crafting_system.planner import recipe_beside
 from crafting_system.targets import load_target
 from cli_support import LIFEFORCE, R12
 from crafting_system.prices import load_price_file, write_price_file
