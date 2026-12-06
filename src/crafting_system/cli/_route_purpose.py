@@ -221,6 +221,16 @@ def _effect_sums(view, step, kind: str, held) -> tuple[dict[str, list[list[float
     return sums, whole
 
 
+def _held(view, step, kind: str, weights) -> list:
+    """The items of `step` that hold the crafted mod `kind`, with their weights: read once for the page, since each step row that crafts
+    `kind` asks `effects` again, which reads every step (#2282, checker)."""
+    cache = view.__dict__.setdefault("_effect_held", {})
+    key = (step.number, kind)
+    if key not in cache:
+        cache[key] = [(state, weight) for state, weight in zip(step.states, weights, strict=True) if holds(state, kind)]
+    return cache[key]
+
+
 def _chances_of(view, state: CompressedState, label: str) -> tuple[list[float], list[float]] | None:
     """`chances` of `state` and the plan's action of offer `label` on the view's abstraction, made once for the page: an item a step holds
     with several crafted mods is read once for each of them (#2282)."""
@@ -241,7 +251,7 @@ def effects(view, kind: str) -> tuple[list[str], set[str], bool]:
         if action is None or action.label == RESTART or not step.states:
             continue
         weights = step.weights or (1.0,) * len(step.states)
-        held = [(state, weight) for state, weight in zip(step.states, weights, strict=True) if holds(state, kind)]
+        held = _held(view, step, kind, weights)
         if not held:
             continue
         used.add(action.label)
