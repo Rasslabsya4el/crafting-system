@@ -1863,7 +1863,11 @@ class _View:
         named = 0  # the rows the picks read as so far
         while len({state_to[state] for state in left}) > 1:
             best = None
-            features = sorted(set().union(*(held[state] for state in left)))
+            holding: dict[tuple[str, str], list] = {}  # each unwanted mod -> the items left that hold it, in the order of `left`
+            for state in left:
+                for feature in held[state]:
+                    holding.setdefault(feature, []).append(state)
+            features = sorted(holding)
             levels = [  # one mod alone first, then a count alone, then with a count, a wanted mod held, another unwanted mod held
                 [(None, feature) for feature in features],
                 [(("count", side, n), None) for side, n in counted],
@@ -1876,9 +1880,10 @@ class _View:
                 # largest such union is the pick (R06: Mana and Energy Shield, each alone, read as two rows split by another between)
                 unions: dict[tuple, tuple[set, list]] = {}
                 for leaf, feature in level:
+                    # only the items that hold the mod are read for it, not every item left for every mod (#2226)
                     takers = [
-                        state for state in left
-                        if (feature is None or feature in held[state]) and self._companion_holds(leaf, state, held, wanted, counts)
+                        state for state in (left if feature is None else holding[feature])
+                        if self._companion_holds(leaf, state, held, wanted, counts)
                     ]
                     places = {state_to[state] for state in takers}
                     if not takers or len(places) != 1 or len(takers) == len(left):
