@@ -175,6 +175,7 @@ def _page_recipe(plan, target, name: str, game, beside):
         print(f"{RECIPE_NOT_DRAWN}: {error!r:.200}", file=sys.stderr)
         return None
 
+
 def main(
     argv: Sequence[str] | None = None,
     *,
