@@ -21,7 +21,7 @@ from html import escape
 from types import SimpleNamespace
 
 import pytest
-from cli_support import R12, price_file, r12_named
+from cli_support import R12, given, price_file, r12_named
 from coarse_support import CRAFTS, REMOVE
 from coarse_support import DATA as COARSE
 from limits_support import of_kind, only
@@ -409,13 +409,16 @@ LEFT_OUT = "Harvest Reforge Defence"  # an action of R12 that the planted refusa
 def refusing(monkeypatch):
     """`refusing(error, "kernel_key")`: the offer `LEFT_OUT` raises `error` in `Abstraction.kernel_key` (or `kernel`) from now on; the others are as they are."""
 
+    originals = {name: getattr(Abstraction, name) for name in ("kernel_key", "kernel")}  # a second plant replaces the first, not wraps it
+
     def plant(error, method="kernel_key"):
-        real = getattr(Abstraction, method)
+        real = originals[method]
 
         def planted(self, state, action):
+            answer = real(self, state, action)  # where the game refuses the offer (a bought listing, whose draw is its only action, #656), it says so
             if action.label(self.data) == LEFT_OUT:
                 raise error(f"planted: {error.__name__} for {LEFT_OUT}")
-            return real(self, state, action)
+            return answer
 
         monkeypatch.setattr(Abstraction, method, planted)
 
@@ -557,7 +560,9 @@ def test_the_bound_pruning_keeps_an_offer_the_model_has_no_rule_for_and_sets_asi
 
 
 def test_a_clause_for_a_game_refusal_lets_a_model_gap_through(monkeypatch):
-    plan = plan_of()
+    # the start given (OR-6): since #656 R12's bought start is a listing whose other mods are drawn first (OR-43), where a Chaos Orb is refused
+    # before its outcomes are read; this test reads the refusal of the Chaos Orb's own outcomes at the item
+    plan = make_plan(DATA, given(r12_named()), price_file())
     ability = plan.abstraction
     asked = []
     monkeypatch.setattr(Abstraction, "_refusal_depends_on_the_family", lambda self, *args: asked.append(args))

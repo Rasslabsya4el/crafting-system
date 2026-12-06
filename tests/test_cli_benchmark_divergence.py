@@ -16,24 +16,27 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-from cli_support import TODAY, price_file, read_json
+from cli_support import R12, TODAY, price_file, read_json
 from targets_support import DATA, EXAMPLES
 
 import crafting_system.cli._benchmark_divergence as divergence_module
+from crafting_system.actions import OpenListing, unopened_listing
 from crafting_system.cli import _route_flow, evaluate_route, main, make_plan, parse_route
 from crafting_system.cli._benchmark_divergence import divergence_lines, divergences_of, mean_ratio, review_lines, review_of
 from crafting_system.cli._reach import reach_probabilities
 from crafting_system.cli._report import number_states
 from crafting_system.cli._route_flow import chain_of_policy, reach_of
 from crafting_system.config import load_config
+from crafting_system.items import Rarity
 from crafting_system.prices import PriceEntry
 from crafting_system.solver import _packed_chain as packed_chain
 from crafting_system.solver import Action, Outcome
-from crafting_system.targets import parse_target, start_price_key
+from crafting_system.targets import load_target, parse_target, start_price_key
 from test_cli_benchmark import entry_of
 
 CLASSIC_OFFERS = True  # tests/conftest.py: this module plans with `cli_support.CLASSIC_KINDS` (#886)
 
+GEM = "GlobalLightningGemLevel1"
 GEM_TEXT = "+1 to Level of all Lightning Skill Gems"
 REFORGE = "Harvest Reforge Lightning"
 CHAOS = "Chaos Orb"
@@ -399,10 +402,15 @@ def test_the_document_carries_the_divergences_the_ratio_and_the_review_of_each_r
     entry = entry_of(run_with_config(tmp_path))
     given = entry["given_route"]
 
-    assert given["divergences"]["count"] == len(given["divergences"]["shown"]) == 1  # R12 has one state
+    assert given["divergences"]["count"] == len(given["divergences"]["shown"]) == 1  # R12 has one state after the draw
     row = given["divergences"]["shown"][0]
     assert (row["solver_action"], row["route_action"]) == ("Chaos Orb", REFORGE)
-    assert row["planner_chance"] == pytest.approx(1.0) and row["route_chance"] == pytest.approx(1.0)
+    # since #656 R12's bought start (a Rare whose every mod is fractured) is a listing whose other mods are drawn first (OR-43): the drawn amulet
+    # already holds the gem with the draw's chance p, so each plan reaches its one state after the draw with 1 - p (before #656: 1)
+    target = load_target(R12, DATA)
+    p = float(OpenListing(Rarity.RARE, keeps_fractured=True).outcomes(DATA, unopened_listing(DATA, target.start_item)).chance_all([GEM]))
+    assert 0.0 < p < 1.0
+    assert row["planner_chance"] == pytest.approx(1.0 - p) and row["route_chance"] == pytest.approx(1.0 - p)
     ratio = entry["solver"]["mean"] / given["mean"]
     assert given["mean_ratio"]["ratio"] == pytest.approx(ratio) and 0.0 < ratio < 1.0
     assert given["mean_ratio"]["line"] == load_config({}).benchmark_review_ratio == 0.5

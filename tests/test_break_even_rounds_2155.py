@@ -52,7 +52,10 @@ def test_a_start_option_searched_in_rounds_whose_bound_reaches_the_answer_is_not
     assert first[:2] == ("beaten", 1.0)
     rounds = widened[0]
     assert len(rounds) > 1 and beaten_by_caller(rounds)  # searched in rounds, each beaten by the total or with no plan of its offers at all
-    assert {record.status for record in rounds} == {_rounds.BEATEN, _rounds.NONE}
+    # since #656 (#2248) the bought fractured start is a listing whose other mods are drawn first (OR-43), and the draw alone may already finish
+    # the item, so every round has a plan to bound: each is beaten by the total (before #656 the rounds that could not reach the goal from the
+    # clean item ended with no plan)
+    assert {record.status for record in rounds} == {_rounds.BEATEN}
     assert all((record.states or 0) <= 1 for record in rounds) and first[2] <= len(rounds)  # no state past the start known
     assert second[0] == "plan" and second[1] == _starts.LOWEST_PRICE and second[2] > 1.0
     assert row.break_even == 0.0
