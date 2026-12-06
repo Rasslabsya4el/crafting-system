@@ -101,3 +101,30 @@ def test_the_same_draft_within_its_share_is_priced(monkeypatch, per_kernel):
 
     assert isinstance(r, ShortRecipe), getattr(r, "reason", r)
     assert math.isclose(r.mean, RUNGS + 5.0)
+
+
+def test_a_draft_the_time_budget_ended_before_is_not_named_as_a_broken_rule(monkeypatch):
+    """Every walk of a draft is refused ("reach too large"), the plan's routing is then turned into signs step by step, and the time budget
+    ends there, before the base it gives is priced: the search says the last rule a draft broke, not "the last draft broke this rule: not
+    priced" (R14 at a 12,288 MB net, #2199)."""
+    from crafting_system.planner import _recipe_search
+
+    world = Ladder()
+    held_by_kernels(monkeypatch, world, 0.001)
+    monkeypatch.setattr(_recipe, "walk_ceiling", lambda held0: held0)  # no room: every walk of a draft is refused at its first question
+    clock = [0.0]
+    monkeypatch.setattr(_recipe_search.time, "monotonic", lambda: clock[0])
+    convert = _recipe_search._convert
+
+    def out_of_time(*args, **kwargs):
+        got = convert(*args, **kwargs)
+        clock[0] = 1e9  # the budget ends while the plan's routing is turned into signs
+        return got
+
+    monkeypatch.setattr(_recipe_search, "_convert", out_of_time)
+
+    r = recipe_beside(world, catches=3, memory_mb=NET, seconds=60.0)
+
+    assert isinstance(r, NoShortRecipe)
+    assert "the last draft broke this rule: reach too large: the recipe's reach grew the process" in r.reason
+    assert "not priced" not in r.reason

@@ -631,6 +631,7 @@ def _price(world, draft: RecipeDraft, catches: int, signs: int, reach_cap: int) 
     return _Tried(r.mean, r, None)
 
 
+NOT_PRICED = "not priced"  # a draft the time budget ended before: no rule it broke (#2199: "the last draft broke this rule: not priced")
 STAY = "stay line narrower than the items that enter"
 NEVER = "never finishes"
 FIXES = 6  # a draft that breaks rule 7 or loops is mended step by step at most this many times before it is dropped
@@ -643,7 +644,7 @@ def _settle(world, cand: dict, views: dict, own_free: dict, mends, actions, star
     cand = dict(cand)
     entering: dict = {}
     solves = 0
-    tried = _Tried(_INF, None, "not priced")
+    tried = _Tried(_INF, None, NOT_PRICED)
     draft = None
     for _ in range(FIXES + 1):
         if time.monotonic() > deadline:
@@ -909,7 +910,8 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
                 say(f"round {rnd + 1}: proposal {'all steps' if prop is None else prop[0] if prop[0] == 'all' else actions[prop[0]]!r} priced: "
                     + (f"{tried.mean:,.2f} c" if tried.recipe is not None else f"refused ({tried.refused})"))
                 if tried.recipe is None:
-                    last_refusal = tried.refused
+                    if tried.refused != NOT_PRICED:
+                        last_refusal = tried.refused
                     if prop is None and best is None and cur_lists is None:  # no base: the plan's routing turned into signs step by step
                         conv, n = _convert(world, lists, views, actions, start, wish, signs, catches, reach_cap, deadline, say)
                         solves += n
@@ -920,7 +922,7 @@ def find_recipe(world, *, catches: int = CATCHES, signs: int = SIGNS, max_over: 
                             best, best_draft, cur_lists = tried, draft, conv
                             notes.append(f"round {rnd + 1}: a recipe of {len(tried.recipe.steps)} steps, {tried.mean:,.2f} c (turned into signs step by step)")
                             improved = True
-                        else:
+                        elif tried.refused != NOT_PRICED:
                             last_refusal = tried.refused
                     continue
                 if best is None or tried.mean < best.mean - 1e-9 * max(1.0, best.mean):
