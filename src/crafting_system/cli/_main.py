@@ -157,6 +157,24 @@ def show_plan_found(plan, out: Path, name: str, seconds: float) -> None:
     )
 
 
+RECIPE_NOT_DRAWN = "Short recipe not drawn on the route view"
+
+
+def _page_recipe(plan, target, name: str, game, beside):
+    """The page's block of the short recipe the plan holds (#2196, OR-62), searching nothing; None (the page is the full plan alone) where
+    the plan holds none (the setting `recipe_time_share = "none"`) or where wording it fails on a fault of this code, which is said on stderr:
+    the page of a finished plan is never lost to its recipe, as the plan never is (`planner._entry.RECIPE_FAULT`). The memory net stops it as
+    it stops the page (`BudgetExceeded`)."""
+    if getattr(plan, "recipe", None) is None:
+        return None
+    try:
+        return page_recipe(SavedPlan(plan, target, name), game, beside=beside)
+    except (BudgetExceeded, MemoryError):
+        raise
+    except Exception as error:  # noqa: BLE001  (the recipe is beside the plan: a fault of its wording never loses the plan's page)
+        print(f"{RECIPE_NOT_DRAWN}: {error!r:.200}", file=sys.stderr)
+        return None
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -327,7 +345,7 @@ def main(
                     spec, unsearched = page_buy_spec(game, target)  # computed from the target: the buy step's link and filter
                     # the short recipe the plan holds, searched in this run (#2196, OR-62): nothing is searched here; a plan whose setting
                     # searched none (`recipe_time_share = "none"`) draws the full plan alone
-                    recipe = None if getattr(plan, "recipe", None) is None else page_recipe(SavedPlan(plan, target, name), game, beside=beside if route is None else RECKON)
+                    recipe = _page_recipe(plan, target, name, game, beside if route is None else RECKON)
                     page = write_route_page(
                         page_path, report, game, route=route, given=given,
                         buy_spec=spec, cache_dir=config.cache_dir, guide=guide if route is None and beside is None else None, guide_recorded=recorded,

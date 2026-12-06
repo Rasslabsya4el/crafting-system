@@ -113,3 +113,18 @@ def test_the_benchmark_records_why_a_plan_has_no_recipe():
     assert entry == {"found": False, "reason": "too large for the memory limit (6,144 MB)", "plan_mean": 120.0, "steps": None, "mean": None, "over_plan": None}
     assert benchmark_module._recipe_summary(entry) == "  short recipe none: too large for the memory limit (6,144 MB)"
     assert benchmark_module.recipe_entry(None) is None
+
+
+def test_a_fault_in_wording_the_recipe_keeps_the_plain_command_s_page_without_it_and_says_so(tmp_path, stats_cache, monkeypatch, capsys):  # noqa: F811
+    from crafting_system.cli import _main
+
+    def broken(*args, **kwargs):
+        raise KeyError("a field the wording reads")
+
+    monkeypatch.setattr(_main, "page_recipe", broken)
+    code, out = run_command(tmp_path, cache=stats_cache)
+
+    assert code == 0
+    html = (out.parent / PAGE).read_text(encoding="utf-8")
+    assert '<section id="recipe">' not in html and 'id="policy"' in html  # the full plan's page, as with no recipe
+    assert f"{_main.RECIPE_NOT_DRAWN}: KeyError(" in capsys.readouterr().err
