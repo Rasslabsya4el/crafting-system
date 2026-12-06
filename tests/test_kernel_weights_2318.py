@@ -7,8 +7,8 @@ The probe of #2312 (`.claude/scratch/t2312/probe.{mem,stacks}`) saw one draw ker
 quotient of each distinct denominator once, and divides the weights in place. The weights it gives are the same integers (exact, never
 rounded), so no plan changes: the belt of `test_planner_blocking_crafts` (183.00 Chaos, worked by hand in `test_second_time_limit`) is checked
 kernel by kernel against the making of before. What a search does with a `NetReached` raised inside the making (the kernel left unmade, the
-plan in hand kept) is #2312's, through the planner's entry in `test_plan_kept_on_memory_death_2312`; the belt's kernels have one distinct
-denominator each, so the fold's own questions are shown here on hand-worked kernels.
+plan in hand kept) is #2312's, through the planner's entry in `test_plan_kept_on_memory_death_2312`; the kernels of the belt's later search
+have one distinct denominator each (its first search has one kernel of two), so the fold's own questions are shown here on hand-worked kernels.
 """
 
 import math
@@ -17,7 +17,7 @@ from functools import reduce
 
 import pytest
 from test_plan_kept_on_memory_death_2312 import every_piece_asks, one_stage  # noqa: F401 (fixture)
-from test_planner_blocking_crafts import _prices, data, every_shared_kernel_checked  # noqa: F401 (fixtures)
+from test_planner_blocking_crafts import _prices, data  # noqa: F401 (fixtures)
 from test_proof_words import rounds  # noqa: F401 (fixture)
 from test_second_time_limit import Shown, _target
 
@@ -71,15 +71,21 @@ def test_the_common_denominator_is_folded_under_the_net(monkeypatch, every_piece
 def test_a_net_reached_inside_the_fold_makes_no_weight(monkeypatch, every_piece_asks):
     kernel = {i: Fraction(1, p) for i, p in enumerate((7, 11, 13, 17))}
     kernel[4] = 1 - sum(kernel.values())
-    asked = []
+    events = []
+    real_lcm = math.lcm
+
+    def lcm(*args):
+        events.append("lcm")
+        return real_lcm(*args)
 
     def net():
-        asked.append(1)
-        return "the process held 7,000 MB, the limit is 6,144 MB" if len(asked) == 2 else None
+        events.append("ask")
+        return "the process held 7,000 MB, the limit is 6,144 MB" if events.count("ask") == 2 else None
 
+    monkeypatch.setattr(_kernel.math, "lcm", lcm)
     with pytest.raises(budget_module.NetReached, match="7,000 MB"), budget_module.asking(net):
         integer_weights(kernel)
-    assert len(asked) == 2  # the second denominator folded in: the common one was not whole yet
+    assert events == ["lcm", "ask", "lcm", "ask"]  # stopped after the second of five denominators: the common one was not whole yet
 
 
 def test_repeated_denominators_are_folded_once(monkeypatch, every_piece_asks):

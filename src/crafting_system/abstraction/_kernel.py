@@ -116,10 +116,12 @@ def integer_weights(kernel: Mapping[CompressedState, Fraction]) -> dict[Compress
     Each weight is the common denominator of every outcome over its own, so a kernel of many outcomes whose chances have large coprime
     denominators gives one very large integer per outcome: a draw kernel's weights took a process from 4.3 to 8 GB in about 30 s, past its
     6,144 MB net, with no question of the net between (#2312: the kernel's kill took the plan in hand with it). Under a net on the clock
-    (`budget.asking`) the making asks it as it scales and divides the outcomes, one piece of work per kilobyte of each integer made
-    (`PIECE_BITS`; `budget.Allowance.tick`: at most every `budget.ASK_EVERY` pieces and `budget.ASK_SECONDS`), so at most about a megabyte
-    a question for each kind of integer made, so the kernel is left unmade at the net
-    (`budget.NetReached`) and the search stops there with its plan in hand. Nothing is asked outside a net, nor counted in a count."""
+    (`budget.asking`) the making asks it as it folds the common denominator in, one distinct denominator at a time (one `math.lcm` over every
+    outcome's was about 25 s with no question possible, #2318), as it makes each distinct denominator's quotient once, and as it scales and
+    divides the outcomes (in place: the scaled and the divided weights are never held both), one piece of work per kilobyte of each integer
+    made (`PIECE_BITS`; `budget.Allowance.tick`: at most every `budget.ASK_EVERY` pieces and `budget.ASK_SECONDS`), so at most about a megabyte
+    a question for each kind of integer made, and the kernel is left unmade at the net (`budget.NetReached`) and the search stops there with
+    its plan in hand. The weights are the same exact integers with a net or without. Nothing is asked outside a net, nor counted in a count."""
     if not kernel:
         return {}
     allowance = budget.allowed()
