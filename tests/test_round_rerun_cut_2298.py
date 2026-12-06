@@ -295,3 +295,20 @@ def test_a_counted_run_with_no_round_waiting_is_unchanged():
     )  # fmt: skip
     assert seen == [(0,), (0, 1), (0, 2), every] and calls[-1].searches == 1 and calls[-1].states == 1_000
     assert _rounds.all_closed(widened.records) and len(widened.records) == 4
+
+
+def test_a_closing_round_that_lowers_the_plan_and_is_cut_runs_again_and_its_closing_proves_the_plan():
+    # cut by its share after it lowered the plan to 8, the closing round is not set aside (a round that lowered the plan never is) but no later
+    # round held its offers: it runs again last, and closing there it proves the plan over every offer
+    def closing(call, nth):
+        return SimpleNamespace(search=SimpleNamespace(lower=3.0, touched=None), mean_remaining=8.0) if nth == 1 else (_ for _ in ()).throw(_rounds.Beaten(call.upper))
+
+    groups, count, every, search, seen, calls = _closing_world(1, closing, reruns=lambda chosen, call: (_ for _ in ()).throw(_rounds.Beaten(call.upper)))
+    widened = _rounds.widen(
+        groups, tuple(range(count)), search, upper_of=lambda plan: plan.mean_remaining, mean_of=lambda plan: plan.mean_remaining,
+        ended=lambda plan: (_rounds.STOPPED, "the search stopped at the time limit of 300 s") if plan.mean_remaining == 8.0 else (_rounds.CLOSED, ""),
+        left=lambda: LEFT, clock_now=lambda: 0.0,
+    )  # fmt: skip
+    assert seen == [(0,), (0, 1), (0, 2), (0, 3), every, (0, 1), every] and calls[4].searches == 2
+    assert widened.plan.mean_remaining == 8.0 and widened.records[4].status == _rounds.STOPPED and widened.records[4].carried
+    assert calls[6].upper == 8.0 and _rounds.all_closed(widened.records)
