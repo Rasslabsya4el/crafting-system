@@ -56,12 +56,14 @@ def test_the_plain_command_s_page_opens_with_the_recipe_the_plan_holds_as_the_pa
     assert block == _recipe_block(again.read_text(encoding="utf-8"))  # one recipe, worded once, whichever command draws the page
 
 
-def test_the_plain_command_s_page_of_the_fixture_r12_opens_with_its_one_step_recipe(tmp_path, stats_cache):  # noqa: F811
+def test_the_plain_command_s_page_of_the_fixture_r12_opens_with_its_two_step_recipe(tmp_path, stats_cache):  # noqa: F811
     code, out = run_command(tmp_path, cache=stats_cache)
     assert code == 0
 
     block = _recipe_block((out.parent / PAGE).read_text(encoding="utf-8"))
-    assert "<h2>Short recipe: 1 step" in block  # the toy amulet: one Harvest reforge until both mods sit (the plan itself, so 0% dearer)
+    # the toy amulet: the drawn listing's check (#656: a bought fractured Rare comes with other mods, OR-43), then one Harvest reforge until
+    # both mods sit (the plan itself, so 0% dearer)
+    assert "<h2>Short recipe: 2 steps" in block
 
 
 def test_a_machine_whose_setting_searches_no_recipe_gets_the_full_plan_alone(tmp_path, stats_cache, monkeypatch):  # noqa: F811

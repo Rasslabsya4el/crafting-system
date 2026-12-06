@@ -20,8 +20,14 @@ from crafting_system.planner._plan import beaten_by_caller, held_figure
 from crafting_system.planner._start_options import StartContext
 
 
+# The answer's total the toy is bought at. Since #656 (#2248) the bought fractured boots are drawn first (OR-43) and the plan at the lowest
+# price costs 0.813 c with the listing's bound (#2207), 2.46 c without it: a total of 1 c no longer lies under it, so the row is worked out
+# only under a total below both, 0.5 c (was 1 c).
+TOTAL = 0.5
+
+
 def test_a_start_option_searched_in_rounds_whose_bound_reaches_the_answer_is_not_searched_on(monkeypatch):
-    """The real search, every default method (rounds) on the toy boots: bought at a total of 1 Chaos, every round's bound at the start
+    """The real search, every default method (rounds) on the toy boots: bought at a total of `TOTAL` Chaos, every round's bound at the start
     already shows that no plan of its offers costs less, so each ends knowing the start alone, the run ends as `Beaten`, and the row is worked
     out by the plan at the lowest price."""
     calls, widened = [], []
@@ -45,16 +51,19 @@ def test_a_start_option_searched_in_rounds_whose_bound_reaches_the_answer_is_not
     monkeypatch.setattr(_rounds, "widen", widen_spy)
     (candidate,) = [each for each in fractured_mod_starts(StartContext(TOY, target(), price_file())).candidates if each.key == f"fractured:{SPEED}"]
     with running(Budget.in_states(2_000_000).start()) as run:  # counted in states, so each round says the states it knew
-        (row,) = _starts.break_evens_in_shares(TOY, target(), price_file(), [candidate], 1.0, methods=None)
+        (row,) = _starts.break_evens_in_shares(TOY, target(), price_file(), [candidate], TOTAL, methods=None)
     assert run.bindings == []
 
     (first, second) = calls
-    assert first[:2] == ("beaten", 1.0)
+    assert first[:2] == ("beaten", TOTAL)
     rounds = widened[0]
     assert len(rounds) > 1 and beaten_by_caller(rounds)  # searched in rounds, each beaten by the total or with no plan of its offers at all
-    assert {record.status for record in rounds} == {_rounds.BEATEN, _rounds.NONE}
+    # since #656 (#2248) the bought fractured start is a listing whose other mods are drawn first (OR-43), and the draw alone may already finish
+    # the item, so every round has a plan to bound: each is beaten by the total (before #656 the rounds that could not reach the goal from the
+    # clean item ended with no plan)
+    assert {record.status for record in rounds} == {_rounds.BEATEN}
     assert all((record.states or 0) <= 1 for record in rounds) and first[2] <= len(rounds)  # no state past the start known
-    assert second[0] == "plan" and second[1] == _starts.LOWEST_PRICE and second[2] > 1.0
+    assert second[0] == "plan" and second[1] == _starts.LOWEST_PRICE and second[2] > TOTAL
     assert row.break_even == 0.0
 
 

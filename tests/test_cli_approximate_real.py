@@ -83,6 +83,11 @@ def exact_32(ring):
     return touching, plan
 
 
+# The retired approximate ladder (direction of 2026-11-13; deleted by #928) answers no start whose draw is a bought listing's: since #656 this
+# ring, a bought Rare whose every mod is fractured, is a listing whose other mods are drawn first (OR-43), and the ladder refuses that draw.
+RETIRED_LADDER = pytest.mark.skip(reason="#928: the retired approximate ladder refuses the draw of a bought fractured listing (#656, OR-43)")
+
+
 @pytest.fixture(scope="module")
 def approximate_141(ring):
     data, target, crafts = ring
@@ -98,6 +103,7 @@ def test_32_crafts_stay_exact(exact_32):
     assert of_kind(plan.limits, "unpriced") == []
 
 
+@RETIRED_LADDER
 def test_141_crafts_are_answered_approximately_within_one_percent_around_the_exact_optimum_of_the_32_craft_model(ring, exact_32, approximate_141):
     crafts, plan = approximate_141
     _, exact = exact_32
@@ -111,6 +117,7 @@ def test_141_crafts_are_answered_approximately_within_one_percent_around_the_exa
     assert found.blocks < 13_172
 
 
+@RETIRED_LADDER
 def test_the_pilot_counts_the_exact_graphs_of_the_adr(ring, exact_32, approximate_141):
     data, target, crafts = ring
     _, plan = exact_32

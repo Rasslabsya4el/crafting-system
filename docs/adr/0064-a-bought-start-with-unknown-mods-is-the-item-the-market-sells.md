@@ -75,3 +75,15 @@ price, which held the Alchemy inside its 5.0 (its note: "a Normal Convoking Wand
 the wand alone (4.97591); the Alchemy is its first step. R20's start is made by an Awakener's Orb from two items its price rows name Rare
 (#1523): the price buys a Rare, so it keeps the free draw. A run's own `--start-price` is the start item as the target names it. Planning
 from the Normal base itself (an essence in place of the Alchemy) stays open.
+
+## Amendment: a bought fractured Rare draws its other mods ([#656](https://github.com/Rasslabsya4el/crafting-system/issues/656), OR-43)
+
+A bought Rare start whose every listed mod is fractured (the target's own, R03, R05, R10, R11, R12, R24; or a start option bought already
+holding one wanted mod fractured, #354) was held as the fractured mod alone. By OR-43 it is a Rare with random other mods, marked
+approximate. Now `unopened_listing` returns it as an unopened listing that stays Rare and keeps its fractured mods (`Item.unopened` allows
+that one case beside the Normal item with no mod), and `OpenListing(fractured=True)` opens it with the Chaos Orb's law on that item: 4 to 6
+mods with the fractured ones kept, their groups out of the draw, the Alchemy's law on a Rare that keeps them. The draw cites the approximate
+claim `fracturing_orb.bought_fractured_item_is_a_rare_with_other_mods` (the market's own spread of those mods is not read). A bought Rare
+that also lists a mod that is not fractured still names its mods and is not drawn. On the toy boots with Chaos Orbs alone the crafting cost
+from such a start falls from 1 / q to 0.1 + (1 - q) / q (`tests/test_fractured_listing_draw_656.py`): a listing that already holds a second
+wanted mod is counted, and a plan whose first step adds to the item now meets the mods it holds.

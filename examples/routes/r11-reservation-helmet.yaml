@@ -17,14 +17,23 @@
 # three (29-35)% resistances cost 3 Chaos Orbs each at the bench, the three +(26-30) attributes 2 Chaos Orbs each.
 # The guide names none of the six ("as needed"), so this route takes the cheapest, an attribute; the three cost
 # the same and Dexterity is the one written.
+#
+# The bought helmet (#656, OR-43): it is a Rare with other random mods, drawn before step 1. The guide crafts on the
+# essence's item only ("use Essences ... until you hit an open Suffix & Evasion/Life prefixes you are happy with"), so a
+# drawn helmet whose Evasion and Life already pass, with an open suffix but no essence reservation, gets the essence
+# like any other: the bench craft is refused where the drawn helmet holds a Dexterity mod (`skip_refused: true` passes
+# it to the essence), and a helmet that already holds a crafted mod takes the essence again (`crafted_mods: false`), as
+# the guide's loop does. On an item the essence made, both are as before: its open suffix holds no Dexterity and no craft.
 
 name: R11, TbXie guide
+skip_refused: true
 
 rules:
   # Step 2: the Evasion and the Life are the target's, and a suffix is open (the fractured Chaos Resistance and the
   # essence's reservation hold the other two): the bench craft.
   - when:
       rarity: rare
+      crafted_mods: false
       requirements:
         - family: DefencesPercent
           status: passing
