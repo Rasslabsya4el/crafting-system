@@ -1019,6 +1019,13 @@ def _rare_uses(uses: float, reached: float, times: float, per: str) -> str:
     return f"{chance_text(reached)} {RUNS_COME}, and such a run brings an item here {count(times).replace('≈ ', '≈')} times, {per}; {count(uses).replace('≈ ', '≈')} in a run on average"
 
 
+def _flags(spots, size: int) -> np.ndarray:
+    """`size` flags, set at `spots`."""
+    flags = np.zeros(size, dtype=bool)
+    flags[np.asarray(spots, dtype=np.int64)] = True
+    return flags
+
+
 class _View:
     """What the rows of one section share: the plan, the data, the flow and the anchors."""
 
@@ -1863,11 +1870,24 @@ class _View:
         named = 0  # the rows the picks read as so far
         while len({state_to[state] for state in left}) > 1:
             best = None
-            holding: dict[tuple[str, str], list] = {}  # each unwanted mod -> the items left that hold it, in the order of `left`
+            # the items left as flags, one per distinct item, so that a pick is an AND of two rows of flags, not a check of every holder of every
+            # mod beside every other mod (#2328: the pairs of unwanted mods read their holders again for each pair, minutes on large lists)
+            at: dict = {}
             for state in left:
+                at.setdefault(state, len(at))
+            size = len(at)
+            holding_at: dict[tuple[str, str], list[int]] = {}  # each unwanted mod -> the items left that hold it
+            for state, i in at.items():
                 for feature in held[state]:
-                    holding.setdefault(feature, []).append(state)
+                    holding_at.setdefault(feature, []).append(i)
+            holding = {feature: _flags(spots, size) for feature, spots in holding_at.items()}
             features = sorted(holding)
+            everyone = np.ones(size, dtype=bool)
+            place_at: dict = {}
+            for state, i in at.items():
+                place_at.setdefault(state_to[state], []).append(i)
+            place_flags = [(to, _flags(spots, size)) for to, spots in place_at.items()]
+            having: dict[tuple | None, np.ndarray] = {None: everyone}  # each companion -> the items left that hold it, made when first asked
             levels = [  # one mod alone first, then a count alone, then with a count, a wanted mod held, another unwanted mod held
                 [(None, feature) for feature in features],
                 [(("count", side, n), None) for side, n in counted],
@@ -1878,24 +1898,31 @@ class _View:
             for level in levels:
                 # the mods of one side that each take items of one place beside one companion are one row ("... that is A or B"): the
                 # largest such union is the pick (R06: Mana and Energy Shield, each alone, read as two rows split by another between)
-                unions: dict[tuple, tuple[set, list]] = {}
+                unions: dict[tuple, list] = {}
                 for leaf, feature in level:
                     # only the items that hold the mod are read for it, not every item left for every mod (#2226)
-                    takers = [
-                        state for state in (left if feature is None else holding[feature])
-                        if self._companion_holds(leaf, state, held, wanted, counts)
-                    ]
-                    places = {state_to[state] for state in takers}
-                    if not takers or len(places) != 1 or len(takers) == len(left):
+                    companions = having.get(leaf)
+                    if companions is None:
+                        if leaf[0] == "mod":
+                            companions = holding.get(leaf[1:], np.zeros(size, dtype=bool))
+                        else:
+                            companions = _flags([i for state, i in at.items() if self._companion_holds(leaf, state, held, wanted, counts)], size)
+                        having[leaf] = companions
+                    takers = companions if feature is None else holding[feature] & companions
+                    count = int(np.count_nonzero(takers))
+                    if not count or count == size:
                         continue
-                    key = (leaf, None if feature is None else feature[0], next(iter(places)))
-                    kinds, taken = unions.setdefault(key, (set(), set()))
+                    places = [to for to, flags in place_flags if np.logical_and(takers, flags).any()]
+                    if len(places) != 1:
+                        continue
+                    key = (leaf, None if feature is None else feature[0], places[0])
+                    union = unions.setdefault(key, [set(), np.zeros(size, dtype=bool)])
                     if feature is not None:
-                        kinds.add(feature[1])
-                    taken.update(takers)
+                        union[0].add(feature[1])
+                    union[1] |= takers
                 for (leaf, side, to), (kinds, taken) in unions.items():
-                    if len(taken) < len(left) and (best is None or len(taken) > len(best[3])):
-                        best = (leaf, side, kinds, [state for state in left if state in taken], to)
+                    if (count := int(np.count_nonzero(taken))) < len(left) and (best is None or count > len(best[3])):
+                        best = (leaf, side, kinds, [state for state in left if taken[at[state]]], to)
                 if best is not None:
                     break
             if best is None:
@@ -2387,6 +2414,14 @@ class _View:
         that no slot of the card names: under the card, as on the goal card (#1657; R06's finished belt read "any mod" where it holds one of
         Life, Armour or a resistance). A group whose members sit on one side is said in that side's slots instead, as the target card says it
         (`with_group_slots`, #1787); a group whose members sit on both sides has no slot of its own to say it in."""
+        key = (tuple(states), self.reader._scope)  # one card of the same items in the same step for the page (#2328)
+        cards = self.__dict__.setdefault("_cards", {})
+        if key not in cards:
+            cards[key] = self._card(states)
+        return cards[key]
+
+    def _card(self, states: list) -> ItemCard:
+        """`card`, drawn."""
         card = card_of_states(self.ab, states, self.reader)
         groups = sorted(self._groups(), key=lambda group: group[1][0])  # in the target's order, as `card_of_target` lists them (checker)
         if not groups or not states:

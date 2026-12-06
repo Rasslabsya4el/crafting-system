@@ -188,7 +188,7 @@ def tier_lines(
     total = math.fsum(weights)
     sums: list[dict[int, list[float]]] = [{} for _ in families]
     rolled: list[dict[int, list[float]]] = [{} for _ in families]  # the part of each tier's chance whose roll meets the target
-    seen: dict[Hashable, dict[str, Fraction]] = {}
+    seen: dict[Hashable, list[tuple[int, int, float, float | None]]] = {}  # per draw, its chances as floats (`_added`)
     always: set[str] | None = None  # the mods the action forces at every state taken so far (None: no state yet)
     for state, weight in zip(states, weights, strict=True):
         ask()  # the report's memory net (#1381): a step of thousands of states asks the game data for each
@@ -202,18 +202,21 @@ def tier_lines(
         here = set() if None in here else here  # some part of the use forces nothing
         always = here if always is None else always & here
         signature = _signature(outcomes)
-        if signature is None:
+        found = None if signature is None else seen.get(signature)
+        if found is None:
             chance = _added(outcomes, ids)
-        else:
-            chance = seen.get(signature)
-            if chance is None:
-                chance = seen[signature] = _added(outcomes, ids)
-        for k, family in enumerate(families):
-            for mod_id, tier in family.ladder.items():
-                if mod_id in chance:
-                    sums[k].setdefault(tier, []).append(weight * float(chance[mod_id]))
-                    if mod_id in family.meets:
-                        rolled[k].setdefault(tier, []).append(weight * float(chance[mod_id] * family.meets[mod_id]))
+            # each chance as the float it is summed as, made once per draw: the exact fractions can be thousands of bits long, and a step of
+            # thousands of states turned the same ones into floats again for each state (#2328)
+            found = [
+                (k, tier, float(chance[mod_id]), float(chance[mod_id] * family.meets[mod_id]) if mod_id in family.meets else None)
+                for k, family in enumerate(families) for mod_id, tier in family.ladder.items() if mod_id in chance
+            ]  # fmt: skip
+            if signature is not None:
+                seen[signature] = found
+        for k, tier, share, meets in found:
+            sums[k].setdefault(tier, []).append(weight * share)
+            if meets is not None:
+                rolled[k].setdefault(tier, []).append(weight * meets)
     lines = []
     for family, per_tier, per_roll in zip(families, sums, rolled, strict=True):
         if not per_tier or (always and not always.isdisjoint(family.ladder)):
